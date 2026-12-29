@@ -104,8 +104,8 @@ port and supply two independent output branches; fill in your local frame
 range, output directory and selection. No scene or local settings are in the
 template. Each manifest declares AGPL-3.0-only for this project-owned example.
 
-- [Maya dual ABC graph](https://github.com/zgy-team/Zgy_Export_Workbench/blob/main/registry/modules/zgy.maya.dual-graph/1.0.0.json?sha256=dc5a885c610e6782327467a527334358b0b772c70cd668277ddef724877e41b0)
-- [Blender ABC + FBX graph](https://github.com/zgy-team/Zgy_Export_Workbench/blob/main/registry/modules/zgy.blender.dual-graph/1.0.0.json?sha256=ec3c577aca85e1cc3a0196701417b83e67b6d0eff20ee1ac07859cc2e2d102f0)
+- [Maya dual ABC graph](https://github.com/zgy-team/Zgy_Workflow_Studio/blob/main/registry/modules/zgy.maya.dual-graph/1.0.0.json?sha256=dc5a885c610e6782327467a527334358b0b772c70cd668277ddef724877e41b0)
+- [Blender ABC + FBX graph](https://github.com/zgy-team/Zgy_Workflow_Studio/blob/main/registry/modules/zgy.blender.dual-graph/1.0.0.json?sha256=ec3c577aca85e1cc3a0196701417b83e67b6d0eff20ee1ac07859cc2e2d102f0)
 
 Both editors now use one responsive card gallery: 1/2/3 columns, grouped
 categories, typed DCC labels and original pictograms, keyboard and double-click

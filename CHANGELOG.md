@@ -1,3 +1,9 @@
+## 2.0.1
+
+- 仓库更名为 Zgy_Workflow_Studio，官方目录和新分享链接统一使用新地址。
+- 新客户端接受旧仓库分享链接，仍以官方目录、固定版本和摘要校验；旧模块与流程数据不变。
+- README 精简为面向用户的安装、使用、模块管理与开发目标。
+
 ## 2.0.0
 - Repository restructuring: retire standalone legacy ABC GUI, launchers, old installer and UI resources; retain tested Maya ABC/Hair/CSV algorithms in isolated execution engine.
 - Trusted built-ins now use 35 independently versioned manifest files and explicit index, DCC-specific folders, cached validated snapshot. Published 33 module locks unchanged.

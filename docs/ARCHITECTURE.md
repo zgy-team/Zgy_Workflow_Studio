@@ -6,7 +6,7 @@ Zgy Workflow Studio 是通用 DCC 制作流程工作台。旧 ABC/Hair Ctrl
 ## 项目结构
 
 ```text
-Zgy_Export_Workbench/
+Zgy_Workflow_Studio/
 ├── launch_workflow_studio.py       # 独立顺序工作台
 ├── launch_workflow_graph.py        # 独立节点画布
 ├── maya_workflow_studio.py         # Maya 原生入口

@@ -19,6 +19,26 @@ class CatalogTests(unittest.TestCase):
         self.calls=[];self.client=CatalogClient(self.fetch)
     def fetch(self,relative,limit):
         self.calls.append(relative);return (ROOT/relative).read_bytes()
+    def test_renamed_registry_and_legacy_shares(self):
+        from workflow_studio.registry import (OFFICIAL_ROOT,SHARE_ROOT,LEGACY_SHARE_ROOT,
+            share_link,parse_share_link,install_share_link)
+        self.assertIn("/zgy-team/Zgy_Workflow_Studio/",OFFICIAL_ROOT)
+        self.client.refresh()
+        entry=self.client.entries[OLD]
+        modern=share_link(entry)
+        self.assertTrue(modern.startswith(SHARE_ROOT))
+        legacy=modern.replace(SHARE_ROOT,LEGACY_SHARE_ROOT)
+        for link in (modern,legacy):
+            self.assertEqual(parse_share_link(link),(OLD,entry.sha256))
+            install_share_link(self.client,link,self.library,host="maya")
+        self.assertEqual(len(self.library.load()),1)
+        for bad in (modern.replace("github.com","evil.invalid"),modern.replace("zgy-team","evil-team"),
+                    legacy.replace("/registry/","/registry-other/"),legacy+"#fragment",
+                    modern.replace(entry.sha256,"0"*64)):
+            with self.assertRaises(ValidationError):
+                install_share_link(self.client,bad,self.library,host="maya")
+        self.assertEqual(len(self.library.load()),1)
+
     def test_no_startup_network(self):
         self.assertEqual(self.calls,[]);self.assertEqual(self.library.load(),[])
         with self.assertRaises(ValidationError):self.client.install(OLD,self.library)

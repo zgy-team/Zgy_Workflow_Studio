@@ -16,7 +16,7 @@ from .catalog import ModuleSpec
 from .module_paths import ref_parts,dcc_scope
 from .model import Composite, Registry, Workflow, ModuleInstance, REF, HASH, ValidationError, MAX_COMPOSITES
 
-OFFICIAL_ROOT="https://raw.githubusercontent.com/zgy-team/Zgy_Export_Workbench/main/registry/"
+OFFICIAL_ROOT="https://raw.githubusercontent.com/zgy-team/Zgy_Workflow_Studio/main/registry/"
 MAX_INDEX=256*1024
 MAX_MANIFEST=256*1024
 MAX_ENTRIES=512
@@ -266,7 +266,8 @@ def upgrade_instance(workflow,instance_id,target_ref,installed):
     return Workflow.parse(dict(schema=1,name=wf.name,steps=[step.document() for step in steps],composites=reg.manifests_for(steps)))
 
 
-SHARE_ROOT="https://github.com/zgy-team/Zgy_Export_Workbench/blob/main/registry/"
+SHARE_ROOT="https://github.com/zgy-team/Zgy_Workflow_Studio/blob/main/registry/"
+LEGACY_SHARE_ROOT="https://github.com/zgy-team/Zgy_Export_Workbench/blob/main/registry/"
 def share_link(entry):
     if not isinstance(entry,Entry):raise ValidationError("Select reviewed catalog entry")
     return SHARE_ROOT+relative_manifest(entry.ref)+"?sha256="+entry.sha256
@@ -275,8 +276,9 @@ def parse_share_link(link):
     from urllib.parse import urlsplit
     if not isinstance(link,str) or len(link)>512:raise ValidationError("Invalid share link")
     url=urlsplit(link)
-    root=urlsplit(SHARE_ROOT)
-    if url.scheme!=root.scheme or url.netloc!=root.netloc or not url.path.startswith(root.path) or url.fragment:
+    roots=(urlsplit(SHARE_ROOT),urlsplit(LEGACY_SHARE_ROOT))
+    root=next((r for r in roots if url.scheme==r.scheme and url.netloc==r.netloc and url.path.startswith(r.path)),None)
+    if root is None or url.fragment:
         raise ValidationError("Only the official GitHub registry share links are supported")
     rel=url.path[len(root.path):];parts=rel.split("/")
     if len(parts)!=3 or parts[0]!="modules" or not parts[2].endswith(".json"):raise ValidationError("Invalid share path")
