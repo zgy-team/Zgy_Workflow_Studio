@@ -20,13 +20,14 @@ def main(argv=None):
     execute.add_argument("--durable-receipt",action="store_true")
     execute.add_argument("--started")
     args = parser.parse_args(argv)
+    # Machine-readable JSON must survive Windows legacy console/pipe encodings.
     if args.command == "capabilities":
-        print(json.dumps(capabilities(args.host), ensure_ascii=False, indent=2))
+        print(json.dumps(capabilities(args.host), ensure_ascii=True, indent=2))
         return
     job = load_job(args.job)
     if args.command == "plan":
         _, names = plan(job)
-        print(json.dumps({"host": job.host, "files": names}, ensure_ascii=False))
+        print(json.dumps({"host": job.host, "files": names}, ensure_ascii=True))
         return
     if bool(args.run_id) != bool(args.receipt):
         parser.error("--run-id and --receipt must be supplied together")
@@ -51,7 +52,7 @@ def main(argv=None):
         if args.durable_receipt:durable.write_receipt(args.run_id,args.receipt,proofs)
     if args.receipt and not args.durable_receipt:
         write_receipt(args.run_id, args.receipt, paths)
-    print(json.dumps({"outputs": [str(p) for p in paths]}, ensure_ascii=False))
+    print(json.dumps({"outputs": [str(p) for p in paths]}, ensure_ascii=True))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-import ast,json,subprocess,sys,unittest
+import ast,json,os,subprocess,sys,unittest
 from pathlib import Path
 import workflow_studio
 from workflow_studio.paths import PROJECT_ROOT,CONFIG_ROOT
@@ -23,7 +23,9 @@ class RuntimeLayoutTests(unittest.TestCase):
         self.assertFalse((ROOT/"build_blender_addon.py").exists())
     def test_canonical_script_and_module_cli_equivalent(self):
         def call(args):
-            result=subprocess.run([sys.executable,"-B"]+args,cwd=str(ROOT),capture_output=True,check=True,timeout=30)
+            env=dict(os.environ,PYTHONIOENCODING="cp1252",PYTHONUTF8="0")
+            result=subprocess.run([sys.executable,"-B"]+args,cwd=str(ROOT),capture_output=True,timeout=30,env=env)
+            self.assertEqual(result.returncode,0,result.stderr.decode("cp1252",errors="replace"))
             return json.loads(result.stdout)
         canonical=call([str(ROOT/"run_workflow_task.py"),"capabilities","--host","maya"])
         self.assertEqual(canonical,call(["-m","workflow_studio.runtime","capabilities","--host","maya"]))
