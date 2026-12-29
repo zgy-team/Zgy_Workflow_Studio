@@ -287,7 +287,8 @@ class StudioWindow(w.QWidget):
                     field.setPlainText(raw)
                     field.textChanged.connect(lambda f=field,i=ident,k=p.key:self.change_json(i,k,f.toPlainText()))
                 else:
-                    field=w.QLineEdit(val)
+                    field=w.QLineEdit(val);field.setCursorPosition(0)
+                    if p.key=="ffmpeg":field.setPlaceholderText("留空使用 PATH")
                     field.textChanged.connect(lambda v,i=ident,k=p.key:self.change(i,k,v))
                 if p.kind in ("source","directory") or (isinstance(spec,ModuleSpec) and spec.executor=="capture.cli" and p.key=="ffmpeg"):
                     row=w.QWidget();layout=w.QHBoxLayout(row);layout.setContentsMargins(0,0,0,0)

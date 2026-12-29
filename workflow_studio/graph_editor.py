@@ -501,7 +501,8 @@ class GraphWindow(w.QWidget):
             elif kind=="options":
                 self.form.addRow(parameter.label,label("Edit in advanced JSON","muted"));continue
             else:
-                edit=w.QLineEdit(value);edit.textChanged.connect(lambda v,k=key:self.edit_field(k,v))
+                edit=w.QLineEdit(value);edit.setCursorPosition(0);edit.textChanged.connect(lambda v,k=key:self.edit_field(k,v))
+                if key=="ffmpeg":edit.setPlaceholderText("留空使用 PATH")
                 if kind in ("source","directory") or key=="ffmpeg":
                     field=w.QWidget();row=w.QHBoxLayout(field);row.setContentsMargins(0,0,0,0);row.addWidget(edit,1)
                     def choose(f=edit,k=kind,key_name=key):

@@ -296,7 +296,7 @@ class ModuleGallery(w.QWidget):
             if self._category=="all" or self._category==category:groups.setdefault(category,[]).append(item)
         self._groups=[]
         for category in sorted(groups,key=lambda key:(ORDER.index(key) if key in ORDER else len(ORDER),key)):
-            items=groups[category];self._groups.append(category)
+            items=sorted(groups[category],key=lambda item:0 if item.flags()&c.Qt.ItemIsEnabled else 1);self._groups.append(category)
             heading=w.QLabel("%s  ·  %d"%(GROUPS.get(category,category),len(items)));headfont=heading.font();headfont.setBold(True);headfont.setPixelSize(12);heading.setFont(headfont)
             heading.setProperty("dqRole","muted");layout.addWidget(heading)
             grid=w.QGridLayout();grid.setHorizontalSpacing(7);grid.setVerticalSpacing(7);grid.setContentsMargins(0,0,0,0)

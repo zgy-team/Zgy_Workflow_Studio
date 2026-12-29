@@ -137,8 +137,8 @@ def builtins():
                          (P("name","string","输出名称","",parameterize=True),
                           P("camera","string","相机名称","",parameterize=True),
                           P("width","integer","宽度",1280),P("height","integer","高度",720),
-                          P("fps","integer","播放 FPS（0 跟随场景）",0),
+                          P("fps","integer","播放 FPS",0,"0 跟随源场景；指定其他整数为播放速率。"),
                           P("mp4","boolean","同时生成 MP4",False),
-                          P("ffmpeg","string","FFmpeg 路径（可留空）","",parameterize=True)),
+                          P("ffmpeg","string","FFmpeg 路径","","留空使用系统 PATH。",True)),
                          "capture.cli",("scene.read","host.process","artifact.write"),True,"camera-preview","_camera"))
     return {spec.ref:spec for spec in specs+separate+capture}
