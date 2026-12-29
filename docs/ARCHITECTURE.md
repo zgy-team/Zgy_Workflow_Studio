@@ -10,6 +10,7 @@ Zgy_Workflow_Studio/
 ├── launch_workflow_studio.py       # 单一独立工作台：节点/顺序模式
 ├── maya_workflow_studio.py         # Maya 原生入口
 ├── install_workflow_studio.py      # Maya 工具架安装入口
+├── reload_workflow_studio.py       # 同目录、同 Kit 的开发热重载入口
 ├── run_workflow_task.py            # 标准 DCC 后台任务入口
 ├── workflow_studio/                # 唯一生产工作台 Python 包
 │   ├── version.py, paths.py        # 统一版本与项目根路径

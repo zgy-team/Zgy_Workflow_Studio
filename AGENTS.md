@@ -17,7 +17,7 @@
 - 框架打磨期固定主/次版本 0.1，每次提交推送将修订号加 1，保留 -dev 后缀
   （例如 0.1.1-dev → 0.1.2-dev）。先同步 main，更新 workflow_studio/version.py，
   同步 Blender bl_info、README 当前版本和 CHANGELOG Unreleased，测试后正常推送。
-  不自动升主/次版本、打 tag 或创建 Release；正式发布仅在维护者明确确认后进行。
+  不自动升主/次版本。每次修订号提交并通过 CI 后，为精确提交创建相同版本的 Tag 和开发预发布 Release，上传完整工作台、Blender Add-on 与 SHA256；正式稳定发布由维护者明确确认。
   暂无历史代码兼容承诺，删除过时入口与重复实现；保留用户配置、队列与输出。
 - 纯 Python 合同：运行 tests/test_runtime.py、test_workflow.py、
   test_module_registry.py、test_graph.py、test_graph_composite.py 与

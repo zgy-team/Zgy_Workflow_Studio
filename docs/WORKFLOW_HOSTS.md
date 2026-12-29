@@ -22,6 +22,12 @@ window is the cross-DCC entry. The previous standalone ABC/Hair Ctrl Exporter re
 verification; Qt5 Maya2024 and Qt6 Maya2025 offscreen existing-app, modeless
 parent, singleton, reopen and cross-host rejection are tested.
 
+## Maya · 开发代码热重载
+
+先停止当前任务和批量队列，关闭工作台；在**原安装目录**更新源码，保留 config。UI Kit 版本和激活路径未改变时，将 `reload_workflow_studio.py` 拖进 Maya，可安全重新加载工作台核心并打开窗口。
+
+这个开发入口检查源码、拒绝运行中的任务及未关闭的旧窗口，只重载本项目 Python 模块，不重载 Qt/UI Kit、不修改场景。换目录、更新 UI Kit 或无法确认窗口已释放时必须重启 Maya。
+
 ## Blender
 Blender uses its native bpy UI, not PySide. Build the small addon ZIP from the
 extracted Studio tree:

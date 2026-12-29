@@ -54,3 +54,4 @@ jobs:
       - run: python tests/unified_window_smoke.py
       - run: python tests/workflow_layers_smoke.py
       - run: python tests/window_geometry_smoke.py
+      - run: python tests/dev_reload_qt_smoke.py
