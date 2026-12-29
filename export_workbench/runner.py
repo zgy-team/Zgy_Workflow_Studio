@@ -7,11 +7,26 @@ from .model import Job, ValidationError
 
 
 @dataclass(frozen=True)
+class OptionSpec:
+    key: str
+    kind: str
+    label: str
+    description: str
+    formats: tuple = ()
+    required_for: tuple = ()
+    default: object = None
+    minimum: float = 0
+    maximum: float = 1000000
+
+
+@dataclass(frozen=True)
 class Capabilities:
     host: str
     scene_extensions: tuple
     formats: tuple
     notes: str
+    target_formats: tuple = ()
+    options: tuple = ()
 
 
 class Adapter:

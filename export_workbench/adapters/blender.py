@@ -1,12 +1,20 @@
 """Blender background export adapter (ABC and animated selected FBX)."""
 import zipfile
-from ..runner import Adapter, Capabilities
+from ..runner import Adapter, Capabilities, OptionSpec
 from ..model import ValidationError
 
 
 class BlenderAdapter(Adapter):
-    capabilities = Capabilities("blender", (".blend",), ("abc", "fbx", "zip"),
-                                "Exact selected view-layer object names. Requires built-in ABC/FBX exporters.")
+    capabilities = Capabilities(
+        "blender", (".blend",), ("abc", "fbx", "zip"),
+        "仅导出当前视图层明确选中的几何与必要依赖。Hair Ctrl 烘焙、CSV 与原 Maya 参考替换工作流不支持。",
+        target_formats=("abc","fbx"),
+        options=(
+            OptionSpec("global_scale", "number", "全局缩放", "ABC 与 FBX 的导出单位缩放。", ("abc","fbx"), (), 1.0, .0001, 10000),
+            OptionSpec("export_hair", "boolean", "导出毛发", "Blender Alembic 毛发选项；不等于 Maya Hair Ctrl。尚未验证生产毛发。", ("abc",), (), False),
+            OptionSpec("export_particles", "boolean", "导出粒子", "Blender Alembic 粒子选项；尚未验证生产粒子。", ("abc",), (), False),
+        ),
+    )
 
     def validate(self, job):
         super().validate(job)

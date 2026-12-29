@@ -9,7 +9,7 @@ import sys
 VERSION = "V1.10.0"
 PREF_FILE = "abc_hair_exporter_preferences.json"
 KEEP, RESET, CANCEL = "保留我的设置", "重置本工具设置", "取消"
-FILES = ("launch.py", "run_export_job.py") + tuple("export_workbench/" + part for part in ("__init__.py", "model.py", "runner.py", "adapters/__init__.py", "adapters/maya.py", "adapters/blender.py")) + tuple("abc_hair_exporter/" + part for part in (
+FILES = ("launch.py", "run_export_job.py") + tuple("export_workbench/" + part for part in ("__init__.py", "model.py", "runner.py", "receipt.py", "adapters/__init__.py", "adapters/maya.py", "adapters/blender.py")) + tuple("abc_hair_exporter/" + part for part in (
     "__init__.py", "abc_config.py", "abc_selection.py", "core.py", "extra_csv.py", "preferences.py",
     "progress.py", "eta.py", "disk_space.py", "resume.py", "reference_swap.py", "batch_queue.py", "batch_ui.py", "shelf.py", "ui.py", "ui_style.py", "qt_controller.py", "qt_layout.py", "ui_kit_boundary.py", "kit_update.py", "kit_update_panel.py", "worker.py",
     "resources/dark.qss", "resources/qt-dark.qss",

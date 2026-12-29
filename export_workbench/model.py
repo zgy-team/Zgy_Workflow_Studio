@@ -89,7 +89,15 @@ def _pairs(pairs):
     return result
 
 
+def read_document(filename):
+    """Strict JSON read shared by the runner and the draft editor."""
+    with open(filename, "rb") as f:
+        raw = f.read(1024*1024+1)
+    if len(raw) > 1024*1024:
+        raise ValidationError("JSON document exceeds 1 MiB")
+    return json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_pairs,
+                      parse_constant=lambda value: (_ for _ in ()).throw(ValidationError("Invalid JSON constant: " + value)))
+
+
 def load_job(filename):
-    with open(filename, encoding="utf-8-sig") as f:
-        return Job.parse(json.load(f, object_pairs_hook=_pairs,
-                                  parse_constant=lambda value: (_ for _ in ()).throw(ValidationError("Invalid JSON constant: " + value))))
+    return Job.parse(read_document(filename))
