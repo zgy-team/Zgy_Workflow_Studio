@@ -2,6 +2,7 @@
 
 面向动画制作流程的模块化工作台。把不同的工具组成可复用流程，按指定 DCC 执行，而不是把所有功能固定在一个导出窗口里。
 
+[![License](https://img.shields.io/badge/core-AGPL--3.0--only-blue)](LICENSE)
 ![Version](https://img.shields.io/badge/version-1.11.0-2E5A6F)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -79,3 +80,10 @@ python -m workflow_studio.registry_cli --dcc maya updates
 [详细更新日志](CHANGELOG.md) · [历史导出协议](docs/VALIDATION.md)
 
 当前版本是可运行的底座，不是完整的节点编辑器。宿主测试使用隔离环境与合成场景；真实制作场景及交互视觉仍需实际验收。输出发布要求同文件系统支持独占硬链接，不满足时安全失败，不覆盖已有文件。
+
+## 开源许可
+
+- 工作台自有核心、独立工作台和 Maya 适配： [AGPL-3.0-only](LICENSE)。
+- Blender 专用适配器：[GPL-3.0-or-later](LICENSES/GPL-3.0-or-later.txt)，与核心组合仍需遵守 AGPL/GPL 对应条款。
+- 内置 Zgy UI Kit：[Apache-2.0](zgy_ui/LICENSE.txt)。
+- 用户制作的动画、场景、导出文件、私有流程不因使用工作台而获得上述许可证；社区模板作者未来独立选择许可，详见 [授权边界](docs/LICENSING.md)。

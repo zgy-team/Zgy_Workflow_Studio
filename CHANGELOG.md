@@ -16,3 +16,6 @@
 ## 1.9.19（原 ABC / Hair Ctrl Exporter 基线）
 - 保留精确模型导出、预热、Hair FBX、CSV、参考替换、后台队列、取消/续传、磁盘保护、ETA 与持久化。
 - UI Kit 公开清单备用路径处理 GitHub API 限流或暂时故障；校验固定版本、大小、SHA256 与接口。
+
+### 许可说明（2026-12-29）
+- 核心 AGPL-3.0-only、Blender 专属适配器 GPL-3.0-or-later、内置 UI Kit Apache-2.0；下一发行包携带完整许可文本和声明。历史发布资产不修改。

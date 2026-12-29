@@ -1,0 +1,8 @@
+Zgy Workflow Studio Blender adapter
+Copyright (c) 2026 ZGY Team (zgy-team) and contributors.
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This add-on is licensed under GPL version 3 or any later version.
+The separate core is licensed AGPL-3.0-only. Combining GPLv3-covered
+code with AGPLv3-covered code invokes the licenses' section 13 terms.
+No assertion of eligibility for the Blender Extensions Platform is made.
