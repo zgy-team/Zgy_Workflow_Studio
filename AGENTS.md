@@ -27,3 +27,6 @@
 
 - 新增/调整内置模块、安装模块、迁移旧库或分享前，先读 docs/MODULE_STANDARD.md。维护清单与显式索引、精确摘要，已发布 ID@version 不可覆写。提交验证以 verify_builtin_catalog.py 和 test_module_standard.py 全部通过为准。
 - UI Kit 加载或更新前读 docs/UI_KIT_UPDATES.md；拍屏/视频相关读 docs/CAMERA_PREVIEW.md。
+
+- 独立端宿主连接遵循 docs/HOST_BRIDGE_DESIGN.md：纯协议/传输/服务/客户端/连接登记位于 runtime/bridge/，Maya 与 Blender 原生读取及回调分开放 runtime/adapters/<dcc>/bridge.py；GUI 只消费核心客户端。只有用户明确启用的本机配对连接，不执行任意脚本，不在网络线程调用宿主 SDK。当前限只读，不得宣称已实现在线场景执行。
+- 命名/目录规则见 docs/ARCHITECTURE.md：Python snake_case，类 PascalCase，稳定模块命名空间、语义明确机器键；新增功能优先独立有职责的模块，不堆叠入口文件。Web 桌面端与 Python/宿主层分离，UI Kit 不承载业务执行。

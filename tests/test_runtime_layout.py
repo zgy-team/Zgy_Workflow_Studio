@@ -41,6 +41,18 @@ class RuntimeLayoutTests(unittest.TestCase):
         self.assertEqual(canonical,call(["-m","workflow_studio.runtime","capabilities","--host","maya"]))
         self.assertEqual(Path(arguments("maya","fixture.json")[0]),ROOT/"run_workflow_task.py")
         self.assertIn(str(ROOT/"run_workflow_task.py"),arguments("blender","fixture.json"))
+    def test_bridge_structure_and_addon_archive(self):
+        import tempfile,zipfile
+        paths=("protocol.py","transport.py","service.py","client.py","connections.py")
+        for name in paths:self.assertTrue((ROOT/"workflow_studio"/"runtime"/"bridge"/name).is_file())
+        for host in ("maya","blender"):
+            self.assertTrue((ROOT/"workflow_studio"/"runtime"/"adapters"/host/"bridge.py").is_file())
+        self.assertTrue((ROOT/"maya_studio_bridge.py").is_file())
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"addon.zip"
+            subprocess.run([sys.executable,str(ROOT/"tools"/"build_blender_addon.py"),str(path)],check=True,timeout=30)
+            with zipfile.ZipFile(path) as z:self.assertEqual(set(z.namelist()),{"workflow_studio_blender/__init__.py","workflow_studio_blender/bridge_panel.py","workflow_studio_blender/LICENSE.txt","workflow_studio_blender/NOTICE.txt"})
+
     def test_runtime_package_stays_host_and_qt_neutral(self):
         # DCC imports are lazy; Qt process management lives outside runtime.
         for path in (ROOT/"workflow_studio"/"runtime").rglob("*.py"):

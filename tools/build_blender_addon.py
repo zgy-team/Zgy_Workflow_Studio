@@ -8,6 +8,6 @@ def main():
     target=Path(args.output)
     with target.open("xb") as f:
         with zipfile.ZipFile(f,"w",compression=zipfile.ZIP_DEFLATED) as z:
-            for name in ("__init__.py","LICENSE.txt","NOTICE.txt"):
+            for name in ("__init__.py","bridge_panel.py","LICENSE.txt","NOTICE.txt"):
                 z.write(ROOT/"workflow_studio_blender"/name,"workflow_studio_blender/"+name)
 if __name__=="__main__":main()

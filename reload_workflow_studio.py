@@ -90,6 +90,16 @@ def _verify_kit(root,config):
             loaded_version,selected_version,"已激活缓存" if choice["source"]=="cache" else "内置版本"))
 
 
+def _verify_bridge_idle():
+    # A native callback or listening worker must not survive a module purge.
+    # The light connection is independent of the Qt window lifetime.
+    adapter=sys.modules.get(PREFIX+".runtime.adapters.maya.bridge")
+    if adapter is not None:
+        server=adapter.connection()
+        if server is not None:
+            raise RuntimeError("请先在 Maya 本机连接窗口断开宿主连接，再热重载工作台。")
+
+
 def _check_sources(root):
     entry=root/(ENTRY+".py")
     if not entry.is_file() or not (root/PREFIX/"__init__.py").is_file():
@@ -123,6 +133,7 @@ def reload_core(root,launch,config=None):
     """Internal test seam for a real Qt host. Only Studio modules are purged."""
     root=Path(root).resolve()
     _verify_origin(root)
+    _verify_bridge_idle()
     if any(getattr(finder,"_zgy_studio_dev_root",None) not in (None,str(root)) for finder in sys.meta_path):
         raise RuntimeError("另一个工作台目录已开启开发重载，请重启 Maya。")
     _check_sources(root)

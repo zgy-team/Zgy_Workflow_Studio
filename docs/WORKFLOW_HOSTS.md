@@ -80,3 +80,14 @@ different core is rejected rather than imported over it. No arbitrary downloaded
 script is executed. The Blender add-on runs pure model/compiler + trusted
 native executor. Run ledgers and background logs stay under the local
 Studio configuration `config/workflow_studio/native_runs/`. The native runner records its own ledger and does not read or modify the original Maya exporter configuration. No network/startup check is triggered by the host entry. The native catalog controls use a background thread and accept only Blender/Common entries.
+
+## 独立工作台的本机只读连接
+
+[连接面板实拍（Qt 过渡客户端）](host-bridge-monitor.png)
+
+1. Maya：将根目录的 `maya_studio_bridge.py` 拖进正在运行的 Maya；复制轻量窗口里的配对码。Blender：重新构建并安装本版 Add-on ZIP，在 N 侧栏「Studio 本机连接」启用连接、点击复制配对码。
+2. 独立运行 `python launch_workflow_studio.py`，打开「工具 → 宿主连接」，粘贴配对码。可逐一添加 Maya / Blender，同时保留多宿主会话。选中宿主并点击读取当前场景。
+3. 不需要图形客户端时，`python tools/inspect_host_bridge.py` 可从不回显的配对输入读取一次快照；不把配对码放进命令行或日志。
+4. 在宿主中显式停止连接，或关闭 Maya 连接小窗口；在独立端断开只清除客户端会话，不自行关闭 DCC。Maya 热重载前先停止本机连接，以免旧原生回调遗留。
+
+目前只读，不支持在线生成、修改或保存当前场景。工作流后台执行与宿主内原有当前场景模式保持不变。

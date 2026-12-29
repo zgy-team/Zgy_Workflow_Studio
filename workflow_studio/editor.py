@@ -105,6 +105,8 @@ class StudioWindow(w.QWidget):
         self.module_button.clicked.connect(self.open_module);self.quick_button.clicked.connect(self.open_quick)
         self.tools_button,menu=menu_button("工具");tools=self.tools_button
         menu.addAction("恢复窗口大小",self.geometry_guard.restore);menu.addAction("复制窗口诊断",self.geometry_guard.copy_diagnostics);menu.addSeparator();menu.addAction("打开顺序草稿",self.open_sequence);menu.addAction("UI Kit 更新",self.open_kit_manager);menu.addAction("AI / MCP 接入",self.open_mcp_setup)
+        if not self.host_filter:menu.addAction("宿主连接",self.open_host_connections)
+        self._bridge_hub=None
         header.addWidget(tools)
         self.pages=ActivePageStack();self.pages.setFrameShape(w.QFrame.NoFrame);self.pages.setProperty("dqRole","pageStack")
         shell.addWidget(self.pages,1)
@@ -424,6 +426,14 @@ class StudioWindow(w.QWidget):
         self.batch_button.setEnabled(page is not getattr(self,"_module_window",None))
         return True
 
+    def open_host_connections(self):
+        from .runtime.bridge.connections import ConnectionHub
+        from .bridge_ui import BridgeMonitor
+        if self._bridge_hub is None:self._bridge_hub=ConnectionHub()
+        dialog=BridgeMonitor(self._bridge_hub,self)
+        try:(getattr(dialog,"exec",None) or dialog.exec_)()
+        finally:dialog.deleteLater()
+
     def open_mcp_setup(self):
         from .mcp_setup import MCPSetup
         dialog=MCPSetup(self)
@@ -634,4 +644,5 @@ class StudioWindow(w.QWidget):
             event.ignore();return
         for view in (graph,module):
             if view is not None and not view.close():event.ignore();return
+        if self._bridge_hub:self._bridge_hub.close()
         super().closeEvent(event)

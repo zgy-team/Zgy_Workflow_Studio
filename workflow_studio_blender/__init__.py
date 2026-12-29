@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Native Blender sidebar companion; no PySide in Blender."""
-bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(0,1,24),
+bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(0,1,25),
          "blender":(4,0,0),"location":"View3D > Sidebar > Zgy Workflow",
          "description":"Preflight and run trusted local workflows in isolated host processes","category":"Pipeline"}
 
@@ -365,9 +365,13 @@ def register():
     bpy.types.WindowManager.zgws_module_ref=StringProperty(name="Exact module ref",options={"SKIP_SAVE"})
     bpy.types.WindowManager.zgws_workflow=StringProperty(name="Workflow JSON",subtype="FILE_PATH",options={"SKIP_SAVE"})
     bpy.types.WindowManager.zgws_batch_task=IntProperty(name="Batch job ID",min=0,options={"SKIP_SAVE"})
+    from . import bridge_panel
+    bridge_panel.register()
 
 
 def unregister():
+    from . import bridge_panel
+    bridge_panel.unregister()
     global _RUN,_BATCH,_BATCH_ROWS,_BATCH_STATUS,_BATCH_ETA,_CATALOG,_CATALOG_BUSY,_CATALOG_RESULTS,_CATALOG_ROWS,_CATALOG_STATUS
     if _RUN and _RUN.busy:_RUN.shutdown()
     if _BATCH and _BATCH.busy:_BATCH.shutdown()

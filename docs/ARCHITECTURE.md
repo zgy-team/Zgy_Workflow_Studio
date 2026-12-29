@@ -8,7 +8,8 @@ Zgy Workflow Studio 是通用 DCC 制作流程工作台。旧 ABC/Hair Ctrl
 ```text
 Zgy_Workflow_Studio/
 ├── launch_workflow_studio.py       # 单一独立工作台：节点/顺序模式
-├── maya_workflow_studio.py         # Maya 原生入口
+├── maya_workflow_studio.py         # Maya Qt 工作台入口
+├── maya_studio_bridge.py           # Maya 轻量本机连接入口（不依赖 Qt）
 ├── install_workflow_studio.py      # Maya 工具架安装入口
 ├── reload_workflow_studio.py       # 同目录、同 Kit 的开发热重载入口
 ├── run_workflow_task.py            # 标准 DCC 后台任务入口
@@ -22,11 +23,19 @@ Zgy_Workflow_Studio/
 │   │   ├── receipt.py, durable.py  # 普通/持久回执、完整性校验
 │   │   ├── capture.py, capture_video.py, png_verify.py
 │   │   ├── reference.py
+│   │   ├── bridge/                # 本机只读协议：不依赖 DCC 与 Qt
+│   │   │   ├── protocol.py         # 类型、认证消息、版本与数据上限
+│   │   │   ├── transport.py        # 固定环回地址、限长帧传输
+│   │   │   ├── service.py          # 连接生命周期与主线程读取队列
+│   │   │   ├── client.py           # 独立客户端、会话与验证
+│   │   │   └── connections.py      # 多宿主连接登记与状态
 │   │   └── adapters/               # DCC 专属可信执行实现
 │   │       ├── maya/               # Maya 专属执行器
+│   │       │   ├── bridge.py       # Maya 原生只读桥接/idle 回调
 │   │       │   ├── export.py, capture.py, timeline.py
 │   │       │   └── engine/         # ABC/Hair FBX/CSV 基础算法
 │   │       └── blender/            # Blender 专属执行器
+│   │           ├── bridge.py       # Blender 原生只读桥接/timer 回调
 │   │           └── export.py, capture.py
 │   ├── batch/                      # 持久队列、调度、Qt 队列窗口
 │   ├── model.py, graph.py, graph_composite.py
@@ -35,11 +44,13 @@ Zgy_Workflow_Studio/
 │   ├── qt_task_process.py          # Qt 子进程桥接（不进入纯 runtime）
 │   ├── module_paths.py, storage.py, graph_storage.py
 │   ├── editor.py, graph_editor.py, module_gallery.py
+│   ├── bridge_ui.py                # 过渡 Qt 独立客户端连接面板
 │   ├── workflow_library.py, run_center.py, compact_status.py
 │   ├── bounded_scroll.py, window_geometry.py
 │   ├── registry.py, graph_catalog.py
 │   └── kit_bootstrap.py, kit_manager.py, resources/
 ├── workflow_studio_blender/        # Blender bpy 原生 Add-on
+│   └── bridge_panel.py             # 只读连接面板，与旧运行面板分离
 ├── registry/                       # 已审核的公共数据模块
 ├── zgy_ui/                         # 独立维护的 UI Kit
 ├── tools/                          # 开发、检查、发布打包与模板提交工具
@@ -54,6 +65,15 @@ Zgy_Workflow_Studio/
     ├── runs/                       # 执行记录
     └── ui_kit_cache/               # UI Kit 独立更新
 ```
+
+## 目录与命名约定
+
+- Python 包、模块、函数和字段统一用小写 `snake_case`；一般类名用 `PascalCase`，Blender Operator/Panel 继承宿主命名约定。仓库和产品展示名称保持既有品牌。
+- 基础命令的固定 ID 使用 `builtin.<dcc>.<domain>.<operation>@<semver>`，通用与历史 ID 不改名；本地组合与内置示例各自有稳定命名空间。参数、端口、协议字段采用明确的英文机器键，中文展示标签与帮助由客户端映射。
+- 工作流文档、模块清单、桥接协议和应用修订号各自版本化。协议标识分别为 endpoint_id、session_id、request_id、scene_id，不使用意义不清的通用 ID。
+- 根目录仅保留可执行入口与必要安装入口，开发/验证脚本进入 tools，测试与合成场景进入 tests；工作区数据写入 config，不混入源文件。测试命名分别使用 test_*.py（纯合同）、*_qt_smoke.py（GUI）、*_native_smoke.py（真实 DCC）及 *_fixture.py（隔离输入）。
+- 新宿主必须使用独立 runtime/adapters/<dcc>/ 实现，复用 bridge 协议与传输，不直接访问其他 DCC。Qt 与未来 Web 客户端只能使用明确的核心接口，不能替代编译、读取宿主 SDK 或执行用户提供的任意代码。
+- 未来独立端在明确开始实施时使用独立 desktop/（Web 前端及 Tauri 外壳），按 features、components、bridge、types 分层，与 Python 核心通过固定协议交换数据。现有大型 Qt 编辑器在独立端逐步替代后拆分，不为目录好看而提前搬迁已验证模块。
 
 ## 单窗口编辑
 

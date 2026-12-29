@@ -32,6 +32,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_basic_commands.py
       - run: python -m unittest discover -s tests -p test_snapshot_commands.py
       - run: python -m unittest discover -s tests -p test_live_workflow.py
+      - run: python -m unittest discover -s tests -p test_host_bridge.py
       - run: python -m unittest discover -s tests -p test_transform_report.py
       - run: python -m unittest discover -s tests -p test_mcp_stdio.py
       - run: python tools/verify_builtin_catalog.py
@@ -81,4 +82,5 @@ jobs:
       - run: python tests/mcp_ui_smoke.py
       - run: python tests/snapshot_qt_smoke.py
       - run: python tests/live_qt_smoke.py
+      - run: python tests/bridge_monitor_qt_smoke.py
       - run: python tests/module_gallery_qt_smoke.py
