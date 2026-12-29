@@ -4,6 +4,7 @@ Paint only the card that changes. Qt-owned widgets maintain genuine drag,
 keyboard focus and accessible names; no capture, no per-frame layout work.
 """
 from zgy_ui.qt import QtCore as c,QtGui as g,QtWidgets as w
+from .bounded_scroll import BoundedScrollArea
 from zgy_ui.theme import theme_for
 from zgy_ui.motion import MotionValue
 from collections import OrderedDict
@@ -228,13 +229,17 @@ class ModuleGallery(w.QWidget):
             chip=CategoryChip(title);chip.clicked.connect(lambda _=False,k=key:self.set_kind(k))
             self._kind_group.addButton(chip);kind_layout.addWidget(chip);self._kind_chips[key]=chip
         self._kind_chips["all"].setChecked(True);outer.addWidget(self.kind_bar);self.kind_bar.hide()
-        self.scroll=w.QScrollArea();self.scroll.setWidgetResizable(True)
+        self.scroll=BoundedScrollArea(preferred=(220,260),minimum=(48,48))
         self.scroll.setHorizontalScrollBarPolicy(c.Qt.ScrollBarAlwaysOff);self.scroll.setFrameShape(w.QFrame.NoFrame)
         outer.addWidget(self.scroll,1)
         self._timer=c.QTimer(self);self._timer.setSingleShot(True);self._timer.setInterval(0);self._timer.timeout.connect(self.rebuild)
         self._body=None;self._selected_ref=None;self._chip_columns=0
         self._layout_chips()
         self.rebuild()
+    def sizeHint(self):
+        hint=super().sizeHint();return c.QSize(max(138,min(hint.width(),320)),max(140,min(hint.height(),340)))
+    def minimumSizeHint(self):
+        hint=super().minimumSizeHint();return c.QSize(max(138,hint.width()),min(120,hint.height()))
     def viewport(self):return self.scroll.viewport()
     def verticalScrollBar(self):return self.scroll.verticalScrollBar()
     def count(self):return len(self._items)

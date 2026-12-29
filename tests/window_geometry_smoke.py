@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory(prefix="zgy_window_geometry_") as td:
         assert status.text()==long and status.toolTip()==long
         assert win.minimumSizeHint().width()<=baseline.width()+2,(win.minimumSizeHint(),baseline)
         assert_move_stable(win,watcher)
-    win.resize(900,620);spin(100);assert_move_stable(win,watcher)
+    win.resize(900,620);spin(250);assert_move_stable(win,watcher)
     win.open_sequence();spin(100);assert_move_stable(win,watcher)
     before=win.minimumSizeHint();old=graph.minimumWidth()
     graph.setMinimumWidth(2500);spin(100)

@@ -55,3 +55,5 @@ jobs:
       - run: python tests/workflow_layers_smoke.py
       - run: python tests/window_geometry_smoke.py
       - run: python tests/dev_reload_qt_smoke.py
+      - run: python tests/graph_wire_lifetime_smoke.py
+      - run: python tests/vertical_geometry_smoke.py

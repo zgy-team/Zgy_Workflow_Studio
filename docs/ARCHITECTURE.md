@@ -36,6 +36,7 @@ Zgy_Workflow_Studio/
 │   ├── module_paths.py, storage.py, graph_storage.py
 │   ├── editor.py, graph_editor.py, module_gallery.py
 │   ├── workflow_library.py, run_center.py, compact_status.py
+│   ├── bounded_scroll.py, window_geometry.py
 │   ├── registry.py, graph_catalog.py
 │   └── kit_bootstrap.py, kit_manager.py, resources/
 ├── workflow_studio_blender/        # Blender bpy 原生 Add-on

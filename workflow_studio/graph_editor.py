@@ -3,6 +3,11 @@ import math,json,copy
 from pathlib import Path
 from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
 from .compact_status import CompactStatusLabel
+from .bounded_scroll import BoundedScrollArea
+if w.__name__.startswith("PySide6"):
+    from shiboken6 import isValid as _qt_valid
+else:
+    from shiboken2 import isValid as _qt_valid
 from zgy_ui.widgets import GlassCard,label,button
 from zgy_ui.theme import apply_theme,theme_for
 from zgy_ui.liquid import LiquidComboBox
@@ -34,20 +39,23 @@ class PortItem(w.QGraphicsEllipseItem):
         txt.setPos(210-txt.boundingRect().width() if output else 12,32+index*25)
         self.setToolTip(ARTIFACT_LABELS.get(port.artifact,port.artifact)+" · "+port.name+" / "+port.artifact)
         self.setAcceptedMouseButtons(c.Qt.LeftButton)
-    def mousePressEvent(self,event):
+    def _scene(self):
+        if not _qt_valid(self):return None
         scene=self.scene()
-        if self.output:scene.begin_wire(self,event.scenePos())
-        elif scene.pending is not None:scene.end_wire(self)
+        return scene if scene is not None and _qt_valid(scene) else None
+    def mousePressEvent(self,event):
+        scene=self._scene()
+        if scene is not None:
+            if self.output:scene.begin_wire(self,event.scenePos())
+            elif scene.pending is not None:scene.end_wire(self)
         event.accept()
     def mouseMoveEvent(self,event):
-        if self.output:self.scene().move_wire(event.scenePos())
+        scene=self._scene()
+        if self.output and scene is not None:scene.move_wire(event.scenePos())
         event.accept()
     def mouseReleaseEvent(self,event):
-        if self.output:
-            scene=self.scene()
-            candidates=[i for i in scene.items(event.scenePos()) if isinstance(i,PortItem) and not i.output]
-            if candidates:scene.end_wire(candidates[0])
-            else:scene.move_wire(event.scenePos())
+        scene=self._scene()
+        if self.output and scene is not None:scene.release_wire(self,event.scenePos())
         event.accept()
 
 class NodeItem(w.QGraphicsRectItem):
@@ -89,7 +97,7 @@ class NodeItem(w.QGraphicsRectItem):
         painter.restore()
 
     def itemChange(self,change,value):
-        if change==w.QGraphicsItem.ItemPositionHasChanged and self.scene():
+        if change==w.QGraphicsItem.ItemPositionHasChanged and _qt_valid(self) and self.scene() and _qt_valid(self.canvas):
             self.canvas.moved(self.ident,value)
         return super().itemChange(change,value)
 
@@ -98,8 +106,15 @@ def wire_path(a,b):
     path.cubicTo(a+c.QPointF(dx,0),b-c.QPointF(dx,0),b);return path
 
 class GraphScene(w.QGraphicsScene):
+    """Stable graph model and non-item temporary wire preview.
+
+    QGraphicsScene owns/deletes its C++ items. Keep transient drag state as
+    stable node/port identities and a value-type QPainterPath, never a borrowed
+    QGraphicsPathItem which can be invalidated by a native event or rebuild.
+    """
     def __init__(self,window):
-        super().__init__(window);self.window=window;self.items_by_id={};self.wires=[];self.pending=None;self.temp=None
+        super().__init__(window);self.window=window;self.items_by_id={};self.wires=[]
+        self.pending=None;self._preview_path=None;self._rebuilding=False
         self.setSceneRect(-5000,-5000,10000,10000)
         self.setBackgroundBrush(g.QColor("#19232e"))
     def drawBackground(self,painter,rect):
@@ -114,49 +129,125 @@ class GraphScene(w.QGraphicsScene):
             while y<rect.bottom():points.append(c.QPointF(x,y));y+=step
             x+=step
         if points:painter.drawPoints(g.QPolygonF(points))
+    def drawForeground(self,painter,rect):
+        super().drawForeground(painter,rect)
+        path=self._preview_path
+        if path is None:return
+        painter.save()
+        painter.setRenderHint(g.QPainter.Antialiasing,True)
+        painter.setPen(g.QPen(g.QColor("#b6dcf7"),2,c.Qt.DashLine, c.Qt.RoundCap))
+        painter.setBrush(c.Qt.NoBrush);painter.drawPath(path);painter.restore()
+    def _set_preview(self,path):
+        old=self._preview_path;self._preview_path=path
+        area=c.QRectF()
+        for value in (old,path):
+            if value is not None:
+                box=value.controlPointRect().adjusted(-4,-4,4,4)
+                area=box if area.isEmpty() else area.united(box)
+        if not area.isEmpty():self.update(area)
+    def clear(self):
+        # Invalidate bookkeeping before Qt destroys the owned items. No
+        # selection/move callback can subsequently access an old wrapper.
+        self.cancel_wire();self.items_by_id={};self.wires=[]
+        super().clear()
     def rebuild(self):
-        self.pending=None;self.temp=None;self.clear();self.items_by_id={};self.wires=[]
-        reg=self.window.registry()
-        for raw in self.window.nodes.values():
-            node=GraphNode(ModuleInstance.parse({k:raw[k] for k in ("id","ref","params")}),raw["x"],raw["y"])
-            item=NodeItem(self,node,reg.get(node.instance.ref),reg.dcc_label(node.instance.ref));self.addItem(item);self.items_by_id[node.id]=item
-        self.update_wires()
+        self._rebuilding=True
+        old_block=self.blockSignals(True)
+        try:
+            self.clear()
+            reg=self.window.registry()
+            for raw in self.window.nodes.values():
+                node=GraphNode(ModuleInstance.parse({k:raw[k] for k in ("id","ref","params")}),raw["x"],raw["y"])
+                item=NodeItem(self,node,reg.get(node.instance.ref),reg.dcc_label(node.instance.ref));self.addItem(item);self.items_by_id[node.id]=item
+            self.update_wires()
+        finally:
+            self._rebuilding=False;self.blockSignals(old_block)
+        if not old_block:self.selectionChanged.emit()
+    def _live_item(self,item):
+        return item is not None and _qt_valid(item) and item.scene() is self
+    def _port(self,ident,name,output):
+        node=self.items_by_id.get(ident)
+        if not self._live_item(node):return None
+        candidate=(node.outs if output else node.ins).get(name)
+        return candidate if self._live_item(candidate) else None
+    def _port_key(self,port):
+        if not self._live_item(port):return None
+        ident=port.node.ident;name=port.port.name
+        if self._port(ident,name,port.output) is not port:return None
+        return ident,name
     def update_wires(self):
-        for item in self.wires:self.removeItem(item)
-        self.wires=[]
+        old=self.wires;self.wires=[]
+        for item in old:
+            if self._live_item(item):self.removeItem(item)
         for raw in self.window.edges:
-            src=self.items_by_id[raw["source"]].outs[raw["output"]]
-            dst=self.items_by_id[raw["target"]].ins[raw["input"]]
-            item=self.addPath(wire_path(src.scenePos(),dst.scenePos()),g.QPen(g.QColor(COLORS.get(src.port.artifact,"#acacac")),2.2))
+            src=self._port(raw["source"],raw["output"],True)
+            dst=self._port(raw["target"],raw["input"],False)
+            if src is None or dst is None:continue
+            item=w.QGraphicsPathItem(wire_path(src.scenePos(),dst.scenePos()))
+            item.setPen(g.QPen(g.QColor(COLORS.get(src.port.artifact,"#acacac")),2.2))
             item.setZValue(-1);item.setFlag(w.QGraphicsItem.ItemIsSelectable,True)
-            item.setData(0,raw);self.wires.append(item)
+            item.setData(0,raw);self.addItem(item);self.wires.append(item)
     def moved(self,ident,pos):
+        if self._rebuilding:return
         if ident in self.window.nodes:
             self.window.nodes[ident]["x"]=pos.x();self.window.nodes[ident]["y"]=pos.y()
             for item in self.wires:
+                if not self._live_item(item):continue
                 edge=item.data(0)
                 if ident not in (edge["source"],edge["target"]):continue
-                src=self.items_by_id[edge["source"]].outs[edge["output"]];dst=self.items_by_id[edge["target"]].ins[edge["input"]]
-                item.setPath(wire_path(src.scenePos(),dst.scenePos()))
+                src=self._port(edge["source"],edge["output"],True)
+                dst=self._port(edge["target"],edge["input"],False)
+                if src is not None and dst is not None:item.setPath(wire_path(src.scenePos(),dst.scenePos()))
             self.window.queue_save()
     def begin_wire(self,port,pos):
-        self.cancel_wire();self.pending=port
-        self.temp=self.addPath(wire_path(port.scenePos(),pos),g.QPen(g.QColor("#b6dcf7"),2,c.Qt.DashLine))
+        self.cancel_wire()
+        key=self._port_key(port)
+        if key is None or not port.output:return
+        self.pending=key;self.move_wire(pos)
     def move_wire(self,pos):
-        if self.temp is not None:self.temp.setPath(wire_path(self.pending.scenePos(),pos))
+        if self.pending is None:return
+        src=self._port(*self.pending,True)
+        if src is None:self.cancel_wire();return
+        self._set_preview(wire_path(src.scenePos(),pos))
     def cancel_wire(self):
-        if self.temp is not None:self.removeItem(self.temp)
-        self.temp=None;self.pending=None
+        self.pending=None;self._set_preview(None)
+    def release_wire(self,port,pos):
+        # A late release belonging to a deleted/previous source must not
+        # create a wire or touch a new drag started in the meantime.
+        key=self._port_key(port)
+        if key is None or key!=self.pending:return
+        candidates=[i for i in self.items(pos) if isinstance(i,PortItem) and self._live_item(i) and not i.output]
+        if candidates:self.end_wire(candidates[0])
+        else:self.move_wire(pos)  # preserve click-to-connect
     def end_wire(self,port):
         if self.pending is None:return
-        raw=dict(source=self.pending.node.ident,output=self.pending.port.name,target=port.node.ident,input=port.port.name)
+        src=self._port(*self.pending,True);target=self._port_key(port)
+        if src is None or target is None or port.output:self.cancel_wire();return
+        source,output=self.pending
+        raw=dict(source=source,output=output,target=target[0],input=target[1])
         self.cancel_wire();self.window.connect_edge(raw)
 
 class GraphView(w.QGraphicsView):
+    def sizeHint(self):return c.QSize(480,320)
+    def minimumSizeHint(self):return c.QSize(80,72)
     def __init__(self,scene):
         super().__init__(scene);self.setAcceptDrops(True);self.setRenderHint(g.QPainter.Antialiasing);self.setFrameShape(w.QFrame.NoFrame)
         self.setDragMode(w.QGraphicsView.RubberBandDrag);self.setTransformationAnchor(w.QGraphicsView.AnchorUnderMouse)
         self.centerOn(350,200)
+    def keyPressEvent(self,event):
+        if event.key()==c.Qt.Key_Escape:
+            self.scene().cancel_wire();event.accept();return
+        super().keyPressEvent(event)
+    def hideEvent(self,event):
+        scene=self.scene()
+        if scene is not None and _qt_valid(scene):scene.cancel_wire()
+        super().hideEvent(event)
+    def mousePressEvent(self,event):
+        scene=self.scene()
+        if scene is not None and scene.pending is not None:
+            pos=event.position().toPoint() if hasattr(event,"position") else event.pos()
+            if self.itemAt(pos) is None:scene.cancel_wire()
+        super().mousePressEvent(event)
     def dragEnterEvent(self,event):
         if event.mimeData().hasFormat(MIME):event.acceptProposedAction()
         else:super().dragEnterEvent(event)
@@ -194,7 +285,7 @@ class GraphWindow(w.QWidget):
         self.saved_workflows=WorkflowLibrary(self.config,host_filter)
         self.setWindowTitle("Zgy Workflow Studio · "+("模块封装" if workspace_mode=="module" else "工作流编排"))
         if not embedded:self.resize(1180,760)
-        outer=w.QVBoxLayout(self);outer.setContentsMargins(0 if embedded else 9,0 if embedded else 8,0 if embedded else 9,0 if embedded else 8);outer.setSpacing(5)
+        outer=w.QVBoxLayout(self);outer.setSizeConstraint(w.QLayout.SetNoConstraint);outer.setContentsMargins(0 if embedded else 9,0 if embedded else 8,0 if embedded else 9,0 if embedded else 8);outer.setSpacing(5)
         top=w.QHBoxLayout();outer.addLayout(top);top.setSpacing(5)
         if not embedded:top.addWidget(label("节点画布","heading"))
         self.name=w.QLineEdit("新建模块" if workspace_mode=="module" else "新建工作流");top.addWidget(self.name,1)
@@ -239,7 +330,7 @@ class GraphWindow(w.QWidget):
         tools.setMenu(tools_menu);row.addWidget(tools)
         mid.content.addWidget(self.view,1)
         right=GlassCard("属性检查器");self.split.addWidget(right)
-        self.form_scroll=w.QScrollArea();self.form_scroll.setWidgetResizable(True);self.form_body=w.QWidget();self.form=w.QFormLayout(self.form_body);self.form.setFormAlignment(c.Qt.AlignTop|c.Qt.AlignLeft);self.form.setVerticalSpacing(6);self.form.setContentsMargins(3,3,3,3);self.form.setRowWrapPolicy(w.QFormLayout.WrapLongRows);self.form_scroll.setWidget(self.form_body);right.content.addWidget(self.form_scroll,2)
+        self.form_scroll=BoundedScrollArea(preferred=(240,220),minimum=(48,48));self.form_body=w.QWidget();self.form=w.QFormLayout(self.form_body);self.form.setFormAlignment(c.Qt.AlignTop|c.Qt.AlignLeft);self.form.setVerticalSpacing(6);self.form.setContentsMargins(3,3,3,3);self.form.setRowWrapPolicy(w.QFormLayout.WrapLongRows);self.form_scroll.setWidget(self.form_body);right.content.addWidget(self.form_scroll,2)
         self.advanced_toggle=button("高级 JSON",lambda:None);self.advanced_toggle.setCheckable(True);right.content.addWidget(self.advanced_toggle)
         self.props=w.QPlainTextEdit();self.props.setPlaceholderText("选择节点；参数 JSON 可编辑");self.props.setMaximumHeight(140);right.content.addWidget(self.props);self.props.hide()
         self.advanced_toggle.toggled.connect(self.props.setVisible)
