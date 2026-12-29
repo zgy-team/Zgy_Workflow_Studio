@@ -63,7 +63,7 @@ def compile_graph(graph):
                     raise PlanError("Start frame exceeds end frame")
                 values[(ident,spec.outputs[0].name)]=(origin,inst)
                 plan_nodes.append(PlannedNode((ident,),inst.ref,spec.label,spec.executor))
-            elif spec.executor=="export.cli":
+            elif spec.executor in {"export.cli","capture.cli"}:
                 branch=[scene]+[connected[k][1] for k in ("OutputLocation","Selection","FrameRange") if k in connected]+[inst]
                 wf=Workflow.parse(dict(schema=1,name=g.name,steps=[s.document() for s in branch],composites=[]))
                 plan=compile_workflow(wf)

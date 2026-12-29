@@ -122,15 +122,15 @@ def compile_workflow(workflow):
                     if p["frames"] is not None and p["frames"][0]>p["frames"][1]:
                         raise ValidationError("Start frame exceeds end frame")
                     ctx.frames=copy.deepcopy(p["frames"])
-                elif spec.executor=="export.cli":
+                elif spec.executor in {"export.cli","capture.cli"}:
                     if ctx.output_dir is None:
                         raise ValidationError("Add Output Location before export")
                     draft=new_draft(ctx.host)
                     draft.update(source=str(ctx.source.path),output_dir=str(ctx.output_dir),
                                  name=p["name"] or ctx.name+spec.suffix,
-                                 formats=[spec.format_id]+(["zip"] if p["zip"] else []),
-                                 targets=copy.deepcopy(ctx.targets or []),frames=copy.deepcopy(ctx.frames),
-                                 options=copy.deepcopy(p["options"]))
+                                 formats=[spec.format_id]+(["zip"] if p.get("zip") else []),
+                                 targets=copy.deepcopy(ctx.targets or []) if spec.executor=="export.cli" else [],frames=copy.deepcopy(ctx.frames),
+                                 options=copy.deepcopy(p["options"]) if spec.executor=="export.cli" else dict(capture_camera=p["camera"],capture_width=p["width"],capture_height=p["height"],capture_fps=p["fps"]))
                     preview=preflight(draft)
                     identity=ctx.source
                     artifacts=tuple(ArtifactRef(suffixes.get(path.suffix.lower(),"FileSet"),path)

@@ -129,4 +129,14 @@ def builtins():
                          for param in original.parameters)
             separate.append(replace(original,module_id="builtin."+host+"."+original.module_id[len("builtin."):],
                                     hosts=(host,),parameters=params))
-    return {spec.ref:spec for spec in specs+separate}
+    capture=[]
+    for host in hosts:
+        capture.append(M("builtin."+host+".capture.camera-preview",VERSION,"相机预览 / PNG ZIP",
+                         "独立后台指定相机逐帧渲染；非交互视口拍屏。",
+                         "媒体",(host,),(scene,output,I("timeline","FrameRange")), (I("sequence","FileSet"),),
+                         (P("name","string","输出名称","",parameterize=True),
+                          P("camera","string","相机名称","",parameterize=True),
+                          P("width","integer","宽度",320),P("height","integer","高度",180),
+                          P("fps","integer","播放 FPS",24)),
+                         "capture.cli",("scene.read","host.process","artifact.write"),True,"camera-preview","_camera"))
+    return {spec.ref:spec for spec in specs+separate+capture}

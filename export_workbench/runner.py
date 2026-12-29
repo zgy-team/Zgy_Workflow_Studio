@@ -59,7 +59,12 @@ def capabilities(host=None):
     adapters = registry()
     if host and host not in adapters:
         raise ValidationError("Unknown host: " + str(host))
-    return [asdict(a.capabilities) for key, a in adapters.items() if not host or key == host]
+    from .capture import OPTIONS,FORMAT
+    records=[]
+    for key,a in adapters.items():
+        if host and key!=host:continue
+        cap=asdict(a.capabilities);cap["formats"]+= (FORMAT,);cap["options"]+=tuple(asdict(p) for p in OPTIONS);records.append(cap)
+    return records
 
 
 def plan(job, adapters=None):
@@ -67,6 +72,10 @@ def plan(job, adapters=None):
         raise TypeError("Expected Job")
     adapters = registry() if adapters is None else adapters
     adapter = adapters.get(job.host)
+    if adapter is not None and "camera-preview" in job.formats:
+        from .capture import CaptureAdapter
+        if job.formats!=("camera-preview",):raise ValidationError("Camera preview must be an independent job")
+        adapter=CaptureAdapter(job.host,adapter.capabilities.scene_extensions)
     if adapter is None:
         raise ValidationError("Unsupported host: " + job.host)
     adapter.validate(job)
