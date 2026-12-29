@@ -1,0 +1,4053 @@
+{
+  "schema": 1,
+  "productVersion": "0.1.27-dev",
+  "modules": [
+    {
+      "ref": "builtin.scene.source@1.0.0",
+      "label": "打开源场景",
+      "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
+      "category": "上下文",
+      "hosts": [
+        "maya",
+        "blender"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "host",
+          "kind": "host",
+          "label": "宿主",
+          "default": "maya",
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "source",
+          "kind": "source",
+          "label": "源场景",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.context.output@1.0.0",
+      "label": "输出位置",
+      "description": "配置已有目录与输出基名。",
+      "category": "上下文",
+      "hosts": [
+        "maya",
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "directory",
+          "kind": "directory",
+          "label": "输出目录",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "基名",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.context.selection@1.0.0",
+      "label": "选取对象",
+      "description": "精确名单，每行一个对象；不自动导出全场景。",
+      "category": "上下文",
+      "hosts": [
+        "maya",
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "targets",
+          "kind": "strings",
+          "label": "对象名单",
+          "default": [],
+          "description": "",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.context.frames@1.0.0",
+      "label": "时间范围",
+      "description": "手动闭区间；空值表示源场景时间轴。",
+      "category": "上下文",
+      "hosts": [
+        "maya",
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "frames",
+          "kind": "frames",
+          "label": "帧范围",
+          "default": null,
+          "description": "",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.export.abc@1.0.0",
+      "label": "Alembic / ABC",
+      "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
+      "category": "导出",
+      "hosts": [
+        "maya",
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "GeometryCache",
+          "required": true
+        },
+        {
+          "name": "attached",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时打包本节点",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.export.fbx@1.0.0",
+      "label": "动画 FBX",
+      "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
+      "category": "导出",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "FBX",
+          "required": true
+        },
+        {
+          "name": "attached",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时打包本节点",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.export.hair-fbx@1.0.0",
+      "label": "Hair Ctrl / FBX",
+      "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
+      "category": "导出",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": false
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "FBX",
+          "required": true
+        },
+        {
+          "name": "attached",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时打包本节点",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.export.csv@1.0.0",
+      "label": "逐帧 CSV",
+      "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
+      "category": "导出",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": false
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "CSV",
+          "required": true
+        },
+        {
+          "name": "attached",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时打包本节点",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.scene.reference-swap@1.0.0",
+      "label": "替换引用",
+      "description": "规划：需同宿主 worker 或私有场景快照，当前请使用原 Maya 界面。",
+      "category": "制作",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.scene.bake@1.0.0",
+      "label": "烘焙 / 预处理",
+      "description": "规划：独立场景快照和控制器处理能力。",
+      "category": "制作",
+      "hosts": [
+        "maya",
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.capture.playblast@1.0.0",
+      "label": "拍屏 / Playblast",
+      "description": "规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。",
+      "category": "制作",
+      "hosts": [
+        "maya",
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "artifact": "Video",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.inspect.scene@1.0.0",
+      "label": "场景检查",
+      "description": "规划：节点、绑定与时间轴检查报告。",
+      "category": "制作",
+      "hosts": [
+        "maya",
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.media.transcode@1.0.0",
+      "label": "视频转码",
+      "description": "规划：对流程生成的视频进行独立媒体处理。",
+      "category": "后处理",
+      "hosts": [
+        "maya",
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "video",
+          "artifact": "Video",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "artifact": "Video",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.files.organize@1.0.0",
+      "label": "文件整理",
+      "description": "规划：基于前序产物的受控命名与组织。",
+      "category": "后处理",
+      "hosts": [
+        "maya",
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "artifacts",
+          "artifact": "FileSet",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "artifacts",
+          "artifact": "FileSet",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.archive.zip@1.0.0",
+      "label": "组合 ZIP",
+      "description": "规划：打包已生成产物，不重复执行导出。",
+      "category": "后处理",
+      "hosts": [
+        "maya",
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "artifacts",
+          "artifact": "FileSet",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "archive",
+          "artifact": "FileSet",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.maya.scene.source@1.0.0",
+      "label": "打开源场景",
+      "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
+      "category": "上下文",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "host",
+          "kind": "host",
+          "label": "宿主",
+          "default": "maya",
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "source",
+          "kind": "source",
+          "label": "源场景",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.scene.source@1.0.0",
+      "label": "打开源场景",
+      "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
+      "category": "上下文",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "host",
+          "kind": "host",
+          "label": "宿主",
+          "default": "blender",
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "source",
+          "kind": "source",
+          "label": "源场景",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.context.selection@1.0.0",
+      "label": "选取对象",
+      "description": "精确名单，每行一个对象；不自动导出全场景。",
+      "category": "上下文",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "targets",
+          "kind": "strings",
+          "label": "对象名单",
+          "default": [],
+          "description": "",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.context.selection@1.0.0",
+      "label": "选取对象",
+      "description": "精确名单，每行一个对象；不自动导出全场景。",
+      "category": "上下文",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "targets",
+          "kind": "strings",
+          "label": "对象名单",
+          "default": [],
+          "description": "",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.context.frames@1.0.0",
+      "label": "时间范围",
+      "description": "手动闭区间；空值表示源场景时间轴。",
+      "category": "上下文",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "frames",
+          "kind": "frames",
+          "label": "帧范围",
+          "default": null,
+          "description": "",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.context.frames@1.0.0",
+      "label": "时间范围",
+      "description": "手动闭区间；空值表示源场景时间轴。",
+      "category": "上下文",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "frames",
+          "kind": "frames",
+          "label": "帧范围",
+          "default": null,
+          "description": "",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.export.abc@1.0.0",
+      "label": "Alembic / ABC",
+      "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
+      "category": "导出",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "GeometryCache",
+          "required": true
+        },
+        {
+          "name": "attached",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时打包本节点",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.export.abc@1.0.0",
+      "label": "Alembic / ABC",
+      "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
+      "category": "导出",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "GeometryCache",
+          "required": true
+        },
+        {
+          "name": "attached",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时打包本节点",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.export.fbx@1.0.0",
+      "label": "动画 FBX",
+      "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
+      "category": "导出",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "FBX",
+          "required": true
+        },
+        {
+          "name": "attached",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时打包本节点",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.export.hair-fbx@1.0.0",
+      "label": "Hair Ctrl / FBX",
+      "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
+      "category": "导出",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": false
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "FBX",
+          "required": true
+        },
+        {
+          "name": "attached",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时打包本节点",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.export.csv@1.0.0",
+      "label": "逐帧 CSV",
+      "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
+      "category": "导出",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": false
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "CSV",
+          "required": true
+        },
+        {
+          "name": "attached",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时打包本节点",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.scene.reference-swap@1.0.0",
+      "label": "替换引用",
+      "description": "规划：需同宿主 worker 或私有场景快照，当前请使用原 Maya 界面。",
+      "category": "制作",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.maya.scene.bake@1.0.0",
+      "label": "烘焙 / 预处理",
+      "description": "规划：独立场景快照和控制器处理能力。",
+      "category": "制作",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.blender.scene.bake@1.0.0",
+      "label": "烘焙 / 预处理",
+      "description": "规划：独立场景快照和控制器处理能力。",
+      "category": "制作",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.maya.capture.playblast@1.0.0",
+      "label": "拍屏 / Playblast",
+      "description": "规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。",
+      "category": "制作",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "artifact": "Video",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.blender.capture.playblast@1.0.0",
+      "label": "拍屏 / Playblast",
+      "description": "规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。",
+      "category": "制作",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "artifact": "Video",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.maya.inspect.scene@1.0.0",
+      "label": "场景检查",
+      "description": "规划：节点、绑定与时间轴检查报告。",
+      "category": "制作",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.blender.inspect.scene@1.0.0",
+      "label": "场景检查",
+      "description": "规划：节点、绑定与时间轴检查报告。",
+      "category": "制作",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": []
+    },
+    {
+      "ref": "builtin.maya.capture.camera-preview@1.0.0",
+      "label": "镜头预览 / PNG · MP4",
+      "description": "独立后台指定相机逐帧渲染，可选 MP4；非交互视口拍屏。",
+      "category": "媒体",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sequence",
+          "artifact": "FileSet",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "输出名称",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "camera",
+          "kind": "string",
+          "label": "相机名称",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "width",
+          "kind": "integer",
+          "label": "宽度",
+          "default": 1280,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "height",
+          "kind": "integer",
+          "label": "高度",
+          "default": 720,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "fps",
+          "kind": "integer",
+          "label": "播放 FPS",
+          "default": 0,
+          "description": "0 跟随源场景；指定其他整数为播放速率。",
+          "parameterize": false
+        },
+        {
+          "key": "mp4",
+          "kind": "boolean",
+          "label": "同时生成 MP4",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "ffmpeg",
+          "kind": "string",
+          "label": "FFmpeg 路径",
+          "default": "",
+          "description": "留空使用系统 PATH。",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.capture.camera-preview@1.0.0",
+      "label": "镜头预览 / PNG · MP4",
+      "description": "独立后台指定相机逐帧渲染，可选 MP4；非交互视口拍屏。",
+      "category": "媒体",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sequence",
+          "artifact": "FileSet",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "输出名称",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "camera",
+          "kind": "string",
+          "label": "相机名称",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "width",
+          "kind": "integer",
+          "label": "宽度",
+          "default": 1280,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "height",
+          "kind": "integer",
+          "label": "高度",
+          "default": 720,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "fps",
+          "kind": "integer",
+          "label": "播放 FPS",
+          "default": 0,
+          "description": "0 跟随源场景；指定其他整数为播放速率。",
+          "parameterize": false
+        },
+        {
+          "key": "mp4",
+          "kind": "boolean",
+          "label": "同时生成 MP4",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "ffmpeg",
+          "kind": "string",
+          "label": "FFmpeg 路径",
+          "default": "",
+          "description": "留空使用系统 PATH。",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.scene.reference-swap@1.1.0",
+      "label": "替换引用 · Rig",
+      "description": "仅在独立后台 Maya 内存场景中替换指定顶层引用；保留命名空间及动画编辑，后续只能导出。精确校验源 Rig 和渲染 Rig。",
+      "category": "制作",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "node",
+          "kind": "string",
+          "label": "引用节点",
+          "default": "",
+          "description": "源角色的顶层 reference node，如 actorRN",
+          "parameterize": true
+        },
+        {
+          "key": "source",
+          "kind": "source",
+          "label": "动画 Rig 原文件",
+          "default": "",
+          "description": "源引用的完整绝对 .ma/.mb 路径",
+          "parameterize": true
+        },
+        {
+          "key": "namespace",
+          "kind": "string",
+          "label": "命名空间",
+          "default": "",
+          "description": "精确命名空间，如 :actor",
+          "parameterize": true
+        },
+        {
+          "key": "path",
+          "kind": "source",
+          "label": "替换为渲染 Rig",
+          "default": "",
+          "description": "目标 Maya .ma/.mb 文件，不能是源场景或动画 Rig",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.export.fbx@1.0.0",
+      "label": "场景 FBX",
+      "description": "后台完整场景 FBX，使用源场景时间范围或显式帧范围；不烘焙 Hair 控制器，不修改源文件。",
+      "category": "导出",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "FBX",
+          "required": true
+        },
+        {
+          "name": "attached",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时打包本节点",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.export.selection-fbx@1.0.0",
+      "label": "选中对象 FBX",
+      "description": "后台选中对象 FBX，严格核对完整 DAG 名称；FBX 可能保留必要子层级和依赖。原场景不修改。",
+      "category": "导出",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "FBX",
+          "required": true
+        },
+        {
+          "name": "attached",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时打包本节点",
+          "default": false,
+          "description": "",
+          "parameterize": false
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.inspect.scene@1.1.0",
+      "label": "场景检查报告",
+      "description": "独立后台读取已保存场景，输出 FPS、时间范围、对象/相机与绑定概要 JSON；不修改或保存源场景。",
+      "category": "制作",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.inspect.scene@1.1.0",
+      "label": "场景检查报告",
+      "description": "独立后台读取已保存场景，输出 FPS、时间范围、对象/相机与绑定概要 JSON；不修改或保存源场景。",
+      "category": "制作",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.export.obj-snapshot@1.0.0",
+      "label": "指定帧 OBJ",
+      "description": "精确网格对象，在明确的一帧导出已求值的 OBJ（仅网格、UV、法线，无材质文件）。不修改源场景。",
+      "category": "导出",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "FileSet",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.inspect.timing@1.0.0",
+      "label": "动画范围检查",
+      "description": "报告已保存播放范围、FPS、可选目标区间与动画数据范围。Maya 时间驱动动画曲线（含引用），不等于实际求值动画。",
+      "category": "制作",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.export.obj-snapshot@1.0.0",
+      "label": "指定帧 OBJ",
+      "description": "精确网格对象，在明确的一帧导出已求值的 OBJ（仅网格、UV、法线，无材质文件）。不修改源场景。",
+      "category": "导出",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "FileSet",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.inspect.timing@1.0.0",
+      "label": "动画范围检查",
+      "description": "报告已保存播放范围、FPS、可选目标区间与动画数据范围。Blender Action 局部关键帧范围，不等于 NLA 重映射后的场景时间。",
+      "category": "制作",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.maya.inspect.transform@1.0.0",
+      "label": "对象变换采样",
+      "description": "按帧读取指定对象的变换通道及求值世界矩阵，输出 JSON，不修改场景。最多 20000 对象帧。",
+      "category": "制作",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.inspect.transform@1.0.0",
+      "label": "对象变换采样",
+      "description": "按帧读取指定对象的变换通道及求值世界矩阵，输出 JSON，不修改场景。最多 20000 对象帧。",
+      "category": "制作",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        },
+        {
+          "name": "timeline",
+          "artifact": "FrameRange",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "zgy.sample.maya.animation-delivery@1.0.0",
+      "label": "动画交付 · FBX + 动画范围报告",
+      "description": "完整场景 FBX 和动画范围检查共享时间及输出位置；适用于动画交付前核对。",
+      "category": "组合",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "fbx_file",
+          "artifact": "FBX",
+          "required": true
+        },
+        {
+          "name": "fbx_files",
+          "artifact": "FileSet",
+          "required": false
+        },
+        {
+          "name": "timing_report",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "directory",
+          "kind": "directory",
+          "label": "输出目录",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "basename",
+          "kind": "string",
+          "label": "输出文件名前缀",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "frames",
+          "kind": "frames",
+          "label": "时间范围",
+          "default": null,
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时生成 ZIP（仅后台）",
+          "default": false,
+          "description": "各文件导出任务额外生成独立 ZIP；当前场景模式请保持关闭。",
+          "parameterize": true
+        },
+        {
+          "key": "fbx_name",
+          "kind": "string",
+          "label": "FBX · 自定义文件名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "fbx_options",
+          "kind": "options",
+          "label": "FBX · 高级宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        },
+        {
+          "key": "timing_name",
+          "kind": "string",
+          "label": "动画范围报告 · 自定义文件名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "timing_options",
+          "kind": "options",
+          "label": "动画范围报告 · 高级宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "zgy.sample.maya.exact-cache@1.0.0",
+      "label": "精确缓存 · ABC + 场景报告",
+      "description": "只导出清单中的精确几何模型，并同时输出场景信息报告。不会自动递归选入其他模型。",
+      "category": "组合",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scene_report",
+          "artifact": "Report",
+          "required": true
+        },
+        {
+          "name": "abc_file",
+          "artifact": "GeometryCache",
+          "required": true
+        },
+        {
+          "name": "abc_files",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "directory",
+          "kind": "directory",
+          "label": "输出目录",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "basename",
+          "kind": "string",
+          "label": "输出文件名前缀",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "targets",
+          "kind": "strings",
+          "label": "精确对象清单",
+          "default": [],
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "frames",
+          "kind": "frames",
+          "label": "时间范围",
+          "default": null,
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时生成 ZIP（仅后台）",
+          "default": false,
+          "description": "各文件导出任务额外生成独立 ZIP；当前场景模式请保持关闭。",
+          "parameterize": true
+        },
+        {
+          "key": "abc_name",
+          "kind": "string",
+          "label": "ABC · 自定义文件名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "abc_options",
+          "kind": "options",
+          "label": "ABC · 高级宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        },
+        {
+          "key": "scene_name",
+          "kind": "string",
+          "label": "场景报告 · 自定义文件名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "scene_options",
+          "kind": "options",
+          "label": "场景报告 · 高级宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "zgy.sample.maya.hair-data@1.0.0",
+      "label": "Hair 数据交付 · FBX + CSV",
+      "description": "生成 Hair 控制器 FBX 与逐帧属性 CSV；分别设置约束目标、控制器清单和 CSV 源节点。仅后台执行。",
+      "category": "组合",
+      "hosts": [
+        "maya"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "hair_file",
+          "artifact": "FBX",
+          "required": true
+        },
+        {
+          "name": "hair_files",
+          "artifact": "FileSet",
+          "required": false
+        },
+        {
+          "name": "csv_file",
+          "artifact": "CSV",
+          "required": true
+        },
+        {
+          "name": "csv_files",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "directory",
+          "kind": "directory",
+          "label": "输出目录",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "basename",
+          "kind": "string",
+          "label": "输出文件名前缀",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "frames",
+          "kind": "frames",
+          "label": "时间范围",
+          "default": null,
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时生成 ZIP（仅后台）",
+          "default": false,
+          "description": "各文件导出任务额外生成独立 ZIP；当前场景模式请保持关闭。",
+          "parameterize": true
+        },
+        {
+          "key": "csv_name",
+          "kind": "string",
+          "label": "CSV · 自定义文件名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "csv_options",
+          "kind": "options",
+          "label": "CSV · 高级宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        },
+        {
+          "key": "hair_name",
+          "kind": "string",
+          "label": "Hair FBX · 自定义文件名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "hair_options",
+          "kind": "options",
+          "label": "Hair FBX · 高级宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "zgy.sample.blender.geometry-delivery@1.0.0",
+      "label": "选中对象交付 · ABC + FBX",
+      "description": "同一精确对象清单与动画范围，同时导出 Alembic 缓存和动画 FBX。",
+      "category": "组合",
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "abc_file",
+          "artifact": "GeometryCache",
+          "required": true
+        },
+        {
+          "name": "abc_files",
+          "artifact": "FileSet",
+          "required": false
+        },
+        {
+          "name": "fbx_file",
+          "artifact": "FBX",
+          "required": true
+        },
+        {
+          "name": "fbx_files",
+          "artifact": "FileSet",
+          "required": false
+        }
+      ],
+      "parameters": [
+        {
+          "key": "directory",
+          "kind": "directory",
+          "label": "输出目录",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "basename",
+          "kind": "string",
+          "label": "输出文件名前缀",
+          "default": "",
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "targets",
+          "kind": "strings",
+          "label": "精确对象清单",
+          "default": [],
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "frames",
+          "kind": "frames",
+          "label": "时间范围",
+          "default": null,
+          "description": "",
+          "parameterize": true
+        },
+        {
+          "key": "zip",
+          "kind": "boolean",
+          "label": "同时生成 ZIP（仅后台）",
+          "default": false,
+          "description": "各文件导出任务额外生成独立 ZIP；当前场景模式请保持关闭。",
+          "parameterize": true
+        },
+        {
+          "key": "abc_name",
+          "kind": "string",
+          "label": "ABC · 自定义文件名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "abc_options",
+          "kind": "options",
+          "label": "ABC · 高级宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        },
+        {
+          "key": "fbx_name",
+          "kind": "string",
+          "label": "FBX · 自定义文件名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "fbx_options",
+          "kind": "options",
+          "label": "FBX · 高级宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    }
+  ],
+  "templates": [
+    {
+      "id": "maya-fbx",
+      "host": "maya",
+      "name": "场景导出 FBX",
+      "description": "完整已保存 Maya 场景 → 动画 FBX；保留源文件，独立后台执行。",
+      "format_id": "fbx",
+      "selection": false,
+      "version": "1.0.0",
+      "nodes": 4,
+      "edges": 5,
+      "graph": {
+        "schema": 2,
+        "name": "场景导出 FBX",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.maya.scene.source@1.0.0",
+            "params": {
+              "host": "maya",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.maya.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "result",
+            "ref": "builtin.maya.export.fbx@1.0.0",
+            "params": {
+              "name": "",
+              "zip": false,
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "maya-camera",
+      "host": "maya",
+      "name": "镜头拍屏",
+      "description": "使用指定相机和有限帧范围，后台 OGS 镜头预览 PNG ZIP，可选 MP4；不是交互式桌面拍屏。",
+      "format_id": "camera-preview",
+      "selection": false,
+      "version": "1.0.0",
+      "nodes": 4,
+      "edges": 5,
+      "graph": {
+        "schema": 2,
+        "name": "镜头拍屏",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.maya.scene.source@1.0.0",
+            "params": {
+              "host": "maya",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.maya.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "result",
+            "ref": "builtin.maya.capture.camera-preview@1.0.0",
+            "params": {
+              "name": "",
+              "camera": "",
+              "width": 1280,
+              "height": 720,
+              "fps": 0,
+              "mp4": false,
+              "ffmpeg": ""
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "maya-abc",
+      "host": "maya",
+      "name": "精确模型导出 ABC",
+      "description": "指定模型清单与时间范围，独立导出 Alembic。",
+      "format_id": "abc",
+      "selection": true,
+      "version": "1.0.0",
+      "nodes": 5,
+      "edges": 7,
+      "graph": {
+        "schema": 2,
+        "name": "精确模型导出 ABC",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.maya.scene.source@1.0.0",
+            "params": {
+              "host": "maya",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.maya.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "selection",
+            "ref": "builtin.maya.context.selection@1.0.0",
+            "params": {
+              "targets": []
+            },
+            "x": 310,
+            "y": 320
+          },
+          {
+            "id": "result",
+            "ref": "builtin.maya.export.abc@1.0.0",
+            "params": {
+              "name": "",
+              "zip": false,
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "selection",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          },
+          {
+            "source": "selection",
+            "output": "selection",
+            "target": "result",
+            "input": "selection"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "blender-fbx",
+      "host": "blender",
+      "name": "选中对象导出 FBX",
+      "description": "指定 Blender 对象和帧范围，后台动画 FBX。",
+      "format_id": "fbx",
+      "selection": true,
+      "version": "1.0.0",
+      "nodes": 5,
+      "edges": 7,
+      "graph": {
+        "schema": 2,
+        "name": "选中对象导出 FBX",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.blender.scene.source@1.0.0",
+            "params": {
+              "host": "blender",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.blender.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "selection",
+            "ref": "builtin.blender.context.selection@1.0.0",
+            "params": {
+              "targets": []
+            },
+            "x": 310,
+            "y": 320
+          },
+          {
+            "id": "result",
+            "ref": "builtin.blender.export.fbx@1.0.0",
+            "params": {
+              "name": "",
+              "zip": false,
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "selection",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          },
+          {
+            "source": "selection",
+            "output": "selection",
+            "target": "result",
+            "input": "selection"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "blender-camera",
+      "host": "blender",
+      "name": "镜头拍屏",
+      "description": "指定相机与有限帧范围，后台 Workbench PNG ZIP，可选 MP4。",
+      "format_id": "camera-preview",
+      "selection": false,
+      "version": "1.0.0",
+      "nodes": 4,
+      "edges": 5,
+      "graph": {
+        "schema": 2,
+        "name": "镜头拍屏",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.blender.scene.source@1.0.0",
+            "params": {
+              "host": "blender",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.blender.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "result",
+            "ref": "builtin.blender.capture.camera-preview@1.0.0",
+            "params": {
+              "name": "",
+              "camera": "",
+              "width": 1280,
+              "height": 720,
+              "fps": 0,
+              "mp4": false,
+              "ffmpeg": ""
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "blender-abc",
+      "host": "blender",
+      "name": "选中对象导出 ABC",
+      "description": "指定 Blender 对象及时间范围，后台 Alembic。",
+      "format_id": "abc",
+      "selection": true,
+      "version": "1.0.0",
+      "nodes": 5,
+      "edges": 7,
+      "graph": {
+        "schema": 2,
+        "name": "选中对象导出 ABC",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.blender.scene.source@1.0.0",
+            "params": {
+              "host": "blender",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.blender.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "selection",
+            "ref": "builtin.blender.context.selection@1.0.0",
+            "params": {
+              "targets": []
+            },
+            "x": 310,
+            "y": 320
+          },
+          {
+            "id": "result",
+            "ref": "builtin.blender.export.abc@1.0.0",
+            "params": {
+              "name": "",
+              "zip": false,
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "selection",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          },
+          {
+            "source": "selection",
+            "output": "selection",
+            "target": "result",
+            "input": "selection"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "maya-obj",
+      "host": "maya",
+      "name": "指定帧导出 OBJ",
+      "description": "精确选择网格，明确起止为同一帧，仅导出 OBJ 几何。",
+      "format_id": "obj-snapshot",
+      "selection": true,
+      "version": "1.0.0",
+      "nodes": 5,
+      "edges": 7,
+      "graph": {
+        "schema": 2,
+        "name": "指定帧导出 OBJ",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.maya.scene.source@1.0.0",
+            "params": {
+              "host": "maya",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.maya.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "selection",
+            "ref": "builtin.maya.context.selection@1.0.0",
+            "params": {
+              "targets": []
+            },
+            "x": 310,
+            "y": 320
+          },
+          {
+            "id": "result",
+            "ref": "builtin.maya.export.obj-snapshot@1.0.0",
+            "params": {
+              "name": "",
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "selection",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          },
+          {
+            "source": "selection",
+            "output": "selection",
+            "target": "result",
+            "input": "selection"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "maya-timing",
+      "host": "maya",
+      "name": "动画范围检查",
+      "description": "检查播放范围、FPS 与关键帧数据范围，不修改源场景。",
+      "format_id": "timing-report",
+      "selection": false,
+      "version": "1.0.0",
+      "nodes": 4,
+      "edges": 5,
+      "graph": {
+        "schema": 2,
+        "name": "动画范围检查",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.maya.scene.source@1.0.0",
+            "params": {
+              "host": "maya",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.maya.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "result",
+            "ref": "builtin.maya.inspect.timing@1.0.0",
+            "params": {
+              "name": "",
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "maya-report",
+      "host": "maya",
+      "name": "场景检查报告",
+      "description": "输出场景对象、相机、时间轴与绑定概要。",
+      "format_id": "scene-report",
+      "selection": false,
+      "version": "1.0.0",
+      "nodes": 3,
+      "edges": 3,
+      "graph": {
+        "schema": 2,
+        "name": "场景检查报告",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.maya.scene.source@1.0.0",
+            "params": {
+              "host": "maya",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "result",
+            "ref": "builtin.maya.inspect.scene@1.1.0",
+            "params": {
+              "name": "",
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "maya-selection-fbx",
+      "host": "maya",
+      "name": "选中对象导出 FBX",
+      "description": "精确选择对象，后台导出 FBX 动画。",
+      "format_id": "selection-fbx",
+      "selection": true,
+      "version": "1.0.0",
+      "nodes": 5,
+      "edges": 7,
+      "graph": {
+        "schema": 2,
+        "name": "选中对象导出 FBX",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.maya.scene.source@1.0.0",
+            "params": {
+              "host": "maya",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.maya.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "selection",
+            "ref": "builtin.maya.context.selection@1.0.0",
+            "params": {
+              "targets": []
+            },
+            "x": 310,
+            "y": 320
+          },
+          {
+            "id": "result",
+            "ref": "builtin.maya.export.selection-fbx@1.0.0",
+            "params": {
+              "name": "",
+              "zip": false,
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "selection",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          },
+          {
+            "source": "selection",
+            "output": "selection",
+            "target": "result",
+            "input": "selection"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "blender-obj",
+      "host": "blender",
+      "name": "指定帧导出 OBJ",
+      "description": "精确选择网格，明确起止为同一帧，仅导出 OBJ 几何。",
+      "format_id": "obj-snapshot",
+      "selection": true,
+      "version": "1.0.0",
+      "nodes": 5,
+      "edges": 7,
+      "graph": {
+        "schema": 2,
+        "name": "指定帧导出 OBJ",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.blender.scene.source@1.0.0",
+            "params": {
+              "host": "blender",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.blender.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "selection",
+            "ref": "builtin.blender.context.selection@1.0.0",
+            "params": {
+              "targets": []
+            },
+            "x": 310,
+            "y": 320
+          },
+          {
+            "id": "result",
+            "ref": "builtin.blender.export.obj-snapshot@1.0.0",
+            "params": {
+              "name": "",
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "selection",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          },
+          {
+            "source": "selection",
+            "output": "selection",
+            "target": "result",
+            "input": "selection"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "blender-timing",
+      "host": "blender",
+      "name": "动画范围检查",
+      "description": "检查播放范围、FPS 与关键帧数据范围，不修改源场景。",
+      "format_id": "timing-report",
+      "selection": false,
+      "version": "1.0.0",
+      "nodes": 4,
+      "edges": 5,
+      "graph": {
+        "schema": 2,
+        "name": "动画范围检查",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.blender.scene.source@1.0.0",
+            "params": {
+              "host": "blender",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.blender.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "result",
+            "ref": "builtin.blender.inspect.timing@1.0.0",
+            "params": {
+              "name": "",
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "blender-report",
+      "host": "blender",
+      "name": "场景检查报告",
+      "description": "输出场景对象、相机、时间轴与绑定概要。",
+      "format_id": "scene-report",
+      "selection": false,
+      "version": "1.0.0",
+      "nodes": 3,
+      "edges": 3,
+      "graph": {
+        "schema": 2,
+        "name": "场景检查报告",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.blender.scene.source@1.0.0",
+            "params": {
+              "host": "blender",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "result",
+            "ref": "builtin.blender.inspect.scene@1.1.0",
+            "params": {
+              "name": "",
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "maya-transforms",
+      "host": "maya",
+      "name": "对象变换采样",
+      "description": "读取指定对象逐帧 TRS 与世界矩阵，输出 JSON。",
+      "format_id": "transform-report",
+      "selection": true,
+      "version": "1.0.0",
+      "nodes": 5,
+      "edges": 7,
+      "graph": {
+        "schema": 2,
+        "name": "对象变换采样",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.maya.scene.source@1.0.0",
+            "params": {
+              "host": "maya",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.maya.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "selection",
+            "ref": "builtin.maya.context.selection@1.0.0",
+            "params": {
+              "targets": []
+            },
+            "x": 310,
+            "y": 320
+          },
+          {
+            "id": "result",
+            "ref": "builtin.maya.inspect.transform@1.0.0",
+            "params": {
+              "name": "",
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "selection",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          },
+          {
+            "source": "selection",
+            "output": "selection",
+            "target": "result",
+            "input": "selection"
+          }
+        ],
+        "composites": []
+      }
+    },
+    {
+      "id": "blender-transforms",
+      "host": "blender",
+      "name": "对象变换采样",
+      "description": "读取指定对象逐帧 TRS 与世界矩阵，输出 JSON。",
+      "format_id": "transform-report",
+      "selection": true,
+      "version": "1.0.0",
+      "nodes": 5,
+      "edges": 7,
+      "graph": {
+        "schema": 2,
+        "name": "对象变换采样",
+        "nodes": [
+          {
+            "id": "source",
+            "ref": "builtin.blender.scene.source@1.0.0",
+            "params": {
+              "host": "blender",
+              "source": ""
+            },
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": "output",
+            "ref": "builtin.context.output@1.0.0",
+            "params": {
+              "directory": "",
+              "name": ""
+            },
+            "x": 310,
+            "y": 0
+          },
+          {
+            "id": "frames",
+            "ref": "builtin.blender.context.frames@1.0.0",
+            "params": {
+              "frames": null
+            },
+            "x": 310,
+            "y": 160
+          },
+          {
+            "id": "selection",
+            "ref": "builtin.blender.context.selection@1.0.0",
+            "params": {
+              "targets": []
+            },
+            "x": 310,
+            "y": 320
+          },
+          {
+            "id": "result",
+            "ref": "builtin.blender.inspect.transform@1.0.0",
+            "params": {
+              "name": "",
+              "options": {}
+            },
+            "x": 630,
+            "y": 80
+          }
+        ],
+        "edges": [
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "output",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "frames",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "selection",
+            "input": "scene"
+          },
+          {
+            "source": "source",
+            "output": "scene",
+            "target": "result",
+            "input": "scene"
+          },
+          {
+            "source": "output",
+            "output": "destination",
+            "target": "result",
+            "input": "destination"
+          },
+          {
+            "source": "frames",
+            "output": "timeline",
+            "target": "result",
+            "input": "timeline"
+          },
+          {
+            "source": "selection",
+            "output": "selection",
+            "target": "result",
+            "input": "selection"
+          }
+        ],
+        "composites": []
+      }
+    }
+  ]
+}

@@ -6,3 +6,9 @@
 *.qss text eol=lf
 *.svg text eol=lf
 *.png binary
+desktop/web/dist/** text eol=lf
+*.vue text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.css text eol=lf
+*.cmd text eol=crlf

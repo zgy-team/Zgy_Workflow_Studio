@@ -26,3 +26,7 @@ _blenderConfig/
 
 # Dotted trusted builtin module IDs are directories, not exported assets.
 !workflow_studio/modules/*/builtin.*/
+
+# Web build dependencies (the reviewed static preview is retained).
+.ui-kit-web-cache/
+node_modules/

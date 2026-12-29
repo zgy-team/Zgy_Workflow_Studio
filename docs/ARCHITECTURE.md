@@ -121,3 +121,7 @@ export，禁止用用户输入动态导入执行器。新增模块不得改变�
 测试、对应宿主真实合成场景验证、源文件 SHA 及防覆盖回归。
 
 内置及已安装模块详细字段、版本锁、迁移和信任边界见 [模块标准](MODULE_STANDARD.md)。
+
+## Web desktop preview
+
+`desktop/web/` owns the Vue renderer, locked dependencies and checked static assets. `tools/export_web_snapshot.py` projects only trusted built-in catalog data; `launch_web_studio.py` serves only those assets from a loopback port. The Python runtime is unchanged and must remain the sole execution/validation authority. See [migration](WEB_DESKTOP_MIGRATION.md).

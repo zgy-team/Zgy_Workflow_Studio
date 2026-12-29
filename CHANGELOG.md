@@ -1,6 +1,8 @@
 ## Unreleased
 
-当前开发版：0.1.26-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
+当前开发版：0.1.27-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
+
+- Web/Vue migration preview: pinned UI Kit, real built-in catalog, graph layout and release selector; no execution or Web asset hot-switch yet.
 
 - Windows 轻量 GUI EXE 启动器、解释器探测、隔离启动测试与本地运行时选择；不内置解释器，不自动下载依赖。
 
