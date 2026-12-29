@@ -269,4 +269,3 @@ def upgrade_instance(workflow,instance_id,target_ref,installed):
     replacement=reg.normalize(ModuleInstance(old.id,target_ref,copy.deepcopy(old.params)))
     steps=[replacement if step.id==instance_id else step for step in wf.steps]
     return Workflow.parse(dict(schema=1,name=wf.name,steps=[step.document() for step in steps],composites=reg.manifests_for(steps)))
-

@@ -52,6 +52,21 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(wf.steps[0].ref,OLD)
         self.assertEqual(len(result.composites),2)
         with self.assertRaises(ValidationError):upgrade_instance(wf,old.id,BLENDER,installed)
+    def test_updated_template_changes_only_explicit_version(self):
+        self.client.refresh();self.client.install(OLD,self.library);installed=self.client.install(NEW,self.library)
+        reg=Registry(installed);step=reg.instance(OLD)
+        source=self.root/"test.ma";source.write_bytes(b"synthetic")
+        values={"source":str(source),"directory":str(self.root),"name":"test","targets":["|Body"],"frames":[1,3],"options":{}}
+        params=copy.deepcopy(step.params)
+        for binding in reg.get(OLD).raw["bindings"]:
+            params[binding["parameter"]]=values[binding["field"]]
+        wf=Workflow.parse(dict(schema=1,name="Pinned",steps=[ModuleInstance(step.id,OLD,params).document()],composites=reg.manifests_for([step])))
+        before=compile_workflow(wf)
+        after=compile_workflow(upgrade_instance(wf,step.id,NEW,installed))
+        self.assertEqual(before.tasks[0].draft["formats"],["abc"])
+        self.assertEqual(after.tasks[0].draft["formats"],["abc","zip"])
+        self.assertEqual(before.tasks[0].draft["targets"],after.tasks[0].draft["targets"])
+
     def test_tamper_no_write(self):
         self.client.refresh();self.client.install(OLD,self.library);before=self.library.path.read_bytes()
         def tamper(path,limit):
