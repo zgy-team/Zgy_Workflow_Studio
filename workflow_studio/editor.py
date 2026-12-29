@@ -96,6 +96,7 @@ class StudioWindow(w.QWidget):
         self.dcc_filter.currentIndexChanged.connect(lambda *_:self.refresh_shelf())
         self.center_button=button("模块中心");left.content.addWidget(self.center_button)
         self.center_button.clicked.connect(self.open_module_center)
+        kit_button_=button("UI Kit 更新");left.content.addWidget(kit_button_);kit_button_.clicked.connect(self.open_kit_manager)
         self.shelf=ModuleGallery();left.content.addWidget(self.shelf,1)
         self.add_button=button("添加到流程");left.content.addWidget(self.add_button)
         self.add_button.clicked.connect(self.add_selected)
@@ -185,6 +186,14 @@ class StudioWindow(w.QWidget):
                 raise ValueError("模块版本摘要冲突")
             merged[ref]=raw
         return Registry(list(merged.values()))
+
+    def open_kit_manager(self):
+        if self.process.busy:return
+        try:
+            from .kit_manager import KitManager
+            dialog=KitManager(self.config,self)
+            (getattr(dialog,"exec",None) or dialog.exec_)()
+        except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
 
     def refresh_shelf(self):
         self.shelf.clear()

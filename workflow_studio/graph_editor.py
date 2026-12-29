@@ -180,7 +180,7 @@ class GraphWindow(w.QWidget):
         outer=w.QVBoxLayout(self);top=w.QHBoxLayout();outer.addLayout(top)
         top.addWidget(label("Workflow Graph","title"))
         self.name=w.QLineEdit("新建节点流程");top.addWidget(self.name,1)
-        for title,callback in (("打开 / 迁移",self.open_dialog),("保存图",self.save_dialog),("刷新模块",self.refresh_library),("适应画布",self.fit)):
+        for title,callback in (("打开 / 迁移",self.open_dialog),("保存图",self.save_dialog),("刷新模块",self.refresh_library),("适应画布",self.fit),("UI Kit",self.open_kit_manager)):
             top.addWidget(button(title,callback))
         self.split=w.QSplitter();outer.addWidget(self.split,1)
         left=GlassCard("模块库");self.split.addWidget(left)
@@ -268,6 +268,14 @@ class GraphWindow(w.QWidget):
         if self.process.busy:return
         try:self.modules=self.library.load();self.refresh_shelf()
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    def open_kit_manager(self):
+        if self.process.busy:return
+        try:
+            from .kit_manager import KitManager
+            dialog=KitManager(self.config,self)
+            (getattr(dialog,"exec",None) or dialog.exec_)()
+        except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
+
     def refresh_shelf(self):
         self.shelf.clear();reg=self.registry()
         for ref,spec in reg.entries.items():
