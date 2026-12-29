@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Maya 导出指定组 Alembic (.abc) 脚本 + Hair Ctrl 流程
-V1.11.0 - 前后台共享核心（Maya 2024 / Python 3）
+V1.12.0 - 前后台共享核心（Maya 2024 / Python 3）
 由 UI 或独立 worker 导入；不要单独执行本文件。
 切线类型：自动 (auto)
 CSV 先采样原动画；其余 ABC、Hair、TXT、ZIP 顺序不变。

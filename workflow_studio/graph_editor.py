@@ -4,6 +4,7 @@ from pathlib import Path
 from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
 from zgy_ui.widgets import GlassCard,label,button
 from zgy_ui.theme import apply_theme
+from zgy_ui.liquid import LiquidComboBox
 from .editor import ModuleShelf,MIME
 from .catalog import ModuleSpec,legacy_spec
 from .graph import GraphWorkflow,GraphNode,Edge,ports,load_document,migrate_workflow,save_graph
@@ -286,7 +287,7 @@ class GraphWindow(w.QWidget):
         for parameter in spec.parameters:
             key=parameter.key;value=raw["params"][key];kind=parameter.kind
             if kind=="host":
-                field=w.QComboBox()
+                field=LiquidComboBox()
                 available=spec.hosts if isinstance(spec,ModuleSpec) else tuple(host_specs())
                 for host in available:field.addItem(host,host)
                 field.setCurrentIndex(field.findData(value));field.currentIndexChanged.connect(lambda _,f=field,k=key:self.edit_field(k,f.currentData()))

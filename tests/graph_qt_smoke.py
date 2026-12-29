@@ -63,8 +63,10 @@ with tempfile.TemporaryDirectory(prefix="zgy_graph_qt_") as td:
     restored=GraphWindow(d)
     assert restored.restored and restored.pending and restored.current==src and restored.props.toPlainText()=="{"
     restored.discard_pending();assert not restored.pending and restored.preview()
-    restored.close()
+    restored.executables["maya"].setText("graph-specific-mayapy.exe");restored.close()
     legacy=StudioWindow(d);legacy.show();app.processEvents();legacy.open_graph()
-    assert legacy._graph_window is not None;legacy._graph_window.close();app.sendPostedEvents(None,c.QEvent.DeferredDelete)
+    assert legacy._graph_window is not None
+    assert legacy._graph_window.executables["maya"].text()=="graph-specific-mayapy.exe"
+    legacy._graph_window.close();app.sendPostedEvents(None,c.QEvent.DeferredDelete)
     legacy.close()
 print("Graph Qt real drop / port connection / node move / delete / save/load / legacy entry OK",flush=True)

@@ -1,3 +1,10 @@
+## 1.12.0
+- Typed free-node canvas, mouse drag/ports, branch-specific scene/selection/frame/destination, deterministic graph compiler.
+- Graph schema 2 and explicit schema 1 snapshot migration; independent per-host local workspace and unsaved parameter preservation.
+- Structured parameter form, immutable module versions, original sequential UI and module center remain available.
+- Native Blender schema 2 preflight/execute; Maya embedded Studio graph entry. All applicable licenses included in new packages.
+- Parallel scheduling, graph-level reusable typed subgraphs and capture modules are not implemented.
+
 ## 1.11.0
 - Zgy Workflow Studio foundation: typed sequential steps, versioned composite modules, persistent workspace, process receipts and cancellation.
 - Distinct Maya/Blender module identities, Common classification and native host guards.

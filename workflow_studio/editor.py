@@ -329,7 +329,8 @@ class StudioWindow(w.QWidget):
                 window=GraphWindow(self.config,self,self.host_filter)
                 window.setWindowFlag(c.Qt.Window,True);window.setAttribute(c.Qt.WA_DeleteOnClose,True)
                 if not window.restored:window.load_value(self.document())
-                for host,field in window.executables.items():field.setText(self.executables[host].text())
+                for host,field in window.executables.items():
+                    if not window.restored or not field.text():field.setText(self.executables[host].text())
                 window.destroyed.connect(lambda *_:setattr(self,"_graph_window",None))
                 self._graph_window=window
             window.show();window.raise_()

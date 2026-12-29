@@ -3,7 +3,7 @@
 面向动画制作流程的模块化工作台。把不同的工具组成可复用流程，按指定 DCC 执行，而不是把所有功能固定在一个导出窗口里。
 
 [![License](https://img.shields.io/badge/core-AGPL--3.0--only-blue)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.11.0-2E5A6F)
+![Version](https://img.shields.io/badge/version-1.12.0-2E5A6F)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
 
@@ -17,7 +17,8 @@
 - [x] 原有 ABC / Hair Ctrl Exporter 完整界面保留。
 - [x] 公开官方模块目录：显式检查、固定版本下载、依赖校验、旧版本保留。
 - [x] Maya 内嵌窗口与 Blender 原生侧栏（执行已保存流程）。
-- [ ] 自由节点画布、类型端口、分支与并行任务。
+- [x] 自由节点画布、类型端口、独立分支与确定性顺序执行。
+- [ ] 并行任务、图式组合子图和跨节点数据处理。
 - [ ] 拍屏、视频处理、场景检查等独立业务模块。
 - [ ] 社区模块发布、搜索与审核中心。
 
@@ -39,7 +40,8 @@
 1. 下载完整发布 ZIP 并解压到自己的工具目录。
 2. 独立运行（Python 3.8+，安装与环境兼容的 PySide2 或 PySide6）：
    `python launch_workflow_studio.py`。
-3. 配置 Maya mayapy 或 Blender 可执行文件，将场景、输出目录、选择、帧范围和导出模块拖进流程。先预检，再执行。
+3. 点击「节点画布」或运行 python launch_workflow_graph.py，自由摆放模块与连接端口；从旧流程迁移时保留原文件。
+4. 配置 Maya mayapy 或 Blender 可执行文件，将场景、输出目录、选择、帧范围和导出模块拖进流程。先预检，再执行。
 
 ### Maya
 
@@ -52,11 +54,11 @@ import maya_workflow_studio
 maya_workflow_studio.show()
 ```
 
-原 ABC/Hair 工具：拖入 `install_abc_hair_exporter_v1_11_0.py`，保留原有配置、队列和工具架行为。更新前备份项目内 `config/` 与 `.ui-kit-cache/`，不要覆盖自己的导出文件。
+原 ABC/Hair 工具：拖入 `install_abc_hair_exporter_v1_12_0.py`，保留原有配置、队列和工具架行为。更新前备份项目内 `config/` 与 `.ui-kit-cache/`，不要覆盖自己的导出文件。
 
 ### Blender
 
-安装发布页独立的 Blender Add-on ZIP，在插件偏好里选择已解压的 Studio 根目录。3D View → N 侧栏 → Zgy Workflow，可预检、执行已保存的 Blender 流程，查看进度、回执和取消任务；模块中心仅检查/安装 Blender 或 Common 版本。图形化编排目前使用独立工作台。
+安装发布页独立的 Blender Add-on ZIP，在插件偏好里选择已解压的 Studio 根目录。3D View → N 侧栏 → Zgy Workflow，可预检、执行已保存的 Blender 流程，查看进度、回执和取消任务；模块中心仅检查/安装 Blender 或 Common 版本。图形化编排目前使用独立工作台，Blender 原生侧栏可执行 schema 1 或 schema 2 图流程。
 
 ## 模块更新
 
@@ -74,12 +76,13 @@ python -m workflow_studio.registry_cli --dcc maya updates
 
 ## 版本更新
 
+- **1.12.0**：类型节点画布、独立分支执行、旧流程迁移、图草稿持久化、原生执行兼容。
 - **1.11.0**：模块化流程底座，独立 DCC 协议，组合模块、官方版本目录和原生宿主入口。
 - **1.10.0**：通用后台导出协议、Maya/Blender 导出适配，保留原 ABC Hair 工作台。
 
-[详细更新日志](CHANGELOG.md) · [历史导出协议](docs/VALIDATION.md)
+[节点画布指南](docs/WORKFLOW_GRAPH.md) · [详细更新日志](CHANGELOG.md) · [历史导出协议](docs/VALIDATION.md)
 
-当前版本是可运行的底座，不是完整的节点编辑器。宿主测试使用隔离环境与合成场景；真实制作场景及交互视觉仍需实际验收。输出发布要求同文件系统支持独占硬链接，不满足时安全失败，不覆盖已有文件。
+当前节点画布支持真实导出分支，按稳定拓扑顺序执行；并行调度、场景修改、拍屏、图式组合模块及任意产物处理尚未实现。宿主测试使用隔离环境与合成场景；真实制作场景及交互视觉仍需实际验收。输出发布要求同文件系统支持独占硬链接，不满足时安全失败，不覆盖已有文件。
 
 ## 开源许可
 
