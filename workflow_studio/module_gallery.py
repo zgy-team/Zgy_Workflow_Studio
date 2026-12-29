@@ -5,6 +5,7 @@ keyboard focus and accessible names; no capture, no per-frame layout work.
 """
 from zgy_ui.qt import QtCore as c,QtGui as g,QtWidgets as w
 from zgy_ui.theme import theme_for
+from zgy_ui.motion import MotionValue
 from collections import OrderedDict
 
 MIME="application/x-zgy-workflow-module-ref"
@@ -114,17 +115,15 @@ class ModuleCard(w.QAbstractButton):
         self.setToolTip(item.toolTip())
         self.setEnabled(bool(item.flags()&c.Qt.ItemIsEnabled))
         self._press=None;self._hover=0.
-        self._motion=c.QVariantAnimation(self);self._motion.setDuration(135)
-        self._motion.setEasingCurve(c.QEasingCurve.OutCubic)
-        self._motion.valueChanged.connect(self._set_hover)
+        self._motion=MotionValue(self,0.,self._set_hover)
         self.clicked.connect(lambda:self.gallery._select(self.item))
     def _set_hover(self,value):self._hover=float(value);self.update()
     def _animate(self,value):
         if not self.isEnabled():return
-        self._motion.stop();self._motion.setStartValue(self._hover);self._motion.setEndValue(value);self._motion.start()
+        self._motion.to(value,"hover")
     def enterEvent(self,event):self._animate(1.);super().enterEvent(event)
     def leaveEvent(self,event):self._animate(0.);super().leaveEvent(event)
-    def hideEvent(self,event):self._motion.stop();self._hover=0.;super().hideEvent(event)
+    def hideEvent(self,event):self._motion.to(0.,immediate=True);super().hideEvent(event)
     def mousePressEvent(self,event):
         if event.button()==c.Qt.LeftButton:
             self._press=event.position().toPoint() if hasattr(event,"position") else event.pos()

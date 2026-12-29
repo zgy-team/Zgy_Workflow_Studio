@@ -5,6 +5,7 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT));os.environ
 from unittest.mock import patch
 from zgy_ui.qt import QtCore as c,QtGui as g,QtWidgets as w
 from zgy_ui.theme import apply_theme
+from zgy_ui.motion import active_motion_count,set_motion_scale
 if w.__name__.startswith("PySide6"):from PySide6 import QtTest
 else:from PySide2 import QtTest
 from workflow_studio.graph_editor import GraphWindow
@@ -24,6 +25,14 @@ with tempfile.TemporaryDirectory() as td:
     events();assert gallery._columns>=2 and len(gallery._groups)>=4
     QtTest.QTest.mouseClick(gallery._chips["导出"],c.Qt.LeftButton);events()
     assert len(gallery._cards)==5
+    # Gallery cards use the shared scope motion policy; zero motion settles immediately.
+    for tile in gallery._cards.values():tile._animate(1.)
+    assert active_motion_count(gallery)<=6
+    set_motion_scale(gallery,0)
+    assert active_motion_count(gallery)==0
+    for tile in gallery._cards.values():tile._animate(0.)
+    assert active_motion_count(gallery)==0
+    set_motion_scale(gallery,1)
     ref="builtin.blender.export.fbx@1.0.0";card=gallery._cards[ref]
     assert card.isEnabled() and card.meta["dcc"]=="Blender"
     captured=[]
