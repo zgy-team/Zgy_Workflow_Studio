@@ -25,8 +25,13 @@ class LiveTests(unittest.TestCase):
                 with self.assertRaises(ValueError):compile_workflow(graph)
                 with self.assertRaises(ValueError):compile_live(graph,host,binding=replace(b,selection=()),validate_targets=False)
                 with self.assertRaises(ValueError):compile_live(graph,host,binding=replace(b,frame=15.5),validate_targets=False)
-                bad=build(host+"-abc",dict(directory=str(root)))
-                with self.assertRaises(ValueError):compile_live(bad,host,binding=b,validate_targets=False)
+                abc=compile_live(build(host+"-abc",dict(directory=str(root))),host,binding=b,validate_targets=False)
+                self.assertEqual(abc.tasks[0].targets,b.selection)
+                self.assertEqual(abc.tasks[0].frames,(10,20))
+                self.assertEqual(abc.outputs,(root/"untitled_abc.abc",))
+                raw=build(host+"-abc",dict(directory=str(root))).document()
+                raw["nodes"][-1]["params"]["zip"]=True
+                with self.assertRaises(ValueError):compile_live(raw,host,binding=b,validate_targets=False)
                 with self.assertRaises(ValueError):compile_live(graph,"blender" if host=="maya" else "maya",binding=b,validate_targets=False)
     def test_mcp_design_check_no_live_host_access(self):
         from workflow_studio.mcp.tools import Toolset
@@ -35,6 +40,7 @@ class LiveTests(unittest.TestCase):
         result=t.validate_workflow({"workflow":g,"host":"maya","execution_mode":"current_scene"})
         self.assertTrue(result["ready_for_local_preflight"]);self.assertTrue(result["requires_current_scene_preflight"])
         bad=build("maya-abc",dict(directory="output")).document()
+        bad["nodes"][-1]["params"]["zip"]=True
         self.assertFalse(t.validate_workflow({"workflow":bad,"host":"maya","execution_mode":"current_scene"})["ready_for_local_preflight"])
         self.assertIn("current_scene",t.development_contract({})["execution_modes"])
     def combined(self,root):

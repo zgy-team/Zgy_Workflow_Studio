@@ -44,18 +44,32 @@ def main():
             selected=run_live(build("maya-selection-fbx",dict(opts,frames=[12,15])),"maya")[0]
             assert full.stat().st_size>0 and selected.stat().st_size>0 and mel.eval("FBXExportBakeComplexAnimation -q")==saved_export_setting
             assert current_binding("maya").selection==binding.selection and current_binding("maya").frame==12
-            # Explicit mismatch: ABC is not yet verified in current scene mode.
-            try:run_live(build("maya-abc",opts),"maya")
+            child=cmds.polySphere(name="NotSelectedChild")[0]
+            cmds.parent(child,"UnsavedMesh")
+            cmds.select("UnsavedMesh")
+            before=current_binding("maya")
+            abc=run_live(build("maya-abc",dict(opts,frames=[12,15])),"maya")[0]
+            after=current_binding("maya")
+            assert abc.stat().st_size>0 and before==after
+            # The advanced offline options remain unavailable.
+            raw=build("maya-abc",opts).document();raw["nodes"][-1]["params"]["options"]={"enable_pre_roll":True}
+            try:run_live(raw,"maya")
             except ValueError:pass
-            else:raise AssertionError("Unsupported live FBX allowed")
+            else:raise AssertionError("Live pre-roll must be refused")
             assert hashlib.sha256(path.read_bytes()).hexdigest()==original
             assert cmds.objExists("UnsavedMesh") and cmds.file(q=True,sceneName=True).replace("\\","/")==str(path).replace("\\","/")
             cmds.file(new=True,force=True);mel.eval('FBXImport -f "'+str(selected).replace("\\","/")+'"')
             assert cmds.objExists("UnsavedMesh") and not cmds.objExists("OnlySaved")
+            cmds.file(new=True,force=True);cmds.loadPlugin("AbcImport",quiet=True)
+            cmds.AbcImport(str(abc),mode="import")
+            assert cmds.objExists("UnsavedMesh") and not cmds.objExists("OnlySaved") and not cmds.objExists("NotSelectedChild")
+            for frame,x in ((12,10),(15,20)):
+                cmds.currentTime(frame);box=cmds.exactWorldBoundingBox("UnsavedMesh")
+                assert abs((box[0]+box[3])/2-x)<1e-4,box
             cmds.file(new=True,force=True);cmds.polyCube(name="NeverSaved");cmds.select("NeverSaved")
             report=json.loads(run_live(build("maya-report",dict(directory=str(root))),"maya")[0].read_text(encoding="utf8"))
             assert "NeverSaved" in str(report["meshes"]) and report["source_name"]=="untitled"
             assert not cmds.file(q=True,sceneName=True)
-            print("LIVE MAYA current unsaved edits, no file open/save, time/selection preserved, report + OBJ PASS")
+            print("LIVE MAYA current unsaved edits, no file open/save, time/selection preserved, report + OBJ/FBX/ABC PASS")
     finally:maya.standalone.uninitialize()
 if __name__=="__main__":main()

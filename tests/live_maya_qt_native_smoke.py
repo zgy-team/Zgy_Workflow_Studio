@@ -28,6 +28,12 @@ try:
         click(graph.live_toggle);assert graph.preview() is not None;click(graph.run_button)
         report=json.loads((root/"untitled_scene_report.json").read_text(encoding="utf8"))
         assert "|CurrentMesh" in report["meshes"]["names"] and report["execution_mode"]=="current_scene"
+        graph.load_value(build("maya-abc",dict(directory=str(root),frames=[10,12])))
+        assert graph.live_toggle.isChecked()
+        assert graph.preview().tasks[0].targets==("|CurrentMesh",)
+        assert "ABC" in graph.log.toPlainText() and "10" in graph.log.toPlainText()
+        click(graph.run_button)
+        assert (root/"untitled_abc.abc").is_file()
         win.open_quick();app.processEvents();qc=win._quick_window
         qc.shelf.switch("builtin");qc.shelf.search.setText("maya-obj");app.processEvents()
         item=next(qc.shelf.builtin_list.item(i) for i in range(qc.shelf.builtin_list.count()) if not qc.shelf.builtin_list.item(i).isHidden())

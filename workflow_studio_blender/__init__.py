@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Native Blender sidebar companion; no PySide in Blender."""
-bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(0,1,14),
+bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(0,1,15),
          "blender":(4,0,0),"location":"View3D > Sidebar > Zgy Workflow",
          "description":"Preflight and run trusted local workflows in isolated host processes","category":"Pipeline"}
 
@@ -128,7 +128,7 @@ class ZGWS_OT_live_preflight(bpy.types.Operator):
             from workflow_studio.live import compile_live
             plan=compile_live(wf,"blender")
             _PREVIEW="Current scene: "+plan.binding.scene_label+" / "+str(len(plan.outputs))+" outputs"
-            _STATUS="Output conflict" if plan.conflicts else "Current scene preflight passed"
+            _STATUS="Output conflict" if plan.conflicts else ("Current scene ABC: long exports recommended in background" if any(t.format=="abc" for t in plan.tasks) else "Current scene preflight passed")
             self.report({"WARNING" if plan.conflicts else "INFO"},_STATUS)
             return {"FINISHED"}
         except (ValueError,OSError,RuntimeError,ImportError,TypeError) as exc:
@@ -136,6 +136,7 @@ class ZGWS_OT_live_preflight(bpy.types.Operator):
 
 class ZGWS_OT_live_run(bpy.types.Operator):
     bl_idname="zgws.live_run";bl_label="Run current scene"
+    bl_description="Use current unsaved scene. Native export blocks the UI; for long ABC jobs use Background (no live size estimate or cancellation)"
     def invoke(self,context,event):
         if (_RUN and _RUN.busy) or (_BATCH and _BATCH.busy):return {"CANCELLED"}
         try:

@@ -44,9 +44,25 @@ with tempfile.TemporaryDirectory(prefix="studio_live_blender_") as td:
         assert (root/"saved_fbx.fbx").stat().st_size>0
         assert current_binding("blender").selection==binding.selection and current_binding("blender").frame==12
         assert current_binding("blender").playback==(10,30)
+        bpy.ops.mesh.primitive_uv_sphere_add();child=bpy.context.object
+        child.name="NotSelectedChild";child.parent=mesh
+        child.select_set(False);mesh.select_set(True);bpy.context.view_layer.objects.active=mesh
+        invoke("blender-abc",frames=[12,15])
+        assert (root/"saved_abc.abc").stat().st_size>0
+        assert current_binding("blender").selection==binding.selection and current_binding("blender").frame==12
+        assert current_binding("blender").playback==(10,30) and bpy.context.view_layer.objects.active.name=="UnsavedMesh"
         assert hashlib.sha256(path.read_bytes()).hexdigest()==original
         assert bpy.data.filepath==str(path) and bpy.data.objects.get("UnsavedMesh")
     finally:addon.unregister()
     bpy.ops.wm.read_factory_settings(use_empty=True);bpy.ops.import_scene.fbx(filepath=str(root/"saved_fbx.fbx"))
     assert bpy.data.objects.get("UnsavedMesh") and not bpy.data.objects.get("Sphere")
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    assert bpy.ops.wm.alembic_import(filepath=str(root/"saved_abc.abc"),as_background_job=False)=={"FINISHED"}
+    assert bpy.data.objects.get("UnsavedMesh") and not bpy.data.objects.get("Sphere")
+    assert not bpy.data.objects.get("NotSelectedChild")
+    for frame,x in ((12,10),(15,20)):
+        bpy.context.scene.frame_set(frame)
+        evaluated=bpy.data.objects["UnsavedMesh"].evaluated_get(bpy.context.evaluated_depsgraph_get())
+        assert abs(evaluated.matrix_world.translation.x-x)<1e-4,evaluated.matrix_world.translation.x
+    bpy.ops.wm.read_factory_settings(use_empty=True)  # release the cache file before cleanup
 print("LIVE BLENDER native sidebar current scene preflight + run, no file reload PASS",bpy.app.version_string)

@@ -15,7 +15,7 @@ from .runtime.model import ValidationError,RESERVED
 from .runtime.geometry_snapshot import verify_obj
 from .runtime.timeline_report import describe
 
-LIVE_FORMATS=frozenset(("scene-report","timing-report","obj-snapshot","fbx","selection-fbx"))
+LIVE_FORMATS=frozenset(("scene-report","timing-report","obj-snapshot","fbx","selection-fbx","abc"))
 
 @dataclass(frozen=True)
 class LiveBinding:
@@ -91,6 +91,11 @@ def _resolve(task):
         else:
             from .runtime.adapters.blender.geometry_snapshot import resolve_targets
         resolve_targets(task)
+    elif task.format=="abc":
+        if task.host=="maya":
+            from .runtime.adapters.maya.alembic_live import resolve_targets
+            resolve_targets(task.targets)
+        else:_blender_fbx_targets(task)
     elif task.format=="selection-fbx":
         from .runtime.adapters.maya.fbx import resolve_targets
         resolve_targets(task.targets)
@@ -158,18 +163,18 @@ def compile_live(workflow,host,*,binding=None,validate_targets=True):
                     frames=(int(frame),int(frame))
                 if frames[0]!=frames[1]:raise ValidationError("OBJ snapshot needs one explicit frame")
                 if host=="maya" and any(not x.startswith("|") for x in targets):raise ValidationError("Maya OBJ requires full DAG transforms")
-            elif fmt in ("fbx","selection-fbx"):
-                if fmt=="selection-fbx" or host=="blender":
-                    if not targets:raise ValidationError("Select exact FBX targets in the current scene")
+            elif fmt in ("fbx","selection-fbx","abc"):
+                if fmt in ("selection-fbx","abc") or host=="blender":
+                    if not targets:raise ValidationError("Select exact geometry or FBX targets in the current scene")
                 elif targets:raise ValidationError("Use selected-object FBX for explicit targets")
                 if frames is None:
                     lo,hi=binding.playback
                     if any(not math.isfinite(f) or int(f)!=f or abs(f)>1000000 for f in (lo,hi)) or lo>hi:
-                        raise ValidationError("Specify an integer FBX frame range")
+                        raise ValidationError("Specify an integer export frame range")
                     frames=(int(lo),int(hi))
             elif targets or (fmt=="scene-report" and frames is not None):
                 raise ValidationError("Current scene report does not accept those inputs")
-            path=directory/(name+(".obj" if fmt=="obj-snapshot" else ".fbx" if fmt in ("fbx","selection-fbx") else ".json"))
+            path=directory/(name+(".obj" if fmt=="obj-snapshot" else ".fbx" if fmt in ("fbx","selection-fbx") else ".abc" if fmt=="abc" else ".json"))
             key=os.path.normcase(str(path)).casefold()
             if key in seen:raise ValidationError("Two nodes target the same output")
             seen.add(key);task=LiveTask(host,ident,fmt,name,path,targets,frames)
@@ -188,6 +193,9 @@ def _maya_geometry(task,path):
     selection=om.MGlobal.getActiveSelectionList();frame=cmds.currentTime(q=True)
     try:
         if task.format=="obj-snapshot":export_current(task,path)
+        elif task.format=="abc":
+            from .runtime.adapters.maya.alembic_live import export_current as abc
+            abc(task,path)
         else:
             from .runtime.adapters.maya.fbx import export_current as fbx
             fbx(task.targets,task.frames,task.format=="selection-fbx",path,live=True)
@@ -213,8 +221,13 @@ def _blender_geometry(task,path):
             if {obj.name for obj in bpy.context.selected_objects}!=set(task.targets):raise ValidationError("FBX selection does not match")
             start,end=task.frames;scene.frame_end=max(scene.frame_end,end,start);scene.frame_start=start;scene.frame_end=end
             if (scene.frame_start,scene.frame_end)!=(start,end):raise ValidationError("Host rejected FBX range")
-            result=bpy.ops.export_scene.fbx(filepath=str(path),use_selection=True,global_scale=1.0,bake_anim=True,bake_anim_use_all_actions=False,bake_anim_use_nla_strips=False)
-            if result!={"FINISHED"}:raise RuntimeError("FBX export failed")
+            if task.format=="abc":
+                result=bpy.ops.wm.alembic_export(filepath=str(path),selected=True,start=start,end=end,
+                    global_scale=1.0,as_background_job=False,init_scene_frame_range=False,
+                    export_hair=False,export_particles=False)
+            else:
+                result=bpy.ops.export_scene.fbx(filepath=str(path),use_selection=True,global_scale=1.0,bake_anim=True,bake_anim_use_all_actions=False,bake_anim_use_nla_strips=False)
+            if result!={"FINISHED"}:raise RuntimeError(task.format+" export failed")
     finally:
         try:
             if (scene.frame_start,scene.frame_end)!=old_range:
@@ -226,7 +239,7 @@ def _blender_geometry(task,path):
             layer.objects.active=active
 
 def _execute(task,path,binding):
-    if task.format in ("obj-snapshot","fbx","selection-fbx"):
+    if task.format in ("obj-snapshot","fbx","selection-fbx","abc"):
         (_maya_geometry if task.host=="maya" else _blender_geometry)(task,path)
         if task.format=="obj-snapshot":verify_obj(path)
         return
