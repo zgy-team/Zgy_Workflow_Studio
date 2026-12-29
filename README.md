@@ -4,7 +4,7 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.21--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.22--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -13,15 +13,15 @@
 
 ![工作流编排](docs/graph-preview.png)
 
-[双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
+[嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.21-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.22-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
 - **三个清晰入口**：模块封装（命令 → 可复用模块）、工作流编排（模块 → 工作流）、快速运行（内置或已保存工作流 → 配置本次参数 → 执行）。一个主窗口、统一主题。
 
-- **可视化流程**：端口双向拖线、金色提示替换已有连线，属性自动应用和草稿保存（支持撤销），预检、执行并查看日志。子图可以封装为独立模块。
+- **可视化流程**：端口双向拖线、金色提示替换已有连线，属性自动应用和草稿保存（支持撤销），预检、执行并查看日志。选中子图封装为单节点，再嵌套组合；双击进入内部画布并查看实际实例参数。拖线到空白处搜索兼容节点，一次创建并连线。
 - **跨 DCC**：Maya 与 Blender 使用独立模块和执行适配器；通用模块明确标记 Common。
 - **模块中心**：分类卡片、版本管理、官方目录及链接安装。已安装模块、配置和流程本地保存。
 - **安全执行**：固定版本与摘要校验，保护源场景及已有输出；模块分享不下载执行任意脚本。
@@ -84,6 +84,7 @@
 - [x] MCP 本地只读设计辅助与可选草稿导入
 - [x] 指定帧 OBJ、动画范围检查、工作流搜索
 - [x] 当前场景与后台双执行模式（基础导出、检查）
+- [ ] 独立工作台在线连接 Maya / Blender（[设计路线](docs/HOST_BRIDGE_DESIGN.md)）
 - [ ] 更多场景处理、产物后处理与 AI 开发诊断
 - [ ] 单个 Alembic 文件内的分帧/分块恢复
 - [ ] 交互式视口拍屏与更多场景处理模块
@@ -92,6 +93,7 @@
 
 ## 最近更新
 
+- **0.1.22-dev**：多层组合模块内部浏览、边界端口映射、实例参数与新版本编辑；拖线到空白处过滤兼容节点，一步添加并连接。
 - **0.1.21-dev**：双向拖线、直接替换已有输入连接、金色预览反馈与单步撤销；释放到空白或无效端口保留原连接；打开工作流时适应延迟布局，不覆盖用户缩放。
 - **0.1.20-dev**：节点属性自动应用、合并连续输入的撤销记录；无效输入提示并保留最后有效值，保存工作流库仍独立。
 - **0.1.19-dev**：时间节点场景/自定义模式、起止帧和帧数、节点摘要；属性中文化及按宿主声明呈现高级参数。

@@ -31,6 +31,12 @@ wire a new instance instead. Other workflows and old versions stay pinned.
 The ordered editor keeps its old module ecosystem and does not accept graph
 composites because sequential semantics cannot represent their ports.
 
+## 在主画布中查看子图
+
+- 在工作流编排框选多个节点，点击「封装节点」，原选择变为一个组合模块节点；外部连线自动映射，封装可单步撤销（保存的模块本身仍在库中）。拖入新的实例或与其他组合模块再次封装。
+- 双击组合节点（或属性里的「进入模块内部」），在同一工作区查看子节点、实际运行参数与虚线输入/输出映射；支持继续双击子模块、逐级返回、保留上一级视图。子图预览是只读的，不保存、运行或改写父工作流。
+- 修改当前使用值请在外层实例属性操作；修改模块内部结构则点击「编辑模块版本」，在模块封装页打开模板副本，保存为新的本地版本或新模块。原版本、实例、依赖与公开清单均不会静默变更。
+
 ## Execution
 
 Graph composites are recursively inlined into the same validated DAG prior

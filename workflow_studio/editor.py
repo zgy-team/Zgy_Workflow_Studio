@@ -460,17 +460,30 @@ class StudioWindow(w.QWidget):
                 window.refresh_theme()
         except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
 
+    def _ensure_module(self):
+        window=getattr(self,"_module_window",None)
+        if window is None:
+            from .graph_editor import GraphWindow
+            window=GraphWindow(self.config,self.pages,self.host_filter,embedded=True,workspace_mode="module")
+            self.pages.addWidget(window);self._module_window=window
+            window.moduleSaved.connect(self._saved_module)
+            window.destroyed.connect(lambda *_:setattr(self,"_module_window",None))
+        return window
+
     def open_module(self):
         try:
-            window=getattr(self,"_module_window",None)
-            if window is None:
-                from .graph_editor import GraphWindow
-                window=GraphWindow(self.config,self.pages,self.host_filter,embedded=True,workspace_mode="module")
-                self.pages.addWidget(window);self._module_window=window
-                window.moduleSaved.connect(self._saved_module)
-                window.destroyed.connect(lambda *_:setattr(self,"_module_window",None))
+            window=self._ensure_module()
             if self._switch(window,self.module_button):window.refresh_library();window.refresh_theme()
         except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
+
+    def edit_composite_module(self,reg,spec):
+        if self._active_run() is not None:return False
+        try:
+            window=self._ensure_module();window.refresh_library()
+            if not window.open_module_template(reg,spec):return False
+            if self._switch(window,self.module_button):window.refresh_theme();return True
+            return False
+        except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc));return False
 
     def open_quick(self):
         try:

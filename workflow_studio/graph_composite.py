@@ -145,6 +145,21 @@ def compose_graph(graph,selected,name,module_id=None,version="1.0.0"):
     return raw,result
 
 
+def project_composite(reg,instance):
+    """Resolve immediate child parameters exactly as execution would.
+
+    No graph/manifest edits: per-instance values are copied through declared
+    bindings, including nested composite parameters.
+    """
+    inst=reg.normalize(instance);spec=reg.get(inst.ref)
+    if not isinstance(spec,Composite) or not spec.graph:
+        raise ValidationError("Not a graph composite")
+    children={step.id:step.document() for step in spec.steps}
+    for binding in spec.raw["bindings"]:
+        children[binding["step_id"]]["params"][binding["field"]]=copy.deepcopy(inst.params[binding["parameter"]])
+    return spec,tuple(reg.normalize(ModuleInstance.parse(row)) for row in children.values())
+
+
 def flatten_graph(graph):
     """Inline graph composites to fully explicit leaf graph edges; map diagnostics to paths."""
     reg=Registry(graph.composites);leaves=[];edges=[];paths={}
@@ -152,10 +167,8 @@ def flatten_graph(graph):
         inst=reg.normalize(instance);spec=reg.get(inst.ref)
         if isinstance(spec,Composite) and spec.graph:
             if inst.ref in stack or len(stack)>=MAX_DEPTH:raise ValidationError("Graph composite recursion/depth")
-            children={s.id:s.document() for s in spec.steps}
-            for binding in spec.raw["bindings"]:
-                children[binding["step_id"]]["params"][binding["field"]]=copy.deepcopy(inst.params[binding["parameter"]])
-            maps={k:expand_node(ModuleInstance.parse(row),path+(k,),stack+(inst.ref,)) for k,row in children.items()}
+            _,children=project_composite(reg,inst)
+            maps={child.id:expand_node(child,path+(child.id,),stack+(inst.ref,)) for child in children}
             for edge in spec.raw["edges"]:wire(maps,Edge(**edge))
             inputs={p["name"]:[dest for ident,port in p["targets"] for dest in maps[ident][0][port]] for p in spec.raw["inputs"]}
             outputs={p["name"]:maps[p["source"][0]][1][p["source"][1]] for p in spec.raw["outputs"]}

@@ -41,7 +41,7 @@ class GraphWindow(w.QWidget):
         self.config=Path(config_directory) if config_directory else ROOT/"config"/"workflow_studio"
         self.host_filter=host_filter;self.library=ModuleLibrary(self.config)
         self.modules=self.library.load();self.embedded=[];self.nodes={};self.edges=[];self.current=None;self.pending=False
-        self._catalog_worker=None;self.path=None;self._loading=True;self.restored=False;self.last_document=None
+        self._catalog_worker=None;self._connection_picker=None;self.path=None;self._loading=True;self.restored=False;self.last_document=None
         self._canvas_drag=False;self._deferred_save=False;self._fit_pending=False;self._fitting=False
         self._undo=[];self._redo=[];self._drag_before=None;self._selection_guard=False
         self._form_change=False;self._raw_pending=False
@@ -50,7 +50,10 @@ class GraphWindow(w.QWidget):
         self.saved_workflows=WorkflowLibrary(self.config,host_filter)
         self.setWindowTitle("Zgy Workflow Studio · v"+__version__+" · "+("模块封装" if workspace_mode=="module" else "工作流编排"))
         if not embedded:self.resize(1180,760)
-        outer=w.QVBoxLayout(self);outer.setSizeConstraint(w.QLayout.SetNoConstraint);outer.setContentsMargins(0 if embedded else 9,0 if embedded else 8,0 if embedded else 9,0 if embedded else 8);outer.setSpacing(5)
+        root_layout=w.QVBoxLayout(self);root_layout.setSizeConstraint(w.QLayout.SetNoConstraint);root_layout.setContentsMargins(0,0,0,0)
+        self.editor_stack=ActivePageStack();self.editor_stack.setFrameShape(w.QFrame.NoFrame);root_layout.addWidget(self.editor_stack,1)
+        self.editor_page=w.QWidget();self.editor_stack.addWidget(self.editor_page);self.composite_browser=None
+        outer=w.QVBoxLayout(self.editor_page);outer.setSizeConstraint(w.QLayout.SetNoConstraint);outer.setContentsMargins(0 if embedded else 9,0 if embedded else 8,0 if embedded else 9,0 if embedded else 8);outer.setSpacing(5)
         top=w.QHBoxLayout();outer.addLayout(top);top.setSpacing(5)
         if not embedded:top.addWidget(label("节点画布","heading"))
         self.name=w.QLineEdit("新建模块" if workspace_mode=="module" else "新建工作流");top.addWidget(self.name,1)
@@ -115,7 +118,8 @@ class GraphWindow(w.QWidget):
         self.resource_toggle.toggled.connect(left.setVisible);row.addWidget(self.resource_toggle)
         self.add_node_button=button("节点",lambda:self.search_node_at(self.view.mapToScene(self.view.viewport().rect().center())))
         self.add_node_button.setToolTip("双击画布空白处也可搜索节点");row.addWidget(icon_button(self.add_node_button,"add"))
-        if workspace_mode=="workflow":row.addWidget(button("封装",self.compose_dialog))
+        if workspace_mode=="workflow":
+            compose_button=button("封装节点",self.compose_dialog);compose_button.setToolTip("选中多个节点，将其封装为可复用的单个模块节点");row.addWidget(compose_button)
         row.addWidget(icon_button(button("自动排列",self.auto_layout),"layout"));row.addWidget(icon_button(button("适应视图",self.fit),"fit"))
         row.addStretch(1)
         self.undo_button=icon_button(button("",self.undo_edit),"undo")
@@ -201,6 +205,7 @@ class GraphWindow(w.QWidget):
         for item in self.scene.items_by_id.values():item.refresh_theme()
         if self.workflow_shelf:self.workflow_shelf.refresh_theme()
         self.scene.invalidate();self.view.resetCachedContent();self.view.viewport().update()
+        if self.composite_browser is not None and self.composite_browser.frames:self.composite_browser.refresh_theme()
 
     def update_canvas_info(self):
         if hasattr(self,"canvas_info"):self.canvas_info.setText("%d 节点 · %d 连线  |  中键平移 · 滚轮缩放"%(len(self.nodes),len(self.edges)));self.canvas_info.setToolTip("左键拖动节点或框选；双向拖线；金色提示替换已有连线；中键平移；滚轮缩放；Esc 取消；Delete 删除；Ctrl+D 复制；Ctrl+Z/Y 撤销/重做")
@@ -255,8 +260,118 @@ class GraphWindow(w.QWidget):
             if (getattr(picker,"exec",None) or picker.exec_)()==w.QDialog.Accepted and picker.choice:self.add_module(picker.choice,pos)
         finally:picker.deleteLater()
 
+    def search_connected_node(self,anchor,previous,pos,global_pos):
+        """A blank wire drop offers exact compatible ports, without graph edits."""
+        if self.process.busy or self._connection_picker is not None or not self.finish_parameter_edit():return False
+        ident,port,output=anchor
+        if ident not in self.nodes:return False
+        from .connection_choices import compatible_connections
+        from .node_search import NodeSearch
+        try:
+            reg=self.registry();ref=self.nodes[ident]["ref"]
+            choices=compatible_connections(reg,ref,port,output,self.host_filter)
+            if not choices:self.error("没有兼容的可执行节点");return False
+            picker=NodeSearch(reg,self.host_filter,self,connections=choices);self._connection_picker=picker
+            screen=w.QApplication.screenAt(global_pos) if hasattr(w.QApplication,"screenAt") else w.QApplication.primaryScreen()
+            if screen is not None:
+                area=screen.availableGeometry()
+                picker.move(max(area.left(),min(global_pos.x(),area.right()-picker.width())),max(area.top(),min(global_pos.y(),area.bottom()-picker.height())))
+            else:picker.move(global_pos)
+            picker.finished.connect(lambda result:self._finish_connection_picker(picker,result,anchor,ref,previous,pos))
+            picker.open()
+            return True
+        except (ValueError,RuntimeError) as exc:self.error(exc);return False
+
+    def _finish_connection_picker(self,picker,result,anchor,ref,previous,pos):
+        if picker is not self._connection_picker:return
+        self._connection_picker=None
+        try:
+            if result==w.QDialog.Accepted and picker.choice and picker.choice_port:
+                self.add_connected_module(anchor,ref,previous,picker.choice,picker.choice_port,pos)
+        finally:picker.deleteLater()
+
+    def cancel_connection_picker(self):
+        if self._connection_picker is not None:self._connection_picker.reject()
+
+    def add_connected_module(self,anchor,anchor_ref,previous,ref,port,pos):
+        """Create node + edge atomically, including rewire of a connected input."""
+        if self.process.busy or not self.finish_parameter_edit():return False
+        ident,origin_port,output=anchor
+        if ident not in self.nodes or self.nodes[ident]["ref"]!=anchor_ref:
+            self.error("起始端口已变化，取消添加");return False
+        from .connection_choices import compatible_connections
+        reg=self.registry()
+        if not any(choice.ref==ref and choice.port==port for choice in compatible_connections(reg,anchor_ref,origin_port,output,self.host_filter)):
+            self.error("节点端口不兼容，取消添加");return False
+        old_input=next((e for e in self.edges if e["target"]==ident and e["input"]==origin_port),None) if not output else None
+        if old_input!=previous:self.error("原连线已变化，取消添加");return False
+        before=self._edit_snapshot()
+        try:
+            instance=reg.instance(ref);spec=reg.get(ref);from .graph_canvas import ordered_ports
+            candidates=ordered_ports(ports(spec)[int(not output)]);offset=next(i for i,p in enumerate(candidates) if p.name==port)
+            x=pos.x()+(24 if output else -NodeItem.WIDTH-24);y=pos.y()-(58+offset*25)
+            self.nodes[instance.id]=GraphNode(instance,x,y).document()
+            edge=(dict(source=ident,output=origin_port,target=instance.id,input=port) if output
+                  else dict(source=instance.id,output=port,target=ident,input=origin_port))
+            self.edges=([edge if row==previous else row for row in self.edges] if previous is not None else self.edges+[edge])
+            self.document()
+        except (ValueError,RuntimeError,StopIteration) as exc:
+            self.nodes,self.edges=before;self.error(exc);return False
+        self.scene.sync_nodes(reg,notify=False);self._select_nodes([instance.id]);self.show_inspector()
+        self._remember_edit(before);self.queue_save();self.status.setText("节点已创建并连接 · Ctrl+Z 撤销")
+        return True
+
     def show_inspector(self):
         self.inspect_toggle.setChecked(True)
+
+    def open_node(self,ident):
+        """Double-click a primitive to edit, a graph module to drill down."""
+        if ident not in self.nodes:return False
+        if self.process.busy or not self.finish_parameter_edit():return False
+        row=self.nodes[ident];reg=self.registry();spec=reg.get(row["ref"])
+        if not isinstance(spec,Composite) or not spec.graph:
+            self._select_nodes([ident]);self.show_inspector();return True
+        try:
+            from .composite_browser import CompositeBrowser
+            if self.composite_browser is None:
+                self.composite_browser=CompositeBrowser(self);self.editor_stack.addWidget(self.composite_browser)
+            self.cancel_pending_fit();self.view._cancel_gesture()
+            self.composite_browser.open_root(reg,ModuleInstance.parse({k:row[k] for k in ("id","ref","params")}),self.name.text())
+            self.editor_stack.setCurrentWidget(self.composite_browser)
+            self.composite_browser.request_fit()
+            return True
+        except (ValueError,RuntimeError) as exc:
+            self.close_composite_browser();self.error(exc);return False
+
+    def close_composite_browser(self):
+        if self.composite_browser is not None:
+            self.editor_stack.setCurrentWidget(self.editor_page);self.composite_browser.reset()
+
+    def can_edit_composite_version(self,spec):
+        # Only the local module workshop is allowed to write immutable
+        # private versions; an imported/public module can be copied as new.
+        return self.workspace_mode=="module" or callable(getattr(self.window(),"edit_composite_module",None))
+
+    def edit_composite_version(self,reg,spec):
+        if self.workspace_mode=="module":
+            if self.open_module_template(reg,spec):self.close_composite_browser()
+        else:
+            callback=getattr(self.window(),"edit_composite_module",None)
+            if callable(callback) and callback(reg,spec):self.close_composite_browser()
+
+    def open_module_template(self,reg,spec):
+        if self.workspace_mode!="module" or not isinstance(spec,Composite) or not spec.graph:return False
+        if not self._may_replace_draft():return False
+        try:
+            nodes=[dict(step.document(),x=0,y=0) for step in spec.steps]
+            draft=GraphWorkflow.parse(dict(schema=2,name=spec.label,nodes=nodes,edges=spec.raw["edges"],composites=reg.manifests_for(spec.steps)))
+            if self.host_filter:require_host(draft,self.host_filter)
+            self.close_composite_browser()
+            self.load_value(draft);self.auto_layout()
+            self._editing_module_id=spec.raw["module_id"] if spec.raw["module_id"].startswith("local.") and any(m["module_id"]==spec.raw["module_id"] and m["visibility"]=="private" for m in self.modules) else None
+            self.status.setText("模块结构副本已打开；保存新版本不会自动更新其他实例。")
+            return True
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc);return False
 
     def _log(self,msg):
         self.log.moveCursor(g.QTextCursor.End);self.log.insertPlainText(msg)
@@ -513,7 +628,12 @@ class GraphWindow(w.QWidget):
             if ref in merged and merged[ref]["sha256"]!=raw["sha256"]:raise ValueError("Immutable version exists")
             merged[ref]=raw
         library=list(merged.values());self.library.save(library);self.modules=library
-        if self.workspace_mode!="module":self.load_value(graph);self.last_document=None
+        if self.workspace_mode!="module":
+            before=self._edit_snapshot();old_ids=set(self.nodes)
+            self.embedded=list(graph.composites);self.nodes={n.id:n.document() for n in graph.nodes};self.edges=[e.document() for e in graph.edges]
+            self.scene.sync_nodes(self.registry(),notify=False)
+            self._select_nodes([ident for ident in self.nodes if ident not in old_ids]);self.show_inspector()
+            self._remember_edit(before);self.last_document=None
         else:self._editing_module_id=manifest["module_id"]
         ref=manifest["module_id"]+"@"+manifest["version"]
         self.reveal_module(ref);self.queue_save();self.moduleSaved.emit(ref)
@@ -525,12 +645,7 @@ class GraphWindow(w.QWidget):
             if item is None:raise ValueError("请先选择一个已封装模块")
             ref=item.data(c.Qt.UserRole);reg=self.registry();spec=reg.get(ref)
             if not isinstance(spec,Composite) or not spec.graph:raise ValueError("请选择图式组合模块")
-            if not self._may_replace_draft():return
-            nodes=[dict(step.document(),x=0,y=0) for step in spec.steps]
-            draft=GraphWorkflow.parse(dict(schema=2,name=spec.label,nodes=nodes,edges=spec.raw["edges"],composites=reg.manifests_for(spec.steps)))
-            if self.host_filter:require_host(draft,self.host_filter)
-            self.load_value(draft);self.auto_layout();self._editing_module_id=spec.raw["module_id"]
-            self.status.setText("模块内部已打开；重新封装时可保存为新版本。")
+            self.open_module_template(reg,spec)
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
 
     def compose_dialog(self):
@@ -538,7 +653,7 @@ class GraphWindow(w.QWidget):
         try:
             name,ok=w.QInputDialog.getText(self,"封装图式模块","模块名称",w.QLineEdit.Normal,self.name.text() if self.workspace_mode=="module" else "")
             if not ok:return
-            existing={raw["module_id"]:raw for raw in self.modules if raw["schema"]==2}
+            existing={raw["module_id"]:raw for raw in self.modules if raw["schema"]==2 and raw["visibility"]=="private" and raw["module_id"].startswith("local.")}
             choices=["创建独立模块"]+[raw["name"]+" · "+ident for ident,raw in existing.items()]
             previous=getattr(self,"_editing_module_id",None)
             preferred=next((i for i,x in enumerate(choices) if previous and x.endswith(previous)),0)
@@ -587,6 +702,9 @@ class GraphWindow(w.QWidget):
             self.form.addRow(label("选择画布中的节点以编辑参数","muted"));return
         raw=self.nodes[self.current];spec=self.registry().get(raw["ref"])
         self.form.addRow(label(spec.label,"heading"))
+        if isinstance(spec,Composite) and spec.graph:
+            self.form.addRow(button("进入模块内部",lambda:self.open_node(raw["id"]),"primary"))
+            self.form.addRow(label("可逐层查看内部节点；外层参数仅影响当前实例。","muted"))
         if node_help(spec):self.form.addRow(label(node_help(spec),"muted"))
         if isinstance(spec,ModuleSpec) and spec.executor=="context.reference" and self.host_filter=="maya":
             self.form.addRow(button("从 Maya 当前选择拾取源引用",self.pick_reference))
@@ -773,6 +891,7 @@ class GraphWindow(w.QWidget):
         if not self.finish_parameter_edit():raise ValueError("节点参数无效，请修正后重试")
         graph=migrate_workflow(value) if isinstance(value,Workflow) else value
         if self.host_filter:require_host(graph,self.host_filter)
+        self.cancel_connection_picker();self.close_composite_browser()
         old=self.embedded;self.embedded=list(graph.composites)
         try:self.registry()
         except BaseException:self.embedded=old;raise
@@ -989,6 +1108,6 @@ class GraphWindow(w.QWidget):
         from .batch.qt_window import busy
         if busy(self.config,self.host_filter):self.error("请暂停批量队列后再关闭画布");event.ignore();return
         if self.process.busy or self._catalog_worker is not None:self.error("Finish active run/catalog check first");event.ignore();return
-        self.finish_parameter_edit();self.save_timer.stop();self.cancel_pending_fit()
+        self.cancel_connection_picker();self.finish_parameter_edit();self.save_timer.stop();self.cancel_pending_fit();self.close_composite_browser()
         if not self.save_workspace() and confirm(self,"草稿保存失败","不保存草稿并关闭？") is False:event.ignore();return
         super().closeEvent(event)

@@ -40,6 +40,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_reference_graph.py
       - run: python -m unittest discover -s tests -p test_batch_queue.py
       - run: python -m unittest discover -s tests -p test_graph_composite.py
+      - run: python -m unittest discover -s tests -p test_connection_choices.py
       - run: python -m unittest discover -s tests -p test_graph_catalog.py
       - run: python -m unittest discover -s tests -p test_capture.py
       - run: python -m unittest discover -s tests -p test_capture_video.py
@@ -64,6 +65,8 @@ jobs:
       - run: python tests/dev_reload_qt_smoke.py
       - run: python tests/graph_wire_lifetime_smoke.py
       - run: python tests/graph_canvas_ux_smoke.py
+      - run: python tests/composite_browser_qt_smoke.py
+      - run: python tests/connection_search_qt_smoke.py
       - run: python tests/graph_edit_history_qt_smoke.py
       - run: python tests/parameter_ui_qt_smoke.py
       - run: python tests/graph_qt_smoke.py

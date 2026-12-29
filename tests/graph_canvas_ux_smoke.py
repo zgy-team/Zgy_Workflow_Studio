@@ -76,7 +76,7 @@ try:
         # Reverse rewire back to the original endpoint; blank/cancel do not unplug.
         press(pos(dest.ins["scene"]));move(pos(sp))
         assert sp.state=="replace" and win.edges==changed
-        move(c.QPoint(3,3));release(c.QPoint(3,3));assert win.edges==changed
+        move(c.QPoint(3,3));release(c.QPoint(3,3));win.cancel_connection_picker();events();assert win.edges==changed
         drag(dest.ins["scene"],sp,"replace");assert win.edges==old_edges
         assert win.undo_edit() and win.edges==changed
         assert win.redo_edit() and win.edges==old_edges
@@ -117,7 +117,7 @@ try:
         # Repeated empty / off-viewport release, cancel with Esc and middle
         # mouse, then popup show/hide plus scene mouse events.
         for i in range(20):
-            press(pos(sp));move(c.QPoint(3,3));release(c.QPoint(3,3))
+            press(pos(sp));move(c.QPoint(3,3));release(c.QPoint(3,3));win.cancel_connection_picker();events()
             assert scene.pending is None and len(win.edges)==5
             press(pos(sp));move(c.QPoint(-5,-5));release(c.QPoint(-5,-5))
             assert scene.pending is None and len(win.edges)==5

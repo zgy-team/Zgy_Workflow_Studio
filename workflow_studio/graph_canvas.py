@@ -60,13 +60,16 @@ class PortItem(w.QGraphicsEllipseItem):
         painter.restore()
 
 
+def ordered_ports(items):
+    priority=tuple(ARTIFACT_LABELS)
+    return sorted(items,key=lambda port:(priority.index(port.artifact) if port.artifact in priority else len(priority),port.name))
+
+
 class NodeItem(w.QGraphicsRectItem):
     WIDTH=248
     def __init__(self,scene,node,spec,dcc_label):
         ins,outs=ports(spec)
-        priority=tuple(ARTIFACT_LABELS)
-        def key(port):return (priority.index(port.artifact) if port.artifact in priority else len(priority),port.name)
-        ins=sorted(ins,key=key);outs=sorted(outs,key=key)
+        ins=ordered_ports(ins);outs=ordered_ports(outs)
         height=83+25*max(1,len(ins),len(outs))
         super().__init__(0,0,self.WIDTH,height)
         self.ident=node.id;self.canvas=scene;self.ins={};self.outs={};self.runtime_state=""
@@ -82,7 +85,7 @@ class NodeItem(w.QGraphicsRectItem):
         scope=dcc_label+(" · 模块" if isinstance(spec,Composite) else " · 命令")
         self.badge=w.QGraphicsSimpleTextItem(scope,self);font=self.badge.font();font.setPointSizeF(8.5);self.badge.setFont(font)
         self.badge.setPos(15,height-24);self.badge.setAcceptedMouseButtons(c.Qt.NoButton);self.badge.setCacheMode(w.QGraphicsItem.DeviceCoordinateCache)
-        self.setToolTip(spec.label+"\n"+scope)
+        self.setToolTip(spec.label+"\n"+scope+("\n双击进入模块内部" if isinstance(spec,Composite) and spec.graph else ""))
         self.param_summary=None
         self.frame_param=next((p.key for p in spec.parameters if p.kind=="frames"),None)
         if self.frame_param is not None:
@@ -342,7 +345,7 @@ class GraphScene(w.QGraphicsScene):
             if ident in self._blocked:continue
             self._blocked.add(ident);todo.extend(adjacency.get(ident,()))
         port.set_state("source")
-        if hasattr(self.window,"canvas_info"):self.window.canvas_info.setText("拖至匹配端口 · 空白处释放取消")
+        if hasattr(self.window,"canvas_info"):self.window.canvas_info.setText("拖至匹配端口 · 空白处搜索节点")
         self.move_wire(pos)
 
     def _candidate(self,port):
@@ -383,7 +386,7 @@ class GraphScene(w.QGraphicsScene):
                 self.window.canvas_info.setText(
                     "释放以替换已有连线 · Esc 取消" if state=="replace" else
                     "释放以连接 · Esc 取消" if state=="valid" else
-                    "拖至匹配端口 · 空白处释放取消" if target is None else
+                    "拖至匹配端口 · 空白处搜索节点" if target is None else
                     "端口不兼容或已连接 · 不修改原连线")
         end=target.scenePos() if self._valid_target(target) else pos
         self._set_preview(wire_path(anchor.scenePos(),end) if anchor.output else wire_path(end,anchor.scenePos()))
@@ -421,7 +424,7 @@ class GraphView(w.QGraphicsView):
         self.setMouseTracking(True);self.viewport().setMouseTracking(True)
         self.setCacheMode(w.QGraphicsView.CacheBackground)
         self.setHorizontalScrollBarPolicy(c.Qt.ScrollBarAlwaysOff);self.setVerticalScrollBarPolicy(c.Qt.ScrollBarAlwaysOff)
-        self._pan=None;self._wire_source=None;self._node_drag=False
+        self._pan=None;self._wire_source=None;self._wire_press=None;self._node_drag=False
         self.centerOn(350,200)
 
     @staticmethod
@@ -439,7 +442,7 @@ class GraphView(w.QGraphicsView):
 
     def _cancel_gesture(self):
         self._end_node_drag()
-        self._pan=None;self._wire_source=None;self.viewport().unsetCursor()
+        self._pan=None;self._wire_source=None;self._wire_press=None;self.viewport().unsetCursor()
         scene=self.scene()
         if scene is not None and _qt_valid(scene):scene.cancel_wire()
 
@@ -495,7 +498,7 @@ class GraphView(w.QGraphicsView):
             if port is not None:
                 self._cancel_gesture()
                 scene.begin_wire(port,self.mapToScene(pos))
-                if scene.pending is not None:self._wire_source=port;self.viewport().setCursor(c.Qt.CrossCursor)
+                if scene.pending is not None:self._wire_source=port;self._wire_press=pos;self.viewport().setCursor(c.Qt.CrossCursor)
                 event.accept();return
         if scene.pending is not None:self._cancel_gesture()
         if event.button()==c.Qt.LeftButton:
@@ -523,12 +526,18 @@ class GraphView(w.QGraphicsView):
         if event.button()==c.Qt.MiddleButton and self._pan is not None:
             self._pan=None;self.viewport().unsetCursor();event.accept();return
         if event.button()==c.Qt.LeftButton and self._wire_source is not None:
-            src=self._wire_source;self._wire_source=None
+            src=self._wire_source;start=self._wire_press;self._wire_source=None;self._wire_press=None
             scene=self.scene()
-            # Outside viewport, invalid/empty targets and stale source all
-            # cancel without writing anything to the graph.
             target=self._target_at(pos)
+            # Blank drop after a real drag offers compatible nodes. An empty
+            # click, outside viewport, wrong target or cancelled search edits nothing.
+            anchor=scene.pending;previous=None
             if target is not None:scene.release_wire(src,self.mapToScene(pos),target)
+            elif (anchor is not None and start is not None and (pos-start).manhattanLength()>=w.QApplication.startDragDistance()
+                  and self.viewport().rect().contains(pos) and self.itemAt(pos) is None and scene._port(*anchor) is src):
+                if not anchor[2]:previous=scene._occupied.get(anchor[:2])
+                scene.cancel_wire();self.viewport().unsetCursor()
+                scene.window.search_connected_node(anchor,previous,self.mapToScene(pos),self.viewport().mapToGlobal(pos))
             else:scene.cancel_wire()
             self.viewport().unsetCursor();event.accept();return
         super().mouseReleaseEvent(event)
@@ -542,7 +551,7 @@ class GraphView(w.QGraphicsView):
             if not isinstance(item,PortItem):
                 while item is not None and not isinstance(item,NodeItem):item=item.parentItem()
                 if item is not None:
-                    self.scene().window.show_inspector();event.accept();return
+                    self.scene().window.open_node(item.ident);event.accept();return
         super().mouseDoubleClickEvent(event)
 
     def leaveEvent(self,event):

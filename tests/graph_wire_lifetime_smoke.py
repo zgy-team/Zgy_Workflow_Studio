@@ -42,7 +42,7 @@ try:
         QtTest.QTest.mouseClick(viewport,c.Qt.LeftButton,c.Qt.NoModifier,point(source()));events()
         assert scene.pending is None and not win.edges
         QtTest.QTest.mousePress(viewport,c.Qt.LeftButton,c.Qt.NoModifier,point(source()))
-        QtTest.QTest.mouseMove(viewport,c.QPoint(3,3));QtTest.QTest.mouseRelease(viewport,c.Qt.LeftButton,c.Qt.NoModifier,c.QPoint(3,3));events()
+        QtTest.QTest.mouseMove(viewport,c.QPoint(3,3));QtTest.QTest.mouseRelease(viewport,c.Qt.LeftButton,c.Qt.NoModifier,c.QPoint(3,3));events();win.cancel_connection_picker();events()
         assert scene.pending is None and not win.edges
         for ref in ("builtin.context.output@1.0.0","builtin.maya.context.selection@1.0.0"):
             QtTest.QTest.mousePress(viewport,c.Qt.LeftButton,c.Qt.NoModifier,point(source()));events()
