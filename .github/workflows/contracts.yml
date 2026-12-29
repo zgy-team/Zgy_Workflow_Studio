@@ -22,6 +22,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -p test_runtime.py
+      - run: python -m unittest discover -s tests -p test_templates.py
       - run: python -m unittest discover -s tests -p test_task_profile.py
       - run: python -m unittest discover -s tests -p test_runtime_layout.py
       - run: python -m unittest discover -s tests -p test_workflow.py
@@ -57,4 +58,5 @@ jobs:
       - run: python tests/dev_reload_qt_smoke.py
       - run: python tests/graph_wire_lifetime_smoke.py
       - run: python tests/graph_canvas_ux_smoke.py
+      - run: python tests/templates_qt_smoke.py
       - run: python tests/vertical_geometry_smoke.py

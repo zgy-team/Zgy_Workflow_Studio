@@ -6,6 +6,8 @@ from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
 from .compact_status import CompactStatusLabel,ActivePageStack
 from .bounded_scroll import BoundedScrollArea
 from .window_geometry import WindowGeometryGuard
+from .version import __version__
+from .menu_button import menu_button
 from zgy_ui.widgets import GlassCard, label, button as kit_button
 from zgy_ui.theme import apply_theme
 from zgy_ui.liquid import LiquidComboBox
@@ -80,12 +82,13 @@ class StudioWindow(w.QWidget):
         self._restoring=True
         self.modules=[];self.embedded=[];self.steps={};self.errors={};self.raw_fields={}
         self.profile=None;self.current=None;self._building=False
-        self.setWindowTitle("Zgy Workflow Studio"+(" · "+host_filter.capitalize() if host_filter else ""))
+        self.setWindowTitle("Zgy Workflow Studio · v"+__version__+(" · "+host_filter.capitalize() if host_filter else ""))
         self.resize(1180,760);self.setMinimumSize(700,440)
         self.geometry_guard=WindowGeometryGuard(self)
         shell=w.QVBoxLayout(self);shell.setSizeConstraint(w.QLayout.SetNoConstraint);shell.setContentsMargins(9,8,9,8);shell.setSpacing(6)
         header=w.QHBoxLayout();shell.addLayout(header);header.setSpacing(5)
         header.addWidget(label("Zgy Workflow Studio","heading",False))
+        self.version_label=CompactStatusLabel("v"+__version__);self.version_label.setMinimumWidth(66);header.addWidget(self.version_label)
         header.addStretch(1)
         self.sequence_button=button("顺序草稿");self.graph_button=button("工作流编排")
         self.module_button=button("模块封装");self.quick_button=button("快速运行")
@@ -99,9 +102,9 @@ class StudioWindow(w.QWidget):
         self.quick_button.setToolTip("从已保存的工作流库直接运行或加入批量队列")
         self.sequence_button.clicked.connect(self.open_sequence);self.graph_button.clicked.connect(self.open_graph)
         self.module_button.clicked.connect(self.open_module);self.quick_button.clicked.connect(self.open_quick)
-        tools=w.QToolButton();tools.setText("工具");tools.setPopupMode(w.QToolButton.InstantPopup)
-        menu=w.QMenu(tools);menu.addAction("恢复窗口大小",self.geometry_guard.restore);menu.addAction("复制窗口诊断",self.geometry_guard.copy_diagnostics);menu.addSeparator();menu.addAction("打开顺序草稿",self.open_sequence);menu.addAction("UI Kit 更新",self.open_kit_manager)
-        tools.setMenu(menu);header.addWidget(tools)
+        self.tools_button,menu=menu_button("工具");tools=self.tools_button
+        menu.addAction("恢复窗口大小",self.geometry_guard.restore);menu.addAction("复制窗口诊断",self.geometry_guard.copy_diagnostics);menu.addSeparator();menu.addAction("打开顺序草稿",self.open_sequence);menu.addAction("UI Kit 更新",self.open_kit_manager)
+        header.addWidget(tools)
         self.pages=ActivePageStack();self.pages.setFrameShape(w.QFrame.NoFrame);self.pages.setProperty("dqRole","pageStack")
         shell.addWidget(self.pages,1)
         self.sequence_page=w.QWidget();self.pages.addWidget(self.sequence_page)

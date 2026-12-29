@@ -83,7 +83,7 @@ def legacy_spec(spec):
 BUILTIN_ROOT=Path(__file__).resolve().parent/"modules"
 # Trust root: reviewed builtin index is shipped together with trusted code.
 # SHA256 is of canonical JSON, so formatting/line endings cannot alter identity.
-BUILTIN_INDEX_SHA256="cada8f277443c9d5e54d46ddce5d4066744c139ebec9807bdeb5f737994d9376"
+BUILTIN_INDEX_SHA256="a4b3392790097d5bacfb751dab2c797d26daa22b113869255dc9386a22e8a553"
 MAX_INDEX=256*1024
 MAX_MANIFEST=128*1024
 MAX_MODULES=512

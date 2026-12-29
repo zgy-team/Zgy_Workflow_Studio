@@ -1,0 +1,80 @@
+{
+  "availability": "implemented",
+  "dcc": "maya",
+  "schema": 1,
+  "sha256": "ea224a03d6d1763967f52fcedb066b9e285ecc8ee4028231323811ad4bd4edb8",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "artifact.write"
+    ],
+    "category": "导出",
+    "description": "后台完整场景 FBX，使用源场景时间范围或显式帧范围；不烘焙 Hair 控制器，不修改源文件。",
+    "executor": "export.cli",
+    "format_id": "fbx",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": false
+      }
+    ],
+    "label": "场景 FBX",
+    "module_id": "builtin.maya.export.fbx",
+    "outputs": [
+      {
+        "artifact": "FBX",
+        "name": "file",
+        "required": true
+      },
+      {
+        "artifact": "FileSet",
+        "name": "attached",
+        "required": false
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": false,
+        "description": "",
+        "key": "zip",
+        "kind": "boolean",
+        "label": "同时打包本节点",
+        "parameterize": false
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_fbx",
+    "version": "1.0.0"
+  }
+}

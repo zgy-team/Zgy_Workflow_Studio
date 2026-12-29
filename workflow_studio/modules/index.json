@@ -179,6 +179,11 @@
       "dcc": "maya",
       "ref": "builtin.maya.scene.reference-swap@1.1.0",
       "sha256": "393ef3870ba234d6b47a7a49930c271a1ee0e60268984706fc7ee09a619d802a"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.export.fbx@1.0.0",
+      "sha256": "ea224a03d6d1763967f52fcedb066b9e285ecc8ee4028231323811ad4bd4edb8"
     }
   ],
   "schema": 1

@@ -18,6 +18,7 @@ class RunCenter(w.QWidget):
         left=GlassCard("已保存工作流");split.addWidget(left)
         left.content.addWidget(label("在编排画布保存后，即可从这里直接运行。","muted"))
         self.list=w.QListWidget();left.content.addWidget(self.list,1)
+        left.content.addWidget(button("示例工作流",self.example))
         left.content.addWidget(button("刷新",self.refresh,"ghost"))
         self.list.currentItemChanged.connect(self.selection)
         right=GlassCard("运行工作流");split.addWidget(right)
@@ -116,6 +117,8 @@ class RunCenter(w.QWidget):
     def open_batch(self):
         try:self.document();from .batch.qt_window import open_queue;return open_queue(self)
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    def example(self):
+        if not self.process.busy and self.editor.open_templates():self.open_editor()
     def edit(self):
         try:
             graph=self.document()

@@ -4,6 +4,8 @@ from pathlib import Path
 from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
 from .compact_status import CompactStatusLabel
 from .bounded_scroll import BoundedScrollArea
+from .version import __version__
+from .menu_button import menu_button
 from zgy_ui.widgets import GlassCard,label,button
 from zgy_ui.theme import apply_theme,theme_for
 from zgy_ui.liquid import LiquidComboBox
@@ -37,7 +39,7 @@ class GraphWindow(w.QWidget):
         self.store=GraphStore(self.config/("module_drafts" if workspace_mode=="module" else "graph")/(host_filter or "standalone"))
         from .workflow_library import WorkflowLibrary
         self.saved_workflows=WorkflowLibrary(self.config,host_filter)
-        self.setWindowTitle("Zgy Workflow Studio · "+("模块封装" if workspace_mode=="module" else "工作流编排"))
+        self.setWindowTitle("Zgy Workflow Studio · v"+__version__+" · "+("模块封装" if workspace_mode=="module" else "工作流编排"))
         if not embedded:self.resize(1180,760)
         outer=w.QVBoxLayout(self);outer.setSizeConstraint(w.QLayout.SetNoConstraint);outer.setContentsMargins(0 if embedded else 9,0 if embedded else 8,0 if embedded else 9,0 if embedded else 8);outer.setSpacing(5)
         top=w.QHBoxLayout();outer.addLayout(top);top.setSpacing(5)
@@ -45,14 +47,14 @@ class GraphWindow(w.QWidget):
         self.name=w.QLineEdit("新建模块" if workspace_mode=="module" else "新建工作流");top.addWidget(self.name,1)
         self.name.setPlaceholderText("模块名称" if workspace_mode=="module" else "工作流名称")
         self.save_button=button("封装为模块" if workspace_mode=="module" else "保存工作流",self.compose_dialog if workspace_mode=="module" else self.save_to_library,"primary")
+        if workspace_mode=="workflow":self.templates_button=button("示例工作流",self.open_templates);top.addWidget(self.templates_button)
         top.addWidget(self.save_button)
         top.addWidget(button("导入",self.open_dialog))
-        more=w.QToolButton();more.setText("更多");more.setPopupMode(w.QToolButton.InstantPopup)
-        menu=w.QMenu(more)
+        more,menu=menu_button("更多")
         for title,callback in (("新建空白",self.new_draft),("导出 JSON",self.save_dialog),("刷新模块",self.refresh_library),("UI Kit 更新",self.open_kit_manager)):
             menu.addAction(title,callback)
         if not embedded:menu.addAction("批量队列",self.open_batch)
-        more.setMenu(menu);top.addWidget(more)
+        top.addWidget(more)
         self.split=w.QSplitter();outer.addWidget(self.split,1)
         left=GlassCard("命令与模块库");self.split.addWidget(left)
         self.scope=LiquidComboBox()
@@ -62,26 +64,25 @@ class GraphWindow(w.QWidget):
         self.search=w.QLineEdit();self.search.setPlaceholderText("搜索模块名称");left.content.addWidget(self.search)
         self.shelf=ModuleGallery();left.content.addWidget(self.shelf,1)
         if embedded:self.shelf.set_grouping("kind",module_first=workspace_mode=="workflow")
-        manager=w.QToolButton();manager.setText("模块管理");manager.setPopupMode(w.QToolButton.InstantPopup)
+        manager,registry_menu=menu_button("模块管理")
         manager.setSizePolicy(w.QSizePolicy.Expanding,w.QSizePolicy.Fixed)
-        registry_menu=w.QMenu(manager)
         for title,callback in (("浏览官方目录",self.open_graph_catalog),("链接安装",self.import_share_dialog),("复制分享链接",self.copy_share_dialog),("发布准备",self.prepare_publish_dialog)):
             registry_menu.addAction(title,callback)
         if workspace_mode=="module":registry_menu.addAction("打开组合模块内部",self.edit_installed_module)
-        manager.setMenu(registry_menu);left.content.addWidget(manager)
+        left.content.addWidget(manager)
         self.scope.currentIndexChanged.connect(lambda *_:self.refresh_shelf());self.search.textChanged.connect(lambda *_:self.refresh_shelf())
         self.shelf.itemDoubleClicked.connect(lambda item:self.add_module(item.data(c.Qt.UserRole),self.view.mapToScene(self.view.viewport().rect().center())))
         mid=GlassCard("模块内部画布" if workspace_mode=="module" else "工作流画布");self.split.addWidget(mid)
         self.scene=GraphScene(self);self.view=GraphView(self.scene)
+        self.fit_timer=c.QTimer(self);self.fit_timer.setSingleShot(True);self.fit_timer.timeout.connect(self.fit)
         row=w.QHBoxLayout();mid.content.addLayout(row);row.setSpacing(4)
         if workspace_mode=="workflow":row.addWidget(button("封装选中",self.compose_dialog))
         row.addWidget(button("自动排列",self.auto_layout));row.addWidget(button("适应视图",self.fit))
         row.addStretch(1)
-        tools=w.QToolButton();tools.setText("编辑");tools.setPopupMode(w.QToolButton.InstantPopup)
-        tools_menu=w.QMenu(tools)
+        tools,tools_menu=menu_button("编辑")
         for text,callback in (("删除所选",self.delete_selected),("取消连线",self.scene.cancel_wire),("更新模块版本",self.upgrade_dialog)):
             tools_menu.addAction(text,callback)
-        tools.setMenu(tools_menu);row.addWidget(tools)
+        row.addWidget(tools)
         mid.content.addWidget(self.view,1)
         canvas_footer=w.QHBoxLayout();canvas_footer.setSpacing(5);mid.content.addLayout(canvas_footer)
         self.canvas_info=CompactStatusLabel("0 节点 · 0 连线  |  中键平移 · 滚轮缩放");canvas_footer.addWidget(self.canvas_info,1)
@@ -446,6 +447,26 @@ class GraphWindow(w.QWidget):
             else:
                 edit=w.QLineEdit(value);edit.setCursorPosition(0);edit.textChanged.connect(lambda v,k=key:self.edit_field(k,v))
                 if key=="ffmpeg":edit.setPlaceholderText("留空使用 PATH")
+                if key=="camera" and isinstance(spec,ModuleSpec) and spec.executor=="capture.cli" and self.host_filter=="maya":
+                    field=w.QWidget();row=w.QHBoxLayout(field);row.setContentsMargins(0,0,0,0);row.addWidget(edit,1)
+                    def choose_camera(f=edit):
+                        try:
+                            from maya import cmds
+                            if cmds.about(batch=True):raise RuntimeError("相机拾取仅在 Maya 界面可用")
+                            name=cmds.file(query=True,sceneName=True)
+                            incoming=next((edge for edge in self.edges if edge["target"]==self.current and edge["input"]=="scene"),None)
+                            raw=self.nodes.get(incoming["source"],{}) if incoming else {}
+                            bound=raw.get("params",{}).get("source","")
+                            if not name or not bound or cmds.file(query=True,modified=True) or Path(bound).resolve()!=Path(name).resolve():
+                                raise RuntimeError("请先保存并将镜头节点连接至当前源场景，再拾取相机")
+                            cameras=sorted({p for shape in cmds.ls(type="camera",long=True) or [] for p in cmds.listRelatives(shape,parent=True,fullPath=True) or []})
+                            if not cameras:raise RuntimeError("当前场景没有相机")
+                            selected,ok=w.QInputDialog.getItem(self,"选择相机","当前已保存源场景相机",cameras,0,False)
+                            if ok:f.setText(selected)
+                        except (ImportError,RuntimeError,ValueError) as exc:self.error(exc)
+                    row.addWidget(button("拾取",choose_camera))
+                    self.form.addRow(parameter.label,field);continue
+
                 if kind in ("source","directory") or key=="ffmpeg":
                     field=w.QWidget();row=w.QHBoxLayout(field);row.setContentsMargins(0,0,0,0);row.addWidget(edit,1)
                     def choose(f=edit,k=kind,key_name=key):
@@ -517,6 +538,24 @@ class GraphWindow(w.QWidget):
             return w.QMessageBox.question(self,"当前草稿未保存","切换将替换当前画布草稿；已保存的工作流和模块不会改变。继续？",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)==w.QMessageBox.Yes
         return True
 
+    def open_templates(self):
+        if self.workspace_mode!="workflow" or self.process.busy:return False
+        from .template_picker import TemplatePicker
+        picker=TemplatePicker(self.host_filter,self)
+        if (getattr(picker,"exec",None) or picker.exec_)()!=w.QDialog.Accepted:return False
+        return self.load_template(picker.chosen())
+
+    def load_template(self,template_id):
+        from .templates import build,available,current_maya_context
+        if self.workspace_mode!="workflow" or template_id not in {t.id for t in available(self.host_filter)}:return False
+        if not self._may_replace_draft():return False
+        try:
+            context,message=current_maya_context(template_id) if self.host_filter=="maya" else ({},"请填写源场景、输出路径和必要参数后预检。")
+            self.load_value(build(template_id,context));self.auto_layout()
+            self.last_document=None;self.status.setText(message);self.queue_save();self.fit_timer.start(0)
+            return True
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc);return False
+
     def new_draft(self):
         try:
             if not self._may_replace_draft():return
@@ -576,11 +615,14 @@ class GraphWindow(w.QWidget):
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
     def fit(self):
         if self.scene.items_by_id:
-            rect=self.scene.itemsBoundingRect().adjusted(-45,-45,45,45)
-            self.view.fitInView(rect,c.Qt.KeepAspectRatio)
-            zoom=self.view.transform().m11()
-            if zoom>1.0:self.view.scale(1.0/zoom,1.0/zoom);self.view.centerOn(rect.center())
-            self.view.zoomChanged.emit(self.view.transform().m11())
+            rect=self.scene.itemsBoundingRect().adjusted(-30,-30,30,30)
+            vp=self.view.viewport().size()
+            zoom=max(.01,min(1.,max(1,vp.width()-8)/rect.width(),max(1,vp.height()-8)/rect.height()))
+            self.view.setTransformationAnchor(w.QGraphicsView.NoAnchor)
+            self.view.resetTransform();self.view.scale(zoom,zoom)
+            self.view.centerOn(rect.center())
+            self.view.setTransformationAnchor(w.QGraphicsView.AnchorUnderMouse)
+            self.view.zoomChanged.emit(zoom)
         else:self.view.set_zoom(1.0);self.view.centerOn(350,200)
     def preview(self):
         try:

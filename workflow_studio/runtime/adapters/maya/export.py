@@ -6,7 +6,7 @@ from ...model import ValidationError
 class MayaAdapter(Adapter):
     capabilities = Capabilities(
         "maya", (".ma", ".mb"), ("abc", "hair-fbx", "csv", "zip"),
-        "Hair FBX 是控制器烘焙流程；不支持通用场景 FBX。引用替换仅作用于独立后台内存场景；队列与续传仍待工作流接入。",
+        "Hair FBX 是控制器烘焙流程；通用场景 FBX 由独立后台模块处理。引用替换仅作用于独立后台内存场景；队列与续传仍待工作流接入。",
         target_formats=("abc",),
         options=(
             OptionSpec("hair_target", "string", "Hair 约束目标", "Hair FBX 的实际场景目标节点。", ("hair-fbx",), ("hair-fbx",)),
