@@ -4,7 +4,7 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.9--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.10--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -15,7 +15,7 @@
 
 [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.9-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.10-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -83,6 +83,7 @@
 
 ## 最近更新
 
+- **0.1.10-dev**：独立环境可查看预检输出；缺失执行程序时仅禁止运行。
 - **0.1.9-dev**：画布为主，顶部运行、双击节点搜索、可折叠资源/属性/日志；快速运行直接配置内置和已保存工作流，本次参数隔离。
 - **0.1.8-dev**：标准内置工作流资源和本地工作流库、打开与追加、统一主题确认弹窗、节点拖动性能优化。
 - **0.1.7-dev**：顶部版本号，统一菜单箭头，六套内置示例，Maya 完整场景 FBX。

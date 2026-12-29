@@ -129,19 +129,25 @@ class RunCenter(w.QWidget):
             if saved is None or saved.digest!=entry.digest:raise RuntimeError("工作流已在另一窗口更新；请刷新并核对")
         return self.params.graph()
 
-    def _plan(self):
+    def _plan(self,require_program=True):
         graph=self.document();self.params.check_required(graph);plan=compile_workflow(graph)
+        missing=[]
         for host in {n.draft["host"] for n in plan.tasks}:
             field=self.executables.get(host)
             try:resolve_program(host,field.text() if field else "")
-            except ValueError:
-                self.settings_toggle.setChecked(True);raise ValueError("请在宿主设置中选择有效的 "+host+" 可执行程序")
-        return graph,plan
+            except ValueError:missing.append(host)
+        if missing:
+            self.settings_toggle.setChecked(True)
+            if require_program:raise ValueError("请在宿主设置中选择有效的 "+", ".join(missing)+" 可执行程序")
+        return graph,plan,missing
 
     def preview(self):
         try:
-            _,plan=self._plan();self.log.setPlainText("\n".join(str(x.path) for x in plan.outputs));self.log_toggle.setChecked(True)
-            self.status.setText("存在输出冲突，不能运行" if plan.conflicts else "预检通过 · %d 个待生成文件"%len(plan.outputs))
+            _,plan,missing=self._plan(require_program=False)
+            self.log.setPlainText("\n".join(str(x.path) for x in plan.outputs));self.log_toggle.setChecked(True)
+            if plan.conflicts:self.status.setText("存在输出冲突，不能运行")
+            elif missing:self.status.setText("流程预检通过 · 运行前请配置宿主 "+", ".join(missing))
+            else:self.status.setText("预检通过 · %d 个待生成文件"%len(plan.outputs))
             return plan
         except (ValueError,OSError,RuntimeError) as exc:self.error("预检未通过："+str(exc));return None
 
@@ -151,7 +157,7 @@ class RunCenter(w.QWidget):
             if busy(self.config,self.host_filter):raise RuntimeError("批量队列正在执行；请先暂停")
             active=getattr(self.window(),"_active_run",None)
             if callable(active) and active() not in (None,self):raise RuntimeError("已有工作流正在执行")
-            graph,plan=self._plan()
+            graph,plan,_=self._plan()
             if plan.conflicts:raise FileExistsError("输出已存在，请更换输出目录或基名")
             self.log.clear();self.process.start(graph,{k:f.text() for k,f in self.executables.items()})
         except (ValueError,OSError,RuntimeError) as exc:self.error("无法运行："+str(exc))
