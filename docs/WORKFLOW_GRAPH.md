@@ -84,3 +84,17 @@ executable paths. It does not replace the existing sequential workspace.
 - Blender native schema-2 genuine bpy preflight, execution of two real
   child exports with verified receipts and unchanged source hashes on Blender
   5.0 and 5.2. The full visual authoring UI remains Qt companion, not bpy.
+
+## Integrated release validation
+
+The final integrated 1.12.0 code (including license-package changes) ran 254
+unit tests three times in each of Maya2024/PySide2 and Maya2025/PySide6.
+The final rounded-node/filter canvas passed three interactive Qt smoke runs
+per binding. Legacy editor, native host ownership, online module center and
+ABC layout smoke tests passed on both binding versions. An independent
+four-branch real-host run per Maya/Blender version pair used separate
+selection, frame-range and destination branches and reimported each ABC/FBX
+to verify only the requested geometry and unchanged source SHA256. Native
+Blender graph and previous native sequential workflow smoke tests passed
+on both 5.0 and 5.2. These are generated fixtures in isolated host processes,
+not a production-scene or interactive native-window acceptance claim.
