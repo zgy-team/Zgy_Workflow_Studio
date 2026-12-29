@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT));os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 from zgy_ui.qt import QtWidgets as w, QtCore as c
 from workflow_studio.editor import StudioWindow
+from workflow_studio.templates import available
 app=w.QApplication.instance() or w.QApplication([])
 with tempfile.TemporaryDirectory() as td:
     root=Path(td).resolve()
@@ -31,6 +32,6 @@ with tempfile.TemporaryDirectory() as td:
         sh.search.setText("not-a-template-at-all");app.processEvents()
         assert not qc.builtin_id and not qc.run_button.isEnabled()
         sh.search.clear();app.processEvents()
-        assert sum(not sh.builtin_list.item(i).isHidden() for i in range(sh.builtin_list.count()))==(7 if host=="maya" else 6)
+        assert sum(not sh.builtin_list.item(i).isHidden() for i in range(sh.builtin_list.count()))==len(available(host))
         assert win.close()
 print("Snapshot quick run: search + real parameter fields + single frame preflight OK")
