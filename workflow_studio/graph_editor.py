@@ -50,15 +50,35 @@ class NodeItem(w.QGraphicsRectItem):
         ins,outs=ports(spec);height=64+25*(len(ins)+len(outs))
         super().__init__(0,0,220,height)
         self.ident=node.id;self.canvas=scene;self.ins={};self.outs={}
+        # Material is painted locally; no screenshot capture or image effects.
+        self.accent=g.QColor("#75b9d9" if dcc_label.startswith("Maya") else "#d3a36f" if dcc_label.startswith("Blender") else "#a8bf9f")
         self.setPen(g.QPen(g.QColor("#617486"),1.2));self.setBrush(g.QColor("#263443"))
         self.setFlag(w.QGraphicsItem.ItemIsMovable,True);self.setFlag(w.QGraphicsItem.ItemIsSelectable,True)
         self.setFlag(w.QGraphicsItem.ItemSendsGeometryChanges,True)
-        title=w.QGraphicsSimpleTextItem(spec.label,self);title.setBrush(g.QColor("#f3f5f7"));title.setPos(12,7)
+        title=w.QGraphicsSimpleTextItem(spec.label,self);title.setBrush(g.QColor("#f3f5f7"));title.setPos(14,7)
+        font=title.font();font.setBold(True);title.setFont(font)
         scope=dcc_label
-        badge=w.QGraphicsSimpleTextItem(scope,self);badge.setBrush(g.QColor("#8ea9c1"));badge.setPos(12,height-19)
+        badge=w.QGraphicsSimpleTextItem(scope,self);badge.setBrush(self.accent);badge.setPos(14,height-19)
         for i,port in enumerate(ins):self.ins[port.name]=PortItem(self,port,False,i)
         for i,port in enumerate(outs):self.outs[port.name]=PortItem(self,port,True,len(ins)+i)
         self.setPos(node.x,node.y)
+    def paint(self,painter,option,widget=None):
+        painter.save()
+        painter.setRenderHint(g.QPainter.Antialiasing,True)
+        rect=self.rect().adjusted(.8,.8,-.8,-.8)
+        material=g.QLinearGradient(rect.topLeft(),rect.bottomRight())
+        material.setColorAt(0,g.QColor("#35495a"))
+        material.setColorAt(.48,g.QColor("#293a49"))
+        material.setColorAt(1,g.QColor("#22313e"))
+        painter.setPen(g.QPen(self.accent if self.isSelected() else g.QColor("#5b7383"),1.7 if self.isSelected() else 1.0))
+        painter.setBrush(g.QBrush(material));painter.drawRoundedRect(rect,10,10)
+        accent=g.QColor(self.accent);accent.setAlpha(175 if self.isSelected() else 110)
+        painter.setPen(g.QPen(accent,2,c.Qt.SolidLine,c.Qt.RoundCap))
+        painter.drawLine(c.QPointF(12,3.5),c.QPointF(62,3.5))
+        painter.setPen(g.QPen(g.QColor(255,255,255,18),1))
+        painter.drawLine(c.QPointF(12,31),c.QPointF(208,31))
+        painter.restore()
+
     def itemChange(self,change,value):
         if change==w.QGraphicsItem.ItemPositionHasChanged and self.scene():
             self.canvas.moved(self.ident,value)
@@ -124,7 +144,7 @@ class GraphScene(w.QGraphicsScene):
 
 class GraphView(w.QGraphicsView):
     def __init__(self,scene):
-        super().__init__(scene);self.setAcceptDrops(True);self.setRenderHint(g.QPainter.Antialiasing)
+        super().__init__(scene);self.setAcceptDrops(True);self.setRenderHint(g.QPainter.Antialiasing);self.setFrameShape(w.QFrame.NoFrame)
         self.setDragMode(w.QGraphicsView.RubberBandDrag);self.setTransformationAnchor(w.QGraphicsView.AnchorUnderMouse)
         self.centerOn(350,200)
     def dragEnterEvent(self,event):
@@ -163,7 +183,13 @@ class GraphWindow(w.QWidget):
             top.addWidget(button(title,callback))
         self.split=w.QSplitter();outer.addWidget(self.split,1)
         left=GlassCard("模块库");self.split.addWidget(left)
+        self.scope=LiquidComboBox()
+        for title,value in (("全部 DCC","all"),("Maya","maya"),("Blender","blender"),("通用","common")):self.scope.addItem(title,value)
+        if host_filter:self.scope.setCurrentIndex(self.scope.findData(host_filter));self.scope.setEnabled(False)
+        left.content.addWidget(self.scope)
+        self.search=w.QLineEdit();self.search.setPlaceholderText("搜索模块名称");left.content.addWidget(self.search)
         self.shelf=ModuleShelf();left.content.addWidget(self.shelf,1)
+        self.scope.currentIndexChanged.connect(lambda *_:self.refresh_shelf());self.search.textChanged.connect(lambda *_:self.refresh_shelf())
         self.shelf.itemDoubleClicked.connect(lambda item:self.add_module(item.data(c.Qt.UserRole),self.view.mapToScene(self.view.viewport().rect().center())))
         mid=GlassCard("自由画布 · 拖入模块 / 拖动端口连接");self.split.addWidget(mid)
         self.scene=GraphScene(self);self.view=GraphView(self.scene);mid.content.addWidget(self.view,1)
@@ -239,10 +265,15 @@ class GraphWindow(w.QWidget):
         self.shelf.clear();reg=self.registry()
         for ref,spec in reg.entries.items():
             if not reg.visible(ref):continue
-            if self.host_filter and not (reg.dcc_tags(ref)<={self.host_filter,"common"}):continue
+            tags=reg.dcc_tags(ref)
+            if self.host_filter and not (tags<={self.host_filter,"common"}):continue
+            scope=self.scope.currentData()
+            if scope!="all" and scope not in tags and not (self.host_filter and tags=={"common"}):continue
+            query=self.search.text().strip().casefold()
+            if query and query not in (reg.dcc_label(ref)+" "+spec.label+" "+ref).casefold():continue
             item=w.QListWidgetItem(reg.dcc_label(ref)+" · "+spec.label)
             item.setData(c.Qt.UserRole,ref);item.setToolTip(spec.description)
-            if not reg.enabled(ref):item.setFlags(item.flags()&~(c.Qt.ItemIsEnabled|c.Qt.ItemIsDragEnabled));item.setText(item.text()+" [planned]")
+            if not reg.enabled(ref):item.setFlags(item.flags()&~(c.Qt.ItemIsEnabled|c.Qt.ItemIsDragEnabled));item.setText(item.text()+" · 待实现");item.setForeground(g.QBrush(g.QColor("#728697")))
             self.shelf.addItem(item)
     def document(self,allow_pending=False):
         if self.pending and not allow_pending:raise ValueError("Apply pending node parameters first")

@@ -9,6 +9,8 @@
 
 [下载版本](https://github.com/zgy-team/Zgy_Export_Workbench/releases) · [宿主安装](docs/WORKFLOW_HOSTS.md) · [模块协议](docs/MODULE_REGISTRY.md)
 
+![节点画布实际界面（合成示例）](docs/graph-preview.png)
+
 ## 当前能力
 
 - [x] 独立工作台：拖入模块、排序、参数、保存流程、预检和执行日志。
