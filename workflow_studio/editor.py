@@ -190,7 +190,7 @@ class StudioWindow(w.QWidget):
         reg=self.registry()
         scope=self.dcc_filter.currentData()
         for ref,spec in reg.entries.items():
-            if not reg.visible(ref):continue
+            if not reg.visible(ref) or getattr(spec,"graph",False):continue
             tags=reg.dcc_tags(ref)
             if self.host_filter and not tags<={self.host_filter,"common"}:continue
             if scope in ("maya","blender") and scope not in tags and tags!={"common"}:continue
@@ -219,6 +219,7 @@ class StudioWindow(w.QWidget):
         if self.process.busy:return
         try:
             reg=self.registry()
+            if getattr(reg.get(ref),"graph",False):raise ValueError("Graph composite requires graph canvas")
             tags=reg.dcc_tags(ref)
             if self.host_filter and reg.visible(ref) and not tags<={self.host_filter,"common"}:
                 raise ValueError("该模块不属于当前DCC")

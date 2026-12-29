@@ -1,0 +1,97 @@
+# Reusable typed graph modules and GitHub sharing
+
+## Compose locally
+
+In Graph Studio, select one or more nodes and choose **封装子图**. Enter the
+name of a new module (starts at version 1.0.0), or choose an existing local
+graph module identity and a new version. The selection is replaced with a
+single instance. Internal edges become the module's graph; edges crossing
+the selection boundary are reconnected automatically. An upstream output
+that feeds multiple selected inputs becomes one exposed input with multiple
+typed destinations. Unconnected inputs are exposed as required or optional;
+external or terminal outputs are exposed as typed output ports. A
+non-convex selection that would introduce a cycle after encapsulation is
+rejected, leaving the original graph intact.
+
+The template contains no scene path, destination directory, object selection,
+output name, frame interval or private option dictionary. Such values are
+neutralized into formal parameters; the replacement instance preserves the
+original values only in the local workflow. The local module is immutable
+and version-pinned by ID, content SHA256 and exact dependency hashes.
+Graph-composite manifests use schema 2; schema-1 sequential composites and
+schema-1/2 workflow documents remain supported. Old sequential modules can
+still execute unchanged; migrate their steps to a graph before nesting them
+inside a new graph composite.
+
+The new module appears in the local graph library. Drag another instance and
+bind its ports/parameters. **更新模块版本** explicitly selects an installed newer
+version of the same module for only the current instance. Changed port shape,
+parameter types, DCC or added capabilities refuse automatic upgrade; add and
+wire a new instance instead. Other workflows and old versions stay pinned.
+The ordered editor keeps its old module ecosystem and does not accept graph
+composites because sequential semantics cannot represent their ports.
+
+## Execution
+
+Graph composites are recursively inlined into the same validated DAG prior
+to execution. Leaf routes retain the parent/child path in run diagnostics.
+Boundary connections are real: a scene or selection emitted by one composite
+can feed another branch, while mixed scene origins, missing required ports,
+bad types, duplicate input bindings, cycles, recursion/depth/visit and
+expanded-step/edge limits are rejected. Both Qt and Blender native runners
+use the existing compile_workflow entry and per-task receipts. Whole-graph
+output conflict detection occurs after expansion, before any host launches.
+No arbitrary code or external executable is embedded in a module. Artifact
+consumer modules that are not yet implemented remain unavailable.
+
+## Share without renting a server
+
+The existing official GitHub repository is the static reviewed catalog:
+`registry/index.json` lists immutable module references, exact digests and
+metadata; `registry/modules/<namespace.module>/<version>.json` contains
+the data-only template. A public module must pass PR review and validation
+before it can be installed. The reviewer must inspect free-text metadata
+for private information; automatic path/credential heuristics are not a
+substitute for review. No user account backend or community upload service
+is implemented.
+
+For an already reviewed public version, select it in the graph library and
+click **复制已审核版本链接**. The resulting GitHub link opens the versioned
+manifest in a browser and carries its precise SHA256 query. Another user
+pastes the link in **通过分享链接安装**. The app accepts only the fixed official
+GitHub repository/path format, checks the reviewed index for that exact
+version and digest, then downloads from its fixed official raw HTTPS endpoint.
+It does not follow arbitrary links or execute downloaded code. No startup
+network requests. Network checks/install run off the GUI thread and leave
+existing module versions/instances untouched. Local-only modules cannot
+produce an installable public link until reviewed.
+
+Developers can prepare a public PR candidate locally with:
+
+```sh
+python prepare_graph_module_submission.py --library <Studio-config> \
+ --local-ref <local.graph.id@version> --public-ref <namespace.module@version> \
+ --author "<author>" --name "<display name>" --output <new-folder>
+```
+
+This writes only a sanitized manifest candidate and its index entry to a new
+folder. It does not upload or create a PR. The link printed by the command is
+not installable until review and index inclusion. Nested local dependencies
+must be published and replaced by exact reviewed references first; automated
+publication/remapping of an entire local dependency graph is not implemented.
+Existing official schema-1 catalog entries remain supported.
+
+## Verified isolation
+
+Pure tests cover extracted interface and private-value neutralization, nested
+context routing, version pin/upgrade, inconsistent required ports and digest
+tampering, non-convex selections, official share URL checks and a synthetic
+reviewed catalog install. Real Qt5/6 tests cover actual canvas drag/connect,
+selection encapsulation, local library and workspace re-open, typed form
+edits, pending-value retention, and explicit catalog worker delivery on the GUI
+thread. Actual Maya2024+Blender5.2 and Maya2025+Blender5.0 runs each execute four
+independent real host exports through composed graph branches, then reimport
+and verify the exact selected geometry, unchanged original scene hashes and
+no-overwrite behavior. Blender native 5.0 and 5.2 each run a graph-composite
+workflow with two verified outputs. No actual user scene, host installation,
+production viewport, or real public/community submission was used.

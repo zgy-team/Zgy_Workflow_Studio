@@ -10,6 +10,11 @@ from export_workbench.editor_model import host_specs
 def compile_graph(graph):
     g=GraphWorkflow.parse(graph.document() if isinstance(graph,GraphWorkflow) else graph)
     reg=Registry(g.composites)
+    if any(isinstance(reg.get(n.instance.ref),Composite) and reg.get(n.instance.ref).graph for n in g.nodes):
+        from .graph_composite import flatten_graph
+        flat,paths=flatten_graph(g)
+        plan=compile_graph(flat)
+        return replace(plan,nodes=tuple(replace(n,path=paths[n.path[0]]+n.path[1:]) for n in plan.nodes))
     nodes={n.id:n for n in g.nodes}
     incoming={(e.target,e.input):e for e in g.edges}
     values={};plan_nodes=[];outputs=[];conflicts=[];seen=set()

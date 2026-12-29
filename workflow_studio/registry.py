@@ -147,14 +147,16 @@ def validate_public_template(registry,ref,entry):
     bound={(b["step_id"],b["field"]) for b in spec.raw["bindings"]}
     expected=set()
     for step in spec.steps:
+        if spec.graph and not re.fullmatch(r"n[1-9][0-9]*",step.id):raise ValidationError("Public graph node IDs must be neutral generated IDs")
         child=registry.get(step.ref)
         if isinstance(child,ModuleSpec) and not registry.visible(step.ref):
             raise ValidationError("Public templates must use current DCC-specific module IDs")
         normalized=registry.normalize(step)
         for param in child.parameters:
-            if param.parameterize:
+            from .graph_composite import _private,_neutral
+            if (_private(param) if spec.graph else param.parameterize):
                 expected.add((step.id,param.key))
-                if normalized.params[param.key]!=param.default:
+                if normalized.params[param.key]!=(_neutral(param) if spec.graph else param.default):
                     raise ValidationError("Public template embeds a local parameter value")
     if bound!=expected:
         raise ValidationError("Public template does not expose all required local bindings")
@@ -260,7 +262,7 @@ def upgrade_instance(workflow,instance_id,target_ref,installed):
     new=reg.get(target_ref);previous=reg.get(old.ref)
     oid,ov=_ref(old.ref);nid,nv=_ref(target_ref)
     if oid!=nid or nv<=ov:raise ValidationError("Select a newer version of the same module")
-    if not isinstance(previous,Composite) or not isinstance(new,Composite):
+    if not isinstance(previous,Composite) or not isinstance(new,Composite) or previous.graph or new.graph:
         raise ValidationError("Only declarative composite module versions can be upgraded")
     if {p.key:p.kind for p in previous.parameters}!={p.key:p.kind for p in new.parameters}:
         raise ValidationError("Module parameter interface changed; add the new version and bind parameters manually")
@@ -269,3 +271,48 @@ def upgrade_instance(workflow,instance_id,target_ref,installed):
     replacement=reg.normalize(ModuleInstance(old.id,target_ref,copy.deepcopy(old.params)))
     steps=[replacement if step.id==instance_id else step for step in wf.steps]
     return Workflow.parse(dict(schema=1,name=wf.name,steps=[step.document() for step in steps],composites=reg.manifests_for(steps)))
+
+
+SHARE_ROOT="https://github.com/zgy-team/Zgy_Export_Workbench/blob/main/registry/"
+def share_link(entry):
+    if not isinstance(entry,Entry):raise ValidationError("Select reviewed catalog entry")
+    return SHARE_ROOT+relative_manifest(entry.ref)+"?sha256="+entry.sha256
+
+def parse_share_link(link):
+    from urllib.parse import urlsplit
+    if not isinstance(link,str) or len(link)>512:raise ValidationError("Invalid share link")
+    url=urlsplit(link)
+    root=urlsplit(SHARE_ROOT)
+    if url.scheme!=root.scheme or url.netloc!=root.netloc or not url.path.startswith(root.path) or url.fragment:
+        raise ValidationError("Only the official GitHub registry share links are supported")
+    rel=url.path[len(root.path):];parts=rel.split("/")
+    if len(parts)!=3 or parts[0]!="modules" or not parts[2].endswith(".json"):raise ValidationError("Invalid share path")
+    ref=parts[1]+"@"+parts[2][:-5]
+    if relative_manifest(ref)!=rel or not url.query.startswith("sha256=") or not HASH.fullmatch(url.query[7:]):
+        raise ValidationError("Share link must contain exact version and digest")
+    return ref,url.query[7:]
+
+def install_share_link(client,link,library):
+    ref,sha=parse_share_link(link)
+    if client.entries is None:client.refresh()
+    entry=client.entries.get(ref)
+    if entry is None or entry.sha256!=sha:raise ValidationError("Share link is not in the reviewed catalog or digest changed")
+    return client.install(ref,library)
+
+def prepare_graph_submission(registry,ref,public_ref,author,name,description=""):
+    """Return public PR draft, never uploads or approves a template."""
+    _ref(public_ref);metadata_text(author,100);metadata_text(name,100);metadata_text(description,1000,True)
+    spec=registry.get(ref)
+    if not isinstance(spec,Composite) or not spec.graph:raise ValidationError("Select a graph module")
+    raw=copy.deepcopy(spec.raw)
+    if any(d["ref"].startswith("local.") for d in raw["dependencies"]):
+        raise ValidationError("Publish local dependencies separately and pin their reviewed versions first")
+    ident,version=public_ref.rsplit("@",1)
+    raw.update(module_id=ident,version=version,visibility="public",author=author,name=name,description=description)
+    from .catalog import digest
+    raw["sha256"]=digest({k:v for k,v in raw.items() if k!="sha256"})
+    deps=registry.manifests_for(spec.steps)
+    public_registry=Registry(deps+[raw])
+    entry=Entry(public_ref,raw["sha256"],name,description,author,_scope(public_registry,public_ref))
+    validate_public_template(public_registry,public_ref,entry)
+    return raw,entry

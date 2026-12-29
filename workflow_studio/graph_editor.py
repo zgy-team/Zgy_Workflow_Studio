@@ -8,7 +8,7 @@ from zgy_ui.liquid import LiquidComboBox
 from .editor import ModuleShelf,MIME
 from .catalog import ModuleSpec,legacy_spec
 from .graph import GraphWorkflow,GraphNode,Edge,ports,load_document,migrate_workflow,save_graph
-from .model import Registry,ModuleInstance,Workflow
+from .model import Registry,ModuleInstance,Workflow,Composite
 from .compiler import compile_workflow
 from .storage import ModuleLibrary
 from .graph_storage import GraphStore
@@ -173,7 +173,7 @@ class GraphWindow(w.QWidget):
         self.config=Path(config_directory) if config_directory else ROOT/"config"/"workflow_studio"
         self.host_filter=host_filter;self.library=ModuleLibrary(self.config)
         self.modules=self.library.load();self.embedded=[];self.nodes={};self.edges=[];self.current=None;self.pending=False
-        self.path=None;self._loading=True;self.restored=False;self.last_document=None
+        self._catalog_worker=None;self.path=None;self._loading=True;self.restored=False;self.last_document=None
         self.store=GraphStore(self.config/"graph"/(host_filter or "standalone"))
         self.setWindowTitle("Zgy Workflow Studio · Graph");self.resize(1300,800)
         outer=w.QVBoxLayout(self);top=w.QHBoxLayout();outer.addLayout(top)
@@ -189,12 +189,14 @@ class GraphWindow(w.QWidget):
         left.content.addWidget(self.scope)
         self.search=w.QLineEdit();self.search.setPlaceholderText("搜索模块名称");left.content.addWidget(self.search)
         self.shelf=ModuleShelf();left.content.addWidget(self.shelf,1)
+        left.content.addWidget(button("通过分享链接安装",self.import_share_dialog))
+        left.content.addWidget(button("复制已审核版本链接",self.copy_share_dialog))
         self.scope.currentIndexChanged.connect(lambda *_:self.refresh_shelf());self.search.textChanged.connect(lambda *_:self.refresh_shelf())
         self.shelf.itemDoubleClicked.connect(lambda item:self.add_module(item.data(c.Qt.UserRole),self.view.mapToScene(self.view.viewport().rect().center())))
         mid=GlassCard("自由画布 · 拖入模块 / 拖动端口连接");self.split.addWidget(mid)
         self.scene=GraphScene(self);self.view=GraphView(self.scene);mid.content.addWidget(self.view,1)
         row=w.QHBoxLayout();mid.content.addLayout(row)
-        for text,callback in (("删除所选节点/连线",self.delete_selected),("取消临时连线",self.scene.cancel_wire)):
+        for text,callback in (("删除所选节点/连线",self.delete_selected),("取消临时连线",self.scene.cancel_wire),("封装子图",self.compose_dialog),("更新模块版本",self.upgrade_dialog)):
             row.addWidget(button(text,callback))
         right=GlassCard("节点属性");self.split.addWidget(right)
         self.form_scroll=w.QScrollArea();self.form_scroll.setWidgetResizable(True);self.form_body=w.QWidget();self.form=w.QFormLayout(self.form_body);self.form.setRowWrapPolicy(w.QFormLayout.WrapLongRows);self.form_scroll.setWidget(self.form_body);right.content.addWidget(self.form_scroll,2)
@@ -302,8 +304,99 @@ class GraphWindow(w.QWidget):
         self.edges=[e for e in self.edges if e not in selected and e["source"] not in ids and e["target"] not in ids]
         for ident in ids:self.nodes.pop(ident)
         self.scene.rebuild();self.queue_save()
+    def _catalog_action(self,action,done):
+        if self.process.busy or self._catalog_worker is not None:return
+        from .module_center import CatalogWorker
+        worker=CatalogWorker(action,self);self._catalog_worker=worker;self._catalog_done=done
+        worker.result.connect(self._catalog_result,c.Qt.QueuedConnection);worker.finished.connect(self._catalog_finished)
+        self.status.setText("Checking reviewed catalog…");worker.start()
+    @c.Slot(object,str)
+    def _catalog_result(self,value,error):
+        if error:self.error(error)
+        else:
+            try:self._catalog_done(value)
+            except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    @c.Slot()
+    def _catalog_finished(self):
+        worker=self._catalog_worker;self._catalog_worker=None
+        if worker is not None:worker.deleteLater()
+    def import_share_dialog(self):
+        if self.process.busy or self._catalog_worker is not None:return
+        from .registry import CatalogClient,install_share_link,parse_share_link
+        link,ok=w.QInputDialog.getText(self,"安装已审核模块","官方 GitHub 分享链接")
+        if not ok:return
+        try:parse_share_link(link)
+        except ValueError as exc:self.error(exc);return
+        directory=self.config
+        def action():return install_share_link(CatalogClient(),link,ModuleLibrary(directory))
+        def done(_):
+            self.modules=self.library.load();self.refresh_shelf();self.status.setText("Installed exact catalog version; existing nodes unchanged")
+        self._catalog_action(action,done)
+    def copy_share_dialog(self):
+        if self.process.busy or self._catalog_worker is not None:return
+        from .registry import CatalogClient,share_link
+        item=self.shelf.currentItem()
+        if item is None:self.error("Select an installed reviewed module");return
+        ref=item.data(c.Qt.UserRole);spec=self.registry().get(ref)
+        if not isinstance(spec,Composite) or spec.raw["visibility"]!="public" or ref.startswith("local."):
+            self.error("Local modules must go through GitHub PR review before sharing");return
+        sha=spec.sha256
+        def action():
+            client=CatalogClient();client.refresh()
+            entry=client.entries.get(ref)
+            if entry is None or entry.sha256!=sha:raise ValueError("Version not in reviewed catalog")
+            return share_link(entry)
+        def done(link):
+            w.QApplication.clipboard().setText(link);self.status.setText("Copied exact version + digest share link")
+        self._catalog_action(action,done)
+    def compose_selected(self,name,module_id=None,version="1.0.0"):
+        from .graph_composite import compose_graph
+        if self.pending or self.process.busy:raise ValueError("Apply parameters or finish run first")
+        selected={i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)}
+        manifest,graph=compose_graph(self.document(),selected,name,module_id,version)
+        if self.host_filter:require_host(graph,self.host_filter)
+        # Verify immutable library merge before changing the live canvas.
+        merged={}
+        for raw in self.modules+list(graph.composites):
+            ref=raw["module_id"]+"@"+raw["version"]
+            if ref in merged and merged[ref]["sha256"]!=raw["sha256"]:raise ValueError("Immutable version exists")
+            merged[ref]=raw
+        library=list(merged.values());self.library.save(library);self.modules=library
+        self.load_value(graph);self.last_document=None;self.refresh_shelf();self.queue_save()
+        self.status.setText("Graph module saved; private parameters remain only in instance")
+        return manifest
+    def compose_dialog(self):
+        if self.pending or self.process.busy:return
+        try:
+            name,ok=w.QInputDialog.getText(self,"封装图式模块","模块名称")
+            if not ok:return
+            existing={raw["module_id"]:raw for raw in self.modules if raw["schema"]==2}
+            choices=["创建独立模块"]+[raw["name"]+" · "+ident for ident,raw in existing.items()]
+            choice,ok=w.QInputDialog.getItem(self,"模块版本","选择新模块或现有模块的新版本",choices,0,False)
+            if not ok:return
+            module_id=None;version="1.0.0"
+            if choice!=choices[0]:
+                module_id=next(k for k in existing if choice.endswith(k))
+                version,ok=w.QInputDialog.getText(self,"新版本","版本号 (例如 1.1.0)")
+                if not ok:return
+            self.compose_selected(name,module_id,version)
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    def upgrade_dialog(self):
+        if self.pending or self.process.busy:return
+        try:
+            from .graph_composite import upgrade_graph_instance
+            selected=[i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)]
+            if len(selected)!=1:raise ValueError("选择一个图式组合节点")
+            node=self.nodes[selected[0]]
+            spec=self.registry().get(node["ref"])
+            if not getattr(spec,"graph",False):raise ValueError("选择图式组合节点")
+            versions=[r["module_id"]+"@"+r["version"] for r in self.modules if r["schema"]==2 and r["module_id"]==spec.raw["module_id"] and r["version"]!=spec.raw["version"]]
+            if not versions:raise ValueError("没有其他已安装版本")
+            value,ok=w.QInputDialog.getItem(self,"显式更新版本","只更新选中节点",versions,0,False)
+            if ok:self.load_value(upgrade_graph_instance(self.document(),node["id"],value,self.modules));self.last_document=None;self.queue_save()
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
     def selection(self):
-        selected=[i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)]
+        selected=[i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem) and i.ident in self.nodes]
         if self.pending:
             self.error("Apply node parameters before changing selection")
             return
@@ -425,7 +518,7 @@ class GraphWindow(w.QWidget):
         self.split.setEnabled(not busy);self.name.setEnabled(not busy);self.preview_button.setEnabled(not busy);self.run_button.setEnabled(not busy);self.cancel_button.setEnabled(busy)
         for field in self.executables.values():field.setEnabled(not busy)
     def closeEvent(self,event):
-        if self.process.busy:self.error("Finish active run first");event.ignore();return
+        if self.process.busy or self._catalog_worker is not None:self.error("Finish active run/catalog check first");event.ignore();return
         self.save_timer.stop()
         if not self.save_workspace() and w.QMessageBox.question(self,"Workspace not saved","Close without saving graph draft?",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:event.ignore();return
         super().closeEvent(event)

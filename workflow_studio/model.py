@@ -15,6 +15,7 @@ REF=re.compile(r"[a-z][a-z0-9.-]{0,90}@(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9
 INSTANCE_ID=re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 PARAM_KEY=re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
 HASH=re.compile(r"[0-9a-f]{64}\Z")
+GRAPH_FIELDS={"edges","inputs","outputs"}
 MANIFEST_KEYS={"schema","module_id","version","name","description","author","visibility",
                "capabilities","dependencies","parameters","bindings","steps","sha256"}
 
@@ -89,6 +90,9 @@ class Composite:
     parameters: tuple
 
     @property
+    def graph(self):return self.raw["schema"]==2
+
+    @property
     def ref(self):
         return self.raw["module_id"]+"@"+self.raw["version"]
 
@@ -117,7 +121,8 @@ class Composite:
 
     @classmethod
     def parse(cls,raw):
-        if not isinstance(raw,dict) or set(raw)!=MANIFEST_KEYS or type(raw["schema"]) is not int or raw["schema"]!=1:
+        if (not isinstance(raw,dict) or type(raw.get("schema")) is not int or raw["schema"] not in (1,2) or
+                set(raw)!=(MANIFEST_KEYS if raw["schema"]==1 else MANIFEST_KEYS|GRAPH_FIELDS)):
             raise ValidationError("组合模块清单 schema 不兼容")
         ref=_text(raw["module_id"],"模块ID",90)+"@"+_text(raw["version"],"版本",32)
         if not REF.fullmatch(ref) or ref.startswith("builtin."):
@@ -160,6 +165,8 @@ class Registry:
             self.composites[comp.ref]=comp
         for comp in self.composites.values():
             self._validate_composite(comp)
+        for comp in self.composites.values():
+            self.enabled(comp.ref)
 
     def get(self,ref):
         if ref not in self.entries:
@@ -170,15 +177,18 @@ class Registry:
         spec=self.get(ref)
         return ModuleInstance("n_"+uuid.uuid4().hex,ref,spec.defaults())
 
-    def dcc_tags(self,ref,stack=()):
+    def dcc_tags(self,ref,stack=(),budget=None):
         """Display real host dependencies, not speculative portability."""
+        if budget is None:budget=[MAX_STEPS*(MAX_DEPTH+1)+1]
+        budget[0]-=1
+        if budget[0]<0:raise ValidationError("Expanded module visit limit")
         if ref in stack or len(stack)>MAX_DEPTH:
             raise ValidationError("组合模块递归循环或深度超限")
         spec=self.get(ref)
         if isinstance(spec,ModuleSpec):
             return {"common"} if spec.module_id in COMMON_IDS else set(spec.hosts)
         result=set()
-        for step in spec.steps:result.update(self.dcc_tags(step.ref,stack+(ref,)))
+        for step in spec.steps:result.update(self.dcc_tags(step.ref,stack+(ref,),budget))
         if len(result)>1:result.discard("common")
         return result or {"common"}
 
@@ -241,16 +251,24 @@ class Registry:
             if target is None or target.kind!=formal[key].kind:
                 raise ValidationError("组合参数绑定类型不匹配")
             covered.add(key);bound.add((step_id,field))
+        if comp.graph:
+            from .graph_composite import validate_graph_manifest
+            validate_graph_manifest(comp,self)
+        elif any(isinstance(self.get(step.ref),Composite) and self.get(step.ref).graph for step in comp.steps):
+            raise ValidationError("Graph composites require graph workflow")
         if covered!=set(formal):
             raise ValidationError("组合存在未使用的形式参数")
 
-    def enabled(self,ref,stack=()):
+    def enabled(self,ref,stack=(),budget=None):
+        if budget is None:budget=[MAX_STEPS*(MAX_DEPTH+1)+1]
+        budget[0]-=1
+        if budget[0]<0:raise ValidationError("Expanded module visit limit")
         if ref in stack or len(stack)>MAX_DEPTH:
             raise ValidationError("组合模块递归循环或深度超限")
         spec=self.get(ref)
         if isinstance(spec,ModuleSpec):
             return spec.implemented
-        return all([self.enabled(step.ref,stack+(ref,)) for step in spec.steps])
+        return all([self.enabled(step.ref,stack+(ref,),budget) for step in spec.steps])
 
     def manifests_for(self,steps):
         found={}
@@ -284,6 +302,8 @@ class Workflow:
             raise ValidationError("组合定义必须为数组")
         registry=Registry(raw["composites"])
         normalized=tuple(registry.normalize(step) for step in steps)
+        if any(isinstance(registry.get(step.ref),Composite) and registry.get(step.ref).graph for step in normalized):
+            raise ValidationError("Graph composites require graph workflow")
         for ref in registry.composites:
             registry.enabled(ref)
         tuple(expand(normalized,registry))

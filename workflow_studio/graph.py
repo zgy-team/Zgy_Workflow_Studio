@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import hashlib
 import math
 from .model import Registry, Workflow, ModuleInstance, Composite, expand, MAX_STEPS
-from .catalog import ModuleSpec
+from .catalog import ModuleSpec,PortSpec
 from export_workbench.model import ValidationError,read_document
 from export_workbench.editor_model import _bytes
 
@@ -25,7 +25,11 @@ class Edge:
     def document(self):return dict(source=self.source,output=self.output,target=self.target,input=self.input)
 
 def ports(spec):
-    return (spec.inputs,spec.outputs) if isinstance(spec,ModuleSpec) else ((),())
+    if isinstance(spec,ModuleSpec):return spec.inputs,spec.outputs
+    if isinstance(spec,Composite) and spec.graph:
+        try:return tuple(PortSpec(p["name"],p["artifact"],p["required"]) for p in spec.raw["inputs"]),tuple(PortSpec(p["name"],p["artifact"],p["required"]) for p in spec.raw["outputs"])
+        except (KeyError,TypeError):raise ValidationError("Invalid graph composite interface")
+    return (),()
 
 @dataclass(frozen=True)
 class GraphWorkflow:
