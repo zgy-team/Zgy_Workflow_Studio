@@ -1,0 +1,6 @@
+{
+  "identifier": "studio-window",
+  "description": "Only the local main window may report initial UI readiness.",
+  "windows": ["main"],
+  "permissions": ["allow-studio-ready"]
+}

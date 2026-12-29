@@ -5,6 +5,7 @@ import data from './snapshot.json'
 import kit from '../kit-lock.json'
 import UpdateManager from './UpdateManager.vue'
 const host=ref('maya'), theme=ref('liquid-dark'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
+const nativeHost=Boolean(window.__TAURI__?.core?.invoke)
 const catalog=new Map(data.modules.map(m=>[m.ref,m]))
 const choices=computed(()=>data.templates.filter(t=>t.host===host.value))
 const filtered=computed(()=>data.modules.filter(m=>(m.hosts.length===0||m.hosts.includes(host.value))&&[m.label,m.ref,m.category].join(' ').toLowerCase().includes(search.value.toLowerCase())))
@@ -12,7 +13,7 @@ const current=computed(()=>graph.value?.nodes.find(n=>n.id===selected.value))
 const selectedSpec=computed(()=>current.value?catalog.get(current.value.ref):null)
 const width=248
 const edges=ref([])
-let observer, frame=0, drag=null
+let observer, frame=0, drag=null, nativeReady=false
 function load(id){
   const t=data.templates.find(x=>x.id===id);if(!t)return
   graph.value=JSON.parse(JSON.stringify(t.graph));active.value=id;selected.value=graph.value.nodes[0]?.id||'';zoom.value=1;pan.value={x:36,y:40};nextTick(fit)
@@ -33,6 +34,14 @@ function measureEdges(){
    const a=sockets.get(e.source+'|output|'+e.output),b=sockets.get(e.target+'|input|'+e.input)
    return a&&b?[{id:'edge-'+i,x1:a.x,y1:a.y,x2:b.x,y2:b.y}]:[]
  })
+ if(!nativeReady && window.__TAURI__?.core?.invoke && graph.value.nodes.length===4 && edges.value.length===5){
+   nativeReady=true
+   nextTick(()=>window.__TAURI__.core.invoke('studio_ready',{
+     productVersion:data.productVersion,kitVersion:kit.version,
+     nodes:workspace.value.querySelectorAll('.zgy-gnode').length,
+     edges:workspace.value.querySelectorAll('.zgy-gedge').length
+   }).catch(e=>{nativeReady=false;console.error('Native readiness:',e)}))
+ }
 }
 function fit(){
  if(!viewport.value||!graph.value)return
@@ -52,13 +61,13 @@ function exportGraph(){
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 function connected(id,port,dir){return graph.value.edges.some(e=>dir==='input'?e.target===id&&e.input===port:e.source===id&&e.output===port)}
-onMounted(()=>{observer=new ResizeObserver(scheduleEdges);observer.observe(viewport.value);load(choices.value[0].id)})
+onMounted(()=>{observer=new ResizeObserver(scheduleEdges);observer.observe(viewport.value);load(choices.value[0].id);if(nativeHost)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
 onBeforeUnmount(()=>{observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
 <ZThemeProvider :theme="theme">
 <div class="studio-shell">
-  <header class="topbar"><div class="brand-mark">Z</div><div class="brand"><strong>Workflow Studio</strong><small>{{data.productVersion}} · Web 迁移预览</small></div><div class="spacer"/>
+  <header class="topbar"><div class="brand-mark">Z</div><div class="brand"><strong>Workflow Studio</strong><small>{{data.productVersion}} · {{nativeHost?'原生桌面':'Web 预览'}}</small></div><div class="spacer"/>
   <ZSelect :model-value="host" :options="[{value:'maya',label:'Maya'},{value:'blender',label:'Blender'}]" @update:model-value="switchHost"/>
   <ZSelect v-model="theme" :options="[{value:'liquid-dark',label:'液态玻璃'},{value:'daiqing-dark',label:'黛青 · 扁平'},{value:'heritage',label:'国风 · 扁平'}]"/>
   <ZButton @click="page=page==='updates'?'graph':'updates'">更新管理</ZButton></header>

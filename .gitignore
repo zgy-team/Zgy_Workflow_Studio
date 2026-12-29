@@ -30,3 +30,8 @@ _blenderConfig/
 # Web build dependencies (the reviewed static preview is retained).
 .ui-kit-web-cache/
 node_modules/
+
+# Native build output
+desktop/native/target/
+desktop/native/gen/
+native-artifact/

@@ -4,7 +4,7 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.27--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.28--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -15,7 +15,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.27-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.28-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -109,6 +109,7 @@
 
 ## 最近更新
 
+- **0.1.28-dev**: Native Tauri Windows desktop build pipeline. [Native guide](docs/NATIVE_DESKTOP.md).
 - **0.1.27-dev**：Web/Vue 桌面迁移预览，可通过新入口使用真实节点目录。
 - **0.1.26-dev**：Windows 轻量 EXE 启动器，无需手动输入 Python 命令，自动探测已有环境。
 - **0.1.25-dev**：独立客户端仅本机配对的 Maya/Blender 只读桥接、主线程场景快照与多宿主连接登记；明确协议、目录和命名规范。

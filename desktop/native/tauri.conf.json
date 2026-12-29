@@ -1,0 +1,30 @@
+{
+  "productName": "Zgy Workflow Studio",
+  "version": "0.1.28-dev",
+  "identifier": "com.zgy.workflowstudio",
+  "build": {"frontendDist": "../web/dist"},
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{
+      "label": "main",
+      "title": "Zgy Workflow Studio",
+      "width": 1440,
+      "height": 900,
+      "minWidth": 760,
+      "minHeight": 480,
+      "center": true,
+      "visible": false,
+      "resizable": true,
+      "backgroundColor": "#171a20"
+    }],
+    "security": {
+      "capabilities": ["studio-window"],
+      "csp": "default-src 'self' customprotocol: asset:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost https://api.github.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+      "freezePrototype": true
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/icon.ico", "icons/icon.png"]
+  }
+}
