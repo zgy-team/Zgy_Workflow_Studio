@@ -1,0 +1,72 @@
+# Workflow Studio host entry points
+
+## Standalone
+Run `python launch_workflow_studio.py` in an environment with PySide2 or
+PySide6. This entry owns the event loop and permits explicit Maya and Blender
+tasks. Select a trusted host executable; no automatically launched projects.
+
+## Maya
+From Maya's Python Script Editor, after adding the extracted Studio root to
+the Python path:
+
+```python
+import maya_workflow_studio
+maya_workflow_studio.show()
+```
+
+The entry obtains Maya's actual main window from MQtUtil and wraps it with the
+matching shiboken binding. It uses the host's existing QApplication/event loop,
+opens one modeless child window, and closes/reopens without replacing Maya's
+application. Embedded workflows may execute only Maya modules. The standalone
+window is the cross-DCC entry. The prior ABC/Hair Ctrl Exporter GUI remains
+unchanged. Interactive main-window behavior is still pending real Maya GUI
+verification; Qt5 Maya2024 and Qt6 Maya2025 offscreen existing-app, modeless
+parent, singleton, reopen and cross-host rejection are tested.
+
+## Blender
+Blender uses its native bpy UI, not PySide. Build the small addon ZIP from the
+extracted Studio tree:
+
+```sh
+python build_blender_addon.py Zgy_Workflow_Studio_Blender_Addon.zip
+```
+
+Install this ZIP from Blender's add-on preferences (install from disk),
+enable Zgy Workflow Studio, and set the trusted extracted Studio root in its
+preferences. The ZIP intentionally contains only the native add-on, not a
+copy of the core or private configuration. The current workflow JSON is chosen
+in 3D View > N sidebar > Zgy Workflow. Preferences may remember the trusted
+root and workflow path through Blender's normal save-preferences mechanism;
+the add-on does not silently write user preferences or modify scenes.
+
+Preview and Run are explicit user actions. Workflows containing Maya source
+or Maya modules, including those inside a composite, are rejected. The panel
+shows preflight task/output count, status, execution progress and a button to
+open the local ledger/log folder. It uses the trusted installed core to plan,
+then a Qt-free subprocess controller that periodically polls a single active
+background Blender worker. The private request, environment, output collision,
+source identity, exact run receipt and nonempty output checks are retained.
+Cancellation stops the current child and later tasks; completed verified
+outputs are left intact. Unregister shuts down active work and unregisters
+its timer. Existing user scenes remain loaded and untouched.
+
+The native Blender panel currently runs saved workflows; authoring, module
+library editing and module center belong to standalone Studio. It is not a
+native Blender graph editor. Tested with real Blender 5.0 and 5.2 background
+processes through the Blender add-on enable/disable operators, plus standalone
+direct register/unregister, preflight, native run, two actual background
+exports with verified receipts, repeated-run output collision, cross-DCC
+reject, cancellation with later step skipped, no changes to source SHA256.
+Interactive viewport visual testing remains pending. Blender 4.x is declared
+as an intended compatibility floor, not verified here.
+
+## Build and data boundaries
+
+The core, native addon and Qt editor share the local versioned module model.
+Changes to the trusted core location require restart; a previously loaded
+different core is rejected rather than imported over it. No arbitrary downloaded
+script is executed. The Blender add-on runs pure model/compiler + trusted
+native executor. Run ledgers and background logs stay under the local
+Studio configuration `config/workflow_studio/native_runs/`. The native
+runner records its own ledger and does not modify the original Maya exporter
+configuration. No network/startup check is triggered by the host entry.
