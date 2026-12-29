@@ -177,6 +177,46 @@ class AuthoringTests(unittest.TestCase):
         self.assertEqual(undone["graph"]["nodes"][0]["x"],32)
         self.assertTrue(undone["canRedo"])
 
+
+    def test_inspect_composite_is_read_only_and_projects_instance_values(self):
+        state=self.load("maya-blank")
+        ref="zgy.sample.maya.animation-delivery@1.0.0"
+        state=self.edit(state,[dict(kind="add",id="delivery",ref=ref,params={"basename":"custom_delivery","frames":[12,27]},x=15,y=20)],"maya-blank")
+        from workflow_studio.graph_composite import project_composite, compose_graph
+        from workflow_studio.model import Registry
+        graph=GraphWorkflow.parse(state["graph"])
+        original=graph.nodes[0].instance
+        spec,children=project_composite(Registry(graph.composites),original)
+        # Rewrap the sample, so one navigation traverses two real graph manifests.
+        manifest,nested=compose_graph(graph,{"delivery"},"Nested")
+        from workflow_studio.authoring.store import AuthoringStore
+        store=AuthoringStore(self.root/"drafts/maya-blank"); doc=store.load()
+        store.save(store.transition(doc,"maya",edited=nested.document()))
+        state=self.load("maya-blank")
+        path=self.root/"drafts/maya-blank/workspace.json"
+        before=path.read_bytes()
+        ident=nested.nodes[0].id
+        def inspect(ids,revision=state["revision"]):
+            return self.service.dispatch(dict(api=1,action="inspect",workspace="maya-blank",revision=revision,path=ids))
+        outer=inspect([ident])
+        self.assertEqual(len(outer["graph"]["nodes"]),1)
+        inner_id=outer["graph"]["nodes"][0]["id"]
+        inner=inspect([ident,inner_id])
+        by_id={n["id"]:n for n in inner["graph"]["nodes"]}
+        self.assertEqual({c.id:c.params for c in children},{k:v["params"] for k,v in by_id.items()})
+        self.assertEqual(by_id["n2"]["params"]["name"],"custom_delivery")
+        self.assertEqual(by_id["n1"]["params"]["frames"],[12,27])
+        self.assertEqual(inner["graph"]["edges"],spec.raw["edges"])
+        self.assertEqual(inner["inputs"],spec.raw["inputs"])
+        self.assertEqual(inner["outputs"],spec.raw["outputs"])
+        self.assertEqual(inner["path"],[ident,inner_id])
+        self.assertTrue(all(any(m["ref"]==row["ref"] for m in inner["modules"]) for row in by_id.values()))
+        for invalid in ([],[ident,"bad"],[ident,inner_id,next(iter(by_id))],["../outside"],[1]):
+            with self.assertRaises(ValidationError):inspect(invalid)
+        with self.assertRaises(RevisionConflict):inspect([ident],revision="stale")
+        self.assertEqual(path.read_bytes(),before)
+        self.assertEqual(self.load("maya-blank"),state)
+
     def test_unsupported_calls_and_workspace_traversal(self):
         for req in (dict(api=1,action="execute",workspace="maya-fbx"),
                     dict(api=1,action="load",workspace="../other"),

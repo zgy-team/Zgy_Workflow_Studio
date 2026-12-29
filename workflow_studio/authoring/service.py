@@ -15,6 +15,7 @@ from workflow_studio.connection_choices import compatible_connections
 from workflow_studio.graph import GraphWorkflow
 from workflow_studio.graph_compiler import compile_graph
 from .store import AuthoringStore
+from .inspection import inspect_composite, graph_module_specs
 from workflow_studio.host_context import require_host
 from workflow_studio.model import ModuleInstance, ValidationError, MAX_STEPS
 from workflow_studio.runtime.task_profile import _bytes
@@ -145,7 +146,8 @@ class GraphAuthoring:
     @staticmethod
     def _state(host, store, doc, graph):
         return dict(api=API, host=host, revision=_revision(store, doc), graph=graph.document(),
-                    canUndo=bool(doc.get("undo")), canRedo=bool(doc.get("redo")))
+                    canUndo=bool(doc.get("undo")), canRedo=bool(doc.get("redo")),
+                    modules=graph_module_specs(graph))
 
     def dispatch(self, request):
         if not isinstance(request, dict) or type(request.get("api")) is not int or request.get("api") != API:
@@ -153,6 +155,7 @@ class GraphAuthoring:
         action = request.get("action")
         variants = {
             "load": ("api", "action", "workspace"),
+            "inspect": ("api", "action", "workspace", "revision", "path"),
             "edit": ("api", "action", "workspace", "revision", "operations"),
             "preflight": ("api", "action", "workspace", "revision"),
             "undo": ("api", "action", "workspace", "revision"),
@@ -167,6 +170,8 @@ class GraphAuthoring:
             return self._state(host, store, doc, graph)
         if request["revision"] != _revision(store, doc):
             raise RevisionConflict("工作流已在另一个窗口修改，请重新读取")
+        if action == "inspect":
+            return dict(api=API, revision=request["revision"], **inspect_composite(graph, request["path"]))
         if action == "choices":
             if type(request["output"]) is not bool or not isinstance(request["port"], str):
                 raise ValidationError("Invalid port selector")

@@ -1,6 +1,8 @@
 ## Unreleased
 
-当前开发版：0.1.31-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
+当前开发版：0.1.32-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
+
+- Web composite drilldown with real pinned instance parameters, interface mappings, nested read-only canvas and lossless parent navigation; preserve uncommitted inspector text across canvas redraws.
 
 - Web draft undo/redo: atomic bounded history persists across restart, no-op edits preserve redo, and unique generations prevent stale revision reuse after undo/redo.
 
