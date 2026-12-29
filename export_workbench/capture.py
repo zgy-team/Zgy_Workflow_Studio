@@ -82,7 +82,8 @@ class CaptureAdapter(Adapter):
         renderer=render_frames(job,stage,camera,width,height)
         frames=[]
         try:
-            rate=frame_rate(renderer.source_fps if fps==0 else fps)
+            source_rate=frame_rate(getattr(renderer,"source_rate",renderer.source_fps))
+            rate=source_rate if fps==0 else frame_rate(fps)
             playback_rate=rate.numerator if rate.denominator==1 else str(rate)
             for ordinal,frame in enumerate(range(start,end+1),1):
                 check_space(stage,frame_budget(width,height)*(count-ordinal+1+count*(2 if video else 1))+RESERVE)
@@ -98,7 +99,7 @@ class CaptureAdapter(Adapter):
         if file_sha(job.source)!=source_hash:raise RuntimeError("Source scene changed during preview")
         metadata=dict(schema=1,host=job.host,camera=camera,width=width,height=height,fps=playback_rate,start=start,end=end,frames=frames,
                       source_sha256=source_hash,mode="maya-ogs" if job.host=="maya" else "blender-workbench",
-                      fps_policy="scene-rate" if fps==0 else "playback-rate-only",source_fps=renderer.source_fps,camera_identity=renderer.camera_identity)
+                      fps_policy="scene-rate" if fps==0 else "playback-rate-only",source_fps=renderer.source_fps,source_rate=str(source_rate),camera_identity=renderer.camera_identity)
         check_space(stage,sum((stage/row["file"]).stat().st_size for row in frames)+(frame_budget(width,height)*count if video else 0)+RESERVE)
         if video:
             print("[PREVIEW] encoding optional MP4; verified PNGs preserved",flush=True)

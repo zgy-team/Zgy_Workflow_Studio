@@ -41,7 +41,7 @@ class _KitFinder(importlib.abc.MetaPathFinder):
 
 def prepare_kit(config=None):
     """Return selection; preserve existing process. Cache is immutable.
-    
+
     The official startup selector verifies files without importing them.
     A package-specific loader prevents bytecode writes without changing the
     host's global dont_write_bytecode setting (important inside Maya).

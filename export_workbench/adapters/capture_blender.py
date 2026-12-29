@@ -21,6 +21,13 @@ def render_frames(job,stage,camera,width,height):
         if scene.frame_current!=frame:raise ValueError("Blender rejected requested frame")
         render.filepath=str(path)
         if bpy.ops.render.render(write_still=True)!={"FINISHED"}:raise RuntimeError("Workbench render failed")
-    frame_render.source_fps=scene.render.fps/scene.render.fps_base
+    # Blender stores fps_base as float32; recover the rational base before
+    # computing playback rate (e.g. 30 / 1.001 == 30000/1001).
+    from fractions import Fraction
+    base=float(scene.render.fps_base)
+    nominal_base=Fraction(base).limit_denominator(1000)
+    frame_render.source_fps=scene.render.fps/base
+    if abs(float(nominal_base)-base)<=max(1.,abs(base))*1e-7:
+        frame_render.source_rate=str(Fraction(scene.render.fps)/nominal_base)
     frame_render.camera_identity=cam.name
     return frame_render

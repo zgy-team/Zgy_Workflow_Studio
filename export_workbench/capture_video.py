@@ -144,7 +144,7 @@ def verify_video(path,probe,width,height,rate,count):
         if (video["codec_type"]!="video" or video["codec_name"]!="h264" or video["pix_fmt"]!="yuv420p"
             or (video["width"],video["height"])!=(width,height) or int(video["nb_read_frames"])!=count
             or Fraction(video["avg_frame_rate"])!=rate or "mp4" not in value["format"]["format_name"].split(",")):
-            raise ValueError("Video metadata differs from the preview plan")
+            raise ValueError("Video differs from plan: expected %dx%d, %s FPS, %d frames, found %sx%s, %s FPS, %s frames"%(width,height,rate,count,video.get("width"),video.get("height"),video.get("avg_frame_rate"),video.get("nb_read_frames")))
         if "nb_frames" in video and video["nb_frames"]!="N/A" and int(video["nb_frames"])!=count:raise ValueError("Frame count mismatch")
         if "duration" in video and video["duration"]!="N/A":
             if abs(Fraction(video["duration"])-Fraction(count,1)/rate)>Fraction(1,1000):raise ValueError("Duration mismatch")

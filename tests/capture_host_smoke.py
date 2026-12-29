@@ -26,7 +26,7 @@ bpy.ops.mesh.primitive_cube_add();cube=bpy.context.object
 for frame,pos in ((101,-1),(103,1)):
  cube.location.x=pos;cube.keyframe_insert(data_path="location",frame=frame)
 bpy.ops.object.camera_add(location=(0,-8,2),rotation=(math.radians(77),0,0));cam=bpy.context.object;cam.name="CaptureCamera"
-scene=bpy.context.scene;scene.camera=cam;scene.frame_start=101;scene.frame_end=103;scene.render.fps=30
+scene=bpy.context.scene;scene.camera=cam;scene.frame_start=101;scene.frame_end=103;scene.render.fps=30;scene.render.fps_base=1.001
 bpy.ops.wm.save_as_mainfile(filepath=sys.argv[sys.argv.index("--")+1])
 """
 def run(proc,wf,exe,timeout=240):
@@ -51,7 +51,7 @@ def main():
             return reg.normalize(ModuleInstance(inst.id,inst.ref,params)).document()
         def branch(host,source,name,camera="CaptureCamera"):
             return [step(host+".scene.source",host=host,source=str(source)),step("context.output",directory=str(out),name=name),
-                    step(host+".context.frames",frames=[101,103]),step(host+".capture.camera-preview",name=name,camera=camera,width=320,height=180,fps=25,mp4=args.mp4)]
+                    step(host+".context.frames",frames=[101,103]),step(host+".capture.camera-preview",name=name,camera=camera,width=320,height=180,fps=0 if host=="blender" else 25,mp4=args.mp4)]
         def flow(steps):return migrate_workflow(Workflow.parse(dict(schema=1,name="camera test",steps=steps,composites=[])))
         graph=flow(branch("maya",ma,"maya")+branch("blender",bl,"blender"))
         plan=compile_workflow(graph);assert len(plan.tasks)==2
@@ -61,7 +61,8 @@ def main():
         for host,source in [("maya",ma),("blender",bl)]:
             with zipfile.ZipFile(out/(host+"_preview.zip")) as z:
                 manifest=json.loads(z.read("manifest.json"));assert manifest["source_sha256"]==before[source]
-                assert manifest["fps"]==25 and abs(manifest["source_fps"]-30)<.01
+                expected=25 if host=="maya" else "30000/1001"
+                assert manifest["fps"]==expected and abs(manifest["source_fps"]-(30 if host=="maya" else 30000/1001))<.001
                 assert manifest["camera_identity"].endswith("CaptureCamera")
                 assert [(r["ordinal"],r["frame"]) for r in manifest["frames"]]==[(1,101),(2,102),(3,103)]
                 pixels=set()
@@ -73,7 +74,7 @@ def main():
                     from export_workbench.capture_video import resolve_tools,verify_video,frame_rate
                     video=out/(host+"_preview.mp4");_,probe=resolve_tools()
                     assert hashlib.sha256(video.read_bytes()).hexdigest()==manifest["video"]["sha256"]
-                    assert verify_video(video,probe,320,180,frame_rate(25),3)["frames"]==3
+                    assert verify_video(video,probe,320,180,frame_rate(expected),3)["frames"]==3
                     ffmpeg,_=resolve_tools()
                     hashes=subprocess.check_output([str(ffmpeg),"-nostdin","-v","error","-i",str(video),"-f","framemd5","-"]).decode()
                     data=[line for line in hashes.splitlines() if line and not line.startswith("#")]
@@ -104,6 +105,6 @@ def main():
         assert not (out/"cancelled_preview.mp4").exists() and not (out/"after_cancel_preview.mp4").exists()
         assert proc.ledger["nodes"][-1]["state"]=="skipped"
         assert before=={p:hashlib.sha256(p.read_bytes()).hexdigest() for p in before}
-        print("Camera preview: two real DCC ZIPs, exact 3 decoded moving frames, source 30fps / playback 25fps, source SHA unchanged, missing camera stops next job",flush=True)
+        print("Camera preview: two real DCC ZIPs, exact 3 decoded moving frames, source FPS vs override / exact nominal 30000/1001, source SHA unchanged, missing camera stops next job",flush=True)
 
 if __name__=="__main__":main()
