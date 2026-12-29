@@ -56,9 +56,12 @@ def validate_draft(raw):
         result["frames"] = list(frames)
     options = raw.get("options", {})
     specs = {item["key"]: item for item in caps["options"]}
-    if not isinstance(options, dict) or set(options) - set(specs):
+    if not isinstance(options, dict) or set(options) - (set(specs)|({"reference_swap"} if raw["host"]=="maya" else set())):
         raise ValidationError("草稿包含未识别的宿主选项")
     for key, value in options.items():
+        if key=="reference_swap":
+            from .reference import validate
+            result["options"][key]=validate(value,result["source"]);continue
         spec = specs[key]
         kind = spec["kind"]
         valid = (

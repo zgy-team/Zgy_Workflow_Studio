@@ -17,7 +17,7 @@ def compile_graph(graph):
         return replace(plan,nodes=tuple(replace(n,path=paths[n.path[0]]+n.path[1:]) for n in plan.nodes))
     nodes={n.id:n for n in g.nodes}
     incoming={(e.target,e.input):e for e in g.edges}
-    values={};plan_nodes=[];outputs=[];conflicts=[];seen=set()
+    values={};branches={};plan_nodes=[];outputs=[];conflicts=[];seen=set();used_transforms=set();transforms=set()
     def publish(plan):
         for art in plan.outputs:
             key=os.path.normcase(str(art.path)).casefold()
@@ -45,15 +45,24 @@ def compile_graph(graph):
                 host=inst.params["host"];source=SourceIdentity.read(inst.params["source"])
                 if host not in spec.hosts or source.path.suffix.lower() not in host_specs()[host]["scene_extensions"]:
                     raise PlanError("Source does not match DCC")
+                branches[ident]=(inst,[])
                 values[(ident,spec.outputs[0].name)]=(ident,inst)
                 plan_nodes.append(PlannedNode((ident,),inst.ref,spec.label,spec.executor,source=source))
                 continue
             if "Scene" not in connected:raise PlanError("A scene connection is required")
-            origin,scene=connected["Scene"]
+            origin,_=connected["Scene"]
+            scene,transform_steps=branches[origin]
             host=scene.params["host"]
             if host not in spec.hosts:raise PlanError("Cross-DCC node")
             if any(other!=origin for other,_ in connected.values()):raise PlanError("Inputs originate from different scene branches")
-            if spec.executor in {"context.output","context.selection","context.frames"}:
+            if spec.executor=="context.reference":
+                if host!="maya" or transform_steps:raise PlanError("One Maya reference replacement per scene branch is supported")
+                from export_workbench.reference import prepare
+                prepare(inst.params,scene.params["source"])
+                branches[ident]=(scene,[inst]);transforms.add(ident)
+                values[(ident,spec.outputs[0].name)]=(ident,inst)
+                plan_nodes.append(PlannedNode((ident,),inst.ref,spec.label,spec.executor))
+            elif spec.executor in {"context.output","context.selection","context.frames"}:
                 if spec.executor=="context.output":
                     location=Path(inst.params["directory"])
                     if not location.is_absolute() or not location.is_dir():raise PlanError("Output must be an existing absolute directory")
@@ -64,11 +73,12 @@ def compile_graph(graph):
                 values[(ident,spec.outputs[0].name)]=(origin,inst)
                 plan_nodes.append(PlannedNode((ident,),inst.ref,spec.label,spec.executor))
             elif spec.executor in {"export.cli","capture.cli"}:
-                branch=[scene]+[connected[k][1] for k in ("OutputLocation","Selection","FrameRange") if k in connected]+[inst]
+                branch=[scene]+transform_steps+[connected[k][1] for k in ("OutputLocation","Selection","FrameRange") if k in connected]+[inst]
                 wf=Workflow.parse(dict(schema=1,name=g.name,steps=[s.document() for s in branch],composites=[]))
                 plan=compile_workflow(wf)
-                publish(plan);plan_nodes.append(plan.tasks[0])
+                publish(plan);plan_nodes.append(plan.tasks[0]);used_transforms.update(t.id for t in transform_steps)
             else:raise PlanError("No graph executor registered")
         except (ValueError,OSError,KeyError,TypeError) as exc:raise PlanError(ident+" ("+spec.label+"): "+str(exc)) from exc
+    if transforms-used_transforms:raise PlanError("Reference replacement must feed an export task")
     if not any(n.draft is not None for n in plan_nodes):raise PlanError("Add an executable module")
     return WorkflowPlan(g.name,tuple(plan_nodes),tuple(outputs),tuple(conflicts))

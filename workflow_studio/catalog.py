@@ -83,18 +83,18 @@ def legacy_spec(spec):
 BUILTIN_ROOT=Path(__file__).resolve().parent/"modules"
 # Trust root: reviewed builtin index is shipped together with trusted code.
 # SHA256 is of canonical JSON, so formatting/line endings cannot alter identity.
-BUILTIN_INDEX_SHA256="caaadbe5996deeef46f58f282ff38daab49a501baafa65396bfa5299844c0dbb"
+BUILTIN_INDEX_SHA256="cada8f277443c9d5e54d46ddce5d4066744c139ebec9807bdeb5f737994d9376"
 MAX_INDEX=256*1024
 MAX_MANIFEST=128*1024
 MAX_MODULES=512
 HOSTS=frozenset(("maya","blender"))
 EXECUTORS=frozenset((
-    "context.scene","context.output","context.selection","context.frames",
+    "context.scene","context.output","context.selection","context.frames","context.reference",
     "export.cli","capture.cli","scene.transform","capture.host","inspect.host",
     "media.worker","files.worker","archive.worker",
 ))
 IMPLEMENTED_EXECUTORS=frozenset((
-    "context.scene","context.output","context.selection","context.frames","export.cli","capture.cli",
+    "context.scene","context.output","context.selection","context.frames","context.reference","export.cli","capture.cli",
 ))
 CAPABILITIES=frozenset((
     "scene.read","scene.transform","selection.read","timeline.read","host.process",

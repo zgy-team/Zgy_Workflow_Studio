@@ -6,7 +6,7 @@ from ..model import ValidationError
 class MayaAdapter(Adapter):
     capabilities = Capabilities(
         "maya", (".ma", ".mb"), ("abc", "hair-fbx", "csv", "zip"),
-        "Hair FBX 是控制器烘焙流程；不支持通用场景 FBX。参考替换、续传、预估与队列请使用原 Maya 工作台。",
+        "Hair FBX 是控制器烘焙流程；不支持通用场景 FBX。引用替换仅作用于独立后台内存场景；队列与续传仍待工作流接入。",
         target_formats=("abc",),
         options=(
             OptionSpec("hair_target", "string", "Hair 约束目标", "Hair FBX 的实际场景目标节点。", ("hair-fbx",), ("hair-fbx",)),
@@ -30,13 +30,16 @@ class MayaAdapter(Adapter):
     _bools = {"enable_pre_roll", "reset_to_default", "restore_timeline_after",
               "keep_pre_roll_layer", "hair_reset_curves", "hair_cleanup", "hair_zero_preframe", "space_allow_risk"}
     _ints = {"pre_roll_frames", "csv_step"}
-    _allowed = _strings | _bools | _ints | {"controllers"}
+    _allowed = _strings | _bools | _ints | {"controllers","reference_swap"}
 
     def validate(self, job):
         super().validate(job)
         opts = job.options
         if set(opts) - self._allowed:
             raise ValidationError("Unsupported Maya options: " + ", ".join(sorted(set(opts) - self._allowed)))
+        if "reference_swap" in opts:
+            from ..reference import validate
+            validate(opts["reference_swap"],job.source)
         for k, v in opts.items():
             if ((k in self._strings and (not isinstance(v, str) or not v.strip())) or
                 (k in self._bools and type(v) is not bool) or
@@ -65,19 +68,57 @@ class MayaAdapter(Adapter):
         from .maya_engine import core, progress
         cmds.file(str(job.source).replace("\\", "/"), open=True, force=True, prompt=False, executeScriptNodes=False)
         config = dict(job.options)
+        replacement=config.pop("reference_swap",None)
+        effective_frames=job.frames
+        source_timeline=None
+        if effective_frames is None:
+            # executeScriptNodes=False protects the source scene but may leave
+            # the host's default playback range. Read only saved, owned data.
+            from .maya_timeline import saved_timeline
+            source_timeline=saved_timeline(cmds)
+            lo,hi=source_timeline["minTime"],source_timeline["maxTime"]
+            if int(lo)!=lo or int(hi)!=hi or lo>hi:
+                raise ValidationError("Source playback range is not an integer range; specify frames")
+            effective_frames=(int(lo),int(hi))
         config.update(output_dir=str(stage), custom_name=job.name, add_timestamp=False,
-                      use_auto_timeline=job.frames is None,
-                      manual_start=job.frames[0] if job.frames else None,
-                      manual_end=job.frames[1] if job.frames else None,
+                      use_auto_timeline=False,
+                      manual_start=effective_frames[0],
+                      manual_end=effective_frames[1],
                       enable_abc="abc" in job.formats, abc_exact="abc" in job.formats,
                       abc_models=list(job.targets), enable_hair_ctrl="hair-fbx" in job.formats,
                       enable_csv="csv" in job.formats, enable_zip="zip" in job.formats)
         old_source = core._SOURCE_SCENE_NAME
+        old_reference=core._BACKGROUND_REFERENCE_REPLACE
         core._SOURCE_SCENE_NAME = str(job.source)
         try:
             with progress.listen(progress.log_event):
+                if replacement:
+                    from ..reference import validate
+                    from .maya_engine import reference_swap
+                    replacement=validate(replacement,job.source)
+                    # Capture the animation scene timeline before loading the render Rig.
+                    # A referenced Rig must never become the source of export frame metadata.
+                    flags=("minTime","maxTime","animationStartTime","animationEndTime")
+                    timeline=source_timeline or {flag:cmds.playbackOptions(query=True,**{flag:True}) for flag in flags}
+                    time_unit=cmds.currentUnit(query=True,time=True)
+                    current_time=cmds.currentTime(query=True)
+                    # Isolated worker owns an in-memory scene. Renaming does not save or duplicate it.
+                    private_name=stage/"__zgy_isolated_working_scene__.ma"
+                    if private_name.exists():raise RuntimeError("Private scene path collision")
+                    cmds.file(rename=str(private_name))
+                    request={key:replacement[key] for key in ("node","source","namespace","path")}
+                    progress.report("引用替换",detail="正在加载渲染 Rig 并验证引用编辑")
+                    reference_swap.apply(cmds,request,str(private_name))
+                    if cmds.currentUnit(query=True,time=True)!=time_unit:
+                        raise RuntimeError("Render Rig changed the animation scene time unit")
+                    cmds.playbackOptions(**timeline)
+                    cmds.currentTime(current_time,edit=True)
+                    config.setdefault("enable_pre_roll",False)
+                    core._validate_replacement_targets(config)
+                    core._BACKGROUND_REFERENCE_REPLACE=request
                 result=core.export_group_to_abc(**config)
             if not result:
                 raise RuntimeError("Maya export failed; inspect host log")
         finally:
             core._SOURCE_SCENE_NAME = old_source
+            core._BACKGROUND_REFERENCE_REPLACE=old_reference

@@ -21,9 +21,7 @@ PUBLIC=ROOT/"registry"
 OLD="zgy.maya.abc-delivery@1.0.0"
 NEW="zgy.maya.abc-delivery@1.1.0"
 GRAPH="zgy.blender.dual-graph@1.0.0"
-# Exact shipped 33 identities before the two new camera-preview declarations.
-# Those two were not public at this baseline, so their final fields can change
-# before release without invalidating an existing user lock.
+# Exact shipped 35 identities from v2.0.0; new module versions append only.
 OLD_BUILTIN_LOCKS={
     "builtin.scene.source@1.0.0": "ece507cbfc10c138667c9b9a57b8969028d182b14380ada56d194d0fbdd96e74",
     "builtin.context.output@1.0.0": "d43a10a8e6d035bfb27d6e83cb4d939c84d87bde2177e67a9384c145692b1607",
@@ -57,7 +55,9 @@ OLD_BUILTIN_LOCKS={
     "builtin.maya.capture.playblast@1.0.0": "821893728ca54f84edcc0f90048f05526a5c25f9110cf2380e58ff86422c0948",
     "builtin.blender.capture.playblast@1.0.0": "428b60cbcc633f8a29885ded376c4d18afb6badc27583dad2a09f34d4bdfc49c",
     "builtin.maya.inspect.scene@1.0.0": "61464ccb9b7d14231ff589df9783e0d6c69494fc7d03b7724477210b66a1058b",
-    "builtin.blender.inspect.scene@1.0.0": "bf62a6acc8c2ab9b19dd082d9a0e8beff253155dad6d2e5c9500babf1356c007"
+    "builtin.blender.inspect.scene@1.0.0": "bf62a6acc8c2ab9b19dd082d9a0e8beff253155dad6d2e5c9500babf1356c007",
+    "builtin.maya.capture.camera-preview@1.0.0": "f3a9b10ab0c90a49a72855a422ce5737baa4aece46f63a424db0d24b2252f6c1",
+    "builtin.blender.capture.camera-preview@1.0.0": "799b39a56813c448e73159e3675cb0e298131b97cf0ab21867e7e89ac6136c66",
 }
 
 

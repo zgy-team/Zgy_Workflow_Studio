@@ -262,6 +262,13 @@ class StudioWindow(w.QWidget):
             spec=self.registry().get(step.ref)
             title=label(spec.label,"title");self.form.addRow(title)
             desc=label(spec.description,"muted");desc.setWordWrap(True);self.form.addRow(desc)
+            if isinstance(spec,ModuleSpec) and spec.executor=="context.reference" and self.host_filter=="maya":
+                pick_ref=button("从 Maya 当前选择拾取源引用");pick_ref.clicked.connect(lambda _=False:self.pick_reference(ident));self.form.addRow(pick_ref)
+            if isinstance(spec,ModuleSpec) and spec.module_id=="builtin.maya.context.selection" and self.host_filter=="maya":
+                row=w.QWidget();layout=w.QHBoxLayout(row);layout.setContentsMargins(0,0,0,0)
+                for name,append in (("拾取模型",False),("追加模型",True)):
+                    b=button(name);b.clicked.connect(lambda _=False,a=append:self.pick_models(ident,a));layout.addWidget(b)
+                self.form.addRow(row)
             for p in spec.parameters:
                 val=step.params[p.key]
                 if p.kind=="host":
@@ -293,13 +300,30 @@ class StudioWindow(w.QWidget):
                 if p.kind in ("source","directory") or (isinstance(spec,ModuleSpec) and spec.executor=="capture.cli" and p.key=="ffmpeg"):
                     row=w.QWidget();layout=w.QHBoxLayout(row);layout.setContentsMargins(0,0,0,0)
                     layout.addWidget(field,1);pick=button("…");layout.addWidget(pick)
-                    pick.clicked.connect(lambda _,f=field,k=("ffmpeg" if p.key=="ffmpeg" else p.kind):self.pick_path(f,k))
+                    pick.clicked.connect(lambda _=False,f=field,k=("ffmpeg" if p.key=="ffmpeg" else "maya_source" if isinstance(spec,ModuleSpec) and spec.executor=="context.reference" else p.kind):self.pick_path(f,k))
                     self.form.addRow(p.label,row)
                 else:self.form.addRow(p.label,field)
         finally:self._building=False
 
+    def pick_reference(self,ident):
+        try:
+            from .reference_pick import pick_current
+            values=pick_current()
+            for key,value in values.items():self.change(ident,key,value)
+            self.show_properties(self.flow.currentItem())
+        except (ValueError,RuntimeError,ImportError) as exc:self.error(str(exc))
+    def pick_models(self,ident,append):
+        try:
+            from .reference_pick import pick_models
+            picked=pick_models()
+            old=self.steps[ident].params["targets"] if append else []
+            self.change(ident,"targets",list(dict.fromkeys(old+picked)))
+            self.raw_fields.setdefault(ident,{}).pop("targets",None)
+            self.show_properties(self.flow.currentItem())
+        except (ValueError,RuntimeError,ImportError,TypeError) as exc:self.error(str(exc))
     def pick_path(self,field,kind):
-        if kind=="source":value,_=w.QFileDialog.getOpenFileName(self,"选择场景",field.text(),"Scene (*.ma *.mb *.blend)")
+        if kind=="maya_source":value,_=w.QFileDialog.getOpenFileName(self,"选择 Maya Rig",field.text(),"Maya scene (*.ma *.mb)")
+        elif kind=="source":value,_=w.QFileDialog.getOpenFileName(self,"选择场景",field.text(),"Scene (*.ma *.mb *.blend)")
         elif kind=="ffmpeg":value,_=w.QFileDialog.getOpenFileName(self,"选择 FFmpeg",field.text(),"FFmpeg (ffmpeg.exe ffmpeg)")
         else:value=w.QFileDialog.getExistingDirectory(self,"选择目录",field.text())
         if value:field.setText(value)

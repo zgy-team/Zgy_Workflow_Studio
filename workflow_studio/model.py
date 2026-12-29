@@ -207,7 +207,14 @@ class Registry:
         return label
 
     def visible(self,ref):
-        return not legacy_spec(self.get(ref))
+        spec=self.get(ref)
+        if legacy_spec(spec):return False
+        if isinstance(spec,ModuleSpec) and not spec.implemented:
+            # Preserve the old immutable manifest for reopening pinned workflows,
+            # but do not advertise a superseded planned module in the library.
+            if any(isinstance(other,ModuleSpec) and other.module_id==spec.module_id and other.implemented for other in self.entries.values()):
+                return False
+        return True
 
     def normalize(self,instance):
         spec=self.get(instance.ref)

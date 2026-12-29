@@ -44,7 +44,7 @@ workflow_studio/modules/
 
 ### 可信索引与版本演进
 
-`index.json` 是显式 allowlist，记录有序的 `ref`（ID@version）、`dcc`、`sha256`。它的 canonical SHA-256 固定于 `workflow_studio/catalog.py` 的 `BUILTIN_INDEX_SHA256`。启动时只读取这份索引与明确列出的文件，核对 DCC、精确 digest、端口/参数 schema、executor/可用性；未列出的文件不加载、不执行。完整检查一次后缓存受信任的快照，每次 Registry 构建独立的 spec/可变默认值副本，不随画布拖节点重新读 35 个文件。修改磁盘文件不会热加载；重启才重新校验。
+`index.json` 是显式 allowlist，记录有序的 `ref`（ID@version）、`dcc`、`sha256`。它的 canonical SHA-256 固定于 `workflow_studio/catalog.py` 的 `BUILTIN_INDEX_SHA256`。启动时只读取这份索引与明确列出的文件，核对 DCC、精确 digest、端口/参数 schema、executor/可用性；未列出的文件不加载、不执行。完整检查一次后缓存受信任的快照，每次 Registry 构建独立的 spec/可变默认值副本，不随画布拖节点重复读取 manifest 文件。修改磁盘文件不会热加载；重启才重新校验。
 
 发布后不修改已有 ID/version 的 spec 与 SHA：如果行为、接口、权限或参数语义发生变化，增加版本目录、保留历史声明，并显式追加 index 条目。开发者审查新声明和实现后再更新信任根：
 
@@ -61,7 +61,7 @@ python tools/verify_builtin_catalog.py --refs
 python -m unittest discover -s tests -p test_module_standard.py
 ```
 
-首轮迁移直接冻结原 33 个已公开 ModuleSpec 的 hash 与顺序，公共组合依赖锁不变。新发布也应维持这些锁；用户已有工作流无需为目录重构重新保存。
+首轮迁移直接冻结原 33 个已公开 ModuleSpec 的 hash 与顺序，公共组合依赖锁不变。2.1.0 再冻结两项已发布镜头预览声明，追加 Maya 引用替换 1.1.0；新发布也应维持全部历史锁；用户已有工作流无需为目录重构重新保存。
 
 ## 2. 本地安装目录（每项目独立）
 

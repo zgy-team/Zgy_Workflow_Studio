@@ -1,0 +1,72 @@
+{
+  "availability": "implemented",
+  "dcc": "maya",
+  "schema": 1,
+  "sha256": "393ef3870ba234d6b47a7a49930c271a1ee0e60268984706fc7ee09a619d802a",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "scene.transform"
+    ],
+    "category": "制作",
+    "description": "仅在独立后台 Maya 内存场景中替换指定顶层引用；保留命名空间及动画编辑，后续只能导出。精确校验源 Rig 和渲染 Rig。",
+    "executor": "context.reference",
+    "format_id": "",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "label": "替换引用 · Rig",
+    "module_id": "builtin.maya.scene.reference-swap",
+    "outputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "源角色的顶层 reference node，如 actorRN",
+        "key": "node",
+        "kind": "string",
+        "label": "引用节点",
+        "parameterize": true
+      },
+      {
+        "default": "",
+        "description": "源引用的完整绝对 .ma/.mb 路径",
+        "key": "source",
+        "kind": "source",
+        "label": "动画 Rig 原文件",
+        "parameterize": true
+      },
+      {
+        "default": "",
+        "description": "精确命名空间，如 :actor",
+        "key": "namespace",
+        "kind": "string",
+        "label": "命名空间",
+        "parameterize": true
+      },
+      {
+        "default": "",
+        "description": "目标 Maya .ma/.mb 文件，不能是源场景或动画 Rig",
+        "key": "path",
+        "kind": "source",
+        "label": "替换为渲染 Rig",
+        "parameterize": true
+      }
+    ],
+    "suffix": "",
+    "version": "1.1.0"
+  }
+}

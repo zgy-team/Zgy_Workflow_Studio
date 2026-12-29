@@ -15,7 +15,7 @@ Zgy_Workflow_Studio/
 ├── workflow_studio/                # 工作流/模块领域、画布与 Qt 视图
 │   ├── model.py, graph.py          # schema 1/2 与版本化实例
 │   ├── graph_composite.py          # 类型端口、子图封装和展开
-│   ├── compiler.py, graph_compiler.py
+│   ├── compiler.py, graph_compiler.py  # typed branch-local contexts; reference transform
 │   ├── process.py, native_run.py   # 工作流顺序调度与实际回执
 │   ├── modules/                   # 信任索引及按 DCC/ID/版本独立的声明
 │   ├── module_paths.py, storage.py, graph_storage.py

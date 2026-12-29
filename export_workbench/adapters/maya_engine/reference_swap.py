@@ -96,7 +96,7 @@ def apply(cmds, request, snapshot):
     # 不删除引用、不 import、不 saveReference，也不向任何源文件写入。
     cmds.file(path.replace("\\", "/"), loadReference=rn,
               type="mayaAscii" if path.lower().endswith(".ma") else "mayaBinary",
-              prompt=False)
+              prompt=False,executeScriptNodes=False)
     after = describe(cmds, rn)
     if not _same_path(after["source"], path) or after["namespace"] != request["namespace"]:
         raise RuntimeError("引用替换后路径或命名空间验证失败，停止导出")

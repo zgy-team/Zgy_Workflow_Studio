@@ -107,6 +107,7 @@ def migrate_workflow(workflow):
             if port.artifact in context:
                 src,out=context[port.artifact]
                 edges.append(Edge(src,out,ident,port.name).document())
+        if spec.executor=="context.reference":context={}
         for out in spec.outputs:
             if out.artifact in {"Scene","Selection","FrameRange","OutputLocation"}:context[out.artifact]=(ident,out.name)
         nodes.append(GraphNode(instance,80+260*(index//4),60+170*(index%4)).document());index+=1

@@ -467,6 +467,12 @@ class GraphWindow(w.QWidget):
         if not self.current:return
         raw=self.nodes[self.current];spec=self.registry().get(raw["ref"])
         self.form.addRow(label(spec.label,"muted"))
+        if isinstance(spec,ModuleSpec) and spec.executor=="context.reference" and self.host_filter=="maya":
+            self.form.addRow(button("从 Maya 当前选择拾取源引用",self.pick_reference))
+        if isinstance(spec,ModuleSpec) and spec.module_id=="builtin.maya.context.selection" and self.host_filter=="maya":
+            row=w.QWidget();layout=w.QHBoxLayout(row);layout.setContentsMargins(0,0,0,0)
+            layout.addWidget(button("拾取模型",lambda:self.pick_models(False)))
+            layout.addWidget(button("追加模型",lambda:self.pick_models(True)));self.form.addRow(row)
         for parameter in spec.parameters:
             key=parameter.key;value=raw["params"][key];kind=parameter.kind
             if kind=="host":
@@ -506,11 +512,32 @@ class GraphWindow(w.QWidget):
                 if kind in ("source","directory") or key=="ffmpeg":
                     field=w.QWidget();row=w.QHBoxLayout(field);row.setContentsMargins(0,0,0,0);row.addWidget(edit,1)
                     def choose(f=edit,k=kind,key_name=key):
-                        path=w.QFileDialog.getExistingDirectory(self,"Choose directory",f.text()) if k=="directory" else w.QFileDialog.getOpenFileName(self,"Choose FFmpeg" if key_name=="ffmpeg" else "Choose scene",f.text(),"FFmpeg (ffmpeg.exe ffmpeg)" if key_name=="ffmpeg" else "Scene (*.ma *.mb *.blend)")[0]
+                        path=w.QFileDialog.getExistingDirectory(self,"Choose directory",f.text()) if k=="directory" else w.QFileDialog.getOpenFileName(self,"Choose FFmpeg" if key_name=="ffmpeg" else "Choose scene",f.text(),"FFmpeg (ffmpeg.exe ffmpeg)" if key_name=="ffmpeg" else ("Maya scene (*.ma *.mb)" if isinstance(spec,ModuleSpec) and spec.executor=="context.reference" else "Scene (*.ma *.mb *.blend)"))[0]
                         if path:f.setText(path)
                     row.addWidget(button("…",choose))
                 else:field=edit
             self.form.addRow(parameter.label,field)
+    def pick_reference(self):
+        try:
+            from .reference_pick import pick_current
+            values=pick_current()
+            from export_workbench.model import _pairs
+            params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
+            if not isinstance(params,dict):raise ValueError("Invalid parameter JSON")
+            params.update(values)
+            self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2))
+            self.apply()
+        except (ValueError,RuntimeError,ImportError,TypeError) as exc:self.error(exc)
+    def pick_models(self,append):
+        try:
+            from .reference_pick import pick_models
+            from export_workbench.model import _pairs
+            params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
+            if not isinstance(params,dict) or not isinstance(params.get("targets"),list):raise ValueError("Invalid model list")
+            picked=pick_models()
+            params["targets"]=list(dict.fromkeys((params["targets"] if append else [])+picked))
+            self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2));self.apply()
+        except (ValueError,RuntimeError,ImportError,TypeError) as exc:self.error(exc)
     def edit_field(self,key,value):
         try:
             from export_workbench.model import _pairs

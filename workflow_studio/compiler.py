@@ -47,6 +47,8 @@ class ExecutionContext:
     name: str = ""
     targets: object = None
     frames: object = None
+    reference: object = None
+    reference_used: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,7 @@ def compile_workflow(workflow):
                 raise ValidationError("Module is planned, not executable")
             draft=None;identity=None;artifacts=()
             if spec.executor=="context.scene":
+                if ctx.reference is not None and not ctx.reference_used:raise ValidationError("Reference replacement must feed an export task")
                 if p.get("host") not in spec.hosts:
                     raise ValidationError("Scene source module does not match DCC")
                 identity=SourceIdentity.read(p["source"])
@@ -108,7 +111,14 @@ def compile_workflow(workflow):
                     raise ValidationError("Add Scene Source before this module")
                 if ctx.host not in spec.hosts:
                     raise ValidationError("Host does not support this module")
-                if spec.executor=="context.output":
+                if spec.executor=="context.reference":
+                    if ctx.host!="maya" or ctx.reference is not None:
+                        raise ValidationError("One Maya reference replacement per scene branch is supported")
+                    from export_workbench.reference import prepare
+                    ctx.reference=prepare(p,ctx.source.path)
+                    # Context from the old geometry branch must not leak into the new one.
+                    ctx.targets=ctx.frames=ctx.output_dir=None;ctx.name=""
+                elif spec.executor=="context.output":
                     path=Path(p["directory"])
                     if not path.is_absolute() or not path.is_dir():
                         raise ValidationError("Output must be an existing absolute directory")
@@ -131,6 +141,13 @@ def compile_workflow(workflow):
                                  formats=[spec.format_id]+(["zip"] if p.get("zip") else []),
                                  targets=copy.deepcopy(ctx.targets or []) if spec.executor=="export.cli" else [],frames=copy.deepcopy(ctx.frames),
                                  options=copy.deepcopy(p["options"]) if spec.executor=="export.cli" else dict(capture_camera=p["camera"],capture_width=p["width"],capture_height=p["height"],capture_fps=p["fps"],capture_mp4=p["mp4"],capture_ffmpeg=p["ffmpeg"]))
+                    if "reference_swap" in draft["options"]:
+                        raise ValidationError("Use the dedicated reference replacement module, not advanced export options")
+                    if ctx.reference is not None:
+                        if spec.executor!="export.cli":
+                            raise ValidationError("Reference replacement currently supports export modules only")
+                        draft["options"]["reference_swap"]=copy.deepcopy(ctx.reference)
+                        ctx.reference_used=True
                     preview=preflight(draft)
                     identity=ctx.source
                     artifacts=tuple(ArtifactRef(suffixes.get(path.suffix.lower(),"FileSet"),path)
@@ -147,6 +164,7 @@ def compile_workflow(workflow):
             nodes.append(PlannedNode(expanded.path,spec.ref,spec.label,spec.executor,draft,identity,artifacts))
         except (ValueError, OSError, KeyError, TypeError) as exc:
             raise PlanError(" / ".join(expanded.path)+" ("+spec.label+"): "+str(exc)) from exc
+    if ctx.reference is not None and not ctx.reference_used:raise PlanError("Reference replacement must feed an export task")
     if not any(n.draft is not None for n in nodes):
         raise PlanError("Add an executable module")
     return WorkflowPlan(wf.name,tuple(nodes),tuple(outputs),tuple(conflicts))
