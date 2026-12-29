@@ -9,6 +9,8 @@ from workflow_studio.graph_editor import GraphWindow
 from workflow_studio.templates import build
 from workflow_studio.graph import GraphWorkflow
 app=w.QApplication.instance() or w.QApplication([])
+def wait_ms(ms):
+    loop=c.QEventLoop();c.QTimer.singleShot(ms,loop.quit);(getattr(loop,'exec',None) or loop.exec_)()
 with tempfile.TemporaryDirectory() as td:
     win=GraphWindow(td,host_filter="maya");win.resize(1300,760);win.show()
     win.load_value(build("maya-transforms"));app.processEvents()
@@ -50,13 +52,32 @@ with tempfile.TemporaryDirectory() as td:
     after=win.document().document();assert before!=after
     assert win.undo_edit() and win.document().document()==before
     assert win.redo_edit() and win.document().document()==after
-    # Parameter apply and actual typed wire deletion are undoable.
+    # One typing burst commits once with focus/caret/field identity intact.
     import json
     source=initial["nodes"][0]["id"]
-    win._select_nodes([source]);before=win.document().document()
-    params=json.loads(win.props.toPlainText());params["source"]="another-scene.ma"
-    win.props.setPlainText(json.dumps(params));win.apply()
-    assert not win.pending and win.document().document()!=before
+    win._select_nodes([source]);win.show_inspector();app.processEvents()
+    before=win.document().document();history=len(win._undo)
+    field=next(f for f in win.form_body.findChildren(w.QLineEdit) if f.text()==win.nodes[source]["params"]["source"])
+    field.setFocus();field.selectAll();QtTest.QTest.keyClicks(field,"another-scene.ma")
+    wait_ms(340)
+    assert not win.pending and win.nodes[source]["params"]["source"]=="another-scene.ma"
+    assert field.hasFocus() and field.cursorPosition()==len("another-scene.ma")
+    assert len(win._undo)==min(40,history+1) and field in win.form_body.findChildren(w.QLineEdit)
+    assert win.undo_edit() and win.document().document()==before
+    # Switch immediately, without waiting for the debounce. The old node
+    # retains its own parameter and a graph action cannot consume stale data.
+    win._select_nodes([source]);params=json.loads(win.props.toPlainText());params["source"]="switch.ma"
+    win.props.setPlainText(json.dumps(params));win._select_nodes([ident])
+    assert not win.pending and win.current==ident and win.nodes[source]["params"]["source"]=="switch.ma"
+    assert win.undo_edit() and win.document().document()==before
+    win._select_nodes([source]);params["source"]="duplicate.ma"
+    win.props.setPlainText(json.dumps(params));assert win.duplicate_selected()
+    dup=next(i.ident for i in win.scene.selectedItems() if hasattr(i,"ident"))
+    assert win.nodes[dup]["params"]["source"]==win.nodes[source]["params"]["source"]=="duplicate.ma"
+    assert win.undo_edit() and dup not in win.nodes
+    assert win.undo_edit() and win.document().document()==before
+    # Direct JSON editing flushes immediately before undo or run/preflight.
+    win._select_nodes([source]);params["source"]="flush.ma";win.props.setPlainText(json.dumps(params))
     assert win.undo_edit() and win.document().document()==before
     win.scene.clearSelection();wire=win.scene.wires[-1];wire.setSelected(True);win.delete_selected()
     assert len(win.edges)==len(before["edges"])-1
@@ -67,6 +88,7 @@ with tempfile.TemporaryDirectory() as td:
     source=initial["nodes"][0]["id"];win._select_nodes([source]);win.props.setPlainText("{")
     win.scene.items_by_id[ident].setSelected(True);app.processEvents()
     assert win.pending and win.current==source and win.props.toPlainText()=="{"
+    assert win.discard_button.isVisible() and not win.finish_parameter_edit()
     assert {i.ident for i in win.scene.selectedItems() if hasattr(i,"ident")}=={source}
     assert not win.undo_edit() and not win.duplicate_selected() and not win.undo_button.isEnabled()
     win.discard_pending()

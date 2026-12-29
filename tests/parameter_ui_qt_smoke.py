@@ -13,6 +13,8 @@ from workflow_studio.catalog import builtins
 if w.__name__.startswith("PySide6"):from PySide6 import QtTest
 else:from PySide2 import QtTest
 app=w.QApplication.instance() or w.QApplication([])
+def wait_ms(ms):
+    loop=c.QEventLoop();c.QTimer.singleShot(ms,loop.quit);(getattr(loop,'exec',None) or loop.exec_)()
 font=Path("C:/Windows/Fonts/msyh.ttc")
 if font.is_file():
     i=g.QFontDatabase.addApplicationFont(str(font))
@@ -31,10 +33,12 @@ with tempfile.TemporaryDirectory() as td:
         assert "播放范围" in field.hint.text() and "源场景" in field.hint.text()
         assert win.scene.items_by_id["frames"].param_summary.text()=="场景时间"
         assert compile_workflow(win.document()).tasks[0].draft["frames"] is None
-        field.set_custom(-10,20);app.processEvents();assert win.pending and "31" in field.hint.text()
+        field.set_custom(-10,20);wait_ms(330);assert not win.pending and "31" in field.hint.text()
+        assert field is win._frame_editor and win.nodes["frames"]["params"]["frames"]==[-10,20]
         assert json.loads(win.props.toPlainText())["frames"]==[-10,20]
-        field.end.setValue(-11);win.apply();assert win.pending and "结束帧" in win.status.text()
-        field.end.setValue(20);win.apply();assert not win.pending
+        field.end.setValue(-11);wait_ms(330);assert win.pending and "结束帧" in win.status.text()
+        assert win.nodes["frames"]["params"]["frames"]==[-10,20] and win.discard_button.isVisible()
+        field.end.setValue(20);wait_ms(330);assert not win.pending and not win.discard_button.isVisible()
         assert win.document().document()["nodes"]!=original.document()["nodes"]
         assert compile_workflow(win.document()).tasks[0].draft["frames"]==[-10,20]
         assert "20" in win.scene.items_by_id["frames"].param_summary.text()
@@ -44,16 +48,28 @@ with tempfile.TemporaryDirectory() as td:
         assert field.isVisible() and field.mode.isVisible()
         snap=os.environ.get("STUDIO_PARAMETER_SNAPSHOT")
         if snap:win.grab().save(str(Path(snap)/(host+"-custom-"+w.__name__.split(".")[0]+".png")))
-        mode(field,"scene");assert win.pending and field.value() is None
+        mode(field,"scene");assert field.value() is None
         mode(field,"custom");assert field.value()==[-10,20]
-        mode(field,"scene");win.apply();assert compile_workflow(win.document()).tasks[0].draft["frames"] is None
+        mode(field,"scene");assert compile_workflow(win.document()).tasks[0].draft["frames"] is None
         binding=LiveBinding(host,"untitled","Untitled",True,("|Body" if host=="maya" else "Body",),15.,("test",),(101,150))
         assert compile_live(win.document(),host,binding=binding,validate_targets=False).tasks[0].frames==(101,150)
-        win._select_nodes(["frames"]);win._frame_editor.set_custom(110,119);win.apply()
+        win._select_nodes(["frames"]);win._frame_editor.set_custom(110,119)
         assert compile_live(win.document(),host,binding=binding,validate_targets=False).tasks[0].frames==(110,119)
         assert win.save_workspace();win.close();app.processEvents()
         reopened=GraphWindow(root/host,host_filter=host);assert reopened.nodes["frames"]["params"]["frames"]==[110,119]
-        reopened.close()
+        # A named saved workflow is a separate immutable run snapshot; draft
+        # auto-save must not overwrite it. Close immediately before the timer.
+        stored=reopened.saved_workflows.save(original)
+        reopened._select_nodes(["frames"]);reopened._frame_editor.set_custom(120,124)
+        assert reopened.close();app.processEvents()
+        again=GraphWindow(root/host,host_filter=host)
+        assert not again.pending and again.nodes["frames"]["params"]["frames"]==[120,124]
+        assert again.saved_workflows.load(stored.ident).digest==stored.digest
+        # Non-object JSON is invalid, but its last valid graph remains intact.
+        again._select_nodes(["frames"]);again.props.setPlainText("[]")
+        assert not again.finish_parameter_edit() and again.pending
+        assert again.nodes["frames"]["params"]["frames"]==[120,124]
+        again.discard_pending();assert again.close()
         quick=QuickParameters(host,lambda msg:None);quick.set_graph(original);base=copy.deepcopy(original.document())
         frame=quick._basic[("frames","frames")];frame.set_custom(8,8)
         assert compile_workflow(quick.graph()).tasks[0].draft["frames"]==[8,8]

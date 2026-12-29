@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix="zgy_vertical_geometry_") as td:
     for height in (600,500,440):
         win.resize(1095,height);spin(120)
         assert win.height()==height,(height,win.height(),win.minimumSize())
-        assert point_in_window(graph.run_button,win) and point_in_window(graph.apply_button,win)
+        assert point_in_window(graph.run_button,win) and point_in_window(graph.parameter_status,win)
         for bar in (graph.shelf.scroll.verticalScrollBar(),graph.form_scroll.verticalScrollBar()):
             assert bar.maximum()>0
             # Native scrollbar geometry may settle again as the orthogonal

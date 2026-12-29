@@ -44,6 +44,7 @@ class GraphWindow(w.QWidget):
         self._catalog_worker=None;self.path=None;self._loading=True;self.restored=False;self.last_document=None
         self._canvas_drag=False;self._deferred_save=False
         self._undo=[];self._redo=[];self._drag_before=None;self._selection_guard=False
+        self._form_change=False;self._raw_pending=False
         self.store=GraphStore(self.config/("module_drafts" if workspace_mode=="module" else "graph")/(host_filter or "standalone"))
         from .workflow_library import WorkflowLibrary
         self.saved_workflows=WorkflowLibrary(self.config,host_filter)
@@ -143,9 +144,13 @@ class GraphWindow(w.QWidget):
         self.props=w.QPlainTextEdit();self.props.setPlaceholderText("高级参数（JSON 键名用于模块协议）");self.props.setMaximumHeight(140);right.content.addWidget(self.props);self.props.hide()
         self.advanced_toggle.toggled.connect(self.props.setVisible)
         self.props.textChanged.connect(self._dirty)
+        self.parameter_timer=c.QTimer(self);self.parameter_timer.setSingleShot(True);self.parameter_timer.setInterval(250)
+        self.parameter_timer.timeout.connect(self.finish_parameter_edit)
         property_actions=w.QHBoxLayout();right.content.addLayout(property_actions)
-        self.apply_button=button("应用",self.apply,"primary");property_actions.addWidget(self.apply_button)
-        self.discard_button=button("放弃",self.discard_pending);property_actions.addWidget(self.discard_button)
+        self.parameter_status=CompactStatusLabel("属性自动保存");property_actions.addWidget(self.parameter_status,1)
+        self.parameter_status.setToolTip("有效参数自动应用到当前草稿；保存工作流仍用于更新工作流库。")
+        self.discard_button=button("恢复有效值",self.discard_pending);property_actions.addWidget(self.discard_button)
+        self.discard_button.setToolTip("仅恢复当前节点最后一次有效参数，不改变其他节点。");self.discard_button.hide()
         self.split.setSizes([215,780,265]);self.scene.selectionChanged.connect(self.selection);right.hide()
         bottom=GlassCard("");bottom.content.itemAt(0).widget().hide();outer.addWidget(bottom)
         row=w.QHBoxLayout();bottom.content.addLayout(row);row.setSpacing(5)
@@ -185,9 +190,10 @@ class GraphWindow(w.QWidget):
                 draft=state["pending"]
                 if draft:
                     self.scene.items_by_id[draft["id"]].setSelected(True);self.current=draft["id"]
-                    self.props.setPlainText(draft["text"]);self.pending=True;self.advanced_toggle.setChecked(True)
+                    self.props.setPlainText(draft["text"]);self.advanced_toggle.setChecked(True)
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
         finally:self._loading=False
+        if self.pending:self.finish_parameter_edit()
 
     def refresh_theme(self):
         refresh_buttons(self)
@@ -219,6 +225,7 @@ class GraphWindow(w.QWidget):
 
     def save_workspace(self):
         if self._loading:return True
+        if self.parameter_timer.isActive():self.finish_parameter_edit()
         try:
             self.store.save(dict(schema=1,graph=self.document(allow_pending=True).document(),executables={k:f.text() for k,f in self.executables.items()},
                                  pending=dict(id=self.current,text=self.props.toPlainText()) if self.pending else None))
@@ -240,8 +247,8 @@ class GraphWindow(w.QWidget):
         if state in ("failed","unknown"):self.log_toggle.setChecked(True)
 
     def search_node_at(self,pos):
-        if self.process.busy or self.pending:
-            self.error("请先完成当前执行或应用节点参数");return
+        if self.process.busy or not self.finish_parameter_edit():
+            return
         from .node_search import NodeSearch
         picker=NodeSearch(self.registry(),self.host_filter,self)
         try:
@@ -294,7 +301,7 @@ class GraphWindow(w.QWidget):
             item=item_for(reg,ref)
             self.shelf.addItem(item)
     def document(self,allow_pending=False):
-        if self.pending and not allow_pending:raise ValueError("请先应用或放弃当前节点参数")
+        if not allow_pending and not self.finish_parameter_edit():raise ValueError("节点参数无效，请修正后重试")
         instances=[ModuleInstance.parse({k:n[k] for k in ("id","ref","params")}) for n in self.nodes.values()]
         return GraphWorkflow.parse(dict(schema=2,name=self.name.text(),nodes=list(self.nodes.values()),edges=self.edges,composites=self.registry().manifests_for(instances)))
     def _edit_snapshot(self):
@@ -302,8 +309,8 @@ class GraphWindow(w.QWidget):
 
     def _refresh_history(self):
         if not hasattr(self,"undo_button"):return
-        allowed=not (self.pending or self._canvas_drag or getattr(getattr(self,"process",None),"busy",False))
-        self.undo_button.setEnabled(allowed and bool(self._undo))
+        allowed=not ((self.pending and not self.parameter_timer.isActive()) or self._canvas_drag or getattr(getattr(self,"process",None),"busy",False))
+        self.undo_button.setEnabled(allowed and bool(self._undo or self.pending))
         self.redo_button.setEnabled(allowed and bool(self._redo))
 
     def _remember_edit(self,before):
@@ -312,7 +319,7 @@ class GraphWindow(w.QWidget):
         self._refresh_history()
 
     def _restore_edit(self,source,destination,message):
-        if self.process.busy or self.pending or self._canvas_drag:return False
+        if self.process.busy or self._canvas_drag or not self.finish_parameter_edit():return False
         if not source:return False
         self.view._cancel_gesture()
         destination.append(self._edit_snapshot())
@@ -336,7 +343,7 @@ class GraphWindow(w.QWidget):
         if not blocked:self.selection()
 
     def add_module(self,ref,pos):
-        if self.process.busy or self.pending:return
+        if self.process.busy or not self.finish_parameter_edit():return
         try:
             reg=self.registry()
             if not reg.enabled(ref):raise ValueError("Module unavailable")
@@ -350,7 +357,7 @@ class GraphWindow(w.QWidget):
         except (ValueError,RuntimeError) as exc:self.error(exc)
 
     def connect_edge(self,edge):
-        if self.process.busy or self.pending:return
+        if self.process.busy or not self.finish_parameter_edit():return
         before=self._edit_snapshot();old=self.edges;self.edges=old+[edge]
         try:self.document()
         except (ValueError,RuntimeError) as exc:self.edges=old;self.error(exc);return
@@ -359,7 +366,7 @@ class GraphWindow(w.QWidget):
         self._remember_edit(before);self.queue_save()
 
     def delete_selected(self):
-        if self.process.busy or self.pending:return
+        if self.process.busy or not self.finish_parameter_edit():return
         ids={i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)}
         selected=[i.data(0) for i in self.scene.selectedItems() if i in self.scene.wires]
         if not ids and not selected:return
@@ -369,7 +376,7 @@ class GraphWindow(w.QWidget):
         self.scene.sync_nodes(self.registry());self._remember_edit(before);self.queue_save()
 
     def duplicate_selected(self):
-        if self.process.busy or self.pending:return False
+        if self.process.busy or not self.finish_parameter_edit():return False
         ids={i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)}
         if not ids:return False
         before=self._edit_snapshot()
@@ -484,7 +491,7 @@ class GraphWindow(w.QWidget):
         self._catalog_action(action,done)
     def compose_selected(self,name,module_id=None,version="1.0.0"):
         from .graph_composite import compose_graph
-        if self.pending or self.process.busy:raise ValueError("Apply parameters or finish run first")
+        if self.process.busy or not self.finish_parameter_edit():raise ValueError("请修正节点参数或等待运行结束")
         selected={i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)}
         if self.workspace_mode=="module" and not selected:selected=set(self.nodes)
         manifest,graph=compose_graph(self.document(),selected,name,module_id,version)
@@ -517,7 +524,7 @@ class GraphWindow(w.QWidget):
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
 
     def compose_dialog(self):
-        if self.pending or self.process.busy:return
+        if self.process.busy or not self.finish_parameter_edit():return
         try:
             name,ok=w.QInputDialog.getText(self,"封装图式模块","模块名称",w.QLineEdit.Normal,self.name.text() if self.workspace_mode=="module" else "")
             if not ok:return
@@ -535,7 +542,7 @@ class GraphWindow(w.QWidget):
             self.compose_selected(name,module_id,version)
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
     def upgrade_dialog(self):
-        if self.pending or self.process.busy:return
+        if self.process.busy or not self.finish_parameter_edit():return
         try:
             from .graph_composite import upgrade_graph_instance
             selected=[i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)]
@@ -552,18 +559,19 @@ class GraphWindow(w.QWidget):
         if self._selection_guard:return
         selected=[i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem) and i.ident in self.nodes]
         if self.pending:
-            if selected!=[self.current]:
+            if selected==[self.current]:return
+            if not self.finish_parameter_edit(refresh_form=False):
                 self._selection_guard=True
                 try:self._select_nodes([self.current] if self.current in self.scene.items_by_id else [])
                 finally:self._selection_guard=False
-                self.error("请先应用或放弃当前节点参数，再切换节点")
-            return
+                return
         self.current=selected[0] if len(selected)==1 else None
         self.props.blockSignals(True);self.props.setPlainText(json.dumps(self.nodes[self.current]["params"],ensure_ascii=False,indent=2) if self.current else "");self.props.blockSignals(False)
         self.pending=False;self.rebuild_form()
     def rebuild_form(self):
         while self.form.rowCount():self.form.removeRow(0)
-        self.apply_button.setEnabled(bool(self.current and self.pending));self.discard_button.setEnabled(bool(self.current and self.pending))
+        self.parameter_status.setText("属性自动保存" if self.current else "未选择节点");self.discard_button.hide()
+        self.parameter_status.setToolTip("有效参数自动应用到当前草稿；保存工作流仍用于更新工作流库。")
         self._frame_editor=None;self._frame_editors=[];self._host_option_editors=[]
         if not self.current:
             self.form.addRow(label("选择画布中的节点以编辑参数","muted"));return
@@ -671,7 +679,7 @@ class GraphWindow(w.QWidget):
             if not isinstance(params,dict) or not isinstance(params.get(param),dict):raise ValueError("高级参数必须为 JSON 对象")
             if present:params[param][key]=value
             else:params[param].pop(key,None)
-            self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2))
+            self._set_form_params(params)
         except (ValueError,TypeError) as exc:self.error("请先修正高级 JSON："+str(exc))
     def edit_field(self,key,value):
         try:
@@ -679,33 +687,80 @@ class GraphWindow(w.QWidget):
             params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
             if not isinstance(params,dict):raise ValueError("JSON must be an object")
             params[key]=value
-            self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2))
+            self._set_form_params(params)
         except (ValueError,TypeError) as exc:self.error("请先修正高级 JSON，再编辑表单："+str(exc))
+    def _set_form_params(self,params):
+        self._form_change=True
+        try:self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2))
+        finally:self._form_change=False
+
     def _dirty(self):
-        if self.current:
-            if not self.pending:self.status.setText("节点参数已修改，请点击「应用」确认。")
-            self.pending=True;self.apply_button.setEnabled(True);self.discard_button.setEnabled(True)
-            self._refresh_history();self.queue_save()
-    def apply(self):
         if not self.current:return
+        self.pending=True
+        if not self._form_change:self._raw_pending=True
+        self.parameter_status.setText("正在编辑…")
+        self.discard_button.hide()
+        self.parameter_timer.start()
+        self._refresh_history();self.queue_save()
+
+    def finish_parameter_edit(self,refresh_form=True):
+        """Commit one edit burst, or retain the invalid draft on its own node.
+
+        Canvas actions flush synchronously; ordinary field commits never replace
+        the focused editor or rebuild the scene. Disk writes remain coalesced.
+        """
+        if not self.pending:return True
+        self.parameter_timer.stop()
         try:
             from workflow_studio.runtime.model import _pairs
             params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
+            if not isinstance(params,dict):raise ValueError("参数必须是 JSON 对象")
             row=self.nodes[self.current]
-            instance=self.registry().normalize(ModuleInstance(row["id"],row["ref"],params))
-            for parameter in self.registry().get(row["ref"]).parameters:
+            reg=self.registry()
+            instance=reg.normalize(ModuleInstance(row["id"],row["ref"],params))
+            for parameter in reg.get(row["ref"]).parameters:
                 if parameter.kind=="frames":validate_frame_value(instance.params[parameter.key])
-            before=self._edit_snapshot();row["params"]=instance.params;self.pending=False;self._remember_edit(before)
-            self.scene.items_by_id[self.current].set_parameter_summary(instance.params)
-            self.status.setText("节点参数已应用");self.selection();self.queue_save()
-        except (ValueError,TypeError) as exc:self.error(exc)
+            raw_changed=self._raw_pending
+            if row["params"]!=instance.params:
+                before=self._edit_snapshot();row["params"]=instance.params
+                self.scene.items_by_id[self.current].set_parameter_summary(instance.params)
+                self.pending=False;self._remember_edit(before)
+            else:self.pending=False;self._refresh_history()
+            self._raw_pending=False
+            # Advanced JSON can alter fields/defaults unseen in the form. Only
+            # rebuild the form for raw edits, leaving the JSON editor/caret alone.
+            if raw_changed and refresh_form:self.rebuild_form()
+            if params!=instance.params:
+                self.props.blockSignals(True)
+                try:self.props.setPlainText(json.dumps(instance.params,ensure_ascii=False,indent=2))
+                finally:self.props.blockSignals(False)
+            self.parameter_status.setText("已应用 · 自动保存")
+            self.status.setText("节点参数已自动应用")
+            self.parameter_status.setToolTip("有效参数已应用；草稿会自动写入本地。保存工作流用于更新工作流库。")
+            self.discard_button.hide()
+            self.queue_save()
+            return True
+        except (ValueError,TypeError,RuntimeError) as exc:
+            message=("高级 JSON 格式有误（第 %d 行，第 %d 列）"%(exc.lineno,exc.colno)
+                     if isinstance(exc,json.JSONDecodeError) else str(exc))
+            self.parameter_status.setText("参数无效 · 请修正")
+            self.parameter_status.setToolTip(message)
+            self.discard_button.show();self.error(message);self._refresh_history();self.queue_save()
+            return False
+
+    def apply(self):
+        """Explicit flush for picker operations; no confirmation button needed."""
+        return self.finish_parameter_edit()
+
     def discard_pending(self):
-        self.pending=False;self.selection();self._refresh_history();self.queue_save()
+        self.parameter_timer.stop();self.pending=False;self._raw_pending=False
+        self.selection();self._refresh_history();self.queue_save();self.status.setText("已恢复当前节点最后一次有效参数")
     def load(self,path):
-        if self.pending:raise ValueError("请先应用或放弃当前节点参数")
+        if not self.finish_parameter_edit():raise ValueError("节点参数无效，请修正后重试")
         value=load_document(path);self.load_value(value)
         self.path=Path(path) if isinstance(value,GraphWorkflow) else None
     def load_value(self,value):
+        if not self.finish_parameter_edit():raise ValueError("节点参数无效，请修正后重试")
         graph=migrate_workflow(value) if isinstance(value,Workflow) else value
         if self.host_filter:require_host(graph,self.host_filter)
         old=self.embedded;self.embedded=list(graph.composites)
@@ -717,8 +772,8 @@ class GraphWindow(w.QWidget):
         self.last_document=graph.document()
         self.status.setText("已生成节点流程副本，原顺序流程未改动" if isinstance(value,Workflow) else "节点流程已加载");self.queue_save()
     def _may_replace_draft(self):
-        if self.process.busy or self.pending:
-            self.error("请先应用或放弃未保存的节点参数");return False
+        if self.process.busy or not self.finish_parameter_edit():
+            return False
         if self.nodes and self.document().document()!=self.last_document:
             return confirm(self,"当前草稿未保存","切换将替换当前画布草稿；已保存的工作流和模块不会改变。继续？")
         return True
@@ -734,7 +789,7 @@ class GraphWindow(w.QWidget):
 
     def workflow_action(self,append=False,kind=None,ident=None):
         if self.workspace_mode!="workflow" or self.process.busy:return False
-        if self.pending:self.error("请先应用或放弃当前节点参数，再打开或追加工作流");return False
+        if not self.finish_parameter_edit():return False
         if kind is None:kind,ident=self.workflow_shelf.current()
         if not ident:return False
         try:
@@ -747,7 +802,7 @@ class GraphWindow(w.QWidget):
 
     def load_template(self,template_id,append=False):
         from .templates import build,available,current_maya_context
-        if self.workspace_mode!="workflow" or template_id not in {t.id for t in available(self.host_filter)} or self.pending or self.process.busy:return False
+        if self.workspace_mode!="workflow" or template_id not in {t.id for t in available(self.host_filter)} or self.process.busy or not self.finish_parameter_edit():return False
         if not append and not self._may_replace_draft():return False
         try:
             context,message=current_maya_context(template_id) if self.host_filter=="maya" else ({},"请填写源场景、输出路径和必要参数后预检。")
@@ -759,7 +814,7 @@ class GraphWindow(w.QWidget):
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc);return False
 
     def append_snapshot(self,graph):
-        if self.workspace_mode!="workflow" or self.pending or self.process.busy:return False
+        if self.workspace_mode!="workflow" or self.process.busy or not self.finish_parameter_edit():return False
         from .workflow_library import append_workflow
         original=self.document();old_last=self.last_document
         merged=append_workflow(original,graph,self.host_filter)
@@ -799,7 +854,7 @@ class GraphWindow(w.QWidget):
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
 
     def auto_layout(self):
-        if self.pending or self.process.busy:return
+        if self.process.busy or not self.finish_parameter_edit():return
         try:
             graph=self.document();before=self._edit_snapshot();depth={n.id:0 for n in graph.nodes};rows={}
             outgoing={}
@@ -819,7 +874,7 @@ class GraphWindow(w.QWidget):
 
     def open_dialog(self,directory=None):
         if self.process.busy:return
-        if self.pending:self.error("请先应用或放弃当前节点参数");return
+        if not self.finish_parameter_edit():return
         if self.nodes and self.document().document()!=self.last_document:
             if confirm(self,"当前草稿未保存","打开其他文件将替换当前草稿；如需保留，请先保存。继续？") is False:return
         path,_=w.QFileDialog.getOpenFileName(self,"导入工作流",str(directory or ""),"JSON (*.json)")
@@ -905,6 +960,6 @@ class GraphWindow(w.QWidget):
         from .batch.qt_window import busy
         if busy(self.config,self.host_filter):self.error("请暂停批量队列后再关闭画布");event.ignore();return
         if self.process.busy or self._catalog_worker is not None:self.error("Finish active run/catalog check first");event.ignore();return
-        self.save_timer.stop()
+        self.finish_parameter_edit();self.save_timer.stop()
         if not self.save_workspace() and confirm(self,"草稿保存失败","不保存草稿并关闭？") is False:event.ignore();return
         super().closeEvent(event)

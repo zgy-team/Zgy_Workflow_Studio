@@ -324,7 +324,7 @@ class GraphScene(w.QGraphicsScene):
     def begin_wire(self,port,pos):
         self.cancel_wire();self.set_hover(None)
         key=self._port_key(port)
-        if key is None or not port.output or self.window.pending or self.window.process.busy:return
+        if key is None or not port.output or self.window.process.busy or not self.window.finish_parameter_edit():return
         self.pending=key
         # One graph traversal per gesture. Adding source->target must not
         # close a cycle when target can already reach source.
@@ -425,7 +425,7 @@ class GraphView(w.QGraphicsView):
             self.scene().window.duplicate_selected();event.accept();return
         if event.matches(g.QKeySequence.SelectAll):
             window=self.scene().window
-            if not window.pending and not window.process.busy:window._select_nodes(list(window.nodes))
+            if not window.process.busy and window.finish_parameter_edit():window._select_nodes(list(window.nodes))
             event.accept();return
         if event.key()==c.Qt.Key_F and event.modifiers()==c.Qt.NoModifier:
             self.scene().window.fit(selected=True);event.accept();return
@@ -454,6 +454,7 @@ class GraphView(w.QGraphicsView):
                 event.accept();return
         if scene.pending is not None:self._cancel_gesture()
         if event.button()==c.Qt.LeftButton:
+            if not scene.window.finish_parameter_edit():event.accept();return
             item=self.itemAt(pos)
             while item is not None and not isinstance(item,NodeItem):item=item.parentItem()
             if item is not None:
