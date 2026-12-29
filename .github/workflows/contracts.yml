@@ -3,9 +3,18 @@ on: [push, pull_request]
 jobs:
   contract:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ['3.8', '3.12']
+        include:
+          # Python 3.8 builds are unavailable on newer Ubuntu runner images.
+          - os: ubuntu-22.04
+            python: '3.8'
+          - os: windows-2022
+            python: '3.8'
+          - os: ubuntu-latest
+            python: '3.12'
+          - os: windows-latest
+            python: '3.12'
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
