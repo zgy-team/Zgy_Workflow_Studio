@@ -14,7 +14,7 @@ class ModuleCenter(w.QDialog):
     def __init__(self,studio,client=None):
         super().__init__(studio)
         self.studio=studio;self.client=client or CatalogClient()
-        self.worker=None;self.entries=[];self.upgraded=None
+        self.worker=None;self.entries=[];self.upgraded=None;self._completion_callback=None
         self.setWindowTitle("Module Center / 模块中心");self.resize(680,420)
         layout=w.QVBoxLayout(self)
         layout.addWidget(w.QLabel("官方模块 · 按 DCC 分类 · 安装固定版本，不自动改变已有流程"))
@@ -40,7 +40,8 @@ class ModuleCenter(w.QDialog):
         if self.worker is not None:return
         self.info.setText("正在处理…")
         self.worker=CatalogWorker(action,self)
-        self.done=done
+        # QDialog.done(int) is a native close hook; never shadow it with a worker callback.
+        self._completion_callback=done
         self.worker.result.connect(self._result,c.Qt.QueuedConnection)
         self.worker.finished.connect(self._finished)
         self.buttons();self.worker.start()
@@ -48,10 +49,11 @@ class ModuleCenter(w.QDialog):
     def _result(self,value,error):
         if error:self.info.setText(error)
         else:
-            try:self.done(value)
+            try:self._completion_callback(value)
             except Exception as exc:self.info.setText(str(exc))
+    @c.Slot()
     def _finished(self):
-        worker=self.worker;self.worker=None;worker.deleteLater();self.buttons()
+        worker=self.worker;self.worker=None;self._completion_callback=None;worker.deleteLater();self.buttons()
     def refresh(self):
         self._start(self.client.refresh,self._display)
     def _display(self,entries):
