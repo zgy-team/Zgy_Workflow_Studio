@@ -41,8 +41,9 @@ def install_shelf(root=ROOT,cmds=None,mel=None):
         try:
             if cmds.shelfButton(button,query=True,docTag=True)==TAG:owned.append(button)
         except (RuntimeError,TypeError):pass
+    icon=root/"workflow_studio"/"resources"/"icons"/"workflow_studio.png"
     kwargs=dict(label="Workflow Studio",annotation="Open Zgy Workflow Studio",docTag=TAG,sourceType="python",
-                command=command,image1="pythonFamily.png")
+                command=command,image1=str(icon) if icon.is_file() else "pythonFamily.png")
     if owned:
         # Never delete or edit an unrelated existing legacy shelf button.
         cmds.shelfButton(owned[0],edit=True,**kwargs);return owned[0]
