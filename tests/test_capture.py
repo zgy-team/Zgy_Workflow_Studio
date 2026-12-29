@@ -55,6 +55,25 @@ class CaptureTests(unittest.TestCase):
         with patch("export_workbench.adapters.capture_blender.render_frames",changed):
             with self.assertRaises(RuntimeError):run(Job.parse(dict(self.raw,name="changed")))
         self.assertFalse((self.root/"changed_preview.zip").exists())
+    def test_source_rate_and_video_preflight(self):
+        def fake(job,stage,camera,width,height):
+            def renderer(frame,path):path.write_bytes(png(width,height,[frame+2,3,4]))
+            renderer.source_fps=30000/1001;renderer.camera_identity=camera;return renderer
+        opts=dict(self.raw["options"],capture_fps=0)
+        with patch("export_workbench.adapters.capture_blender.render_frames",fake):
+            output=run(Job.parse(dict(self.raw,options=opts,name="source_rate")))
+            with zipfile.ZipFile(output[0]) as z:
+                m=json.loads(z.read("manifest.json"));self.assertEqual(m["fps"],"30000/1001");self.assertEqual(m["fps_policy"],"scene-rate")
+        with self.assertRaises(ValidationError):
+            plan(Job.parse(dict(self.raw,options=dict(opts,capture_mp4=True,capture_ffmpeg="relative.exe"))))
+        with self.assertRaises(ValidationError):
+            plan(Job.parse(dict(self.raw,options=dict(opts,capture_mp4=True,capture_width=65))))
+        with patch("export_workbench.capture.resolve_tools",return_value=("test","test")),patch("export_workbench.adapters.capture_blender.render_frames",fake),patch("export_workbench.capture.encode_frames",side_effect=ValidationError("Encoding failed")):
+            invalid=Job.parse(dict(self.raw,name="failed_video",options=dict(opts,capture_mp4=True)))
+            self.assertEqual(plan(invalid)[1],("failed_video_preview.zip","failed_video_preview.mp4"))
+            with self.assertRaises(ValidationError):run(invalid)
+        self.assertFalse((self.root/"failed_video_preview.zip").exists())
+        self.assertFalse((self.root/"failed_video_preview.mp4").exists())
     def test_graph_composite_camera_private(self):
         reg=Registry()
         def step(kind,**params):

@@ -486,10 +486,10 @@ class GraphWindow(w.QWidget):
                 self.form.addRow(parameter.label,label("Edit in advanced JSON","muted"));continue
             else:
                 edit=w.QLineEdit(value);edit.textChanged.connect(lambda v,k=key:self.edit_field(k,v))
-                if kind in ("source","directory"):
+                if kind in ("source","directory") or key=="ffmpeg":
                     field=w.QWidget();row=w.QHBoxLayout(field);row.setContentsMargins(0,0,0,0);row.addWidget(edit,1)
-                    def choose(f=edit,k=kind):
-                        path=w.QFileDialog.getExistingDirectory(self,"Choose directory",f.text()) if k=="directory" else w.QFileDialog.getOpenFileName(self,"Choose scene",f.text(),"Scene (*.ma *.mb *.blend)")[0]
+                    def choose(f=edit,k=kind,key_name=key):
+                        path=w.QFileDialog.getExistingDirectory(self,"Choose directory",f.text()) if k=="directory" else w.QFileDialog.getOpenFileName(self,"Choose FFmpeg" if key_name=="ffmpeg" else "Choose scene",f.text(),"FFmpeg (ffmpeg.exe ffmpeg)" if key_name=="ffmpeg" else "Scene (*.ma *.mb *.blend)")[0]
                         if path:f.setText(path)
                     row.addWidget(button("…",choose))
                 else:field=edit

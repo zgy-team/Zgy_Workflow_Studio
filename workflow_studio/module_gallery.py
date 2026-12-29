@@ -17,7 +17,7 @@ def _glyph(ref):
     name=ref.split("@",1)[0]
     variants=(("scene.source","folder"),("context.output","output"),("context.selection","select"),
               ("context.frames","frames"),("export.abc","cube"),("export.hair-fbx","hair"),
-              ("export.fbx","bones"),("export.csv","grid"),("capture.playblast","camera"),
+              ("export.fbx","bones"),("export.csv","grid"),("capture.playblast","camera"),("capture.camera-preview","camera"),
               ("scene.reference-swap","link"),("scene.bake","wave"),("inspect.scene","inspect"),
               ("media.transcode","media"),("files.organize","folder"),("archive.zip","zip"))
     for suffix,kind in variants:
@@ -34,6 +34,7 @@ def _short(ref):
 def item_for(registry,ref):
     spec=registry.get(ref);enabled=registry.enabled(ref)
     dcc=registry.dcc_label(ref);category=getattr(spec,"category","组合")
+    if category=="媒体":category="制作"
     item=w.QListWidgetItem(dcc+" · "+spec.label)
     item.setData(c.Qt.UserRole,ref)
     raw=getattr(spec,"raw",None)

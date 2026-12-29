@@ -36,7 +36,7 @@ def run(proc,wf,exe,timeout=240):
     return proc.state
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument("--blender",required=True);args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument("--blender",required=True);parser.add_argument("--mp4",action="store_true");args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="zgy_capture_hosts_") as td:
         d=Path(td);ma=d/"sample.ma";bl=d/"sample.blend";out=d/"output";out.mkdir()
         ms=d/"fixture_maya.py";ms.write_text(MAYA_CAMERA,encoding="utf8")
@@ -51,7 +51,7 @@ def main():
             return reg.normalize(ModuleInstance(inst.id,inst.ref,params)).document()
         def branch(host,source,name,camera="CaptureCamera"):
             return [step(host+".scene.source",host=host,source=str(source)),step("context.output",directory=str(out),name=name),
-                    step(host+".context.frames",frames=[101,103]),step(host+".capture.camera-preview",name=name,camera=camera,width=320,height=180,fps=25)]
+                    step(host+".context.frames",frames=[101,103]),step(host+".capture.camera-preview",name=name,camera=camera,width=320,height=180,fps=25,mp4=args.mp4)]
         def flow(steps):return migrate_workflow(Workflow.parse(dict(schema=1,name="camera test",steps=steps,composites=[])))
         graph=flow(branch("maya",ma,"maya")+branch("blender",bl,"blender"))
         plan=compile_workflow(graph);assert len(plan.tasks)==2
@@ -69,6 +69,16 @@ def main():
                     path=d/"readback.png";path.write_bytes(z.read(r["file"]))
                     pixel,png=decode_png(path,320,180);assert (pixel,png)==(r["pixel_sha256"],r["png_sha256"]);pixels.add(pixel)
                 assert len(pixels)==3,(host,pixels)
+                if args.mp4:
+                    from export_workbench.capture_video import resolve_tools,verify_video,frame_rate
+                    video=out/(host+"_preview.mp4");_,probe=resolve_tools()
+                    assert hashlib.sha256(video.read_bytes()).hexdigest()==manifest["video"]["sha256"]
+                    assert verify_video(video,probe,320,180,frame_rate(25),3)["frames"]==3
+                    ffmpeg,_=resolve_tools()
+                    hashes=subprocess.check_output([str(ffmpeg),"-nostdin","-v","error","-i",str(video),"-f","framemd5","-"]).decode()
+                    data=[line for line in hashes.splitlines() if line and not line.startswith("#")]
+                    assert len(data)==3 and len({line.rsplit(",",1)[-1] for line in data})==3
+
         assert before=={p:hashlib.sha256(p.read_bytes()).hexdigest() for p in before}
         try:proc.start(graph,executables)
         except FileExistsError:pass
@@ -91,6 +101,7 @@ def main():
         while proc.busy and time.monotonic()<until:APP.processEvents();time.sleep(.02)
         assert proc.state=="cancelled",str(proc.ledger)
         assert not (out/"cancelled_preview.zip").exists() and not (out/"after_cancel_preview.zip").exists()
+        assert not (out/"cancelled_preview.mp4").exists() and not (out/"after_cancel_preview.mp4").exists()
         assert proc.ledger["nodes"][-1]["state"]=="skipped"
         assert before=={p:hashlib.sha256(p.read_bytes()).hexdigest() for p in before}
         print("Camera preview: two real DCC ZIPs, exact 3 decoded moving frames, source 30fps / playback 25fps, source SHA unchanged, missing camera stops next job",flush=True)

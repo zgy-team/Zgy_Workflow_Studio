@@ -86,7 +86,7 @@ def compile_workflow(workflow):
     registry=Registry(wf.composites)
     ctx=ExecutionContext()
     nodes=[];outputs=[];conflicts=[];seen=set()
-    suffixes={".abc":"GeometryCache",".fbx":"FBX",".csv":"CSV",".txt":"Report",".zip":"FileSet"}
+    suffixes={".abc":"GeometryCache",".fbx":"FBX",".csv":"CSV",".txt":"Report",".zip":"FileSet",".mp4":"Video"}
     for expanded in expand(wf.steps,registry):
         instance=expanded.instance
         spec=registry.get(instance.ref)
@@ -130,7 +130,7 @@ def compile_workflow(workflow):
                                  name=p["name"] or ctx.name+spec.suffix,
                                  formats=[spec.format_id]+(["zip"] if p.get("zip") else []),
                                  targets=copy.deepcopy(ctx.targets or []) if spec.executor=="export.cli" else [],frames=copy.deepcopy(ctx.frames),
-                                 options=copy.deepcopy(p["options"]) if spec.executor=="export.cli" else dict(capture_camera=p["camera"],capture_width=p["width"],capture_height=p["height"],capture_fps=p["fps"]))
+                                 options=copy.deepcopy(p["options"]) if spec.executor=="export.cli" else dict(capture_camera=p["camera"],capture_width=p["width"],capture_height=p["height"],capture_fps=p["fps"],capture_mp4=p["mp4"],capture_ffmpeg=p["ffmpeg"]))
                     preview=preflight(draft)
                     identity=ctx.source
                     artifacts=tuple(ArtifactRef(suffixes.get(path.suffix.lower(),"FileSet"),path)
