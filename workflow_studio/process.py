@@ -8,6 +8,7 @@ from export_workbench.editor_model import prepare_run, resolve_program, _replace
 from export_workbench.process import TaskProcess
 from .compiler import compile_workflow
 from .model import Workflow
+from .graph import parse_document
 
 
 class WorkflowProcess(c.QObject):
@@ -49,7 +50,7 @@ class WorkflowProcess(c.QObject):
     def start(self, workflow, executables):
         if self.busy or self.child.busy:
             raise RuntimeError("Workflow is already running")
-        wf=Workflow.parse(workflow.document() if isinstance(workflow,Workflow) else workflow)
+        wf=parse_document(workflow)
         plan=compile_workflow(wf)
         if plan.conflicts:
             raise FileExistsError("Workflow output already exists")

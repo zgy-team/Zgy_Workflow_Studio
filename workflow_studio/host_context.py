@@ -1,9 +1,11 @@
 """Restrict embedded workflows to their current DCC."""
 from .model import Registry, expand
+from .graph import GraphWorkflow
 
 def require_host(workflow,host):
     registry=Registry(workflow.composites)
-    for node in expand(workflow.steps,registry):
+    steps=tuple(n.instance for n in workflow.nodes) if isinstance(workflow,GraphWorkflow) else workflow.steps
+    for node in expand(steps,registry):
         spec=registry.get(node.instance.ref)
         if host not in spec.hosts:
             raise ValueError("Module belongs to another DCC: "+spec.label)

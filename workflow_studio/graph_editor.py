@@ -1,0 +1,399 @@
+"""Qt graphics canvas for typed graph editing. No host SDK import."""
+import math,json,copy
+from pathlib import Path
+from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
+from zgy_ui.widgets import GlassCard,label,button
+from zgy_ui.theme import apply_theme
+from .editor import ModuleShelf,MIME
+from .catalog import ModuleSpec,legacy_spec
+from .graph import GraphWorkflow,GraphNode,Edge,ports,load_document,migrate_workflow,save_graph
+from .model import Registry,ModuleInstance,Workflow
+from .compiler import compile_workflow
+from .storage import ModuleLibrary
+from .graph_storage import GraphStore
+from .host_context import require_host
+from .process import WorkflowProcess
+from export_workbench.editor_model import ROOT,host_specs
+
+COLORS={"Scene":"#78b7dd","Selection":"#b8cc89","FrameRange":"#e4be73","OutputLocation":"#be9fdf","GeometryCache":"#7ec9bd","FBX":"#dc9387","CSV":"#a7c3ec","FileSet":"#c7c7c7","Video":"#d6c5ff","Report":"#edc7a2"}
+
+class PortItem(w.QGraphicsEllipseItem):
+    def __init__(self,node,port,output,index):
+        super().__init__(-6,-6,12,12,node)
+        self.node=node;self.port=port;self.output=output
+        self.setBrush(g.QColor(COLORS.get(port.artifact,"#ffffff")));self.setPen(g.QPen(g.QColor("#1c2430"),1.5))
+        self.setPos(220 if output else 0,42+index*25);self.setZValue(5)
+        txt=w.QGraphicsSimpleTextItem(port.name+" · "+port.artifact,node)
+        txt.setBrush(g.QColor("#d9e1ea"))
+        txt.setPos(210-txt.boundingRect().width() if output else 12,32+index*25)
+        self.setToolTip(port.name+" / "+port.artifact)
+        self.setAcceptedMouseButtons(c.Qt.LeftButton)
+    def mousePressEvent(self,event):
+        scene=self.scene()
+        if self.output:scene.begin_wire(self,event.scenePos())
+        elif scene.pending is not None:scene.end_wire(self)
+        event.accept()
+    def mouseMoveEvent(self,event):
+        if self.output:self.scene().move_wire(event.scenePos())
+        event.accept()
+    def mouseReleaseEvent(self,event):
+        if self.output:
+            scene=self.scene()
+            candidates=[i for i in scene.items(event.scenePos()) if isinstance(i,PortItem) and not i.output]
+            if candidates:scene.end_wire(candidates[0])
+            else:scene.move_wire(event.scenePos())
+        event.accept()
+
+class NodeItem(w.QGraphicsRectItem):
+    def __init__(self,scene,node,spec,dcc_label):
+        ins,outs=ports(spec);height=64+25*(len(ins)+len(outs))
+        super().__init__(0,0,220,height)
+        self.ident=node.id;self.canvas=scene;self.ins={};self.outs={}
+        self.setPen(g.QPen(g.QColor("#617486"),1.2));self.setBrush(g.QColor("#263443"))
+        self.setFlag(w.QGraphicsItem.ItemIsMovable,True);self.setFlag(w.QGraphicsItem.ItemIsSelectable,True)
+        self.setFlag(w.QGraphicsItem.ItemSendsGeometryChanges,True)
+        title=w.QGraphicsSimpleTextItem(spec.label,self);title.setBrush(g.QColor("#f3f5f7"));title.setPos(12,7)
+        scope=dcc_label
+        badge=w.QGraphicsSimpleTextItem(scope,self);badge.setBrush(g.QColor("#8ea9c1"));badge.setPos(12,height-19)
+        for i,port in enumerate(ins):self.ins[port.name]=PortItem(self,port,False,i)
+        for i,port in enumerate(outs):self.outs[port.name]=PortItem(self,port,True,len(ins)+i)
+        self.setPos(node.x,node.y)
+    def itemChange(self,change,value):
+        if change==w.QGraphicsItem.ItemPositionHasChanged and self.scene():
+            self.canvas.moved(self.ident,value)
+        return super().itemChange(change,value)
+
+def wire_path(a,b):
+    path=g.QPainterPath(a);dx=max(45,abs(b.x()-a.x())*.45)
+    path.cubicTo(a+c.QPointF(dx,0),b-c.QPointF(dx,0),b);return path
+
+class GraphScene(w.QGraphicsScene):
+    def __init__(self,window):
+        super().__init__(window);self.window=window;self.items_by_id={};self.wires=[];self.pending=None;self.temp=None
+        self.setSceneRect(-5000,-5000,10000,10000)
+        self.setBackgroundBrush(g.QColor("#19232e"))
+    def drawBackground(self,painter,rect):
+        super().drawBackground(painter,rect)
+        painter.setPen(g.QPen(g.QColor("#344250"),0))
+        step=32
+        while rect.width()*rect.height()/(step*step)>12000:step*=2
+        points=[];x=math.floor(rect.left()/step)*step
+        while x<rect.right():
+            y=math.floor(rect.top()/step)*step
+            while y<rect.bottom():points.append(c.QPointF(x,y));y+=step
+            x+=step
+        if points:painter.drawPoints(g.QPolygonF(points))
+    def rebuild(self):
+        self.pending=None;self.temp=None;self.clear();self.items_by_id={};self.wires=[]
+        reg=self.window.registry()
+        for raw in self.window.nodes.values():
+            node=GraphNode(ModuleInstance.parse({k:raw[k] for k in ("id","ref","params")}),raw["x"],raw["y"])
+            item=NodeItem(self,node,reg.get(node.instance.ref),reg.dcc_label(node.instance.ref));self.addItem(item);self.items_by_id[node.id]=item
+        self.update_wires()
+    def update_wires(self):
+        for item in self.wires:self.removeItem(item)
+        self.wires=[]
+        for raw in self.window.edges:
+            src=self.items_by_id[raw["source"]].outs[raw["output"]]
+            dst=self.items_by_id[raw["target"]].ins[raw["input"]]
+            item=self.addPath(wire_path(src.scenePos(),dst.scenePos()),g.QPen(g.QColor(COLORS.get(src.port.artifact,"#acacac")),2.2))
+            item.setZValue(-1);item.setFlag(w.QGraphicsItem.ItemIsSelectable,True)
+            item.setData(0,raw);self.wires.append(item)
+    def moved(self,ident,pos):
+        if ident in self.window.nodes:
+            self.window.nodes[ident]["x"]=pos.x();self.window.nodes[ident]["y"]=pos.y()
+            for item in self.wires:
+                edge=item.data(0)
+                if ident not in (edge["source"],edge["target"]):continue
+                src=self.items_by_id[edge["source"]].outs[edge["output"]];dst=self.items_by_id[edge["target"]].ins[edge["input"]]
+                item.setPath(wire_path(src.scenePos(),dst.scenePos()))
+            self.window.queue_save()
+    def begin_wire(self,port,pos):
+        self.cancel_wire();self.pending=port
+        self.temp=self.addPath(wire_path(port.scenePos(),pos),g.QPen(g.QColor("#b6dcf7"),2,c.Qt.DashLine))
+    def move_wire(self,pos):
+        if self.temp is not None:self.temp.setPath(wire_path(self.pending.scenePos(),pos))
+    def cancel_wire(self):
+        if self.temp is not None:self.removeItem(self.temp)
+        self.temp=None;self.pending=None
+    def end_wire(self,port):
+        if self.pending is None:return
+        raw=dict(source=self.pending.node.ident,output=self.pending.port.name,target=port.node.ident,input=port.port.name)
+        self.cancel_wire();self.window.connect_edge(raw)
+
+class GraphView(w.QGraphicsView):
+    def __init__(self,scene):
+        super().__init__(scene);self.setAcceptDrops(True);self.setRenderHint(g.QPainter.Antialiasing)
+        self.setDragMode(w.QGraphicsView.RubberBandDrag);self.setTransformationAnchor(w.QGraphicsView.AnchorUnderMouse)
+        self.centerOn(350,200)
+    def dragEnterEvent(self,event):
+        if event.mimeData().hasFormat(MIME):event.acceptProposedAction()
+        else:super().dragEnterEvent(event)
+    def dragMoveEvent(self,event):
+        if event.mimeData().hasFormat(MIME):event.acceptProposedAction()
+        else:super().dragMoveEvent(event)
+    def dropEvent(self,event):
+        if event.mimeData().hasFormat(MIME):
+            try:ref=bytes(event.mimeData().data(MIME)).decode()
+            except UnicodeError:event.ignore();return
+            pos=event.position().toPoint() if hasattr(event,"position") else event.pos()
+            self.scene().window.add_module(ref,self.mapToScene(pos));event.acceptProposedAction()
+        else:super().dropEvent(event)
+    def wheelEvent(self,event):
+        if event.modifiers()&c.Qt.ControlModifier:
+            factor=1.12 if event.angleDelta().y()>0 else 1/1.12
+            if .25<=self.transform().m11()*factor<=3:self.scale(factor,factor)
+            event.accept()
+        else:super().wheelEvent(event)
+
+class GraphWindow(w.QWidget):
+    def __init__(self,config_directory=None,parent=None,host_filter=None):
+        super().__init__(parent)
+        self.config=Path(config_directory) if config_directory else ROOT/"config"/"workflow_studio"
+        self.host_filter=host_filter;self.library=ModuleLibrary(self.config)
+        self.modules=self.library.load();self.embedded=[];self.nodes={};self.edges=[];self.current=None;self.pending=False
+        self.path=None;self._loading=True;self.restored=False;self.last_document=None
+        self.store=GraphStore(self.config/"graph"/(host_filter or "standalone"))
+        self.setWindowTitle("Zgy Workflow Studio · Graph");self.resize(1300,800)
+        outer=w.QVBoxLayout(self);top=w.QHBoxLayout();outer.addLayout(top)
+        top.addWidget(label("Workflow Graph","title"))
+        self.name=w.QLineEdit("新建节点流程");top.addWidget(self.name,1)
+        for title,callback in (("打开 / 迁移",self.open_dialog),("保存图",self.save_dialog),("刷新模块",self.refresh_library),("适应画布",self.fit)):
+            top.addWidget(button(title,callback))
+        self.split=w.QSplitter();outer.addWidget(self.split,1)
+        left=GlassCard("模块库");self.split.addWidget(left)
+        self.shelf=ModuleShelf();left.content.addWidget(self.shelf,1)
+        self.shelf.itemDoubleClicked.connect(lambda item:self.add_module(item.data(c.Qt.UserRole),self.view.mapToScene(self.view.viewport().rect().center())))
+        mid=GlassCard("自由画布 · 拖入模块 / 拖动端口连接");self.split.addWidget(mid)
+        self.scene=GraphScene(self);self.view=GraphView(self.scene);mid.content.addWidget(self.view,1)
+        row=w.QHBoxLayout();mid.content.addLayout(row)
+        for text,callback in (("删除所选节点/连线",self.delete_selected),("取消临时连线",self.scene.cancel_wire)):
+            row.addWidget(button(text,callback))
+        right=GlassCard("节点属性");self.split.addWidget(right)
+        self.form_scroll=w.QScrollArea();self.form_scroll.setWidgetResizable(True);self.form_body=w.QWidget();self.form=w.QFormLayout(self.form_body);self.form.setRowWrapPolicy(w.QFormLayout.WrapLongRows);self.form_scroll.setWidget(self.form_body);right.content.addWidget(self.form_scroll,2)
+        right.content.addWidget(label("高级参数 JSON","muted"))
+        self.props=w.QPlainTextEdit();self.props.setPlaceholderText("选择节点；参数 JSON 可编辑");self.props.setMaximumHeight(140);right.content.addWidget(self.props,1)
+        self.props.textChanged.connect(self._dirty)
+        self.apply_button=button("应用节点参数",self.apply);right.content.addWidget(self.apply_button)
+        right.content.addWidget(button("放弃未应用参数",self.discard_pending))
+        self.split.setSizes([240,780,260]);self.scene.selectionChanged.connect(self.selection)
+        bottom=GlassCard("预检与执行");outer.addWidget(bottom)
+        row=w.QHBoxLayout();bottom.content.addLayout(row)
+        self.executables={}
+        for host in host_specs():
+            if host_filter and host!=host_filter:continue
+            row.addWidget(label(host,"muted"));field=w.QLineEdit();field.setPlaceholderText(host+" executable");row.addWidget(field,1);self.executables[host]=field
+        self.preview_button=button("预检",self.preview);self.run_button=button("执行图",self.run);self.cancel_button=button("取消",self.cancel)
+        for b in (self.preview_button,self.run_button,self.cancel_button):row.addWidget(b)
+        self.cancel_button.setEnabled(False)
+        self.status=label("Ready","muted");bottom.content.addWidget(self.status)
+        self.log=w.QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumHeight(90);self.log.setMaximumBlockCount(800);bottom.content.addWidget(self.log)
+        self.process=WorkflowProcess(self,self.config/"graph_runs")
+        self.process.statusChanged.connect(lambda st,msg:self.status.setText(st+" · "+msg));self.process.busyChanged.connect(self.busy)
+        self.process.logReceived.connect(lambda msg:self._log(msg));self.process.nodeChanged.connect(lambda a,b,d:self._log(a+" · "+b+" · "+d+"\n"))
+        apply_theme(self,"liquid-dark");self.refresh_shelf()
+        self.save_timer=c.QTimer(self);self.save_timer.setSingleShot(True);self.save_timer.setInterval(600);self.save_timer.timeout.connect(self.save_workspace)
+        self.name.textChanged.connect(self.queue_save)
+        for field in self.executables.values():field.textChanged.connect(self.queue_save)
+        try:
+            state=self.store.load()
+            if state is not None:
+                self.load_value(GraphWorkflow.parse(state["graph"]));self.restored=True;self.last_document=None
+                for key,value in state["executables"].items():
+                    if key in self.executables:self.executables[key].setText(value)
+                draft=state["pending"]
+                if draft:
+                    self.scene.items_by_id[draft["id"]].setSelected(True);self.current=draft["id"]
+                    self.props.setPlainText(draft["text"]);self.pending=True
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+        finally:self._loading=False
+
+    def queue_save(self,*_):
+        if not self._loading:self.save_timer.start()
+
+    def save_workspace(self):
+        if self._loading:return True
+        try:
+            self.store.save(dict(schema=1,graph=self.document(allow_pending=True).document(),executables={k:f.text() for k,f in self.executables.items()},
+                                 pending=dict(id=self.current,text=self.props.toPlainText()) if self.pending else None))
+            return True
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc);return False
+
+
+    def _log(self,msg):
+        self.log.moveCursor(g.QTextCursor.End);self.log.insertPlainText(msg)
+    def error(self,exc):self.status.setText(str(exc))
+    def registry(self):
+        merged={}
+        for raw in self.modules+self.embedded:
+            ref=raw["module_id"]+"@"+raw["version"]
+            if ref in merged and raw["sha256"]!=merged[ref]["sha256"]:raise ValueError("Module version conflict")
+            merged[ref]=raw
+        return Registry(list(merged.values()))
+    def refresh_library(self):
+        if self.process.busy:return
+        try:self.modules=self.library.load();self.refresh_shelf()
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    def refresh_shelf(self):
+        self.shelf.clear();reg=self.registry()
+        for ref,spec in reg.entries.items():
+            if not reg.visible(ref):continue
+            if self.host_filter and not (reg.dcc_tags(ref)<={self.host_filter,"common"}):continue
+            item=w.QListWidgetItem(reg.dcc_label(ref)+" · "+spec.label)
+            item.setData(c.Qt.UserRole,ref);item.setToolTip(spec.description)
+            if not reg.enabled(ref):item.setFlags(item.flags()&~(c.Qt.ItemIsEnabled|c.Qt.ItemIsDragEnabled));item.setText(item.text()+" [planned]")
+            self.shelf.addItem(item)
+    def document(self,allow_pending=False):
+        if self.pending and not allow_pending:raise ValueError("Apply pending node parameters first")
+        instances=[ModuleInstance.parse({k:n[k] for k in ("id","ref","params")}) for n in self.nodes.values()]
+        return GraphWorkflow.parse(dict(schema=2,name=self.name.text(),nodes=list(self.nodes.values()),edges=self.edges,composites=self.registry().manifests_for(instances)))
+    def add_module(self,ref,pos):
+        if self.process.busy or self.pending:return
+        try:
+            reg=self.registry()
+            if not reg.enabled(ref):raise ValueError("Module unavailable")
+            if self.host_filter and not reg.dcc_tags(ref)<={self.host_filter,"common"}:raise ValueError("Module belongs to another DCC")
+            instance=reg.instance(ref)
+            self.nodes[instance.id]=GraphNode(instance,pos.x(),pos.y()).document()
+            self.scene.rebuild();self.scene.items_by_id[instance.id].setSelected(True);self.queue_save()
+        except (ValueError,RuntimeError) as exc:self.error(exc)
+    def connect_edge(self,edge):
+        if self.process.busy or self.pending:return
+        old=self.edges;self.edges=old+[edge]
+        try:self.document()
+        except (ValueError,RuntimeError) as exc:self.edges=old;self.error(exc)
+        self.scene.update_wires();self.queue_save()
+    def delete_selected(self):
+        if self.process.busy or self.pending:return
+        ids={i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)}
+        selected=[i.data(0) for i in self.scene.selectedItems() if i in self.scene.wires]
+        self.edges=[e for e in self.edges if e not in selected and e["source"] not in ids and e["target"] not in ids]
+        for ident in ids:self.nodes.pop(ident)
+        self.scene.rebuild();self.queue_save()
+    def selection(self):
+        selected=[i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)]
+        if self.pending:
+            self.error("Apply node parameters before changing selection")
+            return
+        self.current=selected[0] if len(selected)==1 else None
+        self.props.blockSignals(True);self.props.setPlainText(json.dumps(self.nodes[self.current]["params"],ensure_ascii=False,indent=2) if self.current else "");self.props.blockSignals(False)
+        self.pending=False;self.rebuild_form()
+    def rebuild_form(self):
+        while self.form.rowCount():self.form.removeRow(0)
+        if not self.current:return
+        raw=self.nodes[self.current];spec=self.registry().get(raw["ref"])
+        self.form.addRow(label(spec.label,"muted"))
+        for parameter in spec.parameters:
+            key=parameter.key;value=raw["params"][key];kind=parameter.kind
+            if kind=="host":
+                field=w.QComboBox()
+                available=spec.hosts if isinstance(spec,ModuleSpec) else tuple(host_specs())
+                for host in available:field.addItem(host,host)
+                field.setCurrentIndex(field.findData(value));field.currentIndexChanged.connect(lambda _,f=field,k=key:self.edit_field(k,f.currentData()))
+            elif kind=="boolean":
+                field=w.QCheckBox();field.setChecked(value);field.toggled.connect(lambda v,k=key:self.edit_field(k,v))
+            elif kind=="strings":
+                field=w.QPlainTextEdit("\n".join(value));field.setMaximumHeight(75)
+                field.textChanged.connect(lambda f=field,k=key:self.edit_field(k,[line.strip() for line in f.toPlainText().splitlines() if line.strip()]))
+            elif kind=="frames":
+                field=w.QWidget();row=w.QVBoxLayout(field);row.setContentsMargins(0,0,0,0)
+                enabled=w.QCheckBox("Specify frames");enabled.setChecked(value is not None);row.addWidget(enabled)
+                pair=w.QHBoxLayout();row.addLayout(pair);start=w.QSpinBox();end=w.QSpinBox()
+                for spin,v in zip((start,end),value or [1,1]):spin.setRange(-1000000,1000000);spin.setValue(v);spin.setEnabled(enabled.isChecked());pair.addWidget(spin)
+                def update(*_,k=key,on=enabled,a=start,b=end):
+                    a.setEnabled(on.isChecked());b.setEnabled(on.isChecked());self.edit_field(k,[a.value(),b.value()] if on.isChecked() else None)
+                enabled.toggled.connect(update);start.valueChanged.connect(update);end.valueChanged.connect(update)
+            elif kind in ("integer","number"):
+                field=w.QDoubleSpinBox() if kind=="number" else w.QSpinBox();field.setRange(-1000000,1000000);field.setValue(value)
+                field.valueChanged.connect(lambda v,k=key:self.edit_field(k,v))
+            elif kind=="options":
+                self.form.addRow(parameter.label,label("Edit in advanced JSON","muted"));continue
+            else:
+                edit=w.QLineEdit(value);edit.textChanged.connect(lambda v,k=key:self.edit_field(k,v))
+                if kind in ("source","directory"):
+                    field=w.QWidget();row=w.QHBoxLayout(field);row.setContentsMargins(0,0,0,0);row.addWidget(edit,1)
+                    def choose(f=edit,k=kind):
+                        path=w.QFileDialog.getExistingDirectory(self,"Choose directory",f.text()) if k=="directory" else w.QFileDialog.getOpenFileName(self,"Choose scene",f.text(),"Scene (*.ma *.mb *.blend)")[0]
+                        if path:f.setText(path)
+                    row.addWidget(button("…",choose))
+                else:field=edit
+            self.form.addRow(parameter.label,field)
+    def edit_field(self,key,value):
+        try:
+            from export_workbench.model import _pairs
+            params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
+            if not isinstance(params,dict):raise ValueError("JSON must be an object")
+            params[key]=value
+            self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2))
+        except (ValueError,TypeError) as exc:self.error("Fix advanced JSON before editing form: "+str(exc))
+    def _dirty(self):
+        if self.current:self.pending=True;self.queue_save()
+    def apply(self):
+        if not self.current:return
+        try:
+            from export_workbench.model import _pairs
+            params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
+            row=self.nodes[self.current]
+            instance=self.registry().normalize(ModuleInstance(row["id"],row["ref"],params))
+            row["params"]=instance.params;self.pending=False
+            self.status.setText("Parameters applied");self.selection();self.queue_save()
+        except (ValueError,TypeError) as exc:self.error(exc)
+    def discard_pending(self):
+        self.pending=False;self.selection();self.queue_save()
+    def load(self,path):
+        if self.pending:raise ValueError("Apply pending node parameters first")
+        value=load_document(path);self.load_value(value)
+        self.path=Path(path) if isinstance(value,GraphWorkflow) else None
+    def load_value(self,value):
+        graph=migrate_workflow(value) if isinstance(value,Workflow) else value
+        old=self.embedded;self.embedded=list(graph.composites)
+        try:self.registry()
+        except BaseException:self.embedded=old;raise
+        self.nodes={n.id:n.document() for n in graph.nodes};self.edges=[e.document() for e in graph.edges];self.path=None
+        self.current=None;self.name.setText(graph.name);self.scene.rebuild();self.fit()
+        self.last_document=graph.document()
+        self.status.setText("Migrated copy; original unchanged" if isinstance(value,Workflow) else "Graph loaded");self.queue_save()
+    def open_dialog(self):
+        if self.process.busy:return
+        if self.pending:self.error("Apply or discard pending parameters first");return
+        if self.nodes and self.document().document()!=self.last_document:
+            if w.QMessageBox.question(self,"Unsaved graph","Open another file and discard edits? Save first if needed.",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:return
+        path,_=w.QFileDialog.getOpenFileName(self,"Open or migrate workflow","","JSON (*.json)")
+        if path:
+            try:self.load(path)
+            except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    def save_dialog(self):
+        if self.process.busy:return
+        path,_=w.QFileDialog.getSaveFileName(self,"Save graph",str(self.path or ""),"JSON (*.json)")
+        if not path:return
+        try:
+            target=Path(path);exists=target.exists()
+            if exists and w.QMessageBox.question(self,"Replace graph","Replace existing JSON file?",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:return
+            save_graph(target,self.document(),replace=exists);self.path=target;self.last_document=self.document().document()
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    def fit(self):
+        if self.scene.items_by_id:self.view.fitInView(self.scene.itemsBoundingRect().adjusted(-45,-45,45,45),c.Qt.KeepAspectRatio)
+    def preview(self):
+        try:
+            graph=self.document()
+            if self.host_filter:require_host(graph,self.host_filter)
+            plan=compile_workflow(graph)
+            self.log.setPlainText("\n".join(str(a.path) for a in plan.outputs))
+            self.status.setText("Output conflict" if plan.conflicts else "Preflight passed")
+            return plan
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    def run(self):
+        try:
+            graph=self.document()
+            if self.host_filter:require_host(graph,self.host_filter)
+            self.process.start(graph,{k:v.text() for k,v in self.executables.items()})
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    def cancel(self):self.process.cancel()
+    def busy(self,busy):
+        self.split.setEnabled(not busy);self.name.setEnabled(not busy);self.preview_button.setEnabled(not busy);self.run_button.setEnabled(not busy);self.cancel_button.setEnabled(busy)
+        for field in self.executables.values():field.setEnabled(not busy)
+    def closeEvent(self,event):
+        if self.process.busy:self.error("Finish active run first");event.ignore();return
+        self.save_timer.stop()
+        if not self.save_workspace() and w.QMessageBox.question(self,"Workspace not saved","Close without saving graph draft?",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:event.ignore();return
+        super().closeEvent(event)

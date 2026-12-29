@@ -84,6 +84,7 @@ class StudioWindow(w.QWidget):
         self.open_button=button("打开");self.save_button=button("保存")
         for b in (self.open_button,self.save_button):top.addWidget(b)
         self.open_button.clicked.connect(self.open_dialog);self.save_button.clicked.connect(self.save_dialog)
+        self.graph_button=button("节点画布");top.addWidget(self.graph_button);self.graph_button.clicked.connect(self.open_graph)
         self.split=w.QSplitter(c.Qt.Horizontal);outer.addWidget(self.split,1)
         left=GlassCard("模块库");self.split.addWidget(left)
         self.dcc_filter=LiquidComboBox()
@@ -319,6 +320,21 @@ class StudioWindow(w.QWidget):
         return Workflow.parse(dict(schema=1,name=self.name.text(),steps=[x.document() for x in steps],
                                    composites=reg.manifests_for(steps)))
 
+    def open_graph(self):
+        if self.process.busy:return
+        try:
+            from .graph_editor import GraphWindow
+            window=getattr(self,"_graph_window",None)
+            if window is None:
+                window=GraphWindow(self.config,self,self.host_filter)
+                window.setWindowFlag(c.Qt.Window,True);window.setAttribute(c.Qt.WA_DeleteOnClose,True)
+                if not window.restored:window.load_value(self.document())
+                for host,field in window.executables.items():field.setText(self.executables[host].text())
+                window.destroyed.connect(lambda *_:setattr(self,"_graph_window",None))
+                self._graph_window=window
+            window.show();window.raise_()
+        except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
+
     def open_module_center(self):
         if self.process.busy:return
         try:
@@ -417,9 +433,11 @@ class StudioWindow(w.QWidget):
         self._log("\n["+path+"] "+state+" · "+message+"\n")
     def _busy(self,busy):
         self.split.setEnabled(not busy)
-        for widget in (self.open_button,self.save_button,self.name,self.preview_button,self.run_button,self.theme_box,*self.executables.values()):widget.setEnabled(not busy)
+        for widget in (self.open_button,self.save_button,self.graph_button,self.name,self.preview_button,self.run_button,self.theme_box,*self.executables.values()):widget.setEnabled(not busy)
         self.cancel_button.setEnabled(busy)
     def closeEvent(self,event):
+        graph=getattr(self,"_graph_window",None)
+        if graph is not None and not graph.close():event.ignore();return
         if self.process.busy:
             self.error("请先取消或等待当前流程完成")
             event.ignore();return

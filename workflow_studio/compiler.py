@@ -77,6 +77,10 @@ class WorkflowPlan:
 
 
 def compile_workflow(workflow):
+    from .graph import GraphWorkflow
+    if isinstance(workflow,GraphWorkflow) or (isinstance(workflow,dict) and workflow.get("schema")==2):
+        from .graph_compiler import compile_graph
+        return compile_graph(workflow)
     # Reparse to protect callers against mutating shallow frozen records.
     wf=Workflow.parse(workflow.document() if isinstance(workflow,Workflow) else workflow)
     registry=Registry(wf.composites)

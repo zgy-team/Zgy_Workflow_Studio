@@ -50,10 +50,10 @@ def _wf(context):
     preferences=context.preferences.addons.get(_PACKAGE)
     root=preferences.preferences.core_root if preferences else wm.zgws_root
     native=_core(root)
-    from workflow_studio.model import load_workflow
+    from workflow_studio.graph import load_document
     path=Path(bpy.path.abspath(_settings(context).zgws_workflow))
     from workflow_studio.host_context import require_host
-    return native,require_host(load_workflow(path),"blender")
+    return native,require_host(load_document(path),"blender")
 
 
 def _redraw():

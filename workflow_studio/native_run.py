@@ -8,6 +8,7 @@ from export_workbench.editor_model import ROOT, prepare_run, resolve_program, _r
 from export_workbench.receipt import verified
 from .compiler import compile_workflow
 from .model import Workflow
+from .graph import parse_document
 
 class NativeWorkflowRun:
     def __init__(self,directory=None):
@@ -20,7 +21,7 @@ class NativeWorkflowRun:
 
     def start(self,wf,executables):
         if self.busy:raise RuntimeError("Workflow already running")
-        wf=Workflow.parse(wf.document() if isinstance(wf,Workflow) else wf)
+        wf=parse_document(wf)
         plan=compile_workflow(wf)
         if plan.conflicts:raise FileExistsError("Output already exists")
         programs={n.draft["host"]:resolve_program(n.draft["host"],executables.get(n.draft["host"],"")) for n in plan.tasks}
