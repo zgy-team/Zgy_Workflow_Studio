@@ -3,6 +3,7 @@ from zgy_ui.qt import QtCore as c,QtGui as g,QtWidgets as w
 from .compact_status import CompactStatusLabel
 from zgy_ui.widgets import GlassCard,label,button
 from .workflow_library import WorkflowLibrary
+from .workflow_shelf import WorkflowShelf
 from .process import WorkflowProcess
 from .compiler import compile_workflow
 from .runtime.task_profile import host_specs
@@ -12,15 +13,15 @@ class RunCenter(w.QWidget):
         super().__init__(parent)
         self.editor=editor;self.open_editor=open_editor;self.config=editor.config;self.host_filter=editor.host_filter
         self.library=WorkflowLibrary(self.config,self.host_filter)
-        self.selected_id=None;self.items={}
+        self.selected_id=None;self.builtin_id=None;self.items={}
         outer=w.QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(6)
         split=w.QSplitter();split.setChildrenCollapsible(False);outer.addWidget(split,1)
-        left=GlassCard("已保存工作流");split.addWidget(left)
-        left.content.addWidget(label("在编排画布保存后，即可从这里直接运行。","muted"))
-        self.list=w.QListWidget();left.content.addWidget(self.list,1)
-        left.content.addWidget(button("示例工作流",self.example))
-        left.content.addWidget(button("刷新",self.refresh,"ghost"))
-        self.list.currentItemChanged.connect(self.selection)
+        left=GlassCard("工作流库");split.addWidget(left)
+        left.content.addWidget(label("内置工作流先配置再保存，已保存快照可直接运行。","muted"))
+        self.shelf=WorkflowShelf(self.config,self.host_filter);left.content.addWidget(self.shelf,1)
+        self.list=self.shelf.saved_list
+        self.shelf.changed.connect(self.selection_entry)
+        self.shelf.activated.connect(lambda *_:self.edit())
         right=GlassCard("运行工作流");split.addWidget(right)
         self.title=label("选择一份工作流","heading");self.title.setSizePolicy(w.QSizePolicy.Ignored,w.QSizePolicy.Preferred);right.content.addWidget(self.title)
         self.description=label("运行的是最后一次明确保存的快照，而不是未保存的编辑内容。","muted");right.content.addWidget(self.description)
@@ -51,9 +52,7 @@ class RunCenter(w.QWidget):
         self.process.busyChanged.connect(self.set_busy)
         self.refresh_theme();self.refresh()
     def refresh_theme(self):
-        from zgy_ui.theme import theme_for
-        t=theme_for(self)
-        self.list.setStyleSheet("QListWidget{background:"+t["input"]+";border:0;padding:4px;} QListWidget::item{padding:6px;border-radius:6px;color:"+t["text"]+";} QListWidget::item:selected{background:"+t["selected"]+";color:"+t["text"]+";}")
+        self.shelf.refresh_theme()
     def _node_progress(self,a,b,d):
         self._log(a+" · "+b+" · "+d+"\n")
         ledger=self.process.ledger
@@ -68,26 +67,30 @@ class RunCenter(w.QWidget):
     def error(self,exc):self.status.setText(str(exc))
     def refresh(self,select=None):
         if self.process.busy:return
-        keep=select or self.selected_id
-        try:rows,issues=self.library.list()
-        except (ValueError,OSError,RuntimeError) as exc:self.error(exc);return
-        self.items={x.ident:x for x in rows};self.list.blockSignals(True);self.list.clear()
-        for x in rows:
-            item=w.QListWidgetItem(x.name+"\n"+str(len(x.graph.nodes))+" 节点 · "+str(len(x.graph.edges))+" 连线");item.setSizeHint(c.QSize(140,52));item.setToolTip(x.name);item.setData(c.Qt.UserRole,x.ident);self.list.addItem(item)
-            if x.ident==keep:self.list.setCurrentItem(item)
-        if self.list.currentItem() is None and self.list.count():self.list.setCurrentRow(0)
-        self.list.blockSignals(False);self.selection(self.list.currentItem(),None)
-        if issues:self.error("有 %d 份工作流文件无法读取，原文件保留。"%len(issues))
-    def selection(self,item,_):
-        self.selected_id=item.data(c.Qt.UserRole) if item is not None else None
+        self.shelf.refresh(select)
+        self.items=self.shelf.saved
+        if not getattr(self,"_initialized_shelf",False):
+            self._initialized_shelf=True
+            if self.items:self.shelf.switch("saved")
+        self.selection_entry(*self.shelf.current())
+
+    def selection_entry(self,kind,ident):
+        if not hasattr(self,"process"):return
+        self.items=self.shelf.saved
+        self.selected_id=ident if kind=="saved" and ident else None
+        self.builtin_id=ident if kind=="builtin" and ident else None
         entry=self.items.get(self.selected_id)
-        self.title.setText(entry.name if entry else "选择一份工作流")
-        self.description.setText(("%d 个节点 · %d 条连线 · 保存快照"%(len(entry.graph.nodes),len(entry.graph.edges))) if entry else "在画布保存工作流后会自动显示。")
-        self.log.clear();self.progress.hide();self.status.setText("就绪" if entry else "暂无已保存工作流");self.set_busy(False)
+        builtin=self.shelf.builtins.get(self.builtin_id)
+        self.title.setText(entry.name if entry else builtin.name if builtin else "选择一份工作流")
+        self.description.setText(("%d 个节点 · %d 条连线 · 保存快照"%(len(entry.graph.nodes),len(entry.graph.edges))) if entry else builtin.description+"\n内置工作流只读，请打开到画布配置后保存。" if builtin else "在画布保存工作流后会自动显示。")
+        self.log.clear();self.progress.hide();self.status.setText("就绪" if entry else "请先在画布配置" if builtin else "暂无已保存工作流");self.set_busy(False)
+
     def set_busy(self,busy):
-        self.list.setEnabled(not busy)
+        self.shelf.setEnabled(not busy)
         selected=bool(self.selected_id)
-        for widget in (self.edit_button,self.preview_button,self.run_button,self.batch_button):widget.setEnabled(selected and not busy)
+        self.edit_button.setEnabled(bool(self.selected_id or self.builtin_id) and not busy)
+        self.edit_button.setText("配置内置工作流" if self.builtin_id else "在画布打开")
+        for widget in (self.preview_button,self.run_button,self.batch_button):widget.setEnabled(selected and not busy)
         for field in self.executables.values():field.setEnabled(not busy)
         self.cancel_button.setEnabled(busy)
         if busy:
@@ -117,10 +120,11 @@ class RunCenter(w.QWidget):
     def open_batch(self):
         try:self.document();from .batch.qt_window import open_queue;return open_queue(self)
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
-    def example(self):
-        if not self.process.busy and self.editor.open_templates():self.open_editor()
     def edit(self):
         try:
+            if self.builtin_id:
+                if self.editor.load_template(self.builtin_id):self.open_editor()
+                return
             graph=self.document()
             if self.editor.open_saved_snapshot(graph):self.open_editor()
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)

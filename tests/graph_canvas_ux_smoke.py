@@ -1,5 +1,5 @@
 """Qt5/6 pointer navigation, typed drag feedback, popup crossover and snapshots."""
-import os,sys,tempfile,copy
+import os,sys,tempfile,copy,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
@@ -65,6 +65,17 @@ try:
             assert before.x()-after.x()>20 and before.y()-after.y()>15
             assert view._pan is None and win.nodes==baseline and win.edges==edges and src.isSelected()
             win.fit();events()
+        # Node dragging pauses persistence, then writes only once after release.
+        node=scene.items_by_id[ids["builtin.maya.scene.source@1.0.0"]]
+        point=view.mapFromScene(node.scenePos()+c.QPointF(95,15))
+        before_position=copy.deepcopy(win.nodes[node.ident])
+        win.save_workspace();press(point);move(point+c.QPoint(20,10))
+        assert win._canvas_drag and not win.save_timer.isActive()
+        until=time.monotonic()+.65
+        while time.monotonic()<until:events();time.sleep(.01)
+        assert not win.save_timer.isActive()
+        release(point+c.QPoint(20,10));assert not win._canvas_drag and win.save_timer.isActive()
+        node.setPos(before_position["x"],before_position["y"]);win.fit();events()
         # Zoom pivot remains at the cursor; zooming doesn't write model.
         anchor=c.QPoint(vp.width()//3,vp.height()//3)
         before=view.mapToScene(anchor);old_zoom=view.transform().m11()

@@ -1,0 +1,11 @@
+{
+  "dcc": "maya",
+  "description": "使用指定相机和有限帧范围，后台 OGS 镜头预览 PNG ZIP，可选 MP4；不是交互式桌面拍屏。",
+  "format": "camera-preview",
+  "graph_sha256": "5f29552fed93dbaec79b78b0a370bcfd92228c932f79a00d9ded66d858b06b5f",
+  "id": "maya-camera",
+  "name": "镜头拍屏",
+  "schema": 1,
+  "selection": false,
+  "version": "1.0.0"
+}

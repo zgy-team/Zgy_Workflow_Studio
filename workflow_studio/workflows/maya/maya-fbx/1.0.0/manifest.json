@@ -1,0 +1,11 @@
+{
+  "dcc": "maya",
+  "description": "完整已保存 Maya 场景 → 动画 FBX；保留源文件，独立后台执行。",
+  "format": "fbx",
+  "graph_sha256": "cf9b2eb87fa1ab0fd58f325ab02d702b3b93b26d02fff09d98136886e894ff2d",
+  "id": "maya-fbx",
+  "name": "场景导出 FBX",
+  "schema": 1,
+  "selection": false,
+  "version": "1.0.0"
+}

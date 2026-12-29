@@ -1,0 +1,11 @@
+{
+  "dcc": "blender",
+  "description": "指定 Blender 对象和帧范围，后台动画 FBX。",
+  "format": "fbx",
+  "graph_sha256": "1e7faa9918f305a92b96c87c2998acde70ce78eb1a0c9ea7a0ffcc7c14f7b8a1",
+  "id": "blender-fbx",
+  "name": "选中对象导出 FBX",
+  "schema": 1,
+  "selection": true,
+  "version": "1.0.0"
+}

@@ -1,5 +1,6 @@
 """Explicit version browsing/install; network never runs on startup or GUI thread."""
 from zgy_ui.qt import QtCore as c, QtWidgets as w
+from .dialogs import confirm,inform
 from .registry import CatalogClient, upgrade_instance
 
 class CatalogWorker(c.QThread):
@@ -79,7 +80,7 @@ class ModuleCenter(w.QDialog):
         if not ref or not item:return
         try:
             wf=upgrade_instance(self.studio.document(),item.data(c.Qt.UserRole),ref,self.studio.library.load())
-            if w.QMessageBox.question(self,"升级模块","仅升级当前选中的步骤，其他版本保持不变。确认？",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:return
+            if confirm(self,"升级模块","仅升级当前选中的步骤，其他版本保持不变。确认？") is False:return
             self.upgraded=wf;self.accept()
         except Exception as exc:self.info.setText(str(exc))
     def reject(self):

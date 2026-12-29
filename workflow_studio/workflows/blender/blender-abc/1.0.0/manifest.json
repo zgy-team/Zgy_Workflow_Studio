@@ -1,0 +1,11 @@
+{
+  "dcc": "blender",
+  "description": "指定 Blender 对象及时间范围，后台 Alembic。",
+  "format": "abc",
+  "graph_sha256": "9049ead006ba958d93cae6fc2d89f89d08387b3e80a8a2e42c677618b88c9e34",
+  "id": "blender-abc",
+  "name": "选中对象导出 ABC",
+  "schema": 1,
+  "selection": true,
+  "version": "1.0.0"
+}

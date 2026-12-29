@@ -1,0 +1,41 @@
+{
+  "entries": [
+    {
+      "dcc": "maya",
+      "id": "maya-fbx",
+      "manifest_sha256": "6ee17662543399f343cd65ea4bc40a4502a437d671b8b41552cca68477afbfa0",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "maya",
+      "id": "maya-camera",
+      "manifest_sha256": "47c513a2c8d99825069f783475d298802a812c2763893cbbfd0589a61c17737f",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "maya",
+      "id": "maya-abc",
+      "manifest_sha256": "9a45a788e145eb9911dc7d02bc21fde3eccfb122cd4ff977e014cf77a07f38cd",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "blender",
+      "id": "blender-fbx",
+      "manifest_sha256": "bc1a0a74c9f2b8ac8cb9cef707f757d3f3cdaf12f092628cf17c5a524bf5679a",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "blender",
+      "id": "blender-camera",
+      "manifest_sha256": "dd2e3a60b85c1abf86d45c0ec3afd2bd0a1b654dc582ce02f51ba5cd52fec643",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "blender",
+      "id": "blender-abc",
+      "manifest_sha256": "563fce3621f1ebbc971bdd3eedf798904fb5b12ef774fc296d27692d2c0e995e",
+      "version": "1.0.0"
+    }
+  ],
+  "schema": 1
+}

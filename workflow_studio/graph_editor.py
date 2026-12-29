@@ -2,7 +2,9 @@
 import json,copy
 from pathlib import Path
 from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
-from .compact_status import CompactStatusLabel
+from .dialogs import confirm,inform
+from .compact_status import CompactStatusLabel,ActivePageStack
+from .workflow_shelf import WorkflowShelf
 from .bounded_scroll import BoundedScrollArea
 from .version import __version__
 from .menu_button import menu_button
@@ -36,6 +38,7 @@ class GraphWindow(w.QWidget):
         self.host_filter=host_filter;self.library=ModuleLibrary(self.config)
         self.modules=self.library.load();self.embedded=[];self.nodes={};self.edges=[];self.current=None;self.pending=False
         self._catalog_worker=None;self.path=None;self._loading=True;self.restored=False;self.last_document=None
+        self._canvas_drag=False;self._deferred_save=False
         self.store=GraphStore(self.config/("module_drafts" if workspace_mode=="module" else "graph")/(host_filter or "standalone"))
         from .workflow_library import WorkflowLibrary
         self.saved_workflows=WorkflowLibrary(self.config,host_filter)
@@ -47,7 +50,6 @@ class GraphWindow(w.QWidget):
         self.name=w.QLineEdit("新建模块" if workspace_mode=="module" else "新建工作流");top.addWidget(self.name,1)
         self.name.setPlaceholderText("模块名称" if workspace_mode=="module" else "工作流名称")
         self.save_button=button("封装为模块" if workspace_mode=="module" else "保存工作流",self.compose_dialog if workspace_mode=="module" else self.save_to_library,"primary")
-        if workspace_mode=="workflow":self.templates_button=button("示例工作流",self.open_templates);top.addWidget(self.templates_button)
         top.addWidget(self.save_button)
         top.addWidget(button("导入",self.open_dialog))
         more,menu=menu_button("更多")
@@ -56,20 +58,40 @@ class GraphWindow(w.QWidget):
         if not embedded:menu.addAction("批量队列",self.open_batch)
         top.addWidget(more)
         self.split=w.QSplitter();outer.addWidget(self.split,1)
-        left=GlassCard("命令与模块库");self.split.addWidget(left)
+        left=GlassCard("资源库" if workspace_mode=="workflow" else "命令与模块库");self.split.addWidget(left)
+        node_body=w.QWidget();node_layout=w.QVBoxLayout(node_body);node_layout.setContentsMargins(0,0,0,0);node_layout.setSpacing(5)
+        self.workflow_shelf=None
+        if workspace_mode=="workflow":
+            switch=w.QHBoxLayout();switch.setSpacing(4);left.content.addLayout(switch)
+            self.node_tab=button("节点库",lambda:self.show_library("nodes"))
+            self.workflow_tab=button("工作流库",lambda:self.show_library("workflows"))
+            self.library_group=w.QButtonGroup(self);self.library_group.setExclusive(True)
+            for b in (self.node_tab,self.workflow_tab):
+                b.setCheckable(True);self.library_group.addButton(b);switch.addWidget(b,1)
+            self.library_stack=ActivePageStack();left.content.addWidget(self.library_stack,1)
+            self.library_stack.addWidget(node_body);self.node_tab.setChecked(True)
+            wf_body=w.QWidget();wf_layout=w.QVBoxLayout(wf_body);wf_layout.setContentsMargins(0,0,0,0);wf_layout.setSpacing(4)
+            self.workflow_shelf=WorkflowShelf(self.config,self.host_filter);wf_layout.addWidget(self.workflow_shelf,1)
+            self.open_workflow_button=button("打开",lambda:self.workflow_action(False),"primary");self.open_workflow_button.setToolTip("打开所选工作流到画布（替换草稿前确认）")
+            self.append_workflow_button=button("追加",lambda:self.workflow_action(True));self.append_workflow_button.setToolTip("复制所选工作流节点与连线，追加到当前画布")
+            actions=w.QHBoxLayout();actions.setSpacing(4);wf_layout.addLayout(actions);actions.addWidget(self.open_workflow_button,1);actions.addWidget(self.append_workflow_button,1)
+            self.workflow_shelf.changed.connect(self._workflow_selection)
+            self.workflow_shelf.activated.connect(lambda kind,ident:self.workflow_action(False,kind,ident))
+            self.library_stack.addWidget(wf_body)
+        else:left.content.addWidget(node_body,1)
         self.scope=LiquidComboBox()
         for title,value in (("全部 DCC","all"),("Maya","maya"),("Blender","blender"),("通用","common")):self.scope.addItem(title,value)
         if host_filter:self.scope.setCurrentIndex(self.scope.findData(host_filter));self.scope.setEnabled(False)
-        left.content.addWidget(self.scope)
-        self.search=w.QLineEdit();self.search.setPlaceholderText("搜索模块名称");left.content.addWidget(self.search)
-        self.shelf=ModuleGallery();left.content.addWidget(self.shelf,1)
+        node_layout.addWidget(self.scope)
+        self.search=w.QLineEdit();self.search.setPlaceholderText("搜索模块名称");node_layout.addWidget(self.search)
+        self.shelf=ModuleGallery();node_layout.addWidget(self.shelf,1)
         if embedded:self.shelf.set_grouping("kind",module_first=workspace_mode=="workflow")
         manager,registry_menu=menu_button("模块管理")
         manager.setSizePolicy(w.QSizePolicy.Expanding,w.QSizePolicy.Fixed)
         for title,callback in (("浏览官方目录",self.open_graph_catalog),("链接安装",self.import_share_dialog),("复制分享链接",self.copy_share_dialog),("发布准备",self.prepare_publish_dialog)):
             registry_menu.addAction(title,callback)
         if workspace_mode=="module":registry_menu.addAction("打开组合模块内部",self.edit_installed_module)
-        left.content.addWidget(manager)
+        node_layout.addWidget(manager)
         self.scope.currentIndexChanged.connect(lambda *_:self.refresh_shelf());self.search.textChanged.connect(lambda *_:self.refresh_shelf())
         self.shelf.itemDoubleClicked.connect(lambda item:self.add_module(item.data(c.Qt.UserRole),self.view.mapToScene(self.view.viewport().rect().center())))
         mid=GlassCard("模块内部画布" if workspace_mode=="module" else "工作流画布");self.split.addWidget(mid)
@@ -125,6 +147,7 @@ class GraphWindow(w.QWidget):
         self.process.logReceived.connect(lambda msg:self._log(msg));self.process.nodeChanged.connect(lambda a,b,d:self._log(a+" · "+b+" · "+d+"\n"))
         if not embedded:apply_theme(self,"liquid-dark")
         self.refresh_theme();self.refresh_shelf();self.rebuild_form()
+        if self.workflow_shelf:self._workflow_selection(*self.workflow_shelf.current())
         self.save_timer=c.QTimer(self);self.save_timer.setSingleShot(True);self.save_timer.setInterval(600);self.save_timer.timeout.connect(self.save_workspace)
         self.name.textChanged.connect(self.queue_save)
         for field in self.executables.values():field.textChanged.connect(self.queue_save)
@@ -144,13 +167,26 @@ class GraphWindow(w.QWidget):
     def refresh_theme(self):
         t=theme_for(self);self.scene.setBackgroundBrush(g.QColor(t["input"]))
         for item in self.scene.items_by_id.values():item.refresh_theme()
-        self.scene.invalidate();self.view.viewport().update()
+        if self.workflow_shelf:self.workflow_shelf.refresh_theme()
+        self.scene.invalidate();self.view.resetCachedContent();self.view.viewport().update()
 
     def update_canvas_info(self):
         if hasattr(self,"canvas_info"):self.canvas_info.setText("%d 节点 · %d 连线  |  中键平移 · 滚轮缩放"%(len(self.nodes),len(self.edges)));self.canvas_info.setToolTip("左键拖动节点或框选；从输出端口拖到输入端口；中键平移；滚轮缩放；Esc 取消；Delete 删除选中")
 
+    def begin_canvas_drag(self):
+        self._canvas_drag=True
+        if hasattr(self,"save_timer") and self.save_timer.isActive():
+            self.save_timer.stop();self._deferred_save=True
+
+    def end_canvas_drag(self):
+        self._canvas_drag=False
+        if self._deferred_save:
+            self._deferred_save=False;self.queue_save()
+
     def queue_save(self,*_):
-        if not self._loading:self.save_timer.start()
+        if not self._loading:
+            if self._canvas_drag:self._deferred_save=True
+            else:self.save_timer.start()
 
     def save_workspace(self):
         if self._loading:return True
@@ -173,7 +209,7 @@ class GraphWindow(w.QWidget):
         return Registry(list(merged.values()))
     def refresh_library(self):
         if self.process.busy:return
-        try:self.modules=self.library.load();self.refresh_shelf()
+        try:self.modules=self.library.load();self.refresh_shelf();self.workflow_shelf.refresh() if self.workflow_shelf else None
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
     def open_batch(self):
         try:
@@ -304,7 +340,7 @@ class GraphWindow(w.QWidget):
             from pathlib import Path
             root=Path(destination)/("module-review-"+entry.ref.replace("@","-"))
             write_submission(root,manifest,entry)
-            w.QMessageBox.information(self,"审核草稿已保存","已净化模板参数并保存到："+str(root)+"\n通过 GitHub 仓库 PR 审核加入官方目录后，可复制可安装分享链接。")
+            inform(self,"审核草稿已保存","已净化模板参数并保存到："+str(root)+"\n通过 GitHub 仓库 PR 审核加入官方目录后，可复制可安装分享链接。")
             self.status.setText("审核草稿已保存；尚未公开。")
         except (ValueError,OSError,RuntimeError,TypeError) as exc:self.error(exc)
     def copy_share_dialog(self):
@@ -535,26 +571,52 @@ class GraphWindow(w.QWidget):
         if self.process.busy or self.pending:
             self.error("请先应用或放弃未保存的节点参数");return False
         if self.nodes and self.document().document()!=self.last_document:
-            return w.QMessageBox.question(self,"当前草稿未保存","切换将替换当前画布草稿；已保存的工作流和模块不会改变。继续？",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)==w.QMessageBox.Yes
+            return confirm(self,"当前草稿未保存","切换将替换当前画布草稿；已保存的工作流和模块不会改变。继续？")
         return True
 
-    def open_templates(self):
-        if self.workspace_mode!="workflow" or self.process.busy:return False
-        from .template_picker import TemplatePicker
-        picker=TemplatePicker(self.host_filter,self)
-        if (getattr(picker,"exec",None) or picker.exec_)()!=w.QDialog.Accepted:return False
-        return self.load_template(picker.chosen())
+    def show_library(self,kind):
+        if self.workflow_shelf is None:return
+        if kind=="workflows":
+            self.workflow_shelf.refresh();self.library_stack.setCurrentIndex(1);self.workflow_tab.setChecked(True)
+        else:self.library_stack.setCurrentIndex(0);self.node_tab.setChecked(True)
 
-    def load_template(self,template_id):
+    def _workflow_selection(self,kind,ident):
+        for button_ in (self.open_workflow_button,self.append_workflow_button):button_.setEnabled(bool(ident))
+
+    def workflow_action(self,append=False,kind=None,ident=None):
+        if self.workspace_mode!="workflow" or self.process.busy:return False
+        if self.pending:self.error("请先应用或放弃当前节点参数，再打开或追加工作流");return False
+        if kind is None:kind,ident=self.workflow_shelf.current()
+        if not ident:return False
+        try:
+            if kind=="builtin":return self.load_template(ident,append)
+            if kind!="saved":return False
+            saved=self.workflow_shelf.resolve_saved(ident)
+            if append:return self.append_snapshot(saved.graph)
+            return self.open_saved_snapshot(saved.graph)
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc);return False
+
+    def load_template(self,template_id,append=False):
         from .templates import build,available,current_maya_context
-        if self.workspace_mode!="workflow" or template_id not in {t.id for t in available(self.host_filter)}:return False
-        if not self._may_replace_draft():return False
+        if self.workspace_mode!="workflow" or template_id not in {t.id for t in available(self.host_filter)} or self.pending or self.process.busy:return False
+        if not append and not self._may_replace_draft():return False
         try:
             context,message=current_maya_context(template_id) if self.host_filter=="maya" else ({},"请填写源场景、输出路径和必要参数后预检。")
-            self.load_value(build(template_id,context));self.auto_layout()
+            graph=build(template_id,context)
+            if append:return self.append_snapshot(graph)
+            self.load_value(graph);self.auto_layout()
             self.last_document=None;self.status.setText(message);self.queue_save();self.fit_timer.start(0)
             return True
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc);return False
+
+    def append_snapshot(self,graph):
+        if self.workspace_mode!="workflow" or self.pending or self.process.busy:return False
+        from .workflow_library import append_workflow
+        original=self.document();old_last=self.last_document
+        merged=append_workflow(original,graph,self.host_filter)
+        self.load_value(merged);self.last_document=old_last
+        self.status.setText("已追加独立节点子图，原工作流和已保存快照不变。")
+        self.queue_save();self.fit_timer.start(0);return True
 
     def new_draft(self):
         try:
@@ -575,9 +637,9 @@ class GraphWindow(w.QWidget):
             except FileNotFoundError:old=None
             if old is not None and old.graph.document()==graph.document():entry=old
             else:
-                if old is not None and w.QMessageBox.question(self,"更新已保存工作流","更新“"+graph.name+"”的本地运行快照？",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:return
+                if old is not None and confirm(self,"更新已保存工作流","更新“"+graph.name+"”的本地运行快照？") is False:return
                 entry=self.saved_workflows.save(graph,old.digest if old else None)
-            self.last_document=graph.document();self.status.setText("已保存到工作流库");self.workflowSaved.emit(entry.ident)
+            self.last_document=graph.document();self.status.setText("已保存到工作流库");self.workflow_shelf.refresh(entry.ident);self.workflowSaved.emit(entry.ident)
             return entry
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
 
@@ -599,7 +661,7 @@ class GraphWindow(w.QWidget):
         if self.process.busy:return
         if self.pending:self.error("Apply or discard pending parameters first");return
         if self.nodes and self.document().document()!=self.last_document:
-            if w.QMessageBox.question(self,"Unsaved graph","Open another file and discard edits? Save first if needed.",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:return
+            if confirm(self,"当前草稿未保存","打开其他文件将替换当前草稿；如需保留，请先保存。继续？") is False:return
         path,_=w.QFileDialog.getOpenFileName(self,"Open or migrate workflow","","JSON (*.json)")
         if path:
             try:self.load(path)
@@ -610,7 +672,7 @@ class GraphWindow(w.QWidget):
         if not path:return
         try:
             target=Path(path);exists=target.exists()
-            if exists and w.QMessageBox.question(self,"Replace graph","Replace existing JSON file?",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:return
+            if exists and confirm(self,"替换工作流","覆盖已有 JSON 文件？") is False:return
             save_graph(target,self.document(),replace=exists);self.path=target;self.last_document=self.document().document()
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
     def fit(self):
@@ -653,5 +715,5 @@ class GraphWindow(w.QWidget):
         if busy(self.config,self.host_filter):self.error("请暂停批量队列后再关闭画布");event.ignore();return
         if self.process.busy or self._catalog_worker is not None:self.error("Finish active run/catalog check first");event.ignore();return
         self.save_timer.stop()
-        if not self.save_workspace() and w.QMessageBox.question(self,"Workspace not saved","Close without saving graph draft?",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:event.ignore();return
+        if not self.save_workspace() and confirm(self,"草稿保存失败","不保存草稿并关闭？") is False:event.ignore();return
         super().closeEvent(event)

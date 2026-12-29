@@ -1,0 +1,11 @@
+{
+  "dcc": "maya",
+  "description": "指定模型清单与时间范围，独立导出 Alembic。",
+  "format": "abc",
+  "graph_sha256": "d0a9f667b8cb83944a2fccac508f5bed8c1eda7f9b5d8e5bdc62e6ed6ab26cf8",
+  "id": "maya-abc",
+  "name": "精确模型导出 ABC",
+  "schema": 1,
+  "selection": true,
+  "version": "1.0.0"
+}

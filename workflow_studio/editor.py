@@ -3,6 +3,7 @@ from pathlib import Path
 import copy
 import json
 from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
+from .dialogs import confirm,inform
 from .compact_status import CompactStatusLabel,ActivePageStack
 from .bounded_scroll import BoundedScrollArea
 from .window_geometry import WindowGeometryGuard
@@ -554,7 +555,7 @@ class StudioWindow(w.QWidget):
         try:
             path=Path(value)
             replace=path.exists()
-            if replace and w.QMessageBox.question(self,"Replace workflow","Replace the existing workflow file?",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:return
+            if replace and confirm(self,"替换工作流","覆盖已有工作流文件？") is False:return
             save_workflow(path,self.document().document(),replace=replace)
             self.profile=path;self._status("saved","已保存本地工作流备份")
         except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
@@ -607,7 +608,7 @@ class StudioWindow(w.QWidget):
             self.error("请先取消或等待当前流程完成")
             event.ignore();return
         self.save_timer.stop()
-        if not self._save_workspace() and w.QMessageBox.question(self,"Workspace not saved","Close without saving the workspace?",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:
+        if not self._save_workspace() and confirm(self,"工作区保存失败","不保存当前工作区并关闭？") is False:
             event.ignore();return
         for view in (graph,module):
             if view is not None and not view.close():event.ignore();return

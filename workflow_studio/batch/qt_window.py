@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import time
 from zgy_ui.qt import QtCore as c,QtGui as g,QtWidgets as w
+from ..dialogs import confirm,inform
 from workflow_studio.compact_status import CompactStatusLabel
 from zgy_ui.widgets import GlassCard,label,button
 from zgy_ui.theme import apply_theme,theme_for
@@ -149,7 +150,7 @@ class BatchQueueWindow(w.QDialog):
 
     def clear_verified(self):
         if self.runner.busy:return
-        if w.QMessageBox.question(self,"隐藏已验证历史","仅隐藏完成的任务记录，保留原回执和输出文件。继续？",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)==w.QMessageBox.Yes:
+        if confirm(self,"隐藏已验证历史","仅隐藏完成的任务记录，保留原回执和输出文件。继续？"):
             self.safe(self.store.clear_verified)
 
     def dragEnterEvent(self,event):
@@ -190,7 +191,7 @@ class BatchQueueWindow(w.QDialog):
     def archive(self):
         ident=self.selected()
         if ident is None:return
-        if w.QMessageBox.question(self,"归档待核对任务","仅确认后台已退出才可归档。该任务不会被标为成功，保留现有文件和输出保留记录。继续？",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)==w.QMessageBox.Yes:
+        if confirm(self,"归档待核对任务","仅确认后台已退出才可归档。该任务不会被标为成功，保留现有文件和输出保留记录。继续？"):
             self.safe(lambda:self.store.archive_unknown(ident))
     def open_log(self):
         row=next((r for r in self.rows if r["id"]==self.selected()),None)

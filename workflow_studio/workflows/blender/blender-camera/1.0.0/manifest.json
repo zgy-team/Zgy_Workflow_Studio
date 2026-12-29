@@ -1,0 +1,11 @@
+{
+  "dcc": "blender",
+  "description": "指定相机与有限帧范围，后台 Workbench PNG ZIP，可选 MP4。",
+  "format": "camera-preview",
+  "graph_sha256": "343b5aeae6ef1eafe77133ad2ad62b2eb6196b65fd8910eea0e55008754d29e7",
+  "id": "blender-camera",
+  "name": "镜头拍屏",
+  "schema": 1,
+  "selection": false,
+  "version": "1.0.0"
+}

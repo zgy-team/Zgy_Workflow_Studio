@@ -7,6 +7,27 @@ from workflow_studio.templates import available,build,current_maya_context
 from workflow_studio.runtime.task_profile import preflight
 
 class TemplateTests(unittest.TestCase):
+    def test_builtin_catalog_assets_reject_tampering_and_are_independent(self):
+        import shutil
+        from workflow_studio.templates import load_catalog,BUILTIN_WORKFLOWS
+        first=build("maya-fbx");first.nodes[0].instance.params["source"]="not-persisted"
+        self.assertEqual(build("maya-fbx").nodes[0].instance.params["source"],"")
+        with tempfile.TemporaryDirectory() as td:
+            target=Path(td)/"workflows";shutil.copytree(BUILTIN_WORKFLOWS,target)
+            self.assertEqual(len(load_catalog(target)),6)
+            p=target/"maya"/"maya-fbx"/"1.0.0"/"workflow.json"
+            p.write_text(p.read_text(encoding="utf-8").replace("场景导出 FBX","改动"),encoding="utf-8")
+            with self.assertRaises(ValueError):load_catalog(target)
+    def test_append_keeps_old_graph_and_remaps_all_edges(self):
+        from workflow_studio.workflow_library import append_workflow
+        graph=build("maya-fbx");before=graph.document()
+        merged=append_workflow(graph,graph,"maya")
+        self.assertEqual(len(merged.nodes),8);self.assertEqual(len(merged.edges),10)
+        self.assertEqual(merged.document()["nodes"][:4],before["nodes"])
+        self.assertEqual(graph.document(),before)
+        old={n.id for n in graph.nodes};new={n.id for n in merged.nodes}-old
+        self.assertTrue(all(e.source in new and e.target in new for e in merged.edges[5:]))
+        with self.assertRaises(ValueError):append_workflow(graph,build("blender-fbx"),"maya")
     def test_all_are_distinct_typed_dcc_graphs(self):
         self.assertEqual(len(available()),6)
         for host in ("maya","blender"):

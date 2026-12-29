@@ -64,3 +64,34 @@ class WorkflowLibrary:
             elif expected is not None:raise RuntimeError("工作流已在其他窗口移除")
             _replace(path,data)
             return SavedWorkflow(ident,graph,hashlib.sha256(data).hexdigest(),graph.name)
+
+
+def append_workflow(base,incoming,host=None):
+    """Copy a workflow into the draft as an independent connected subgraph.
+    No source snapshot is edited and no cross-branch links are invented.
+    """
+    import uuid,copy
+    base=GraphWorkflow.parse(base.document());incoming=GraphWorkflow.parse(incoming.document())
+    if host:require_host(base,host);require_host(incoming,host)
+    raw=base.document();addition=incoming.document()
+    manifests={}
+    for item in raw["composites"]+addition["composites"]:
+        key=(item["module_id"],item["version"])
+        if key in manifests and manifests[key]["sha256"]!=item["sha256"]:raise ValueError("同一模块版本内容冲突，未追加工作流")
+        manifests[key]=item
+    raw["composites"]=list(manifests.values())
+    ids={n["id"] for n in raw["nodes"]}
+    mapping={}
+    left=min((n["x"] for n in addition["nodes"]),default=0)
+    top=min((n["y"] for n in addition["nodes"]),default=0)
+    dx=max((n["x"] for n in raw["nodes"]),default=-340)+340-left
+    dy=min((n["y"] for n in raw["nodes"]),default=0)-top
+    for node in addition["nodes"]:
+        new="g_"+uuid.uuid4().hex
+        while new in ids:new="g_"+uuid.uuid4().hex
+        ids.add(new);mapping[node["id"]]=new
+        raw["nodes"].append(dict(node,id=new,x=node["x"]+dx,y=node["y"]+dy))
+    for edge in addition["edges"]:
+        raw["edges"].append(dict(edge,source=mapping[edge["source"]],target=mapping[edge["target"]]))
+    if not base.nodes:raw["name"]=incoming.name
+    return GraphWorkflow.parse(raw)

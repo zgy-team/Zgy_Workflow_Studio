@@ -1,54 +1,70 @@
-"""Built-in read-only workflow starters. Each load creates a new editable graph."""
+"""Validated, versioned data-only builtin workflow assets."""
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
+import re,copy
+from .catalog import digest
 from .graph import GraphWorkflow
-from .model import Registry,ModuleInstance
+from .host_context import require_host
+from .module_paths import read_bytes,decode_json
+
+BUILTIN_WORKFLOWS=Path(__file__).resolve().parent/"workflows"
+INDEX_SHA256="68689d45a291f2b047f758452df3e51eb97438994c7a01d215643f3e67ba1ff0"
 
 @dataclass(frozen=True)
 class Template:
-    id: str
-    host: str
-    name: str
-    description: str
-    format_id: str
-    selection: bool=False
+    id:str
+    host:str
+    name:str
+    description:str
+    format_id:str
+    selection:bool
+    version:str
+    nodes:int
+    edges:int
 
-TEMPLATES=(
-    Template("maya-fbx","maya","场景导出 FBX","完整已保存 Maya 场景 → 动画 FBX；保留源文件，独立后台执行。","fbx"),
-    Template("maya-camera","maya","镜头拍屏","使用指定相机和有限帧范围，后台 OGS 镜头预览 PNG ZIP，可选 MP4；不是交互式桌面拍屏。","camera-preview"),
-    Template("maya-abc","maya","精确模型导出 ABC","指定模型清单与时间范围，独立导出 Alembic。","abc",True),
-    Template("blender-fbx","blender","选中对象导出 FBX","指定 Blender 对象和帧范围，后台动画 FBX。","fbx",True),
-    Template("blender-camera","blender","镜头拍屏","指定相机与有限帧范围，后台 Workbench PNG ZIP，可选 MP4。","camera-preview"),
-    Template("blender-abc","blender","选中对象导出 ABC","指定 Blender 对象及时间范围，后台 Alembic。","abc",True),
-)
+def _read(path):
+    return decode_json(read_bytes(path,1024*1024))
+
+def load_catalog(root=BUILTIN_WORKFLOWS):
+    root=Path(root);index=_read(root/"index.json")
+    if not isinstance(index,dict) or set(index)!={"schema","entries"} or index["schema"]!=1 or digest(index)!=INDEX_SHA256:
+        raise ValueError("内置工作流目录摘要不匹配")
+    result={}
+    for entry in index["entries"]:
+        ident=entry["id"];host=entry["dcc"];version=entry["version"]
+        if host not in ("maya","blender") or not re.fullmatch(r"[a-z][a-z0-9-]{1,63}",ident) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",version) or ident in result:
+            raise ValueError("内置工作流身份不合法")
+        folder=root/host/ident/version
+        manifest=_read(folder/"manifest.json");raw=_read(folder/"workflow.json")
+        if digest(manifest)!=entry["manifest_sha256"] or digest(raw)!=manifest["graph_sha256"] or (manifest["id"],manifest["dcc"],manifest["version"])!=(ident,host,version):
+            raise ValueError("内置工作流摘要或身份不匹配")
+        graph=require_host(GraphWorkflow.parse(raw),host)
+        if graph.name!=manifest["name"] or not graph.nodes or graph.composites:raise ValueError("内置工作流结构无效")
+        # Source, target list and output path are caller-owned, not published.
+        for node in graph.nodes:
+            params=node.instance.params
+            if any(params.get(k) for k in ("source","directory","targets","camera","ffmpeg")):raise ValueError("内置工作流不能包含本机路径或对象")
+        spec=Template(ident,host,manifest["name"],manifest["description"],manifest["format"],manifest["selection"],version,len(graph.nodes),len(graph.edges))
+        result[ident]=(spec,graph.document())
+    return result
+
+@lru_cache(maxsize=1)
+def _catalog():
+    return load_catalog()
 
 def available(host=None):
-    return tuple(t for t in TEMPLATES if host is None or t.host==host)
+    return tuple(spec for spec,_ in _catalog().values() if host is None or spec.host==host)
 
 def build(template_id,context=None):
-    t=next((t for t in TEMPLATES if t.id==template_id),None)
-    if t is None:raise ValueError("未知内置示例")
-    context=context or {};reg=Registry();nodes=[];edges=[]
-    def node(ident,ref,params,x,y):
-        spec=reg.get(ref)
-        params=dict(spec.defaults(),**params)
-        n=reg.normalize(ModuleInstance(ident,ref,params));nodes.append(dict(n.document(),x=x,y=y))
-    def link(a,out,b,inp):edges.append(dict(source=a,output=out,target=b,input=inp))
-    host="builtin."+t.host+"."
-    scene=context.get("source","")
-    node("source",host+"scene.source@1.0.0",dict(host=t.host,source=scene),0,0)
-    node("output","builtin.context.output@1.0.0",dict(directory=context.get("directory","")),310,0)
-    node("frames",host+"context.frames@1.0.0",dict(frames=context.get("frames")),310,160)
-    link("source","scene","output","scene");link("source","scene","frames","scene")
-    if t.selection:
-        node("selection",host+"context.selection@1.0.0",dict(targets=context.get("targets",[])),310,320)
-        link("source","scene","selection","scene")
-    is_capture=t.format_id=="camera-preview"
-    node("result",host+("capture." if is_capture else "export.")+t.format_id+"@1.0.0",
-         dict(camera=context.get("camera","")) if is_capture else {},630,80)
-    link("source","scene","result","scene");link("output","destination","result","destination");link("frames","timeline","result","timeline")
-    if t.selection:link("selection","selection","result","selection")
-    return GraphWorkflow.parse(dict(schema=2,name=t.name,nodes=nodes,edges=edges,composites=[]))
+    if template_id not in _catalog():raise ValueError("未知内置工作流")
+    _,raw=_catalog()[template_id];raw=copy.deepcopy(raw);context=context or {}
+    # Bind only known optional runtime parameters on the copied graph.
+    allowed={"source":("source",),"output":("directory",),"frames":("frames",),"selection":("targets",),"result":("camera",)}
+    for node in raw["nodes"]:
+        for key in allowed.get(node["id"],()):
+            if key in node["params"] and key in context:node["params"][key]=copy.deepcopy(context[key])
+    return GraphWorkflow.parse(raw)
 
 def current_maya_context(template_id,cmds=None):
     """Bind only a saved, unmodified source. Never save, change, or execute Maya."""

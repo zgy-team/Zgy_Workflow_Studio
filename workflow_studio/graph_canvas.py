@@ -32,7 +32,7 @@ class PortItem(w.QGraphicsEllipseItem):
         metrics=g.QFontMetrics(font)
         self.text.setText(metrics.elidedText(title,c.Qt.ElideRight,102))
         self.text.setPos(node.rect().width()-15-self.text.boundingRect().width() if output else 15,58+index*25-self.text.boundingRect().height()/2)
-        self.text.setAcceptedMouseButtons(c.Qt.NoButton)
+        self.text.setAcceptedMouseButtons(c.Qt.NoButton);self.text.setCacheMode(w.QGraphicsItem.DeviceCoordinateCache)
         self.setToolTip(("输出" if output else "输入")+" · "+title+" / "+port.name+" ("+port.artifact+")")
         # Gestures belong to GraphView (QMouseEvent), not transient Python
         # QGraphicsSceneMouseEvent wrappers dispatched by scene items.
@@ -73,16 +73,17 @@ class NodeItem(w.QGraphicsRectItem):
         self.setPen(g.QPen(g.QColor("#617486"),1.2))
         self.setFlag(w.QGraphicsItem.ItemIsMovable,True);self.setFlag(w.QGraphicsItem.ItemIsSelectable,True)
         self.setFlag(w.QGraphicsItem.ItemSendsGeometryChanges,True)
+        self.setCacheMode(w.QGraphicsItem.DeviceCoordinateCache)
         self.title=w.QGraphicsSimpleTextItem(self);font=self.title.font();font.setPointSizeF(11);font.setBold(True);self.title.setFont(font)
         self.title.setText(g.QFontMetrics(font).elidedText(spec.label,c.Qt.ElideRight,self.WIDTH-34));self.title.setPos(15,10)
-        self.title.setAcceptedMouseButtons(c.Qt.NoButton)
+        self.title.setAcceptedMouseButtons(c.Qt.NoButton);self.title.setCacheMode(w.QGraphicsItem.DeviceCoordinateCache)
         scope=dcc_label+(" · 模块" if isinstance(spec,Composite) else " · 命令")
         self.badge=w.QGraphicsSimpleTextItem(scope,self);font=self.badge.font();font.setPointSizeF(8.5);self.badge.setFont(font)
-        self.badge.setPos(15,height-24);self.badge.setAcceptedMouseButtons(c.Qt.NoButton)
+        self.badge.setPos(15,height-24);self.badge.setAcceptedMouseButtons(c.Qt.NoButton);self.badge.setCacheMode(w.QGraphicsItem.DeviceCoordinateCache)
         self.setToolTip(spec.label+"\n"+scope)
         self.in_label=w.QGraphicsSimpleTextItem("输入" if ins else "",self);self.out_label=w.QGraphicsSimpleTextItem("输出" if outs else "",self)
         for item in (self.in_label,self.out_label):
-            font=item.font();font.setPointSizeF(8);item.setFont(font);item.setAcceptedMouseButtons(c.Qt.NoButton)
+            font=item.font();font.setPointSizeF(8);item.setFont(font);item.setAcceptedMouseButtons(c.Qt.NoButton);item.setCacheMode(w.QGraphicsItem.DeviceCoordinateCache)
         self.in_label.setPos(15,34);self.out_label.setPos(self.WIDTH-15-self.out_label.boundingRect().width(),34)
         for i,port in enumerate(ins):self.ins[port.name]=PortItem(self,port,False,i,sum(p.artifact==port.artifact for p in ins)>1)
         for i,port in enumerate(outs):self.outs[port.name]=PortItem(self,port,True,i,sum(p.artifact==port.artifact for p in outs)>1)
@@ -150,7 +151,7 @@ class GraphScene(w.QGraphicsScene):
     QGraphicsPathItem which can be invalidated by a native event or rebuild.
     """
     def __init__(self,window):
-        super().__init__(window);self.window=window;self.items_by_id={};self.wires=[]
+        super().__init__(window);self.window=window;self.items_by_id={};self.wires=[];self._adjacent={}
         self.pending=None;self._preview_path=None;self._rebuilding=False
         self._target=None;self._hover=None;self._blocked=set();self._occupied=set()
         self.setSceneRect(-5000,-5000,10000,10000)
@@ -193,7 +194,7 @@ class GraphScene(w.QGraphicsScene):
     def clear(self):
         # Invalidate bookkeeping before Qt destroys the owned items. No
         # selection/move callback can subsequently access an old wrapper.
-        self.cancel_wire();self.items_by_id={};self.wires=[]
+        self.cancel_wire();self.items_by_id={};self.wires=[];self._adjacent={}
         super().clear()
     def rebuild(self):
         self._rebuilding=True
@@ -221,7 +222,7 @@ class GraphScene(w.QGraphicsScene):
         if self._port(ident,name,port.output) is not port:return None
         return ident,name
     def update_wires(self):
-        old=self.wires;self.wires=[]
+        old=self.wires;self.wires=[];self._adjacent={}
         for item in old:
             if self._live_item(item):self.removeItem(item)
         for node in self.items_by_id.values():
@@ -234,15 +235,15 @@ class GraphScene(w.QGraphicsScene):
             src.connected=dst.connected=True;src.update();dst.update()
             item=WireItem(wire_path(src.scenePos(),dst.scenePos()),src.color,raw)
             self.addItem(item);self.wires.append(item)
+            for ident in (raw["source"],raw["target"]):self._adjacent.setdefault(ident,[]).append(item)
         if hasattr(self.window,"update_canvas_info"):self.window.update_canvas_info()
     def moved(self,ident,pos):
         if self._rebuilding:return
         if ident in self.window.nodes:
             self.window.nodes[ident]["x"]=pos.x();self.window.nodes[ident]["y"]=pos.y()
-            for item in self.wires:
+            for item in self._adjacent.get(ident,()):
                 if not self._live_item(item):continue
                 edge=item.data(0)
-                if ident not in (edge["source"],edge["target"]):continue
                 src=self._port(edge["source"],edge["output"],True)
                 dst=self._port(edge["target"],edge["input"],False)
                 if src is not None and dst is not None:item.setPath(wire_path(src.scenePos(),dst.scenePos()))
@@ -323,8 +324,9 @@ class GraphView(w.QGraphicsView):
         super().__init__(scene);self.setAcceptDrops(True);self.setRenderHint(g.QPainter.Antialiasing);self.setFrameShape(w.QFrame.NoFrame)
         self.setDragMode(w.QGraphicsView.RubberBandDrag);self.setTransformationAnchor(w.QGraphicsView.AnchorUnderMouse)
         self.setMouseTracking(True);self.viewport().setMouseTracking(True)
+        self.setCacheMode(w.QGraphicsView.CacheBackground)
         self.setHorizontalScrollBarPolicy(c.Qt.ScrollBarAlwaysOff);self.setVerticalScrollBarPolicy(c.Qt.ScrollBarAlwaysOff)
-        self._pan=None;self._wire_source=None
+        self._pan=None;self._wire_source=None;self._node_drag=False
         self.centerOn(350,200)
 
     @staticmethod
@@ -334,7 +336,14 @@ class GraphView(w.QGraphicsView):
         if not self.viewport().rect().contains(pos):return None
         return self.scene().port_at(self.mapToScene(pos),min(15,5/max(.15,self.transform().m11())))
 
+    def _end_node_drag(self):
+        if self._node_drag:
+            self._node_drag=False
+            scene=self.scene()
+            if scene is not None and _qt_valid(scene):scene.window.end_canvas_drag()
+
     def _cancel_gesture(self):
+        self._end_node_drag()
         self._pan=None;self._wire_source=None;self.viewport().unsetCursor()
         scene=self.scene()
         if scene is not None and _qt_valid(scene):scene.cancel_wire()
@@ -366,6 +375,11 @@ class GraphView(w.QGraphicsView):
                     if scene.pending is not None:self._wire_source=port;self.viewport().setCursor(c.Qt.CrossCursor)
                 event.accept();return
         if scene.pending is not None:self._cancel_gesture()
+        if event.button()==c.Qt.LeftButton:
+            item=self.itemAt(pos)
+            while item is not None and not isinstance(item,NodeItem):item=item.parentItem()
+            if item is not None:
+                self._node_drag=True;scene.window.begin_canvas_drag();scene.set_hover(None)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self,event):
@@ -377,7 +391,7 @@ class GraphView(w.QGraphicsView):
             event.accept();return
         if self._wire_source is not None:
             scene.move_wire(self.mapToScene(pos),self._target_at(pos));event.accept();return
-        scene.set_hover(self._target_at(pos))
+        if not self._node_drag and not (event.buttons()&c.Qt.LeftButton):scene.set_hover(self._target_at(pos))
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self,event):
@@ -394,6 +408,7 @@ class GraphView(w.QGraphicsView):
             else:scene.cancel_wire()
             self.viewport().unsetCursor();event.accept();return
         super().mouseReleaseEvent(event)
+        if event.button()==c.Qt.LeftButton:self._end_node_drag()
 
     def leaveEvent(self,event):
         if self._wire_source is None:self.scene().set_hover(None)
