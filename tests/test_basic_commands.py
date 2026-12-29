@@ -13,7 +13,7 @@ class BasicCommands(unittest.TestCase):
             self.assertFalse(registry.visible("builtin."+host+".inspect.scene@1.0.0"))
         self.assertTrue(registry.enabled("builtin.maya.export.selection-fbx@1.0.0"))
         with tempfile.TemporaryDirectory() as td:
-            d=Path(td);src=d/"scene.ma";src.touch()
+            d=Path(td).resolve();src=d/"scene.ma";src.touch()
             job=dict(schema=1,host="maya",source=str(src),output_dir=td,name="shot",formats=["selection-fbx"],targets=["|body"],frames=None,options={})
             self.assertEqual(preflight(job).outputs,(d/"shot.fbx",))
             for edit in (dict(targets=[]),dict(formats=["selection-fbx","fbx"]),dict(options={"hair_target":"body"})):
@@ -23,7 +23,7 @@ class BasicCommands(unittest.TestCase):
 
     def test_typed_graph_report(self):
         with tempfile.TemporaryDirectory() as td:
-            d=Path(td);src=d/"scene.ma";src.touch()
+            d=Path(td).resolve();src=d/"scene.ma";src.touch()
             raw={"schema":2,"name":"Scene report","nodes":[
                 dict(id="scene",ref="builtin.maya.scene.source@1.0.0",params={"host":"maya","source":str(src)},x=0,y=0),
                 dict(id="out",ref="builtin.context.output@1.0.0",params={"directory":td,"name":"shot"},x=310,y=0),
