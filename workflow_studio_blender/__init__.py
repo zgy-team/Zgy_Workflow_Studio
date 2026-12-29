@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Native Blender sidebar companion; no PySide in Blender."""
-bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(2,1,0),
+bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(2,2,0),
          "blender":(4,0,0),"location":"View3D > Sidebar > Zgy Workflow",
          "description":"Preflight and run trusted local workflows in isolated host processes","category":"Pipeline"}
 
@@ -11,8 +11,12 @@ import importlib
 import threading
 import queue
 import bpy
-from bpy.props import StringProperty
+from bpy.props import StringProperty,CollectionProperty,IntProperty
 _RUN=None
+_BATCH=None
+_BATCH_STATUS="Batch queue ready"
+_BATCH_ROWS=[]
+_BATCH_ETA="ETA: learning"
 _ROOT=None
 _PREVIEW=""
 _STATUS="Ready"
@@ -85,7 +89,7 @@ class ZGWS_OT_preflight(bpy.types.Operator):
     bl_idname="zgws.preflight";bl_label="Preflight"
     def execute(self,context):
         global _PREVIEW,_STATUS
-        if _RUN and _RUN.busy:return {"CANCELLED"}
+        if (_RUN and _RUN.busy) or (_BATCH and _BATCH.busy):return {"CANCELLED"}
         try:
             native,wf=_wf(context)
             from workflow_studio.compiler import compile_workflow
@@ -102,7 +106,7 @@ class ZGWS_OT_run(bpy.types.Operator):
     bl_idname="zgws.run";bl_label="Run saved workflow"
     def execute(self,context):
         global _RUN,_STATUS
-        if _RUN and _RUN.busy:return {"CANCELLED"}
+        if (_RUN and _RUN.busy) or (_BATCH and _BATCH.busy):return {"CANCELLED"}
         try:
             native,wf=_wf(context)
             run=native.NativeWorkflowRun()
@@ -120,6 +124,103 @@ class ZGWS_OT_cancel(bpy.types.Operator):
         if _RUN and _RUN.busy:_RUN.cancel();return {"FINISHED"}
         return {"CANCELLED"}
 
+
+def _batch(context):
+    global _BATCH
+    settings=_settings(context)
+    native=_core(settings.core_root if hasattr(settings,"core_root") else context.window_manager.zgws_root)
+    if _BATCH is None:
+        from workflow_studio.batch.store import QueueStore
+        from workflow_studio.batch.runner import BatchRunner
+        _BATCH=BatchRunner(QueueStore(native.ROOT/"config"/"workflow_studio",host="blender"))
+    return _BATCH
+
+def _batch_refresh():
+    global _BATCH_ROWS,_BATCH_STATUS,_BATCH_ETA
+    if _BATCH:
+        try:
+            _BATCH_ROWS=_BATCH.store.rows()
+            _BATCH_STATUS=_BATCH.state+": "+_BATCH.message
+            from workflow_studio.batch.runner import estimate
+            timing=estimate(_BATCH_ROWS,_BATCH.current["id"] if _BATCH.current else None,_BATCH.elapsed,history_rows=_BATCH.store.timing_history())
+            _BATCH_ETA="ETA: learning" if timing["seconds"] is None else f"ETA: {int(timing['seconds'])} s"
+        except (OSError,ValueError,RuntimeError) as exc:_BATCH_STATUS="Storage error: "+str(exc)
+    _redraw()
+
+def _batch_tick():
+    if _BATCH and _BATCH.busy:
+        _BATCH.poll()
+        _batch_refresh()
+        if _BATCH.busy:return .3
+    return None
+
+def _add_batch(context,paths=None):
+    runner=_batch(context);native,wf=_wf(context)
+    if paths is None:ids=runner.store.add_workflow(wf)
+    else:ids,_=runner.store.add_scenes(wf,paths)
+    _batch_refresh()
+    return ids
+
+class ZGWS_OT_batch_add(bpy.types.Operator):
+    bl_idname="zgws.batch_add";bl_label="Add saved workflow to batch"
+    def execute(self,context):
+        try:_add_batch(context);return {"FINISHED"}
+        except (ValueError,OSError,RuntimeError,ImportError) as exc:self.report({"ERROR"},str(exc));return {"CANCELLED"}
+
+class ZGWS_OT_batch_files(bpy.types.Operator):
+    bl_idname="zgws.batch_files";bl_label="Add Blend scenes from workflow template"
+    directory:StringProperty(subtype="DIR_PATH")
+    files:CollectionProperty(type=bpy.types.OperatorFileListElement)
+    filter_glob:StringProperty(default="*.blend",options={"HIDDEN"})
+    def invoke(self,context,event):
+        context.window_manager.fileselect_add(self);return {"RUNNING_MODAL"}
+    def execute(self,context):
+        try:
+            paths=[Path(self.directory)/row.name for row in self.files]
+            _add_batch(context,paths);return {"FINISHED"}
+        except (ValueError,OSError,RuntimeError,ImportError) as exc:self.report({"ERROR"},str(exc));return {"CANCELLED"}
+
+class ZGWS_OT_batch_refresh(bpy.types.Operator):
+    bl_idname="zgws.batch_refresh";bl_label="Refresh batch queue"
+    def execute(self,context):
+        try:_batch(context);_batch_refresh();return {"FINISHED"}
+        except (ValueError,OSError,RuntimeError,ImportError) as exc:self.report({"ERROR"},str(exc));return {"CANCELLED"}
+
+class ZGWS_OT_batch_run(bpy.types.Operator):
+    bl_idname="zgws.batch_run";bl_label="Start / Resume batch"
+    def execute(self,context):
+        if _RUN and _RUN.busy:return {"CANCELLED"}
+        try:
+            runner=_batch(context);runner.start({"blender":bpy.app.binary_path});_batch_refresh()
+            if not bpy.app.timers.is_registered(_batch_tick):bpy.app.timers.register(_batch_tick,first_interval=.0,persistent=True)
+            return {"FINISHED"}
+        except (ValueError,OSError,RuntimeError,ImportError) as exc:self.report({"ERROR"},str(exc));return {"CANCELLED"}
+
+class ZGWS_OT_batch_pause(bpy.types.Operator):
+    bl_idname="zgws.batch_pause";bl_label="Pause after current"
+    def execute(self,context):
+        if _BATCH and _BATCH.busy:_BATCH.pause();return {"FINISHED"}
+        return {"CANCELLED"}
+
+class ZGWS_OT_batch_cancel(bpy.types.Operator):
+    bl_idname="zgws.batch_cancel";bl_label="Cancel current batch task"
+    def execute(self,context):
+        if _BATCH and _BATCH.busy:_BATCH.cancel();return {"FINISHED"}
+        return {"CANCELLED"}
+
+class ZGWS_OT_batch_remove(bpy.types.Operator):
+    bl_idname="zgws.batch_remove";bl_label="Remove inactive job ID"
+    def execute(self,context):
+        try:_batch(context).store.remove(context.window_manager.zgws_batch_task);_batch_refresh();return {"FINISHED"}
+        except (ValueError,OSError,RuntimeError,ImportError) as exc:self.report({"ERROR"},str(exc));return {"CANCELLED"}
+
+class ZGWS_OT_batch_archive(bpy.types.Operator):
+    bl_idname="zgws.batch_archive";bl_label="Archive uncertain task (keep files)"
+    def invoke(self,context,event):return context.window_manager.invoke_confirm(self,event)
+    def execute(self,context):
+        if _BATCH and _BATCH.busy:return {"CANCELLED"}
+        try:_batch(context).store.archive_unknown(context.window_manager.zgws_batch_task);_batch_refresh();return {"FINISHED"}
+        except (ValueError,OSError,RuntimeError,ImportError) as exc:self.report({"ERROR"},str(exc));return {"CANCELLED"}
 
 def _catalog_tick():
     global _CATALOG_BUSY,_CATALOG_STATUS,_CATALOG_ROWS
@@ -177,7 +278,7 @@ class ZGWS_PT_panel(bpy.types.Panel):
         layout.label(text="Saved workflow / isolated background hosts")
         if context.preferences.addons.get(_PACKAGE) is None:layout.prop(wm,"zgws_root")
         else:layout.prop(_settings(context),"core_root")
-        controls=layout.column();controls.enabled=not (_RUN and _RUN.busy)
+        controls=layout.column();controls.enabled=not ((_RUN and _RUN.busy) or (_BATCH and _BATCH.busy))
         controls.prop(_settings(context),"zgws_workflow")
         controls.operator("zgws.preflight");controls.operator("zgws.run")
         layout.operator("zgws.cancel")
@@ -188,6 +289,21 @@ class ZGWS_PT_panel(bpy.types.Panel):
             layout.label(text=f"{done}/{len(_RUN.ledger['nodes'])} steps")
             layout.label(text="Ledger: "+str(_RUN.run_path)[:100])
             op=layout.operator("wm.path_open",text="Open run folder");op.filepath=str(_RUN.run_path.parent)
+        batch=layout.box();batch.label(text="Persistent batch queue")
+        batch.operator("zgws.batch_refresh")
+        add=batch.row();add.operator("zgws.batch_add");add.operator("zgws.batch_files")
+        runs=batch.column();runs.enabled=not (_RUN and _RUN.busy)
+        runs.operator("zgws.batch_run")
+        batch.operator("zgws.batch_pause");batch.operator("zgws.batch_cancel")
+        if _BATCH:
+            done=sum(r["state"]=="succeeded" for r in _BATCH_ROWS)
+            batch.label(text=f"Verified {done}/{len(_BATCH_ROWS)}")
+            for r in _BATCH_ROWS[-8:]:batch.label(text=f"#{r['id']} {Path(r['draft']['source']).name[:20]} · {r['state']}")
+            e=_BATCH.progress
+            if e.get("total"):batch.label(text=f"{e.get('stage','')}: {e.get('done',0)}/{e['total']}")
+            batch.label(text=_BATCH_ETA)
+        batch.label(text=_BATCH_STATUS[:100]);batch.prop(wm,"zgws_batch_task")
+        batch.operator("zgws.batch_remove");batch.operator("zgws.batch_archive")
         box=layout.box();box.label(text="Module Center - Blender / Common")
         controls=box.column();controls.enabled=not _CATALOG_BUSY and not (_RUN and _RUN.busy)
         controls.operator("zgws.catalog")
@@ -197,20 +313,26 @@ class ZGWS_PT_panel(bpy.types.Panel):
         layout.label(text="Compose/edit workflows in standalone Studio")
 
 
-_CLASSES=(ZGWS_Preferences,ZGWS_OT_preflight,ZGWS_OT_run,ZGWS_OT_cancel,ZGWS_OT_catalog,ZGWS_OT_install_module,ZGWS_PT_panel)
+_CLASSES=(ZGWS_Preferences,ZGWS_OT_preflight,ZGWS_OT_run,ZGWS_OT_cancel,
+          ZGWS_OT_batch_add,ZGWS_OT_batch_files,ZGWS_OT_batch_refresh,ZGWS_OT_batch_run,ZGWS_OT_batch_pause,
+          ZGWS_OT_batch_cancel,ZGWS_OT_batch_remove,ZGWS_OT_batch_archive,ZGWS_OT_catalog,ZGWS_OT_install_module,ZGWS_PT_panel)
 def register():
     for typ in _CLASSES:bpy.utils.register_class(typ)
     bpy.types.WindowManager.zgws_root=StringProperty(name="Studio root",subtype="DIR_PATH",default=str(Path(__file__).resolve().parent.parent),options={"SKIP_SAVE"})
     bpy.types.WindowManager.zgws_module_ref=StringProperty(name="Exact module ref",options={"SKIP_SAVE"})
     bpy.types.WindowManager.zgws_workflow=StringProperty(name="Workflow JSON",subtype="FILE_PATH",options={"SKIP_SAVE"})
+    bpy.types.WindowManager.zgws_batch_task=IntProperty(name="Batch job ID",min=0,options={"SKIP_SAVE"})
 
 
 def unregister():
-    global _RUN,_CATALOG,_CATALOG_BUSY,_CATALOG_RESULTS,_CATALOG_ROWS,_CATALOG_STATUS
+    global _RUN,_BATCH,_BATCH_ROWS,_BATCH_STATUS,_BATCH_ETA,_CATALOG,_CATALOG_BUSY,_CATALOG_RESULTS,_CATALOG_ROWS,_CATALOG_STATUS
     if _RUN and _RUN.busy:_RUN.shutdown()
+    if _BATCH and _BATCH.busy:_BATCH.shutdown()
+    if bpy.app.timers.is_registered(_batch_tick):bpy.app.timers.unregister(_batch_tick)
+    _BATCH=None;_BATCH_ROWS=[];_BATCH_STATUS="Batch queue ready";_BATCH_ETA="ETA: learning"
     if bpy.app.timers.is_registered(_tick):bpy.app.timers.unregister(_tick)
     if bpy.app.timers.is_registered(_catalog_tick):bpy.app.timers.unregister(_catalog_tick)
     _CATALOG=None;_CATALOG_BUSY=False;_CATALOG_ROWS=[];_CATALOG_STATUS="Module catalog not checked";_CATALOG_RESULTS=queue.Queue()
     _RUN=None
-    for key in ("zgws_root","zgws_workflow","zgws_module_ref"):delattr(bpy.types.WindowManager,key)
+    for key in ("zgws_root","zgws_workflow","zgws_module_ref","zgws_batch_task"):delattr(bpy.types.WindowManager,key)
     for typ in reversed(_CLASSES):bpy.utils.unregister_class(typ)

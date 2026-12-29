@@ -180,7 +180,7 @@ class GraphWindow(w.QWidget):
         outer=w.QVBoxLayout(self);top=w.QHBoxLayout();outer.addLayout(top)
         top.addWidget(label("Workflow Graph","title"))
         self.name=w.QLineEdit("新建节点流程");top.addWidget(self.name,1)
-        for title,callback in (("打开 / 迁移",self.open_dialog),("保存图",self.save_dialog),("刷新模块",self.refresh_library),("适应画布",self.fit),("UI Kit",self.open_kit_manager)):
+        for title,callback in (("打开 / 迁移",self.open_dialog),("保存图",self.save_dialog),("刷新模块",self.refresh_library),("适应画布",self.fit),("UI Kit",self.open_kit_manager),("批量队列",self.open_batch)):
             top.addWidget(button(title,callback))
         self.split=w.QSplitter();outer.addWidget(self.split,1)
         left=GlassCard("模块库");self.split.addWidget(left)
@@ -267,6 +267,11 @@ class GraphWindow(w.QWidget):
     def refresh_library(self):
         if self.process.busy:return
         try:self.modules=self.library.load();self.refresh_shelf()
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    def open_batch(self):
+        try:
+            from .batch.qt_window import open_queue
+            return open_queue(self)
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
     def open_kit_manager(self):
         if self.process.busy:return
@@ -604,6 +609,8 @@ class GraphWindow(w.QWidget):
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
     def run(self):
         try:
+            from .batch.qt_window import busy
+            if busy(self.config,self.host_filter):raise RuntimeError("批量队列正在执行；请先暂停")
             graph=self.document()
             if self.host_filter:require_host(graph,self.host_filter)
             self.process.start(graph,{k:v.text() for k,v in self.executables.items()})
@@ -613,6 +620,8 @@ class GraphWindow(w.QWidget):
         self.split.setEnabled(not busy);self.name.setEnabled(not busy);self.preview_button.setEnabled(not busy);self.run_button.setEnabled(not busy);self.cancel_button.setEnabled(busy)
         for field in self.executables.values():field.setEnabled(not busy)
     def closeEvent(self,event):
+        from .batch.qt_window import busy
+        if busy(self.config,self.host_filter):self.error("请暂停批量队列后再关闭画布");event.ignore();return
         if self.process.busy or self._catalog_worker is not None:self.error("Finish active run/catalog check first");event.ignore();return
         self.save_timer.stop()
         if not self.save_workspace() and w.QMessageBox.question(self,"Workspace not saved","Close without saving graph draft?",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:event.ignore();return

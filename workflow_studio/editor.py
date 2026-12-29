@@ -86,6 +86,7 @@ class StudioWindow(w.QWidget):
         for b in (self.open_button,self.save_button):top.addWidget(b)
         self.open_button.clicked.connect(self.open_dialog);self.save_button.clicked.connect(self.save_dialog)
         self.graph_button=button("节点画布");top.addWidget(self.graph_button);self.graph_button.clicked.connect(self.open_graph)
+        self.batch_button=button("批量队列");top.addWidget(self.batch_button);self.batch_button.clicked.connect(self.open_batch)
         self.split=w.QSplitter(c.Qt.Horizontal);outer.addWidget(self.split,1)
         left=GlassCard("模块库");self.split.addWidget(left)
         self.dcc_filter=LiquidComboBox()
@@ -187,6 +188,11 @@ class StudioWindow(w.QWidget):
             merged[ref]=raw
         return Registry(list(merged.values()))
 
+    def open_batch(self):
+        try:
+            from .batch.qt_window import open_queue
+            return open_queue(self)
+        except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
     def open_kit_manager(self):
         if self.process.busy:return
         try:
@@ -461,6 +467,8 @@ class StudioWindow(w.QWidget):
 
     def run(self):
         try:
+            from .batch.qt_window import busy
+            if busy(self.config,self.host_filter):raise RuntimeError("批量队列正在执行；请先暂停")
             workflow=self.document()
             self._require_host_plan(compile_workflow(workflow))
             self.process.start(workflow,{key:v.text() for key,v in self.executables.items()})
@@ -477,6 +485,8 @@ class StudioWindow(w.QWidget):
         for widget in (self.open_button,self.save_button,self.graph_button,self.name,self.preview_button,self.run_button,self.theme_box,*self.executables.values()):widget.setEnabled(not busy)
         self.cancel_button.setEnabled(busy)
     def closeEvent(self,event):
+        from .batch.qt_window import busy
+        if busy(self.config,self.host_filter):self.error("请暂停批量队列后再关闭工作台");event.ignore();return
         graph=getattr(self,"_graph_window",None)
         if graph is not None and not graph.close():event.ignore();return
         if self.process.busy:

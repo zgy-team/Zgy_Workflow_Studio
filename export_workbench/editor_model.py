@@ -184,7 +184,7 @@ class RunRequest:
             self.temporary = None
 
 
-def prepare_run(draft, executable):
+def prepare_run(draft, executable, *, attempt=None):
     preview = preflight(draft)
     if preview.conflicts:
         raise FileExistsError("预检发现已有输出；必须更改名称或目录")
@@ -195,6 +195,12 @@ def prepare_run(draft, executable):
         profile = directory/"job.json"
         receipt = directory/"receipt.json"
         token = uuid.uuid4().hex
+        if attempt is not None:
+            attempt=Path(attempt)
+            from .durable import TOKEN
+            if not attempt.is_absolute() or not attempt.is_dir() or attempt.is_symlink() or not TOKEN.fullmatch(attempt.name):
+                raise ValidationError("Invalid durable attempt directory")
+            token=attempt.name;receipt=attempt/"receipt.json"
         write_draft(profile, draft)
         env = dict(PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8", PYTHONUTF8="1", PYTHONPATH=str(ROOT))
         if preview.job.host == "maya":
@@ -203,7 +209,9 @@ def prepare_run(draft, executable):
             env.update(BLENDER_USER_CONFIG=str(directory/"blender_config"),
                        BLENDER_USER_SCRIPTS=str(directory/"blender_scripts"),
                        BLENDER_USER_DATAFILES=str(directory/"blender_data"))
-        return RunRequest(program, arguments(preview.job.host, profile, token, receipt), directory,
+        argv=arguments(preview.job.host,profile,token,receipt)
+        if attempt is not None:argv += ["--durable-receipt","--started",str(attempt/"started.json")]
+        return RunRequest(program, argv, directory,
                           env, preview.outputs, receipt, token, temp)
     except BaseException:
         temp.cleanup()

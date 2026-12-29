@@ -87,19 +87,28 @@ def plan(job, adapters=None):
     return adapter, names
 
 
-def run(job, adapters=None):
+def run(job, adapters=None, *, durable_proofs=None, batch_token=None):
     """Stage on the target filesystem. Never replace existing output files."""
     adapter, names = plan(job, adapters)
     outputs = [job.output_dir / name for name in names]
     if any(os.path.lexists(p) for p in outputs):
         raise FileExistsError("Planned output already exists; choose a new name")
-    with tempfile.TemporaryDirectory(prefix=".zgy-export-", dir=str(job.output_dir)) as td:
+    if batch_token is not None:
+        if durable_proofs is None:raise ValueError("Batch stage requires durable proof")
+        from .durable import stage_directory
+        staging=stage_directory(job.output_dir,batch_token)
+    else:staging=tempfile.TemporaryDirectory(prefix=".zgy-export-",dir=str(job.output_dir))
+    with staging as td:
         stage = Path(td)
         adapter.export(job, stage)
         for name in names:
             path = stage / name
             if path.is_symlink() or not path.is_file() or path.stat().st_size <= 0:
                 raise RuntimeError("Export did not produce a complete file: " + name)
+        proofs=None
+        if durable_proofs is not None:
+            from .durable import hash_staged
+            proofs=hash_staged(stage,names,outputs)
         published = []
         try:
             for name, dst in zip(names, outputs):
@@ -120,4 +129,5 @@ def run(job, adapters=None):
                 except OSError:
                     pass
             raise
+        if proofs is not None:durable_proofs.extend(proofs)
     return tuple(outputs)

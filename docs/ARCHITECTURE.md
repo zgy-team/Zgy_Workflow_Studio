@@ -17,6 +17,7 @@ Zgy_Workflow_Studio/
 │   ├── graph_composite.py          # 类型端口、子图封装和展开
 │   ├── compiler.py, graph_compiler.py  # typed branch-local contexts; reference transform
 │   ├── process.py, native_run.py   # 工作流顺序调度与实际回执
+│   ├── batch/                     # 独立持久队列、编排、Qt 窗口；复用可信后台任务
 │   ├── modules/                   # 信任索引及按 DCC/ID/版本独立的声明
 │   ├── module_paths.py, storage.py, graph_storage.py
 │   ├── editor.py, graph_editor.py  # 顺序与节点工作台

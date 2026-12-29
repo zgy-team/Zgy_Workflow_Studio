@@ -19,6 +19,8 @@ def main(argv=None):
     execute.add_argument("job")
     execute.add_argument("--run-id")
     execute.add_argument("--receipt")
+    execute.add_argument("--durable-receipt",action="store_true")
+    execute.add_argument("--started")
     args = parser.parse_args(argv)
     if args.command == "capabilities":
         print(json.dumps(capabilities(args.host), ensure_ascii=False, indent=2))
@@ -32,16 +34,24 @@ def main(argv=None):
         parser.error("--run-id and --receipt must be supplied together")
     if args.receipt:
         validate_request(args.run_id, args.receipt)
+    if args.durable_receipt!=bool(args.started) or (args.durable_receipt and not args.receipt):
+        parser.error("Durable receipt requires run id, receipt and start marker")
+    proofs=[] if args.durable_receipt else None
+    if args.durable_receipt:
+        from export_workbench import durable
+        durable.write_started(args.run_id,args.receipt,args.started)
     if job.host == "maya":
         import maya.standalone
         maya.standalone.initialize(name="python")
         try:
-            paths = run(job)
+            paths = run(job,durable_proofs=proofs,batch_token=args.run_id if args.durable_receipt else None)
+            if args.durable_receipt:durable.write_receipt(args.run_id,args.receipt,proofs)
         finally:
             maya.standalone.uninitialize()
     else:
-        paths = run(job)
-    if args.receipt:
+        paths = run(job,durable_proofs=proofs,batch_token=args.run_id if args.durable_receipt else None)
+        if args.durable_receipt:durable.write_receipt(args.run_id,args.receipt,proofs)
+    if args.receipt and not args.durable_receipt:
         write_receipt(args.run_id, args.receipt, paths)
     print(json.dumps({"outputs": [str(p) for p in paths]}, ensure_ascii=False))
 
