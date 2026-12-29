@@ -1,12 +1,12 @@
-# Typed workflow graph (v1.12.0)
+# 图形化工作流
 
-The free-node canvas is an additive editor, not a replacement for the original
-workflow or the original Maya exporter. Start `python launch_workflow_studio.py`
-or choose **节点画布** from the existing Studio. The latter creates a migrated
-copy of the current ordered workflow when no saved graph draft exists. When a
-graph draft already exists it restores that draft instead. Explicit **打开 /
-迁移** opens a schema-1 workflow and creates a separate graph snapshot; the
-original JSON is not changed.
+以 `python launch_workflow_studio.py` 或 Maya 工具架进入同一个工作台。
+
+1. **模块封装**：将基础命令拖入模块内部画布，连接类型匹配的端口；选择要封装的命令（未选择时封装整个草稿），点击「封装为模块」。模块按 DCC 安装到本地模块库，实例参数保留在草稿，模板不包含私人路径。通过左侧「模块管理 → 打开组合模块内部」可以编辑图式组合，再保存新版本。
+2. **工作流编排**：左侧区分基础命令和已封装模块。拖入模块、连接输入输出端口，选择区域也可直接封装为模块。自动排列按拓扑层级调整位置，不改变连接和参数。点击「保存工作流」创建本地可运行快照；同名更新须确认，避免覆盖他人的修改。
+3. **快速运行**：选择已保存工作流，预检、立即执行、停止或加入批量队列。未保存的画布编辑不会影响这份运行快照。运行使用原有严格预检、DCC 子进程与回执，不重复执行或覆盖输出。
+
+顺序格式仍可通过「工具 → 打开顺序草稿」或「导入」迁移成独立节点快照；原文件不变。模块草稿、流程草稿以及运行快照分别保存在本地 config 下。当前并非所有规划命令都已实现；不可用命令不能拖入执行。
 
 ## Editing
 

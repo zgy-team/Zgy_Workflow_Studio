@@ -3,7 +3,7 @@
 ## Standalone
 Run `python launch_workflow_studio.py` in an environment with PySide2 or
 PySide6. This entry owns the event loop and permits explicit Maya and Blender
-tasks. The default graph and ordered editor share one top-level window and theme; mode switching preserves separate drafts. Select a trusted host executable; no automatically launched projects.
+tasks. The single window offers graph authoring, module workshop and quick-run. Ordered drafts remain available under Tools; switching does not overwrite drafts or saved workflow snapshots. Select a trusted host executable; no automatically launched projects.
 
 ## Maya
 From Maya's Python Script Editor, after adding the extracted Studio root to

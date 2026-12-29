@@ -2,6 +2,7 @@
 import math,json,copy
 from pathlib import Path
 from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
+from .compact_status import CompactStatusLabel
 from zgy_ui.widgets import GlassCard,label,button
 from zgy_ui.theme import apply_theme,theme_for
 from zgy_ui.liquid import LiquidComboBox
@@ -20,16 +21,18 @@ from .runtime.task_profile import host_specs
 
 COLORS={"Scene":"#78b7dd","Selection":"#b8cc89","FrameRange":"#e4be73","OutputLocation":"#be9fdf","GeometryCache":"#7ec9bd","FBX":"#dc9387","CSV":"#a7c3ec","FileSet":"#c7c7c7","Video":"#d6c5ff","Report":"#edc7a2"}
 
+ARTIFACT_LABELS={"Scene":"场景","Selection":"选择集","FrameRange":"帧范围","OutputLocation":"输出位置","GeometryCache":"几何缓存","FBX":"FBX","CSV":"CSV","FileSet":"文件集","Video":"视频","Report":"报告"}
+
 class PortItem(w.QGraphicsEllipseItem):
-    def __init__(self,node,port,output,index):
+    def __init__(self,node,port,output,index,duplicate=False):
         super().__init__(-6,-6,12,12,node)
         self.node=node;self.port=port;self.output=output
         self.setBrush(g.QColor(COLORS.get(port.artifact,"#ffffff")));self.setPen(g.QPen(g.QColor("#1c2430"),1.5))
         self.setPos(220 if output else 0,42+index*25);self.setZValue(5)
-        txt=w.QGraphicsSimpleTextItem(port.name+" · "+port.artifact,node)
+        txt=w.QGraphicsSimpleTextItem(ARTIFACT_LABELS.get(port.artifact,port.artifact)+(" · "+port.name if duplicate else ""),node)
         txt.setBrush(g.QColor("#d9e1ea"))
         txt.setPos(210-txt.boundingRect().width() if output else 12,32+index*25)
-        self.setToolTip(port.name+" / "+port.artifact)
+        self.setToolTip(ARTIFACT_LABELS.get(port.artifact,port.artifact)+" · "+port.name+" / "+port.artifact)
         self.setAcceptedMouseButtons(c.Qt.LeftButton)
     def mousePressEvent(self,event):
         scene=self.scene()
@@ -49,7 +52,13 @@ class PortItem(w.QGraphicsEllipseItem):
 
 class NodeItem(w.QGraphicsRectItem):
     def __init__(self,scene,node,spec,dcc_label):
-        ins,outs=ports(spec);height=64+25*(len(ins)+len(outs))
+        ins,outs=ports(spec)
+        # Visual order only: matching artifact ports align across module nodes.
+        # Persisted port names and edge identities never change.
+        priority=tuple(ARTIFACT_LABELS)
+        def key(port):return (priority.index(port.artifact) if port.artifact in priority else len(priority),port.name)
+        ins=sorted(ins,key=key);outs=sorted(outs,key=key)
+        height=64+25*(len(ins)+len(outs))
         super().__init__(0,0,220,height)
         self.ident=node.id;self.canvas=scene;self.ins={};self.outs={}
         # Material is painted locally; no screenshot capture or image effects.
@@ -59,10 +68,10 @@ class NodeItem(w.QGraphicsRectItem):
         self.setFlag(w.QGraphicsItem.ItemSendsGeometryChanges,True)
         title=w.QGraphicsSimpleTextItem(spec.label,self);title.setBrush(g.QColor("#f3f5f7"));title.setPos(14,7)
         font=title.font();font.setBold(True);title.setFont(font)
-        scope=dcc_label
+        scope=dcc_label+(" · 模块" if isinstance(spec,Composite) else " · 命令")
         badge=w.QGraphicsSimpleTextItem(scope,self);badge.setBrush(self.accent);badge.setPos(14,height-19)
-        for i,port in enumerate(ins):self.ins[port.name]=PortItem(self,port,False,i)
-        for i,port in enumerate(outs):self.outs[port.name]=PortItem(self,port,True,len(ins)+i)
+        for i,port in enumerate(ins):self.ins[port.name]=PortItem(self,port,False,i,sum(p.artifact==port.artifact for p in ins)>1)
+        for i,port in enumerate(outs):self.outs[port.name]=PortItem(self,port,True,len(ins)+i,sum(p.artifact==port.artifact for p in outs)>1)
         self.setPos(node.x,node.y)
     def paint(self,painter,option,widget=None):
         painter.save()
@@ -169,67 +178,89 @@ class GraphView(w.QGraphicsView):
         else:super().wheelEvent(event)
 
 class GraphWindow(w.QWidget):
-    def __init__(self,config_directory=None,parent=None,host_filter=None,embedded=False):
+    workflowSaved=c.Signal(str)
+    moduleSaved=c.Signal(str)
+    def __init__(self,config_directory=None,parent=None,host_filter=None,embedded=False,workspace_mode="workflow"):
         super().__init__(parent)
         self.embedded_view=bool(embedded)
+        if workspace_mode not in ("workflow","module"):raise ValueError("Invalid workspace mode")
+        self.workspace_mode=workspace_mode
         self.config=Path(config_directory) if config_directory else ROOT/"config"/"workflow_studio"
         self.host_filter=host_filter;self.library=ModuleLibrary(self.config)
         self.modules=self.library.load();self.embedded=[];self.nodes={};self.edges=[];self.current=None;self.pending=False
         self._catalog_worker=None;self.path=None;self._loading=True;self.restored=False;self.last_document=None
-        self.store=GraphStore(self.config/"graph"/(host_filter or "standalone"))
-        self.setWindowTitle("Zgy Workflow Studio · Graph");self.resize(1300,800)
+        self.store=GraphStore(self.config/("module_drafts" if workspace_mode=="module" else "graph")/(host_filter or "standalone"))
+        from .workflow_library import WorkflowLibrary
+        self.saved_workflows=WorkflowLibrary(self.config,host_filter)
+        self.setWindowTitle("Zgy Workflow Studio · "+("模块封装" if workspace_mode=="module" else "工作流编排"))
+        if not embedded:self.resize(1180,760)
         outer=w.QVBoxLayout(self);outer.setContentsMargins(0 if embedded else 9,0 if embedded else 8,0 if embedded else 9,0 if embedded else 8);outer.setSpacing(5)
         top=w.QHBoxLayout();outer.addLayout(top);top.setSpacing(5)
         if not embedded:top.addWidget(label("节点画布","heading"))
-        self.name=w.QLineEdit("新建节点流程");top.addWidget(self.name,1)
-        for title,callback in (("打开 / 迁移",self.open_dialog),("保存",self.save_dialog),("适应画布",self.fit)):
-            top.addWidget(button(title,callback))
+        self.name=w.QLineEdit("新建模块" if workspace_mode=="module" else "新建工作流");top.addWidget(self.name,1)
+        self.name.setPlaceholderText("模块名称" if workspace_mode=="module" else "工作流名称")
+        self.save_button=button("封装为模块" if workspace_mode=="module" else "保存工作流",self.compose_dialog if workspace_mode=="module" else self.save_to_library,"primary")
+        top.addWidget(self.save_button)
+        top.addWidget(button("导入",self.open_dialog))
         more=w.QToolButton();more.setText("更多");more.setPopupMode(w.QToolButton.InstantPopup)
         menu=w.QMenu(more)
-        for title,callback in (("刷新模块",self.refresh_library),("UI Kit 更新",self.open_kit_manager)):
+        for title,callback in (("新建空白",self.new_draft),("导出 JSON",self.save_dialog),("刷新模块",self.refresh_library),("UI Kit 更新",self.open_kit_manager)):
             menu.addAction(title,callback)
         if not embedded:menu.addAction("批量队列",self.open_batch)
         more.setMenu(menu);top.addWidget(more)
         self.split=w.QSplitter();outer.addWidget(self.split,1)
-        left=GlassCard("模块库");self.split.addWidget(left)
+        left=GlassCard("命令与模块库");self.split.addWidget(left)
         self.scope=LiquidComboBox()
         for title,value in (("全部 DCC","all"),("Maya","maya"),("Blender","blender"),("通用","common")):self.scope.addItem(title,value)
         if host_filter:self.scope.setCurrentIndex(self.scope.findData(host_filter));self.scope.setEnabled(False)
         left.content.addWidget(self.scope)
         self.search=w.QLineEdit();self.search.setPlaceholderText("搜索模块名称");left.content.addWidget(self.search)
         self.shelf=ModuleGallery();left.content.addWidget(self.shelf,1)
-        share_row=w.QHBoxLayout();left.content.addLayout(share_row)
-        share_row.addWidget(button("官方目录",self.open_graph_catalog))
-        share_row.addWidget(button("链接安装",self.import_share_dialog))
-        publish_row=w.QHBoxLayout();left.content.addLayout(publish_row)
-        publish_row.addWidget(button("复制链接",self.copy_share_dialog))
-        publish_row.addWidget(button("发布准备",self.prepare_publish_dialog))
+        if embedded:self.shelf.set_grouping("kind",module_first=workspace_mode=="workflow")
+        manager=w.QToolButton();manager.setText("模块管理");manager.setPopupMode(w.QToolButton.InstantPopup)
+        manager.setSizePolicy(w.QSizePolicy.Expanding,w.QSizePolicy.Fixed)
+        registry_menu=w.QMenu(manager)
+        for title,callback in (("浏览官方目录",self.open_graph_catalog),("链接安装",self.import_share_dialog),("复制分享链接",self.copy_share_dialog),("发布准备",self.prepare_publish_dialog)):
+            registry_menu.addAction(title,callback)
+        if workspace_mode=="module":registry_menu.addAction("打开组合模块内部",self.edit_installed_module)
+        manager.setMenu(registry_menu);left.content.addWidget(manager)
         self.scope.currentIndexChanged.connect(lambda *_:self.refresh_shelf());self.search.textChanged.connect(lambda *_:self.refresh_shelf())
         self.shelf.itemDoubleClicked.connect(lambda item:self.add_module(item.data(c.Qt.UserRole),self.view.mapToScene(self.view.viewport().rect().center())))
-        mid=GlassCard("节点画布");self.split.addWidget(mid)
-        self.scene=GraphScene(self);self.view=GraphView(self.scene);mid.content.addWidget(self.view,1)
-        row=w.QHBoxLayout();mid.content.addLayout(row)
-        for text,callback in (("删除所选",self.delete_selected),("取消连线",self.scene.cancel_wire),("封装子图",self.compose_dialog),("更新版本",self.upgrade_dialog)):
-            row.addWidget(button(text,callback))
-        right=GlassCard("节点属性");self.split.addWidget(right)
+        mid=GlassCard("模块内部画布" if workspace_mode=="module" else "工作流画布");self.split.addWidget(mid)
+        self.scene=GraphScene(self);self.view=GraphView(self.scene)
+        row=w.QHBoxLayout();mid.content.addLayout(row);row.setSpacing(4)
+        if workspace_mode=="workflow":row.addWidget(button("封装选中",self.compose_dialog))
+        row.addWidget(button("自动排列",self.auto_layout));row.addWidget(button("适应视图",self.fit))
+        row.addStretch(1)
+        tools=w.QToolButton();tools.setText("编辑");tools.setPopupMode(w.QToolButton.InstantPopup)
+        tools_menu=w.QMenu(tools)
+        for text,callback in (("删除所选",self.delete_selected),("取消连线",self.scene.cancel_wire),("更新模块版本",self.upgrade_dialog)):
+            tools_menu.addAction(text,callback)
+        tools.setMenu(tools_menu);row.addWidget(tools)
+        mid.content.addWidget(self.view,1)
+        right=GlassCard("属性检查器");self.split.addWidget(right)
         self.form_scroll=w.QScrollArea();self.form_scroll.setWidgetResizable(True);self.form_body=w.QWidget();self.form=w.QFormLayout(self.form_body);self.form.setFormAlignment(c.Qt.AlignTop|c.Qt.AlignLeft);self.form.setVerticalSpacing(6);self.form.setContentsMargins(3,3,3,3);self.form.setRowWrapPolicy(w.QFormLayout.WrapLongRows);self.form_scroll.setWidget(self.form_body);right.content.addWidget(self.form_scroll,2)
         self.advanced_toggle=button("高级 JSON",lambda:None);self.advanced_toggle.setCheckable(True);right.content.addWidget(self.advanced_toggle)
         self.props=w.QPlainTextEdit();self.props.setPlaceholderText("选择节点；参数 JSON 可编辑");self.props.setMaximumHeight(140);right.content.addWidget(self.props);self.props.hide()
         self.advanced_toggle.toggled.connect(self.props.setVisible)
         self.props.textChanged.connect(self._dirty)
-        self.apply_button=button("应用节点参数",self.apply);right.content.addWidget(self.apply_button)
-        right.content.addWidget(button("放弃未应用参数",self.discard_pending))
+        property_actions=w.QHBoxLayout();right.content.addLayout(property_actions)
+        self.apply_button=button("应用",self.apply,"primary");property_actions.addWidget(self.apply_button)
+        self.discard_button=button("放弃",self.discard_pending);property_actions.addWidget(self.discard_button)
         self.split.setSizes([215,780,265]);self.scene.selectionChanged.connect(self.selection)
-        bottom=GlassCard("预检与执行");outer.addWidget(bottom)
+        bottom=GlassCard("模块状态" if workspace_mode=="module" else "调试与执行");outer.addWidget(bottom)
         row=w.QHBoxLayout();bottom.content.addLayout(row)
         self.executables={}
         for host in host_specs():
             if host_filter and host!=host_filter:continue
-            row.addWidget(label(host,"muted"));field=w.QLineEdit();field.setPlaceholderText(host+" executable");row.addWidget(field,1);self.executables[host]=field
+            host_label=label(host,"muted");row.addWidget(host_label);field=w.QLineEdit();field.setPlaceholderText(host+" executable");row.addWidget(field,1);self.executables[host]=field
+            if workspace_mode=="module":host_label.hide();field.hide()
         self.preview_button=button("预检",self.preview);self.run_button=button("执行流程",self.run,"primary");self.cancel_button=button("取消",self.cancel)
-        for b in (self.preview_button,self.run_button,self.cancel_button):row.addWidget(b)
+        for b in (self.preview_button,self.run_button,self.cancel_button):
+            row.addWidget(b)
+            if workspace_mode=="module":b.hide()
         self.cancel_button.setEnabled(False)
-        self.status=label("就绪","muted");row.addWidget(self.status,1)
+        self.status=CompactStatusLabel("连接命令后点击封装为模块" if workspace_mode=="module" else "就绪");row.addWidget(self.status,1)
         self.log_toggle=button("日志",lambda:None);self.log_toggle.setCheckable(True);row.addWidget(self.log_toggle)
         self.log=w.QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumHeight(90);self.log.setMaximumBlockCount(800);bottom.content.addWidget(self.log);self.log.hide()
         self.log_toggle.toggled.connect(self.log.setVisible)
@@ -291,7 +322,10 @@ class GraphWindow(w.QWidget):
             return open_queue(self)
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
     def open_kit_manager(self):
-        if self.process.busy:return
+        from .batch.qt_window import busy
+        active=getattr(self.window(),"_active_run",None)
+        if self.process.busy or (callable(active) and active() is not None) or busy(self.config,self.host_filter):
+            self.error("请先等待流程或批量队列结束，再更新 UI Kit");return
         try:
             from .kit_manager import KitManager
             dialog=KitManager(self.config,self)
@@ -370,7 +404,8 @@ class GraphWindow(w.QWidget):
         if not self.host_filter:self.scope.setCurrentIndex(self.scope.findData("all"))
         self.refresh_shelf()
         spec=self.registry().get(ref)
-        self.shelf.set_category(getattr(spec,"category","组合"))
+        if self.embedded_view:self.shelf.set_kind("module" if isinstance(spec,Composite) else "atomic")
+        self.shelf.set_category("all" if self.embedded_view else getattr(spec,"category","组合"))
         for row in range(self.shelf.count()):
             if self.shelf.item(row).data(c.Qt.UserRole)==ref:self.shelf.setCurrentRow(row);break
     def open_graph_catalog(self):
@@ -434,6 +469,7 @@ class GraphWindow(w.QWidget):
         from .graph_composite import compose_graph
         if self.pending or self.process.busy:raise ValueError("Apply parameters or finish run first")
         selected={i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)}
+        if self.workspace_mode=="module" and not selected:selected=set(self.nodes)
         manifest,graph=compose_graph(self.document(),selected,name,module_id,version)
         if self.host_filter:require_host(graph,self.host_filter)
         # Verify immutable library merge before changing the live canvas.
@@ -443,17 +479,36 @@ class GraphWindow(w.QWidget):
             if ref in merged and merged[ref]["sha256"]!=raw["sha256"]:raise ValueError("Immutable version exists")
             merged[ref]=raw
         library=list(merged.values());self.library.save(library);self.modules=library
-        self.load_value(graph);self.last_document=None;self.reveal_module(manifest["module_id"]+"@"+manifest["version"]);self.queue_save()
-        self.status.setText("Graph module saved; private parameters remain only in instance")
+        if self.workspace_mode!="module":self.load_value(graph);self.last_document=None
+        else:self._editing_module_id=manifest["module_id"]
+        ref=manifest["module_id"]+"@"+manifest["version"]
+        self.reveal_module(ref);self.queue_save();self.moduleSaved.emit(ref)
+        self.status.setText("模块已保存，数据留在本地；可在工作流画布拖入使用。")
         return manifest
+    def edit_installed_module(self):
+        try:
+            item=self.shelf.currentItem()
+            if item is None:raise ValueError("请先选择一个已封装模块")
+            ref=item.data(c.Qt.UserRole);reg=self.registry();spec=reg.get(ref)
+            if not isinstance(spec,Composite) or not spec.graph:raise ValueError("请选择图式组合模块")
+            if not self._may_replace_draft():return
+            nodes=[dict(step.document(),x=0,y=0) for step in spec.steps]
+            draft=GraphWorkflow.parse(dict(schema=2,name=spec.label,nodes=nodes,edges=spec.raw["edges"],composites=reg.manifests_for(spec.steps)))
+            if self.host_filter:require_host(draft,self.host_filter)
+            self.load_value(draft);self.auto_layout();self._editing_module_id=spec.raw["module_id"]
+            self.status.setText("模块内部已打开；重新封装时可保存为新版本。")
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+
     def compose_dialog(self):
         if self.pending or self.process.busy:return
         try:
-            name,ok=w.QInputDialog.getText(self,"封装图式模块","模块名称")
+            name,ok=w.QInputDialog.getText(self,"封装图式模块","模块名称",w.QLineEdit.Normal,self.name.text() if self.workspace_mode=="module" else "")
             if not ok:return
             existing={raw["module_id"]:raw for raw in self.modules if raw["schema"]==2}
             choices=["创建独立模块"]+[raw["name"]+" · "+ident for ident,raw in existing.items()]
-            choice,ok=w.QInputDialog.getItem(self,"模块版本","选择新模块或现有模块的新版本",choices,0,False)
+            previous=getattr(self,"_editing_module_id",None)
+            preferred=next((i for i,x in enumerate(choices) if previous and x.endswith(previous)),0)
+            choice,ok=w.QInputDialog.getItem(self,"模块版本","选择新模块或现有模块的新版本",choices,preferred,False)
             if not ok:return
             module_id=None;version="1.0.0"
             if choice!=choices[0]:
@@ -486,6 +541,7 @@ class GraphWindow(w.QWidget):
         self.pending=False;self.rebuild_form()
     def rebuild_form(self):
         while self.form.rowCount():self.form.removeRow(0)
+        self.apply_button.setEnabled(bool(self.current));self.discard_button.setEnabled(bool(self.current))
         if not self.current:
             self.form.addRow(label("选择画布中的节点以编辑参数","muted"));return
         raw=self.nodes[self.current];spec=self.registry().get(raw["ref"])
@@ -596,6 +652,52 @@ class GraphWindow(w.QWidget):
         self.current=None;self.name.setText(graph.name);self.scene.rebuild();self.fit()
         self.last_document=graph.document()
         self.status.setText("已生成节点流程副本，原顺序流程未改动" if isinstance(value,Workflow) else "节点流程已加载");self.queue_save()
+    def _may_replace_draft(self):
+        if self.process.busy or self.pending:
+            self.error("请先应用或放弃未保存的节点参数");return False
+        if self.nodes and self.document().document()!=self.last_document:
+            return w.QMessageBox.question(self,"当前草稿未保存","切换将替换当前画布草稿；已保存的工作流和模块不会改变。继续？",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)==w.QMessageBox.Yes
+        return True
+
+    def new_draft(self):
+        try:
+            if not self._may_replace_draft():return
+            self.load_value(GraphWorkflow.parse(dict(schema=2,name="新建模块" if self.workspace_mode=="module" else "新建工作流",nodes=[],edges=[],composites=[])))
+            self._editing_module_id=None
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+
+    def open_saved_snapshot(self,graph):
+        if not self._may_replace_draft():return False
+        self.load_value(graph);return True
+
+    def save_to_library(self):
+        if self.workspace_mode!="workflow" or self.process.busy:return
+        try:
+            graph=self.document();ident=self.saved_workflows.identity(graph.name)
+            try:old=self.saved_workflows.load(ident)
+            except FileNotFoundError:old=None
+            if old is not None and old.graph.document()==graph.document():entry=old
+            else:
+                if old is not None and w.QMessageBox.question(self,"更新已保存工作流","更新“"+graph.name+"”的本地运行快照？",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:return
+                entry=self.saved_workflows.save(graph,old.digest if old else None)
+            self.last_document=graph.document();self.status.setText("已保存到工作流库");self.workflowSaved.emit(entry.ident)
+            return entry
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+
+    def auto_layout(self):
+        if self.pending or self.process.busy:return
+        try:
+            graph=self.document();depth={n.id:0 for n in graph.nodes};rows={}
+            outgoing={}
+            for edge in graph.edges:outgoing.setdefault(edge.source,[]).append(edge.target)
+            for ident in graph.order():
+                x=depth[ident]*280;y=rows.get(depth[ident],0)
+                node=self.scene.items_by_id[ident];node.setPos(x,y)
+                rows[depth[ident]]=y+max(120,node.rect().height())+40
+                for target in outgoing.get(ident,[]):depth[target]=max(depth[target],depth[ident]+1)
+            self.fit();self.queue_save()
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+
     def open_dialog(self):
         if self.process.busy:return
         if self.pending:self.error("Apply or discard pending parameters first");return
@@ -630,9 +732,12 @@ class GraphWindow(w.QWidget):
             return plan
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
     def run(self):
+        if self.workspace_mode=="module":return
         try:
             from .batch.qt_window import busy
             if busy(self.config,self.host_filter):raise RuntimeError("批量队列正在执行；请先暂停")
+            active=getattr(self.window(),"_active_run",None)
+            if callable(active) and active() not in (None,self):raise RuntimeError("已有工作流正在执行")
             graph=self.document()
             if self.host_filter:require_host(graph,self.host_filter)
             self.process.start(graph,{k:v.text() for k,v in self.executables.items()})

@@ -25,6 +25,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_task_profile.py
       - run: python -m unittest discover -s tests -p test_runtime_layout.py
       - run: python -m unittest discover -s tests -p test_workflow.py
+      - run: python -m unittest discover -s tests -p test_workflow_library.py
       - run: python -m unittest discover -s tests -p test_module_registry.py
       - run: python tools/verify_builtin_catalog.py
       - run: python -m unittest discover -s tests -p test_module_standard.py
@@ -51,3 +52,5 @@ jobs:
       - run: python tests/reference_picker_qt_smoke.py
       - run: python tests/batch_qt_smoke.py
       - run: python tests/unified_window_smoke.py
+      - run: python tests/workflow_layers_smoke.py
+      - run: python tests/window_geometry_smoke.py

@@ -34,6 +34,7 @@ Zgy_Workflow_Studio/
 │   ├── qt_task_process.py          # Qt 子进程桥接（不进入纯 runtime）
 │   ├── module_paths.py, storage.py, graph_storage.py
 │   ├── editor.py, graph_editor.py, module_gallery.py
+│   ├── workflow_library.py, run_center.py, compact_status.py
 │   ├── registry.py, graph_catalog.py
 │   └── kit_bootstrap.py, kit_manager.py, resources/
 ├── workflow_studio_blender/        # Blender bpy 原生 Add-on
@@ -44,7 +45,9 @@ Zgy_Workflow_Studio/
 ├── docs/                           # 用户指南、模块标准与迁移记录
 └── config/workflow_studio/         # 本地配置，不进入 Git
     ├── module_library/             # DCC / 模块 / 版本 / manifest.json
-    ├── graph/                      # 草稿
+    ├── graph/                      # 工作流草稿
+    ├── module_drafts/              # 模块内部编辑草稿
+    ├── workflows/                  # 按 DCC 保存运行快照
     ├── batch_queue/                # 各宿主持久任务、日志、回执
     ├── runs/                       # 执行记录
     └── ui_kit_cache/               # UI Kit 独立更新
@@ -52,7 +55,7 @@ Zgy_Workflow_Studio/
 
 ## 单窗口编辑
 
-节点画布是默认入口；顺序流程作为同一窗口内的另一编排模式，共享主题与宿主边界。两个草稿分别保存，初次进入节点模式可从顺序草稿创建副本；来回切换不会覆盖已保存的另一草稿。日志和高级 JSON 按需展开。
+主窗口分为「工作流编排 / 模块封装 / 快速运行」三页，顺序草稿放入工具菜单仅作补充编排及迁移。工作流和模块内部草稿分别保存；本地已命名工作流以快照加入运行库，快速运行只读取已保存快照并走原有预检和执行器。隐藏页面不参与活动窗体的最小尺寸计算。
 
 ## 分层边界
 

@@ -57,9 +57,9 @@ def main():
         win.flow.dropEvent(event);APP.processEvents()
         assert event.isAccepted() and win.flow.count()==6
         fbx=win.flow.item(5).data(c.Qt.UserRole)
-        win.flow.setCurrentRow(5);win.move(-1)
+        win.flow.setCurrentRow(5);win.move_step(-1)
         assert win.ordered()[4].id==fbx
-        win.move(1);assert win.ordered()[5].id==fbx
+        win.move_step(1);assert win.ordered()[5].id==fbx
         win.add_module("builtin.capture.playblast@1.0.0",6);assert win.flow.count()==6
         wf=win.document();assert win.preview() is not None
         win.change_json(abc,"options","{")

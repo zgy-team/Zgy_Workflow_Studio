@@ -4,20 +4,22 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.2--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.3--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
 
 [获取开发源码](https://github.com/zgy-team/Zgy_Workflow_Studio/archive/refs/heads/main.zip) · [安装指南](docs/WORKFLOW_HOSTS.md) · [模块标准](docs/MODULE_STANDARD.md) · [更新日志](CHANGELOG.md)
 
-![节点画布实际界面](docs/graph-preview.png)
+![工作流编排](docs/graph-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.2-dev`，每次提交推送仅递增修订号；历史高版本记录仅为开发测试快照。
+[模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
+
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.3-dev`，每次提交推送仅递增修订号；历史高版本记录仅为开发测试快照。
 
 ## 核心功能
 
-- **统一工作台**：默认节点画布，通过顶部切换顺序流程；一个主窗口、统一主题，日志与高级 JSON 按需展开。
+- **三个清晰入口**：模块封装（命令 → 可复用模块）、工作流编排（模块 → 工作流）、快速运行（本地保存的工作流 → 执行）。一个主窗口、统一主题。
 
 - **可视化流程**：自由连接节点，设置参数，预检、执行并查看日志。子图可以封装为独立模块。
 - **跨 DCC**：Maya 与 Blender 使用独立模块和执行适配器；通用模块明确标记 Common。
@@ -45,7 +47,7 @@
    - **独立运行**：Python 3.8+，安装兼容的 PySide2 或 PySide6，运行 `python launch_workflow_studio.py`。
    - **Maya**：将 `install_workflow_studio.py` 拖入 Maya，安装工具架快捷入口。无需复制整个项目到 Maya 用户目录。
    - **Blender**：使用 `python tools/build_blender_addon.py Zgy_Workflow_Studio_Blender_Addon.zip` 构建当前 Blender Add-on ZIP，安装后在插件偏好选择完整 Studio 的解压目录。在 3D View → N 侧栏 → Zgy Workflow 预检与执行已保存流程；图形编排在独立工作台完成。
-3. 打开「节点画布」。添加场景、精确选择、帧范围、输出路径及业务模块，连接端口后预检，再执行。
+3. 打开「工作流编排」。添加场景、精确选择、帧范围、输出路径及业务模块，连接端口后预检，再执行。
 
 [宿主安装与运行](docs/WORKFLOW_HOSTS.md) · [节点画布指南](docs/WORKFLOW_GRAPH.md) · [镜头预览](docs/CAMERA_PREVIEW.md) · [Maya 引用替换](docs/MAYA_REFERENCE_SWAP.md) · [批量队列指南](docs/BATCH_QUEUE.md)
 

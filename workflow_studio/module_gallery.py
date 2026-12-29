@@ -40,7 +40,7 @@ def item_for(registry,ref):
     raw=getattr(spec,"raw",None)
     subtitle=("v"+raw["version"]+" · "+("已审核" if raw["visibility"]=="public" else "本地")) if isinstance(raw,dict) else _short(ref)
     item.setData(META_ROLE,dict(title=spec.label,dcc=dcc,category=category,description=spec.description,
-                                subtitle=subtitle,glyph=_glyph(ref),tags=sorted(registry.dcc_tags(ref))))
+                                subtitle=subtitle,glyph=_glyph(ref),tags=sorted(registry.dcc_tags(ref)),kind="module" if isinstance(raw,dict) else "atomic"))
     item.setToolTip(ref+"\n"+spec.description+("\n许可："+raw.get("license","未声明（旧格式）") if isinstance(raw,dict) else ""))
     if not enabled:item.setFlags(item.flags()&~(c.Qt.ItemIsEnabled|c.Qt.ItemIsDragEnabled))
     return item
@@ -210,7 +210,7 @@ class ModuleGallery(w.QWidget):
         super().__init__(parent)
         self.setMinimumWidth(138)
         self._items=[];self._current=None;self._cards={}
-        self._columns=0;self._groups=[];self._category="all"
+        self._columns=0;self._groups=[];self._category="all";self._grouping="category";self._kind="all";self._module_first=False
         outer=w.QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(6)
         self.category_bar=w.QWidget();self.category_layout=w.QGridLayout(self.category_bar)
         self.category_layout.setContentsMargins(0,0,0,0);self.category_layout.setSpacing(3)
@@ -222,6 +222,12 @@ class ModuleGallery(w.QWidget):
             chip.clicked.connect(lambda _=False,key=category:self.set_category(key))
             self.category_buttons.addButton(chip);self._chips[category]=chip
         self._chips["all"].setChecked(True);outer.addWidget(self.category_bar)
+        self.kind_bar=w.QWidget();kind_layout=w.QHBoxLayout(self.kind_bar);kind_layout.setContentsMargins(0,0,0,0);kind_layout.setSpacing(3)
+        self._kind_group=w.QButtonGroup(self);self._kind_group.setExclusive(True);self._kind_chips={}
+        for key,title in (("all","全部"),("atomic","命令"),("module","模块")):
+            chip=CategoryChip(title);chip.clicked.connect(lambda _=False,k=key:self.set_kind(k))
+            self._kind_group.addButton(chip);kind_layout.addWidget(chip);self._kind_chips[key]=chip
+        self._kind_chips["all"].setChecked(True);outer.addWidget(self.kind_bar);self.kind_bar.hide()
         self.scroll=w.QScrollArea();self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(c.Qt.ScrollBarAlwaysOff);self.scroll.setFrameShape(w.QFrame.NoFrame)
         outer.addWidget(self.scroll,1)
@@ -271,6 +277,18 @@ class ModuleGallery(w.QWidget):
         if self._current and value!="all" and self._current.data(META_ROLE)["category"]!=value:self._select(None)
         self.rebuild();self.verticalScrollBar().setValue(0)
 
+    def set_grouping(self,grouping,module_first=False):
+        if grouping not in ("category","kind"):raise ValueError("Invalid module grouping")
+        self._grouping=grouping;self._module_first=module_first;self.category_bar.setVisible(grouping=="category");self.kind_bar.setVisible(grouping=="kind")
+        if grouping=="kind":self._category="all"
+        self.rebuild()
+
+    def set_kind(self,kind):
+        if kind not in self._kind_chips:raise ValueError("Invalid module kind")
+        self._kind=kind;self._kind_chips[kind].setChecked(True)
+        if self._current is not None and kind!="all" and self._current.data(META_ROLE)["kind"]!=kind:self._select(None)
+        self.rebuild();self.verticalScrollBar().setValue(0)
+
     def _column_count(self):
         # 2 or 3 tiles at comfortable widths; narrow panels degrade to cards,
         # not a dropdown, and never force horizontal scrolling.
@@ -288,11 +306,16 @@ class ModuleGallery(w.QWidget):
         groups=OrderedDict()
         for item in self._items:
             category=item.data(META_ROLE)["category"]
-            if self._category=="all" or self._category==category:groups.setdefault(category,[]).append(item)
+            if self._grouping=="kind":
+                kind=item.data(META_ROLE)["kind"]
+                if self._kind=="all" or self._kind==kind:groups.setdefault(kind,[]).append(item)
+            elif self._category=="all" or self._category==category:groups.setdefault(category,[]).append(item)
         self._groups=[]
-        for category in sorted(groups,key=lambda key:(ORDER.index(key) if key in ORDER else len(ORDER),key)):
+        order=(("module","atomic") if self._module_first else ("atomic","module")) if self._grouping=="kind" else ORDER
+        captions={"atomic":"基础命令","module":"已封装模块"} if self._grouping=="kind" else GROUPS
+        for category in sorted(groups,key=lambda key:(order.index(key) if key in order else len(order),key)):
             items=sorted(groups[category],key=lambda item:0 if item.flags()&c.Qt.ItemIsEnabled else 1);self._groups.append(category)
-            heading=w.QLabel("%s  ·  %d"%(GROUPS.get(category,category),len(items)));headfont=heading.font();headfont.setBold(True);headfont.setPixelSize(12);heading.setFont(headfont)
+            heading=w.QLabel("%s  ·  %d"%(captions.get(category,category),len(items)));headfont=heading.font();headfont.setBold(True);headfont.setPixelSize(12);heading.setFont(headfont)
             heading.setProperty("dqRole","muted");layout.addWidget(heading)
             grid=w.QGridLayout();grid.setHorizontalSpacing(7);grid.setVerticalSpacing(7);grid.setContentsMargins(0,0,0,0)
             for col in range(columns):grid.setColumnStretch(col,1)

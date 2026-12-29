@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import time
 from zgy_ui.qt import QtCore as c,QtGui as g,QtWidgets as w
+from workflow_studio.compact_status import CompactStatusLabel
 from zgy_ui.widgets import GlassCard,label,button
 from zgy_ui.theme import apply_theme,theme_for
 from workflow_studio.presentation import inherited_theme
@@ -60,8 +61,8 @@ class BatchQueueWindow(w.QDialog):
         self.add_current=button("加入当前流程",self.enqueue_current)
         self.add_files=button("批量场景…",self.choose_files)
         self.add_folder=button("文件夹",self.choose_folder)
-        self.move_up=button("上移组",lambda:self.move(-1))
-        self.move_down=button("下移组",lambda:self.move(1))
+        self.move_up=button("上移组",lambda:self.move_group(-1))
+        self.move_down=button("下移组",lambda:self.move_group(1))
         self.remove_button=button("移除未完成",self.remove)
         for b in (self.add_current,self.add_files,self.add_folder,self.move_up,self.move_down,self.remove_button):row.addWidget(b)
         self.table=w.QTableWidget(0,6);self.table.setHorizontalHeaderLabels(["场景 / 流程","DCC","模块","状态","耗时","说明"])
@@ -91,7 +92,7 @@ class BatchQueueWindow(w.QDialog):
         for b in (self.start_button,self.pause_button,self.cancel_button,self.archive_button,self.log_button,self.clear_button):row2.addWidget(b)
         self.log=w.QPlainTextEdit();self.log.setReadOnly(True);self.log.setMinimumHeight(48);self.log.setMaximumHeight(90);self.log.setMaximumBlockCount(650)
         outer.addWidget(self.log,1)
-        self.status=label("准备就绪","muted");self.status.setWordWrap(True);footer=w.QHBoxLayout();outer.addLayout(footer);footer.addWidget(self.status,1)
+        self.status=CompactStatusLabel("准备就绪");self.status.setWordWrap(True);footer=w.QHBoxLayout();outer.addLayout(footer);footer.addWidget(self.status,1)
         self.hide_button=button("关闭 / 隐藏",self.close);footer.addWidget(self.hide_button)
         self.timer=c.QTimer(self);self.timer.setInterval(200);self.timer.timeout.connect(self.tick);self.timer.start()
         apply_theme(self, inherited_theme(self.parentWidget()));self.style_table();self.refresh(True)
@@ -171,14 +172,16 @@ class BatchQueueWindow(w.QDialog):
     def start(self):
         def action():
             for win in w.QApplication.topLevelWidgets():
-                if getattr(win,"config",None)==self.owner.config and getattr(win,"host_filter",None)==self.owner.host_filter and getattr(getattr(win,"process",None),"busy",False):
+                active=getattr(win,"_active_run",None)
+                running=bool(active() is not None) if callable(active) else getattr(getattr(win,"process",None),"busy",False)
+                if getattr(win,"config",None)==self.owner.config and getattr(win,"host_filter",None)==self.owner.host_filter and running:
                     raise RuntimeError("请等待当前普通流程结束")
             self.runner.start(self.programs())
         return self.safe(action)
 
     def pause(self):self.runner.pause();self.refresh(True)
     def cancel(self):self.runner.cancel();self.refresh(True)
-    def move(self,delta):
+    def move_group(self,delta):
         ident=self.selected()
         if ident is not None:self.safe(lambda:self.store.move_group(ident,delta))
     def remove(self):
