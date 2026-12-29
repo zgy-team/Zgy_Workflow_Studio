@@ -1,0 +1,37 @@
+{
+  "entries": [
+    {
+      "author": "ZGY Team",
+      "dcc": "maya",
+      "description": "Bind a local scene, output directory, exact object names and frame range. Version 1.0 exports the verified format.",
+      "name": "Maya ABC Delivery",
+      "ref": "zgy.maya.abc-delivery@1.0.0",
+      "sha256": "302bcc362cee4ef5c32f69a6fe9d88ecba570ba00fb6e482a6a7732f97f2cdb4"
+    },
+    {
+      "author": "ZGY Team",
+      "dcc": "maya",
+      "description": "Bind a local scene, output directory, exact object names and frame range. Version 1.1 adds an archive alongside the verified format output.",
+      "name": "Maya ABC Delivery",
+      "ref": "zgy.maya.abc-delivery@1.1.0",
+      "sha256": "52b80a8bdc1c1fbff36c56b9248bb812808e3aa82fd49b2f60635ab4a89bb26c"
+    },
+    {
+      "author": "ZGY Team",
+      "dcc": "blender",
+      "description": "Bind a local scene, output directory, exact object names and frame range. Version 1.0 exports the verified format.",
+      "name": "Blender FBX Delivery",
+      "ref": "zgy.blender.fbx-delivery@1.0.0",
+      "sha256": "5f7e8f6be1d699f967263c634fc57b6dfa384390c68d2ef01d7ba6c4cd3994bf"
+    },
+    {
+      "author": "ZGY Team",
+      "dcc": "blender",
+      "description": "Bind a local scene, output directory, exact object names and frame range. Version 1.1 adds an archive alongside the verified format output.",
+      "name": "Blender FBX Delivery",
+      "ref": "zgy.blender.fbx-delivery@1.1.0",
+      "sha256": "e883af981b8abfef983b237dcab5bfcb91892834074615cb648e5523f1e52851"
+    }
+  ],
+  "schema": 1
+}

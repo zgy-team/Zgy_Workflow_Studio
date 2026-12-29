@@ -1,7 +1,10 @@
 """Workflow and module library storage; local private documents only."""
 from pathlib import Path
+from contextlib import contextmanager
+import json
+import stat
 import copy
-from export_workbench.model import ValidationError, read_document
+from export_workbench.model import ValidationError, read_document, _pairs
 from export_workbench.editor_model import _bytes, _replace, ROOT
 from .model import Registry, Workflow
 import hashlib
@@ -21,6 +24,50 @@ def save_workflow(path, document, replace=False):
     return path
 
 
+def _safe_path(path):
+    path=Path(path).absolute()
+    for part in (path,*path.parents):
+        try:info=part.lstat()
+        except FileNotFoundError:continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info,"st_file_attributes",0)&0x400:
+            raise ValidationError("Module cache cannot use symlinks or reparse points")
+    return path
+
+
+def _library_document(raw):
+    try:
+        doc=json.loads(raw.decode("utf-8-sig"),object_pairs_hook=_pairs,
+                       parse_constant=lambda _: (_ for _ in ()).throw(ValidationError("Invalid JSON constant")))
+    except (UnicodeError,ValueError,RecursionError) as exc:raise ValidationError("Invalid module library JSON") from exc
+    if (not isinstance(doc,dict) or set(doc)!={"schema","modules"} or
+        type(doc["schema"]) is not int or doc["schema"]!=1 or not isinstance(doc["modules"],list)):
+        raise ValidationError("Invalid module library schema")
+    return doc
+
+
+@contextmanager
+def _module_lock(directory):
+    directory=_safe_path(directory)
+    directory.mkdir(parents=True,exist_ok=True)
+    path=_safe_path(directory/".modules.lock")
+    with path.open("a+b") as f:
+        f.seek(0,os.SEEK_END)
+        if f.tell()==0:f.write(b"\0");f.flush()
+        f.seek(0)
+        if os.name=="nt":
+            import msvcrt
+            try:msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+            except OSError as exc:raise RuntimeError("Module library is being updated; retry after reloading") from exc
+            try:yield
+            finally:f.seek(0);msvcrt.locking(f.fileno(),msvcrt.LK_UNLCK,1)
+        else:
+            import fcntl
+            try:fcntl.flock(f.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except OSError as exc:raise RuntimeError("Module library is being updated; retry after reloading") from exc
+            try:yield
+            finally:fcntl.flock(f.fileno(),fcntl.LOCK_UN)
+
+
 class ModuleLibrary:
     def __init__(self,directory=None):
         self.directory=Path(directory) if directory is not None else ROOT/"config"/"workflow_studio"
@@ -29,8 +76,7 @@ class ModuleLibrary:
         self.loaded=False
 
     def _raw(self):
-        if self.path.is_symlink() or self.directory.is_symlink():
-            raise ValidationError("Module library cannot use symlinks")
+        _safe_path(self.path)
         try:
             with self.path.open("rb") as f:
                 raw=f.read(1024*1024+1)
@@ -46,11 +92,7 @@ class ModuleLibrary:
             self.signature=None
             self.loaded=True
             return []
-        document=read_document(self.path)
-        if (not isinstance(document,dict) or set(document)!={"schema","modules"} or
-                type(document["schema"]) is not int or document["schema"]!=1 or
-                not isinstance(document["modules"],list)):
-            raise ValidationError("Invalid module library schema")
+        document=_library_document(raw)
         registry=Registry(document["modules"])
         for ref in registry.composites:
             registry.enabled(ref)
@@ -62,21 +104,26 @@ class ModuleLibrary:
         if not self.loaded:raise RuntimeError("Load module library successfully before saving")
         registry=Registry(manifests)
         for ref in registry.composites:registry.enabled(ref)
-        # Existing immutable version cannot be replaced by a different digest.
-        raw=self._raw()
-        sig=hashlib.sha256(raw).digest() if raw is not None else None
-        if sig!=self.signature:
-            raise RuntimeError("Module library changed, reload before saving")
-        if raw is not None:
-            old=Registry(read_document(self.path)["modules"])
-            for ref, comp in old.composites.items():
-                if ref in registry.composites and registry.composites[ref].sha256!=comp.sha256:
-                    raise ValidationError("Immutable module version conflict")
-        data=_bytes(dict(schema=1,modules=manifests))
-        if data==raw:return
-        self.directory.mkdir(parents=True,exist_ok=True)
-        _replace(self.path,data)
-        self.signature=hashlib.sha256(data).digest()
+        # Serialize editor, CLI and online install writers in a dedicated
+        # directory; old version references remain usable after updates.
+        with _module_lock(self.directory):
+            raw=self._raw()
+            sig=hashlib.sha256(raw).digest() if raw is not None else None
+            if sig!=self.signature:
+                raise RuntimeError("Module library changed, reload before saving")
+            if raw is not None:
+                old=Registry(_library_document(raw)["modules"])
+                for ref, comp in old.composites.items():
+                    if ref not in registry.composites:
+                        raise ValidationError("Do not remove installed versions during an update")
+                    if registry.composites[ref].sha256!=comp.sha256:
+                        raise ValidationError("Immutable module version conflict")
+            data=_bytes(dict(schema=1,modules=manifests))
+            if len(data)>1024*1024:raise ValidationError("Module library exceeds 1 MiB")
+            if data==raw:return
+            _safe_path(self.path)
+            _replace(self.path,data)
+            self.signature=hashlib.sha256(data).digest()
 
 
 class WorkspaceStore:

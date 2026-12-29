@@ -6,7 +6,7 @@ import re
 import uuid
 from export_workbench.model import ValidationError, read_document
 from export_workbench.editor_model import host_specs
-from .catalog import MODULE_KINDS, ParameterSpec, ModuleSpec, builtins, digest
+from .catalog import MODULE_KINDS, ParameterSpec, ModuleSpec, builtins, digest, COMMON_IDS, legacy_spec
 
 MAX_STEPS=128
 MAX_DEPTH=8
@@ -170,6 +170,28 @@ class Registry:
         spec=self.get(ref)
         return ModuleInstance("n_"+uuid.uuid4().hex,ref,spec.defaults())
 
+    def dcc_tags(self,ref,stack=()):
+        """Display real host dependencies, not speculative portability."""
+        if ref in stack or len(stack)>MAX_DEPTH:
+            raise ValidationError("组合模块递归循环或深度超限")
+        spec=self.get(ref)
+        if isinstance(spec,ModuleSpec):
+            return {"common"} if spec.module_id in COMMON_IDS else set(spec.hosts)
+        result=set()
+        for step in spec.steps:result.update(self.dcc_tags(step.ref,stack+(ref,)))
+        if len(result)>1:result.discard("common")
+        return result or {"common"}
+
+    def dcc_label(self,ref):
+        tags=self.dcc_tags(ref)
+        label="通用" if tags=={"common"} else "Maya" if tags=={"maya"} else "Blender" if tags=={"blender"} else "多宿主"
+        if legacy_spec(self.get(ref)):
+            label+=" · 旧版"
+        return label
+
+    def visible(self,ref):
+        return not legacy_spec(self.get(ref))
+
     def normalize(self,instance):
         spec=self.get(instance.ref)
         params={p.key:p for p in spec.parameters}
@@ -180,6 +202,8 @@ class Registry:
         for key,value in values.items():
             if not _kind_valid(params[key].kind,value):
                 raise ValidationError("无效模块参数: "+params[key].label)
+        if isinstance(spec,ModuleSpec) and spec.executor=="context.scene" and values.get("host") not in spec.hosts:
+            raise ValidationError("场景模块与指定 DCC 不一致")
         return ModuleInstance(instance.id,instance.ref,values)
 
     def _validate_composite(self,comp):

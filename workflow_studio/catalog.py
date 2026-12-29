@@ -1,5 +1,5 @@
 """Trusted built-in modules and typed ports; no host SDK imports."""
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import copy
 import hashlib
 import json
@@ -64,6 +64,17 @@ class ModuleSpec:
         return {parameter.key:copy.deepcopy(parameter.default) for parameter in self.parameters}
 
 
+# These modules really do not call a DCC API. Keep their existing ID.
+COMMON_IDS={"builtin.context.output","builtin.media.transcode","builtin.files.organize","builtin.archive.zip"}
+
+
+def legacy_spec(spec):
+    """Old preview references remain resolvable but are not new shelf items."""
+    return (isinstance(spec,ModuleSpec) and spec.module_id.startswith("builtin.")
+            and not spec.module_id.startswith(("builtin.maya.","builtin.blender."))
+            and spec.module_id not in COMMON_IDS)
+
+
 def builtins():
     P=ParameterSpec;I=PortSpec;M=ModuleSpec
     caps=host_specs()
@@ -108,4 +119,14 @@ def builtins():
         M("builtin.files.organize",VERSION,"文件整理","规划：基于前序产物的受控命名与组织。","后处理",hosts,(I("artifacts","FileSet"),),(I("artifacts","FileSet"),),(),"files.worker",("artifact.read","artifact.write"),False),
         M("builtin.archive.zip",VERSION,"组合 ZIP","规划：打包已生成产物，不重复执行导出。","后处理",hosts,(I("artifacts","FileSet"),),(I("archive","FileSet"),),(),"archive.worker",("artifact.read","artifact.write"),False),
     ))
-    return {spec.ref:spec for spec in specs}
+    # Existing preview IDs/digests are left intact. New DCC-specific modules
+    # have their own stable identity, parameters and explicitly single host.
+    separate=[]
+    for original in specs:
+        if original.module_id in COMMON_IDS:continue
+        for host in original.hosts:
+            params=tuple(replace(param,default=host) if param.kind=="host" else param
+                         for param in original.parameters)
+            separate.append(replace(original,module_id="builtin."+host+"."+original.module_id[len("builtin."):],
+                                    hosts=(host,),parameters=params))
+    return {spec.ref:spec for spec in specs+separate}

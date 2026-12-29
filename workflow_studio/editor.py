@@ -65,15 +65,17 @@ class FlowList(w.QListWidget):
 
 
 class StudioWindow(w.QWidget):
-    def __init__(self,config_directory=None,parent=None):
+    def __init__(self,config_directory=None,parent=None,host_filter=None):
         super().__init__(parent)
+        if host_filter not in (None,"maya","blender"):raise ValueError("Unsupported host filter")
+        self.host_filter=host_filter
         self.config=Path(config_directory) if config_directory is not None else ROOT/"config"/"workflow_studio"
         self.library=ModuleLibrary(self.config)
         self.workspace=WorkspaceStore(self.config)
         self._restoring=True
         self.modules=[];self.embedded=[];self.steps={};self.errors={};self.raw_fields={}
         self.profile=None;self.current=None;self._building=False
-        self.setWindowTitle("Zgy Workflow Studio · Candidate")
+        self.setWindowTitle("Zgy Workflow Studio"+(" · "+host_filter.capitalize() if host_filter else ""))
         self.resize(1180,760);self.setMinimumSize(700,440)
         outer=w.QVBoxLayout(self);outer.setContentsMargins(12,12,12,12)
         top=w.QHBoxLayout();outer.addLayout(top)
@@ -84,6 +86,12 @@ class StudioWindow(w.QWidget):
         self.open_button.clicked.connect(self.open_dialog);self.save_button.clicked.connect(self.save_dialog)
         self.split=w.QSplitter(c.Qt.Horizontal);outer.addWidget(self.split,1)
         left=GlassCard("模块库");self.split.addWidget(left)
+        self.dcc_filter=LiquidComboBox()
+        for label_,value in (("全部 DCC","all"),("Maya 模块","maya"),("Blender 模块","blender"),("通用模块","common"),("组合模块","composite")):
+            self.dcc_filter.addItem(label_,value)
+        if host_filter:self.dcc_filter.setCurrentIndex(self.dcc_filter.findData(host_filter));self.dcc_filter.setEnabled(False)
+        left.content.addWidget(self.dcc_filter)
+        self.dcc_filter.currentIndexChanged.connect(lambda *_:self.refresh_shelf())
         self.shelf=ModuleShelf();left.content.addWidget(self.shelf,1)
         self.add_button=button("添加到流程");left.content.addWidget(self.add_button)
         self.add_button.clicked.connect(self.add_selected)
@@ -177,8 +185,15 @@ class StudioWindow(w.QWidget):
     def refresh_shelf(self):
         self.shelf.clear()
         reg=self.registry()
+        scope=self.dcc_filter.currentData()
         for ref,spec in reg.entries.items():
-            item=w.QListWidgetItem(spec.category+"  ·  "+spec.label)
+            if not reg.visible(ref):continue
+            tags=reg.dcc_tags(ref)
+            if self.host_filter and not tags<={self.host_filter,"common"}:continue
+            if scope in ("maya","blender") and scope not in tags and tags!={"common"}:continue
+            if scope=="common" and tags!={"common"}:continue
+            if scope=="composite" and ref not in reg.composites:continue
+            item=w.QListWidgetItem("["+reg.dcc_label(ref)+"] "+spec.category+"  ·  "+spec.label)
             item.setData(c.Qt.UserRole,ref);item.setToolTip(spec.description)
             if not reg.enabled(ref):
                 item.setText(item.text()+"  [规划]")
@@ -186,8 +201,8 @@ class StudioWindow(w.QWidget):
             self.shelf.addItem(item)
 
     def _insert(self,step,index):
-        spec=self.registry().get(step.ref)
-        item=w.QListWidgetItem(spec.label)
+        reg=self.registry();spec=reg.get(step.ref)
+        item=w.QListWidgetItem("["+reg.dcc_label(step.ref)+"] "+spec.label)
         item.setData(c.Qt.UserRole,step.id);item.setToolTip(step.ref)
         self.steps[step.id]=step
         self.flow.insertItem(index,item)
@@ -201,6 +216,9 @@ class StudioWindow(w.QWidget):
         if self.process.busy:return
         try:
             reg=self.registry()
+            tags=reg.dcc_tags(ref)
+            if self.host_filter and reg.visible(ref) and not tags<={self.host_filter,"common"}:
+                raise ValueError("该模块不属于当前DCC")
             if not reg.enabled(ref):raise ValueError("该模块尚未开放执行")
             item=self._insert(reg.instance(ref),max(0,min(index,self.flow.count())))
             self.flow.setCurrentItem(item);self._queue_save()
@@ -238,7 +256,9 @@ class StudioWindow(w.QWidget):
                 val=step.params[p.key]
                 if p.kind=="host":
                     field=LiquidComboBox()
-                    for host in host_specs():field.addItem(host.capitalize(),host)
+                    hosts=spec.hosts if isinstance(spec,ModuleSpec) and spec.executor=="context.scene" else tuple(host_specs())
+                    if self.host_filter:hosts=tuple(h for h in hosts if h==self.host_filter)
+                    for host in hosts:field.addItem(host.capitalize(),host)
                     field.setCurrentIndex(field.findData(val))
                     field.currentIndexChanged.connect(lambda _,f=field,i=ident,k=p.key:self.change(i,k,f.currentData()))
                 elif p.kind=="boolean":
@@ -357,14 +377,23 @@ class StudioWindow(w.QWidget):
     def preview(self):
         try:
             plan=compile_workflow(self.document())
+            self._require_host_plan(plan)
             self.log.clear()
             self._log("\n".join(a.type+"  "+str(a.path) for a in plan.outputs))
             self._status("preview","预检完成；"+("存在输出冲突" if plan.conflicts else "未发现输出冲突"))
             return plan
         except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc));return None
 
+    def _require_host_plan(self,plan):
+        if self.host_filter and any(node.draft["host"]!=self.host_filter for node in plan.tasks):
+            raise ValueError("当前 DCC 入口只允许运行 "+self.host_filter.capitalize()+" 工作流；跨DCC流程请用独立工作台")
+        return plan
+
     def run(self):
-        try:self.process.start(self.document(),{key:v.text() for key,v in self.executables.items()})
+        try:
+            workflow=self.document()
+            self._require_host_plan(compile_workflow(workflow))
+            self.process.start(workflow,{key:v.text() for key,v in self.executables.items()})
         except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
 
     def error(self,message):self._status("error",message)

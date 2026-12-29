@@ -1,0 +1,175 @@
+{
+  "author": "ZGY Team",
+  "bindings": [
+    {
+      "field": "source",
+      "parameter": "s1_source",
+      "step_id": "source"
+    },
+    {
+      "field": "directory",
+      "parameter": "s2_directory",
+      "step_id": "output"
+    },
+    {
+      "field": "name",
+      "parameter": "s2_name",
+      "step_id": "output"
+    },
+    {
+      "field": "targets",
+      "parameter": "s3_targets",
+      "step_id": "selection"
+    },
+    {
+      "field": "frames",
+      "parameter": "s4_frames",
+      "step_id": "frames"
+    },
+    {
+      "field": "name",
+      "parameter": "s5_name",
+      "step_id": "export"
+    },
+    {
+      "field": "options",
+      "parameter": "s5_options",
+      "step_id": "export"
+    }
+  ],
+  "capabilities": [
+    "artifact.write",
+    "host.process",
+    "scene.read",
+    "selection.read",
+    "timeline.read"
+  ],
+  "dependencies": [
+    {
+      "ref": "builtin.context.output@1.0.0",
+      "sha256": "d43a10a8e6d035bfb27d6e83cb4d939c84d87bde2177e67a9384c145692b1607"
+    },
+    {
+      "ref": "builtin.maya.context.frames@1.0.0",
+      "sha256": "2d9766bfacfa10e14eea4135d0ef3db7376d2407852f6a97f3121b93a1717985"
+    },
+    {
+      "ref": "builtin.maya.context.selection@1.0.0",
+      "sha256": "b2536e5e3e517039fad6daf81c1b04fddcefe5e86c3cab297142cc300dad290f"
+    },
+    {
+      "ref": "builtin.maya.export.abc@1.0.0",
+      "sha256": "95083ea9e68dbe81119ac97a349e29f0db5b46caaed459b9c6a58d96fba69650"
+    },
+    {
+      "ref": "builtin.maya.scene.source@1.0.0",
+      "sha256": "f38cf142ed296d906a22843ffe937c55a37a9b5c1fef2911499336385fe06404"
+    }
+  ],
+  "description": "Bind a local scene, output directory, exact object names and frame range. Version 1.1 adds an archive alongside the verified format output.",
+  "module_id": "zgy.maya.abc-delivery",
+  "name": "Maya ABC Delivery",
+  "parameters": [
+    {
+      "default": "",
+      "description": "",
+      "key": "s1_source",
+      "kind": "source",
+      "label": "打开源场景 / 源场景",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "s2_directory",
+      "kind": "directory",
+      "label": "输出位置 / 输出目录",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "s2_name",
+      "kind": "string",
+      "label": "输出位置 / 基名",
+      "parameterize": true
+    },
+    {
+      "default": [],
+      "description": "",
+      "key": "s3_targets",
+      "kind": "strings",
+      "label": "选取对象 / 对象名单",
+      "parameterize": true
+    },
+    {
+      "default": null,
+      "description": "",
+      "key": "s4_frames",
+      "kind": "frames",
+      "label": "时间范围 / 帧范围",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "留空使用上下文基名加模块后缀",
+      "key": "s5_name",
+      "kind": "string",
+      "label": "Alembic / ABC / 独立输出基名",
+      "parameterize": true
+    },
+    {
+      "default": {},
+      "description": "仅接受宿主能力声明的参数",
+      "key": "s5_options",
+      "kind": "options",
+      "label": "Alembic / ABC / 宿主参数",
+      "parameterize": true
+    }
+  ],
+  "schema": 1,
+  "sha256": "52b80a8bdc1c1fbff36c56b9248bb812808e3aa82fd49b2f60635ab4a89bb26c",
+  "steps": [
+    {
+      "id": "source",
+      "params": {
+        "host": "maya",
+        "source": ""
+      },
+      "ref": "builtin.maya.scene.source@1.0.0"
+    },
+    {
+      "id": "output",
+      "params": {
+        "directory": "",
+        "name": ""
+      },
+      "ref": "builtin.context.output@1.0.0"
+    },
+    {
+      "id": "selection",
+      "params": {
+        "targets": []
+      },
+      "ref": "builtin.maya.context.selection@1.0.0"
+    },
+    {
+      "id": "frames",
+      "params": {
+        "frames": null
+      },
+      "ref": "builtin.maya.context.frames@1.0.0"
+    },
+    {
+      "id": "export",
+      "params": {
+        "name": "",
+        "options": {},
+        "zip": true
+      },
+      "ref": "builtin.maya.export.abc@1.0.0"
+    }
+  ],
+  "version": "1.1.0",
+  "visibility": "public"
+}

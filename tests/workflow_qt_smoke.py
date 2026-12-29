@@ -38,7 +38,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="zgy_studio_qt_") as td:
         temp=Path(td);scene=temp/"fake.blend";scene.write_bytes(b"scene")
         win=StudioWindow(temp/"config");win.show();APP.processEvents()
-        assert win.shelf.count()==15 and win.flow.count()==0
+        assert win.shelf.count()==sum(win.registry().visible(ref) for ref in win.registry().entries) and win.flow.count()==0
         def add(kind,**params):
             ref="builtin."+kind+"@1.0.0"
             win.add_module(ref,win.flow.count())
@@ -77,7 +77,7 @@ def main():
         win.executables["maya"].setText("C:/Synthetic/mayapy.exe")
         win.change_json(abc,"options","{")
         win.close();APP.processEvents()
-        reopened=StudioWindow(temp/"config");assert reopened.shelf.count()==16 and reopened.flow.count()==6
+        reopened=StudioWindow(temp/"config");assert reopened.shelf.count()==sum(reopened.registry().visible(ref) for ref in reopened.registry().entries) and reopened.flow.count()==6
         assert reopened.executables["maya"].text()=="C:/Synthetic/mayapy.exe"
         assert reopened.raw_fields[abc]["options"]=="{" and reopened.errors[abc]
         reopened.change_json(abc,"options","{}");assert not reopened.errors[abc]

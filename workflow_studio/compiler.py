@@ -92,6 +92,8 @@ def compile_workflow(workflow):
                 raise ValidationError("Module is planned, not executable")
             draft=None;identity=None;artifacts=()
             if spec.executor=="context.scene":
+                if p.get("host") not in spec.hosts:
+                    raise ValidationError("Scene source module does not match DCC")
                 identity=SourceIdentity.read(p["source"])
                 cap=host_specs()[p["host"]]
                 if identity.path.suffix.lower() not in cap["scene_extensions"]:
