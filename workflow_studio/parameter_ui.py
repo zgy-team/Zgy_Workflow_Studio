@@ -138,6 +138,21 @@ def host_options(spec):
     if len(hosts)!=1 or not fmt:return ()
     return tuple(o for o in host_specs()[hosts[0]]["options"] if fmt in o["formats"] and o["key"]!="space_allow_risk")
 
+def bound_option_spec(reg,spec,param):
+    """Show the exact leaf's option controls through a composite parameter.
+
+    If one formal object maps to different command contracts, keep the raw
+    JSON editor rather than guessing incompatible defaults.
+    """
+    if param.kind!="options":return None
+    from .graph_composite import parameter_leaves
+    leaves=parameter_leaves(reg,spec.ref,param.key)
+    if not leaves or any(p.key!="options" for _,p in leaves):return None
+    first=leaves[0][0]
+    if any(target.ref!=first.ref for target,_ in leaves):return None
+    return first if host_options(first) else None
+
+
 class HostOptionsEditor(w.QWidget):
     """Optional overrides are absent until enabled; preserve other JSON keys."""
     optionEdited=c.Signal(str,object,bool)

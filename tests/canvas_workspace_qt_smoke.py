@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix="studio_workspace_") as td:
     click(graph.resource_toggle)
     def choose():
         dialog=app.activeModalWidget();assert isinstance(dialog,NodeSearch)
-        dialog.search.setText("场景 FBX");app.processEvents()
+        dialog.search.setText("builtin.maya.export.fbx@1.0.0");app.processEvents()
         assert dialog.list.count()==1
         QtTest.QTest.keyClick(dialog.search,c.Qt.Key_Return)
     c.QTimer.singleShot(100,choose)

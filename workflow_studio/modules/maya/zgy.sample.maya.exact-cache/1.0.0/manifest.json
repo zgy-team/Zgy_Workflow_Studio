@@ -1,0 +1,287 @@
+{
+  "author": "zgy-team",
+  "bindings": [
+    {
+      "field": "frames",
+      "parameter": "frames",
+      "step_id": "n1"
+    },
+    {
+      "field": "directory",
+      "parameter": "directory",
+      "step_id": "n2"
+    },
+    {
+      "field": "name",
+      "parameter": "basename",
+      "step_id": "n2"
+    },
+    {
+      "field": "name",
+      "parameter": "scene_name",
+      "step_id": "n3"
+    },
+    {
+      "field": "options",
+      "parameter": "scene_options",
+      "step_id": "n3"
+    },
+    {
+      "field": "targets",
+      "parameter": "targets",
+      "step_id": "n4"
+    },
+    {
+      "field": "name",
+      "parameter": "abc_name",
+      "step_id": "n5"
+    },
+    {
+      "field": "options",
+      "parameter": "abc_options",
+      "step_id": "n5"
+    },
+    {
+      "field": "zip",
+      "parameter": "zip",
+      "step_id": "n5"
+    }
+  ],
+  "capabilities": [
+    "artifact.write",
+    "host.process",
+    "report.write",
+    "scene.read",
+    "selection.read",
+    "timeline.read"
+  ],
+  "dependencies": [
+    {
+      "ref": "builtin.context.output@1.0.0",
+      "sha256": "d43a10a8e6d035bfb27d6e83cb4d939c84d87bde2177e67a9384c145692b1607"
+    },
+    {
+      "ref": "builtin.maya.context.frames@1.0.0",
+      "sha256": "2d9766bfacfa10e14eea4135d0ef3db7376d2407852f6a97f3121b93a1717985"
+    },
+    {
+      "ref": "builtin.maya.context.selection@1.0.0",
+      "sha256": "b2536e5e3e517039fad6daf81c1b04fddcefe5e86c3cab297142cc300dad290f"
+    },
+    {
+      "ref": "builtin.maya.export.abc@1.0.0",
+      "sha256": "95083ea9e68dbe81119ac97a349e29f0db5b46caaed459b9c6a58d96fba69650"
+    },
+    {
+      "ref": "builtin.maya.inspect.scene@1.1.0",
+      "sha256": "f0d7223c4306ec39bf5335d963d5f67b06b72dbb9182d89049c6d5dd980d1f51"
+    }
+  ],
+  "description": "只导出清单中的精确几何模型，并同时输出场景信息报告。不会自动递归选入其他模型。",
+  "edges": [
+    {
+      "input": "destination",
+      "output": "destination",
+      "source": "n2",
+      "target": "n5"
+    },
+    {
+      "input": "selection",
+      "output": "selection",
+      "source": "n4",
+      "target": "n5"
+    },
+    {
+      "input": "timeline",
+      "output": "timeline",
+      "source": "n1",
+      "target": "n5"
+    },
+    {
+      "input": "destination",
+      "output": "destination",
+      "source": "n2",
+      "target": "n3"
+    }
+  ],
+  "inputs": [
+    {
+      "artifact": "Scene",
+      "name": "scene",
+      "required": true,
+      "targets": [
+        [
+          "n1",
+          "scene"
+        ],
+        [
+          "n2",
+          "scene"
+        ],
+        [
+          "n3",
+          "scene"
+        ],
+        [
+          "n4",
+          "scene"
+        ],
+        [
+          "n5",
+          "scene"
+        ]
+      ]
+    }
+  ],
+  "license": "AGPL-3.0-only",
+  "module_id": "zgy.sample.maya.exact-cache",
+  "name": "精确缓存 · ABC + 场景报告",
+  "outputs": [
+    {
+      "artifact": "Report",
+      "name": "scene_report",
+      "required": true,
+      "source": [
+        "n3",
+        "report"
+      ]
+    },
+    {
+      "artifact": "GeometryCache",
+      "name": "abc_file",
+      "required": true,
+      "source": [
+        "n5",
+        "file"
+      ]
+    },
+    {
+      "artifact": "FileSet",
+      "name": "abc_files",
+      "required": false,
+      "source": [
+        "n5",
+        "attached"
+      ]
+    }
+  ],
+  "parameters": [
+    {
+      "default": "",
+      "description": "",
+      "key": "directory",
+      "kind": "directory",
+      "label": "输出目录",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "basename",
+      "kind": "string",
+      "label": "输出文件名前缀",
+      "parameterize": true
+    },
+    {
+      "default": [],
+      "description": "",
+      "key": "targets",
+      "kind": "strings",
+      "label": "精确对象清单",
+      "parameterize": true
+    },
+    {
+      "default": null,
+      "description": "",
+      "key": "frames",
+      "kind": "frames",
+      "label": "时间范围",
+      "parameterize": true
+    },
+    {
+      "default": false,
+      "description": "各文件导出任务额外生成独立 ZIP；当前场景模式请保持关闭。",
+      "key": "zip",
+      "kind": "boolean",
+      "label": "同时生成 ZIP（仅后台）",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "留空使用上下文基名加模块后缀",
+      "key": "abc_name",
+      "kind": "string",
+      "label": "ABC · 自定义文件名",
+      "parameterize": true
+    },
+    {
+      "default": {},
+      "description": "仅接受宿主能力声明的参数",
+      "key": "abc_options",
+      "kind": "options",
+      "label": "ABC · 高级宿主参数",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "留空使用上下文基名加模块后缀",
+      "key": "scene_name",
+      "kind": "string",
+      "label": "场景报告 · 自定义文件名",
+      "parameterize": true
+    },
+    {
+      "default": {},
+      "description": "仅接受宿主能力声明的参数",
+      "key": "scene_options",
+      "kind": "options",
+      "label": "场景报告 · 高级宿主参数",
+      "parameterize": true
+    }
+  ],
+  "schema": 2,
+  "sha256": "43556a088af32853d7a8dd050835e61a2ea2586d9ca09d27f6e5e45710f1b0ed",
+  "steps": [
+    {
+      "id": "n1",
+      "params": {
+        "frames": null
+      },
+      "ref": "builtin.maya.context.frames@1.0.0"
+    },
+    {
+      "id": "n2",
+      "params": {
+        "directory": "",
+        "name": ""
+      },
+      "ref": "builtin.context.output@1.0.0"
+    },
+    {
+      "id": "n3",
+      "params": {
+        "name": "",
+        "options": {}
+      },
+      "ref": "builtin.maya.inspect.scene@1.1.0"
+    },
+    {
+      "id": "n4",
+      "params": {
+        "targets": []
+      },
+      "ref": "builtin.maya.context.selection@1.0.0"
+    },
+    {
+      "id": "n5",
+      "params": {
+        "name": "",
+        "options": {},
+        "zip": false
+      },
+      "ref": "builtin.maya.export.abc@1.0.0"
+    }
+  ],
+  "version": "1.0.0",
+  "visibility": "private"
+}

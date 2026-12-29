@@ -1,0 +1,272 @@
+{
+  "author": "zgy-team",
+  "bindings": [
+    {
+      "field": "frames",
+      "parameter": "frames",
+      "step_id": "n1"
+    },
+    {
+      "field": "directory",
+      "parameter": "directory",
+      "step_id": "n2"
+    },
+    {
+      "field": "name",
+      "parameter": "basename",
+      "step_id": "n2"
+    },
+    {
+      "field": "name",
+      "parameter": "hair_name",
+      "step_id": "n3"
+    },
+    {
+      "field": "options",
+      "parameter": "hair_options",
+      "step_id": "n3"
+    },
+    {
+      "field": "name",
+      "parameter": "csv_name",
+      "step_id": "n4"
+    },
+    {
+      "field": "options",
+      "parameter": "csv_options",
+      "step_id": "n4"
+    },
+    {
+      "field": "zip",
+      "parameter": "zip",
+      "step_id": "n3"
+    },
+    {
+      "field": "zip",
+      "parameter": "zip",
+      "step_id": "n4"
+    }
+  ],
+  "capabilities": [
+    "artifact.write",
+    "host.process",
+    "scene.read",
+    "timeline.read"
+  ],
+  "dependencies": [
+    {
+      "ref": "builtin.context.output@1.0.0",
+      "sha256": "d43a10a8e6d035bfb27d6e83cb4d939c84d87bde2177e67a9384c145692b1607"
+    },
+    {
+      "ref": "builtin.maya.context.frames@1.0.0",
+      "sha256": "2d9766bfacfa10e14eea4135d0ef3db7376d2407852f6a97f3121b93a1717985"
+    },
+    {
+      "ref": "builtin.maya.export.csv@1.0.0",
+      "sha256": "9bac02f588d46e848acf839ce3ddf93e185e973e951adf37ebd342f3278f7363"
+    },
+    {
+      "ref": "builtin.maya.export.hair-fbx@1.0.0",
+      "sha256": "45200ef83c4294f53fcdd07e1cf2252bfa3f6f26f129d43eff46941f49df0907"
+    }
+  ],
+  "description": "生成 Hair 控制器 FBX 与逐帧属性 CSV；分别设置约束目标、控制器清单和 CSV 源节点。仅后台执行。",
+  "edges": [
+    {
+      "input": "destination",
+      "output": "destination",
+      "source": "n2",
+      "target": "n3"
+    },
+    {
+      "input": "timeline",
+      "output": "timeline",
+      "source": "n1",
+      "target": "n3"
+    },
+    {
+      "input": "destination",
+      "output": "destination",
+      "source": "n2",
+      "target": "n4"
+    },
+    {
+      "input": "timeline",
+      "output": "timeline",
+      "source": "n1",
+      "target": "n4"
+    }
+  ],
+  "inputs": [
+    {
+      "artifact": "Scene",
+      "name": "scene",
+      "required": true,
+      "targets": [
+        [
+          "n1",
+          "scene"
+        ],
+        [
+          "n2",
+          "scene"
+        ],
+        [
+          "n3",
+          "scene"
+        ],
+        [
+          "n4",
+          "scene"
+        ]
+      ]
+    }
+  ],
+  "license": "AGPL-3.0-only",
+  "module_id": "zgy.sample.maya.hair-data",
+  "name": "Hair 数据交付 · FBX + CSV",
+  "outputs": [
+    {
+      "artifact": "FBX",
+      "name": "hair_file",
+      "required": true,
+      "source": [
+        "n3",
+        "file"
+      ]
+    },
+    {
+      "artifact": "FileSet",
+      "name": "hair_files",
+      "required": false,
+      "source": [
+        "n3",
+        "attached"
+      ]
+    },
+    {
+      "artifact": "CSV",
+      "name": "csv_file",
+      "required": true,
+      "source": [
+        "n4",
+        "file"
+      ]
+    },
+    {
+      "artifact": "FileSet",
+      "name": "csv_files",
+      "required": false,
+      "source": [
+        "n4",
+        "attached"
+      ]
+    }
+  ],
+  "parameters": [
+    {
+      "default": "",
+      "description": "",
+      "key": "directory",
+      "kind": "directory",
+      "label": "输出目录",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "basename",
+      "kind": "string",
+      "label": "输出文件名前缀",
+      "parameterize": true
+    },
+    {
+      "default": null,
+      "description": "",
+      "key": "frames",
+      "kind": "frames",
+      "label": "时间范围",
+      "parameterize": true
+    },
+    {
+      "default": false,
+      "description": "各文件导出任务额外生成独立 ZIP；当前场景模式请保持关闭。",
+      "key": "zip",
+      "kind": "boolean",
+      "label": "同时生成 ZIP（仅后台）",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "留空使用上下文基名加模块后缀",
+      "key": "csv_name",
+      "kind": "string",
+      "label": "CSV · 自定义文件名",
+      "parameterize": true
+    },
+    {
+      "default": {},
+      "description": "仅接受宿主能力声明的参数",
+      "key": "csv_options",
+      "kind": "options",
+      "label": "CSV · 高级宿主参数",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "留空使用上下文基名加模块后缀",
+      "key": "hair_name",
+      "kind": "string",
+      "label": "Hair FBX · 自定义文件名",
+      "parameterize": true
+    },
+    {
+      "default": {},
+      "description": "仅接受宿主能力声明的参数",
+      "key": "hair_options",
+      "kind": "options",
+      "label": "Hair FBX · 高级宿主参数",
+      "parameterize": true
+    }
+  ],
+  "schema": 2,
+  "sha256": "c48f7a2d36161df1b9e81eba1934746499e804ad8aebbcd256a2dc34ca1e4ba2",
+  "steps": [
+    {
+      "id": "n1",
+      "params": {
+        "frames": null
+      },
+      "ref": "builtin.maya.context.frames@1.0.0"
+    },
+    {
+      "id": "n2",
+      "params": {
+        "directory": "",
+        "name": ""
+      },
+      "ref": "builtin.context.output@1.0.0"
+    },
+    {
+      "id": "n3",
+      "params": {
+        "name": "",
+        "options": {},
+        "zip": false
+      },
+      "ref": "builtin.maya.export.hair-fbx@1.0.0"
+    },
+    {
+      "id": "n4",
+      "params": {
+        "name": "",
+        "options": {},
+        "zip": false
+      },
+      "ref": "builtin.maya.export.csv@1.0.0"
+    }
+  ],
+  "version": "1.0.0",
+  "visibility": "private"
+}

@@ -145,6 +145,18 @@ def compose_graph(graph,selected,name,module_id=None,version="1.0.0"):
     return raw,result
 
 
+def parameter_leaves(reg,ref,key,stack=()):
+    """Resolve a formal parameter to its primitive targets without execution."""
+    spec=reg.get(ref)
+    if not any(p.key==key for p in spec.parameters):raise ValidationError("Unknown module parameter")
+    if isinstance(spec,ModuleSpec):
+        return ((spec,next(p for p in spec.parameters if p.key==key)),)
+    if ref in stack or len(stack)>=MAX_DEPTH:raise ValidationError("Composite parameter recursion/depth")
+    children={step.id:step.ref for step in spec.steps}
+    return tuple(leaf for binding in spec.raw["bindings"] if binding["parameter"]==key
+                 for leaf in parameter_leaves(reg,children[binding["step_id"]],binding["field"],stack+(ref,)))
+
+
 def project_composite(reg,instance):
     """Resolve immediate child parameters exactly as execution would.
 

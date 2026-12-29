@@ -5,7 +5,8 @@ from pathlib import Path
 from ..catalog import digest,ModuleSpec,EXECUTORS,IMPLEMENTED_EXECUTORS,ARTIFACT_TYPES,MAX_MODULES
 from ..graph import GraphWorkflow,ports
 from ..host_context import require_host
-from ..model import Registry,ModuleInstance,expand
+from ..model import Registry,ModuleInstance,Composite,expand
+from ..sample_composites import authoring_registry
 from ..module_paths import safe_path,read_bytes
 from ..paths import CONFIG_ROOT
 from ..templates import available,build
@@ -30,7 +31,7 @@ def host(value,optional=True):
 class Toolset:
     def __init__(self,enable_drafts=False,inbox=None):
         self.inbox=Path(inbox) if inbox is not None else INBOX
-        self.registry=Registry()
+        self.registry=authoring_registry()
         rows=[
           descriptor("studio_list_commands","查询内置基础命令、DCC、精确版本和可执行状态。",{"host":HOST,"query":TEXT,"include_planned":{"type":"boolean"}}),
           descriptor("studio_describe_command","取得命令的完整固定版本契约、端口、参数、能力与 SHA256。",{"ref":TEXT},("ref",)),
@@ -65,8 +66,7 @@ class Toolset:
 
     def describe_command(self,args):
         require_args(args,("ref",));ref=args["ref"];spec=self.registry.get(ref)
-        if not isinstance(spec,ModuleSpec):raise ValueError("Only built-in command contracts are exposed")
-        return {"ref":ref,"sha256":spec.sha256,"spec":asdict(spec),"visible":self.registry.visible(ref),"enabled":self.registry.enabled(ref)}
+        return {"ref":ref,"sha256":spec.sha256,"spec":asdict(spec) if isinstance(spec,ModuleSpec) else copy.deepcopy(spec.raw),"visible":self.registry.visible(ref),"enabled":self.registry.enabled(ref)}
 
     def list_workflows(self,args):
         require_args(args,optional=("host",));return {"workflows":[asdict(t) for t in available(host(args.get("host")))]}
@@ -89,7 +89,8 @@ class Toolset:
             if ("x" in row)!=("y" in row):raise ValueError("Provide both x and y, or neither")
             if "x" not in row:auto.add(inst.id)
             nodes.append(dict(inst.document(),x=row.get("x",0),y=row.get("y",0)))
-        value=require_host(GraphWorkflow.parse(dict(schema=2,name=args["name"],nodes=nodes,edges=edges,composites=[])),h)
+        manifests=self.registry.manifests_for(ModuleInstance.parse({k:n[k] for k in ("id","ref","params")}) for n in nodes)
+        value=require_host(GraphWorkflow.parse(dict(schema=2,name=args["name"],nodes=nodes,edges=edges,composites=manifests)),h)
         depth={n.id:0 for n in value.nodes};placed={};outs={}
         for e in value.edges:outs.setdefault(e.source,[]).append(e.target)
         for ident in value.order():
@@ -97,12 +98,16 @@ class Toolset:
                 col=depth[ident];y=placed.get(col,0);placed[col]=y+175
                 next(n for n in nodes if n["id"]==ident).update(x=col*310,y=y)
             for target in outs.get(ident,[]):depth[target]=max(depth[target],depth[ident]+1)
-        value=require_host(GraphWorkflow.parse(dict(schema=2,name=args["name"],nodes=nodes,edges=edges,composites=[])),h)
+        value=require_host(GraphWorkflow.parse(dict(schema=2,name=args["name"],nodes=nodes,edges=edges,composites=manifests)),h)
         return {"workflow":value.document(),"validation":self._check(value)}
 
     def _check(self,graph,live=False):
         from ..live import LIVE_FORMATS
-        reg=Registry(graph.composites);bindings={(e.target,e.input) for e in graph.edges};issues=[]
+        original=graph;reg=Registry(graph.composites);paths={}
+        if any(isinstance(reg.get(n.instance.ref),Composite) and reg.get(n.instance.ref).graph for n in graph.nodes):
+            from ..graph_composite import flatten_graph
+            graph,paths=flatten_graph(graph);reg=Registry(graph.composites)
+        bindings={(e.target,e.input) for e in graph.edges};issues=[]
         if live and sum(getattr(reg.get(n.instance.ref),"executor","")=="context.scene" for n in graph.nodes)!=1:
             issues.append(dict(kind="scene_source",message="Current scene mode requires exactly one scene source"))
         for node in graph.nodes:
@@ -116,6 +121,11 @@ class Toolset:
                 if key in instance.params and not instance.params[key] and not (live and key=="source"):issues.append(dict(node=node.id,kind="parameter",parameter=key,message="需要用户填写路径"))
             if executor=="context.selection" and not instance.params.get("targets") and not live:
                 issues.append(dict(node=node.id,kind="parameter",parameter="targets",message="需要用户填写对象清单"))
+            if isinstance(spec,ModuleSpec) and len(spec.hosts)==1:
+                from ..runtime.task_profile import host_specs
+                for option in host_specs()[spec.hosts[0]]["options"]:
+                    if spec.format_id in option["required_for"] and not instance.params.get("options",{}).get(option["key"]):
+                        issues.append(dict(node=node.id,kind="parameter",parameter="options."+option["key"],message="需要填写"+option["label"]))
             if getattr(spec,"format_id","")=="obj-snapshot":
                 edge=next((e for e in graph.edges if e.target==node.id and e.input=="timeline"),None)
                 parent=next((n for n in graph.nodes if edge and n.id==edge.source),None)
@@ -138,8 +148,12 @@ class Toolset:
         if not graph.nodes:issues.append(dict(kind="empty",message="工作流没有节点"))
         if not any(reg.get(row.instance.ref).executor in {"export.cli","capture.cli"} for row in expand(tuple(n.instance for n in graph.nodes),reg)):
             issues.append(dict(kind="no_executor",message="No executable export, capture or report command"))
+        for issue in issues:
+            if issue.get("node") in paths:
+                path=paths[issue["node"]];issue["node"]=path[0]
+                if len(path)>1:issue["node_path"]=list(path)
         return dict(structure_valid=True,ready_for_local_preflight=not issues,issues=issues,
-                    nodes=len(graph.nodes),edges=len(graph.edges),requires_studio_preflight=True,execution_mode="current_scene" if live else "background",requires_current_scene_preflight=live,
+                    nodes=len(original.nodes),edges=len(original.edges),requires_studio_preflight=True,execution_mode="current_scene" if live else "background",requires_current_scene_preflight=live,
                     note="静态检查不读源文件、不检查实际 DCC、磁盘空间或输出重名；请在 Studio 预检。")
 
     def validate_workflow(self,args):

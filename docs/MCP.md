@@ -35,10 +35,12 @@ args = ["D:/Zgy_Workflow_Studio/mcp_workflow_studio.py"]
 
 ## 能力范围
 
+可用复合示例由 `studio_list_commands` 返回，`studio_describe_command` 提供固定 schema 2 模块清单。构建工作流时自动嵌入所用精确清单，静态检查沿内部叶节点展开；错误里的 `node_path` 表示组合实例与内部子节点路径。不会读取用户私有模块库或执行任何 DCC 操作。
+
 | 工具 | 用途 |
 | --- | --- |
-| studio_list_commands | 按 DCC 查询可用命令和计划中的能力 |
-| studio_describe_command | 查询准确版本、端口、参数和命令约束 |
+| studio_list_commands | 按 DCC 查询可用基础命令、内置复合示例和计划中的能力 |
+| studio_describe_command | 查询准确版本、端口、参数和命令/复合清单 |
 | studio_list_workflows | 枚举内置示例 |
 | studio_get_workflow | 获取内置工作流完整 JSON |
 | studio_build_workflow | 组合有类型的节点与连接、自动布局 |

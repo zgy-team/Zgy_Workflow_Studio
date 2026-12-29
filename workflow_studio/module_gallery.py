@@ -29,7 +29,11 @@ def item_for(registry,ref):
     item=w.QListWidgetItem(dcc+" · "+spec.label)
     item.setData(c.Qt.UserRole,ref)
     raw=getattr(spec,"raw",None)
-    subtitle=("v"+raw["version"]+" · "+("已审核" if raw["visibility"]=="public" else "本地")) if isinstance(raw,dict) else _short(ref)
+    if isinstance(raw,dict):
+        from .sample_composites import is_sample
+        status="内置示例" if is_sample(ref,spec.sha256) else "已审核" if raw["visibility"]=="public" else "本地"
+        subtitle="v"+raw["version"]+" · "+status
+    else:subtitle=_short(ref)
     item.setData(META_ROLE,dict(title=spec.label,dcc=dcc,category=category,description=spec.description,
                                 subtitle=subtitle,glyph=_glyph(ref),tags=sorted(registry.dcc_tags(ref)),kind="module" if isinstance(raw,dict) else "atomic"))
     item.setToolTip(ref+"\n"+spec.description+("\n许可："+raw.get("license","未声明（旧格式）") if isinstance(raw,dict) else ""))

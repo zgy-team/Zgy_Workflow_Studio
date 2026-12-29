@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix="zgy_graph_qt_") as td:
     win.scope.setCurrentIndex(win.scope.findData("maya"));app.processEvents()
     assert win.shelf.count()>0 and all(win.registry().dcc_tags(win.shelf.item(i).data(c.Qt.UserRole))=={"maya"} for i in range(win.shelf.count()))
     win.scope.setCurrentIndex(win.scope.findData("blender"));win.search.setText("FBX");app.processEvents()
-    assert win.shelf.count()==1 and win.shelf.item(0).data(c.Qt.UserRole)=="builtin.blender.export.fbx@1.0.0"
+    assert {"builtin.blender.export.fbx@1.0.0","zgy.sample.blender.geometry-delivery@1.0.0"}<={win.shelf.item(i).data(c.Qt.UserRole) for i in range(win.shelf.count())}
     win.search.clear();win.scope.setCurrentIndex(win.scope.findData("all"));app.processEvents()
     ref="builtin.blender.scene.source@1.0.0"
     mime=c.QMimeData();mime.setData(MIME,ref.encode())

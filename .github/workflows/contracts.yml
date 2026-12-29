@@ -35,6 +35,8 @@ jobs:
       - run: python -m unittest discover -s tests -p test_transform_report.py
       - run: python -m unittest discover -s tests -p test_mcp_stdio.py
       - run: python tools/verify_builtin_catalog.py
+      - run: python tools/build_sample_composites.py
+      - run: python -m unittest discover -s tests -p test_sample_composites.py
       - run: python -m unittest discover -s tests -p test_module_standard.py
       - run: python -m unittest discover -s tests -p test_graph.py
       - run: python -m unittest discover -s tests -p test_reference_graph.py
@@ -67,6 +69,7 @@ jobs:
       - run: python tests/graph_canvas_ux_smoke.py
       - run: python tests/composite_browser_qt_smoke.py
       - run: python tests/connection_search_qt_smoke.py
+      - run: python tests/sample_composite_qt_smoke.py
       - run: python tests/graph_edit_history_qt_smoke.py
       - run: python tests/parameter_ui_qt_smoke.py
       - run: python tests/graph_qt_smoke.py

@@ -1,0 +1,25 @@
+{
+  "entries": [
+    {
+      "dcc": "maya",
+      "ref": "zgy.sample.maya.animation-delivery@1.0.0",
+      "sha256": "43a062391061aa818ef69beb94d2c9351b0e35bf2ca6c68dc097a282fe2a0693"
+    },
+    {
+      "dcc": "maya",
+      "ref": "zgy.sample.maya.exact-cache@1.0.0",
+      "sha256": "43556a088af32853d7a8dd050835e61a2ea2586d9ca09d27f6e5e45710f1b0ed"
+    },
+    {
+      "dcc": "maya",
+      "ref": "zgy.sample.maya.hair-data@1.0.0",
+      "sha256": "c48f7a2d36161df1b9e81eba1934746499e804ad8aebbcd256a2dc34ca1e4ba2"
+    },
+    {
+      "dcc": "blender",
+      "ref": "zgy.sample.blender.geometry-delivery@1.0.0",
+      "sha256": "7288f35ae4a8af00135877914c741f02d2d17e7b25a5c44e21179bb0c923bd01"
+    }
+  ],
+  "schema": 1
+}

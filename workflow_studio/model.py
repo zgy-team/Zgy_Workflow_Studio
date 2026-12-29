@@ -159,10 +159,10 @@ class Composite:
 
 
 class Registry:
-    def __init__(self,composites=()):
+    def __init__(self,composites=(),*,_authoring_extra=0):
         self.entries=builtins()
         self.composites={}
-        if len(composites)>MAX_COMPOSITES:
+        if type(_authoring_extra) is not int or not 0<=_authoring_extra<=MAX_COMPOSITES or len(composites)>MAX_COMPOSITES+_authoring_extra:
             raise ValidationError("组合模块数量超限")
         for raw in composites:
             comp=Composite.parse(raw)

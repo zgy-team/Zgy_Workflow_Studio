@@ -28,7 +28,7 @@ from .paths import PROJECT_ROOT as ROOT
 from .runtime.task_profile import host_specs
 
 from .graph_canvas import GraphScene, GraphView, NodeItem, PortItem, wire_path
-from .parameter_ui import FrameRangeEditor,HostOptionsEditor,host_options,node_help,number_bounds,parameter_title,parameter_help,parameter_placeholder,downstream_refs,validate_frame_value
+from .parameter_ui import FrameRangeEditor,HostOptionsEditor,host_options,bound_option_spec,node_help,number_bounds,parameter_title,parameter_help,parameter_placeholder,downstream_refs,validate_frame_value
 
 class GraphWindow(w.QWidget):
     workflowSaved=c.Signal(str)
@@ -382,7 +382,8 @@ class GraphWindow(w.QWidget):
             ref=raw["module_id"]+"@"+raw["version"]
             if ref in merged and raw["sha256"]!=merged[ref]["sha256"]:raise ValueError("Module version conflict")
             merged[ref]=raw
-        return Registry(list(merged.values()))
+        from .sample_composites import authoring_registry
+        return authoring_registry(list(merged.values()))
     def refresh_library(self):
         if self.process.busy:return
         try:self.modules=self.library.load();self.refresh_shelf();self.workflow_shelf.refresh() if self.workflow_shelf else None
@@ -412,7 +413,7 @@ class GraphWindow(w.QWidget):
             scope=self.scope.currentData()
             if scope!="all" and scope not in tags and not (self.host_filter and tags=={"common"}):continue
             query=self.search.text().strip().casefold()
-            if query and query not in (reg.dcc_label(ref)+" "+spec.label+" "+ref).casefold():continue
+            if query and query not in (reg.dcc_label(ref)+" "+spec.label+" "+spec.description+" "+ref).casefold():continue
             item=item_for(reg,ref)
             self.shelf.addItem(item)
     def document(self,allow_pending=False):
@@ -700,7 +701,7 @@ class GraphWindow(w.QWidget):
         self._frame_editor=None;self._frame_editors=[];self._host_option_editors=[]
         if not self.current:
             self.form.addRow(label("选择画布中的节点以编辑参数","muted"));return
-        raw=self.nodes[self.current];spec=self.registry().get(raw["ref"])
+        raw=self.nodes[self.current];reg=self.registry();spec=reg.get(raw["ref"])
         self.form.addRow(label(spec.label,"heading"))
         if isinstance(spec,Composite) and spec.graph:
             self.form.addRow(button("进入模块内部",lambda:self.open_node(raw["id"]),"primary"))
@@ -708,10 +709,13 @@ class GraphWindow(w.QWidget):
         if node_help(spec):self.form.addRow(label(node_help(spec),"muted"))
         if isinstance(spec,ModuleSpec) and spec.executor=="context.reference" and self.host_filter=="maya":
             self.form.addRow(button("从 Maya 当前选择拾取源引用",self.pick_reference))
-        if isinstance(spec,ModuleSpec) and spec.module_id=="builtin.maya.context.selection" and self.host_filter=="maya":
-            row=w.QWidget();layout=w.QHBoxLayout(row);layout.setContentsMargins(0,0,0,0)
-            layout.addWidget(button("拾取模型",lambda:self.pick_models(False)))
-            layout.addWidget(button("追加模型",lambda:self.pick_models(True)));self.form.addRow(row)
+        if self.host_filter=="maya":
+            from .graph_composite import parameter_leaves
+            targets=[p for p in spec.parameters if p.kind=="strings" and any(leaf.module_id=="builtin.maya.context.selection" and field.key=="targets" for leaf,field in parameter_leaves(reg,spec.ref,p.key))]
+            for parameter in targets:
+                row=w.QWidget();layout=w.QHBoxLayout(row);layout.setContentsMargins(0,0,0,0)
+                layout.addWidget(button("拾取模型",lambda k=parameter.key:self.pick_models(False,k)))
+                layout.addWidget(button("追加模型",lambda k=parameter.key:self.pick_models(True,k)));self.form.addRow(row)
         for parameter in spec.parameters:
             key=parameter.key;value=raw["params"][key];kind=parameter.kind
             if kind=="host":
@@ -737,8 +741,9 @@ class GraphWindow(w.QWidget):
                 field.setValue(value)
                 field.valueChanged.connect(lambda v,k=key:self.edit_field(k,v))
             elif kind=="options":
-                if host_options(spec):
-                    field=HostOptionsEditor(spec,value,live_ui.enabled(self.live_toggle))
+                target=bound_option_spec(reg,spec,parameter)
+                if target is not None:
+                    field=HostOptionsEditor(target,value,live_ui.enabled(self.live_toggle))
                     self._host_option_editors.append(field)
                     field.optionEdited.connect(lambda opt,v,on,k=key:self.edit_option(k,opt,v,on))
                 else:field=label("通常留空；在「高级 JSON」中编辑。","muted")
@@ -790,14 +795,14 @@ class GraphWindow(w.QWidget):
             self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2))
             self.apply()
         except (ValueError,RuntimeError,ImportError,TypeError) as exc:self.error(exc)
-    def pick_models(self,append):
+    def pick_models(self,append,key="targets"):
         try:
             from .reference_pick import pick_models
             from workflow_studio.runtime.model import _pairs
             params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
-            if not isinstance(params,dict) or not isinstance(params.get("targets"),list):raise ValueError("Invalid model list")
+            if not isinstance(params,dict) or not isinstance(params.get(key),list):raise ValueError("Invalid model list")
             picked=pick_models()
-            params["targets"]=list(dict.fromkeys((params["targets"] if append else [])+picked))
+            params[key]=list(dict.fromkeys((params[key] if append else [])+picked))
             self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2));self.apply()
         except (ValueError,RuntimeError,ImportError,TypeError) as exc:self.error(exc)
     def edit_option(self,param,key,value,present):

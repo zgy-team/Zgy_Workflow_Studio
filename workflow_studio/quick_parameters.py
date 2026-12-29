@@ -7,7 +7,7 @@ from .bounded_scroll import BoundedScrollArea
 from .graph import GraphWorkflow
 from .model import Registry
 from .templates import current_maya_context
-from .parameter_ui import FrameRangeEditor,HostOptionsEditor,host_options,number_bounds,parameter_title,parameter_help,parameter_placeholder,downstream_refs,validate_frame_value
+from .parameter_ui import FrameRangeEditor,HostOptionsEditor,host_options,bound_option_spec,number_bounds,parameter_title,parameter_help,parameter_placeholder,downstream_refs,validate_frame_value
 
 class QuickParameters(w.QWidget):
     def __init__(self,host,on_status,parent=None):
@@ -40,14 +40,14 @@ class QuickParameters(w.QWidget):
             for param in spec.parameters:
                 k=param.key;v=node.instance.params[k];kind=param.kind
                 if kind=="host":continue
-                row=self._field(spec,param,v,node.id,downstream_refs(nodes,document["edges"],node.id))
+                row=self._field(spec,param,v,node.id,downstream_refs(nodes,document["edges"],node.id),reg)
                 if row is None:continue
                 title=label(parameter_title(spec,param),"fieldLabel");title.setToolTip(parameter_help(spec,param));row.setToolTip(parameter_help(spec,param))
                 if kind in ("frames","options","strings"):
                     self.form.addRow(title);self.form.addRow(row)
                 else:self.form.addRow(title,row)
-                if k=="options" and isinstance(row,HostOptionsEditor) and row.required:visible_count+=1
-                elif k in ("options","zip","ffmpeg","fps") or (k=="name" and getattr(spec,"executor","")=="export.cli"):
+                if kind=="options" and isinstance(row,HostOptionsEditor) and row.required:visible_count+=1
+                elif kind=="options" or k in ("zip","ffmpeg","fps") or (k=="name" and getattr(spec,"executor","")=="export.cli"):
                     self._advanced.append((title,row))
                 else:visible_count+=1
             if not visible_count:self._advanced_sections.append(section)
@@ -62,7 +62,7 @@ class QuickParameters(w.QWidget):
             if key=="source":
                 field.setEnabled(not on);field.setToolTip("当前场景模式忽略此路径" if on else "后台模式读取此路径")
 
-    def _field(self,spec,param,value,ident,refs):
+    def _field(self,spec,param,value,ident,refs,reg):
         k=param.key;kind=param.kind;key=(ident,k)
         if kind=="boolean":
             widget=w.QCheckBox();widget.setChecked(value);getter=widget.isChecked
@@ -83,8 +83,9 @@ class QuickParameters(w.QWidget):
                 text=f.text().strip()
                 return original if text==str(original) else float(text)
         elif kind=="options":
-            if host_options(spec):
-                widget=HostOptionsEditor(spec,value,self.live_mode);getter=widget.value
+            target=bound_option_spec(reg,spec,param)
+            if target is not None:
+                widget=HostOptionsEditor(target,value,self.live_mode);getter=widget.value
             else:
                 widget=w.QPlainTextEdit(json.dumps(value,ensure_ascii=False,indent=2));widget.setMaximumHeight(90)
                 def getter(f=widget):
@@ -106,7 +107,8 @@ class QuickParameters(w.QWidget):
 
     def pick_current(self):
         if self.base is None:return
-        refs=[n.instance.ref for n in self.base.nodes]
+        from .model import expand
+        refs=[row.instance.ref for row in expand(tuple(n.instance for n in self.base.nodes),Registry(self.base.composites))]
         kind="maya-transforms" if any("inspect.transform" in ref for ref in refs) else "maya-obj" if any("export.obj-snapshot" in ref for ref in refs) else "maya-camera" if any("capture.camera-preview" in ref for ref in refs) else "maya-abc" if any("context.selection" in ref for ref in refs) else "maya-fbx"
         ctx,msg=current_maya_context(kind);self.on_status(msg)
         if not ctx:return
@@ -149,9 +151,12 @@ class QuickParameters(w.QWidget):
                 value=p[key]
                 if not value or not Path(value).is_absolute() or not (Path(value).is_file() if key=="source" else Path(value).is_dir()):
                     issues.append((node.id,key,spec.label+"：请选择有效"+kind))
-            for option in host_options(spec):
-                if spec.format_id in option["required_for"] and not p.get("options",{}).get(option["key"]):
-                    issues.append((node.id,"options",spec.label+"：请填写"+option["label"]))
+            for parameter in spec.parameters:
+                target=bound_option_spec(reg,spec,parameter)
+                if target is not None:
+                    for option in host_options(target):
+                        if target.format_id in option["required_for"] and not p.get(parameter.key,{}).get(option["key"]):
+                            issues.append((node.id,parameter.key,spec.label+"：请填写"+option["label"]))
             if getattr(spec,"executor","")=="context.selection" and not p.get("targets"):
                 required=any(edge.source==node.id and edge.output=="selection" for edge in graph.edges)
                 if required:issues.append((node.id,"targets","选取对象：请填写模型/对象清单"))
