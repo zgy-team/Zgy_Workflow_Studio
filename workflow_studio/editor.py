@@ -1,0 +1,387 @@
+"""Local module-flow editor (candidate, no internet module center)."""
+from pathlib import Path
+import copy
+import json
+from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
+from zgy_ui.widgets import GlassCard, label, button as kit_button
+from zgy_ui.theme import apply_theme
+from zgy_ui.liquid import LiquidComboBox
+from export_workbench.editor_model import host_specs, ROOT
+from .model import Registry, ModuleInstance, Workflow, compose, load_workflow
+from .compiler import compile_workflow
+from .storage import ModuleLibrary, WorkspaceStore, save_workflow
+from .process import WorkflowProcess
+from .catalog import ModuleSpec
+
+MIME="application/x-zgy-workflow-module-ref"
+
+def button(text,kind=None):
+    return kit_button(text,lambda:None,kind)
+
+
+class ModuleShelf(w.QListWidget):
+    def __init__(self,parent=None):
+        super().__init__(parent)
+        self.setDragEnabled(True)
+    def startDrag(self, actions):
+        item=self.currentItem()
+        if not item or not (item.flags()&c.Qt.ItemIsEnabled):return
+        mime=c.QMimeData();mime.setData(MIME,item.data(c.Qt.UserRole).encode("utf-8"))
+        drag=g.QDrag(self);drag.setMimeData(mime)
+        (getattr(drag,"exec",None) or drag.exec_)(c.Qt.CopyAction)
+
+
+class FlowList(w.QListWidget):
+    addRequested=c.Signal(str,int)
+    reordered=c.Signal()
+    def __init__(self,parent=None):
+        super().__init__(parent)
+        self.setDragDropMode(w.QAbstractItemView.InternalMove)
+        self.setAcceptDrops(True)
+        self.setSelectionMode(w.QAbstractItemView.ExtendedSelection)
+        self.setDropIndicatorShown(True)
+    def dragEnterEvent(self,event):
+        if event.mimeData().hasFormat(MIME):
+            event.acceptProposedAction();return
+        super().dragEnterEvent(event)
+    def dragMoveEvent(self,event):
+        if event.mimeData().hasFormat(MIME):
+            event.acceptProposedAction();return
+        super().dragMoveEvent(event)
+    def dropEvent(self,event):
+        if event.mimeData().hasFormat(MIME):
+            try:ref=bytes(event.mimeData().data(MIME)).decode("utf-8")
+            except UnicodeError:event.ignore();return
+            point=event.position().toPoint() if hasattr(event,"position") else event.pos()
+            row=self.indexAt(point).row()
+            if row<0:row=self.count()
+            else:
+                rect=self.visualItemRect(self.item(row))
+                if point.y()>rect.center().y():row+=1
+            self.addRequested.emit(ref,row)
+            event.acceptProposedAction();return
+        super().dropEvent(event)
+        self.reordered.emit()
+
+
+class StudioWindow(w.QWidget):
+    def __init__(self,config_directory=None,parent=None):
+        super().__init__(parent)
+        self.config=Path(config_directory) if config_directory is not None else ROOT/"config"/"workflow_studio"
+        self.library=ModuleLibrary(self.config)
+        self.workspace=WorkspaceStore(self.config)
+        self._restoring=True
+        self.modules=[];self.embedded=[];self.steps={};self.errors={};self.raw_fields={}
+        self.profile=None;self.current=None;self._building=False
+        self.setWindowTitle("Zgy Workflow Studio · Candidate")
+        self.resize(1180,760);self.setMinimumSize(700,440)
+        outer=w.QVBoxLayout(self);outer.setContentsMargins(12,12,12,12)
+        top=w.QHBoxLayout();outer.addLayout(top)
+        top.addWidget(label("Zgy Workflow Studio","title"),1)
+        self.name=w.QLineEdit("新建工作流");top.addWidget(self.name,1)
+        self.open_button=button("打开");self.save_button=button("保存")
+        for b in (self.open_button,self.save_button):top.addWidget(b)
+        self.open_button.clicked.connect(self.open_dialog);self.save_button.clicked.connect(self.save_dialog)
+        self.split=w.QSplitter(c.Qt.Horizontal);outer.addWidget(self.split,1)
+        left=GlassCard("模块库");self.split.addWidget(left)
+        self.shelf=ModuleShelf();left.content.addWidget(self.shelf,1)
+        self.add_button=button("添加到流程");left.content.addWidget(self.add_button)
+        self.add_button.clicked.connect(self.add_selected)
+        self.shelf.itemDoubleClicked.connect(lambda _:self.add_selected())
+        mid=GlassCard("执行流程 · 可拖拽排序");self.split.addWidget(mid)
+        self.flow=FlowList();mid.content.addWidget(self.flow,1)
+        self.flow.addRequested.connect(self.add_module)
+        self.flow.reordered.connect(self._queue_save)
+        self.flow.currentItemChanged.connect(lambda current,previous:self.show_properties(current))
+        row=w.QHBoxLayout();mid.content.addLayout(row)
+        self.up=button("↑");self.down=button("↓");self.remove=button("删除")
+        for b in (self.up,self.down,self.remove):row.addWidget(b)
+        self.up.clicked.connect(lambda:self.move(-1));self.down.clicked.connect(lambda:self.move(1));self.remove.clicked.connect(self.delete_selected)
+        self.composite=button("封装选中步骤");mid.content.addWidget(self.composite)
+        self.composite.clicked.connect(self.compose_dialog)
+        right=GlassCard("模块属性");self.split.addWidget(right)
+        self.properties=w.QScrollArea();self.properties.setWidgetResizable(True)
+        self.property_body=w.QWidget();self.form=w.QFormLayout(self.property_body)
+        self.form.setRowWrapPolicy(w.QFormLayout.WrapLongRows);self.properties.setWidget(self.property_body)
+        right.content.addWidget(self.properties,1)
+        self.split.setSizes([240,430,430])
+        self.split.setChildrenCollapsible(False)
+        launch=GlassCard("宿主与执行");outer.addWidget(launch)
+        exe=w.QHBoxLayout();launch.content.addLayout(exe)
+        self.executables={}
+        for host,cap in host_specs().items():
+            exe.addWidget(label(host.capitalize(),"muted"))
+            field=w.QLineEdit();field.setPlaceholderText("mayapy.exe" if host=="maya" else "blender.exe")
+            self.executables[host]=field;exe.addWidget(field,1)
+            pick=button("…");exe.addWidget(pick);pick.clicked.connect(lambda _,h=host:self.pick_executable(h))
+        actions=w.QHBoxLayout();launch.content.addLayout(actions)
+        self.preview_button=button("预检");self.run_button=button("执行流程","primary");self.cancel_button=button("取消")
+        for b in (self.preview_button,self.run_button,self.cancel_button):actions.addWidget(b)
+        self.cancel_button.setEnabled(False)
+        self.preview_button.clicked.connect(self.preview);self.run_button.clicked.connect(self.run);self.cancel_button.clicked.connect(lambda:self.process.cancel())
+        self.status=label("未执行","muted");launch.content.addWidget(self.status)
+        self.log=w.QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(800);self.log.setMaximumHeight(112)
+        launch.content.addWidget(self.log)
+        self.process=WorkflowProcess(self,self.config/"runs")
+        self.process.statusChanged.connect(self._status)
+        self.process.logReceived.connect(self._log)
+        self.process.nodeChanged.connect(self._node_status)
+        self.process.busyChanged.connect(self._busy)
+        self.theme_box=LiquidComboBox()
+        from zgy_ui.theme import THEME_IDS, THEMES
+        for key in THEME_IDS:self.theme_box.addItem(THEMES[key]["label"],key)
+        top.addWidget(self.theme_box)
+        self.theme_box.currentIndexChanged.connect(self._theme_changed)
+        self.save_timer=c.QTimer(self);self.save_timer.setSingleShot(True);self.save_timer.setInterval(600);self.save_timer.timeout.connect(self._save_workspace)
+        self.name.textChanged.connect(self._queue_save)
+        for field in self.executables.values():field.textChanged.connect(self._queue_save)
+        apply_theme(self,"liquid-dark")
+        try:self.modules=self.library.load()
+        except (OSError,ValueError,KeyError,TypeError) as exc:self.error("模块库读取失败: "+str(exc))
+        self.refresh_shelf()
+        try:
+            state=self.workspace.load()
+            self.theme_box.setCurrentIndex(max(0,self.theme_box.findData(state["theme"])))
+            apply_theme(self,state["theme"])
+            for host,path in state["executables"].items():self.executables[host].setText(path)
+            self._load_document(Workflow.parse(state["workflow"]))
+            self.raw_fields=copy.deepcopy(state["raw_fields"])
+            for ident,fields in self.raw_fields.items():
+                for key,raw in fields.items():self.change_json(ident,key,raw)
+            self.show_properties(self.flow.currentItem())
+        except (OSError,ValueError,RuntimeError,KeyError,TypeError) as exc:self.error("Workspace retained: "+str(exc))
+        finally:self._restoring=False
+
+    def _theme_changed(self,*_):
+        apply_theme(self,self.theme_box.currentData());self._queue_save()
+
+    def _queue_save(self,*_):
+        if not self._restoring:self.save_timer.start()
+
+    def _save_workspace(self):
+        if self._restoring:return True
+        try:
+            self.workspace.save(dict(schema=1,theme=self.theme_box.currentData(),executables={k:f.text() for k,f in self.executables.items()},workflow=self.document(allow_invalid=True).document(),raw_fields=self.raw_fields))
+            return True
+        except (ValueError,OSError,RuntimeError,TypeError) as exc:self.error("Workspace not saved: "+str(exc));return False
+
+    def registry(self):
+        merged={}
+        for raw in self.modules+self.embedded:
+            ref=raw["module_id"]+"@"+raw["version"]
+            if ref in merged and raw["sha256"]!=merged[ref]["sha256"]:
+                raise ValueError("模块版本摘要冲突")
+            merged[ref]=raw
+        return Registry(list(merged.values()))
+
+    def refresh_shelf(self):
+        self.shelf.clear()
+        reg=self.registry()
+        for ref,spec in reg.entries.items():
+            item=w.QListWidgetItem(spec.category+"  ·  "+spec.label)
+            item.setData(c.Qt.UserRole,ref);item.setToolTip(spec.description)
+            if not reg.enabled(ref):
+                item.setText(item.text()+"  [规划]")
+                item.setFlags(item.flags()&~(c.Qt.ItemIsEnabled|c.Qt.ItemIsDragEnabled))
+            self.shelf.addItem(item)
+
+    def _insert(self,step,index):
+        spec=self.registry().get(step.ref)
+        item=w.QListWidgetItem(spec.label)
+        item.setData(c.Qt.UserRole,step.id);item.setToolTip(step.ref)
+        self.steps[step.id]=step
+        self.flow.insertItem(index,item)
+        return item
+
+    def add_selected(self):
+        item=self.shelf.currentItem()
+        if item:self.add_module(item.data(c.Qt.UserRole),self.flow.count())
+
+    def add_module(self,ref,index):
+        if self.process.busy:return
+        try:
+            reg=self.registry()
+            if not reg.enabled(ref):raise ValueError("该模块尚未开放执行")
+            item=self._insert(reg.instance(ref),max(0,min(index,self.flow.count())))
+            self.flow.setCurrentItem(item);self._queue_save()
+        except (ValueError,TypeError,KeyError) as exc:self.error(str(exc))
+
+    def ordered(self):
+        return [self.steps[self.flow.item(i).data(c.Qt.UserRole)] for i in range(self.flow.count())]
+
+    def move(self,delta):
+        row=self.flow.currentRow();target=row+delta
+        if 0<=row<self.flow.count() and 0<=target<self.flow.count() and not self.process.busy:
+            item=self.flow.takeItem(row);self.flow.insertItem(target,item);self.flow.setCurrentItem(item);self._queue_save()
+
+    def delete_selected(self):
+        if self.process.busy:return
+        for item in sorted(self.flow.selectedItems(),key=self.flow.row,reverse=True):
+            ident=item.data(c.Qt.UserRole);self.steps.pop(ident,None);self.errors.pop(ident,None)
+            self.raw_fields.pop(ident,None);self.flow.takeItem(self.flow.row(item))
+        self.show_properties(self.flow.currentItem());self._queue_save()
+
+    def _clear_form(self):
+        while self.form.rowCount():self.form.removeRow(0)
+
+    def show_properties(self,item):
+        self._building=True
+        self._clear_form()
+        try:
+            if not item:return
+            ident=item.data(c.Qt.UserRole);step=self.steps.get(ident)
+            if step is None:return
+            spec=self.registry().get(step.ref)
+            title=label(spec.label,"title");self.form.addRow(title)
+            desc=label(spec.description,"muted");desc.setWordWrap(True);self.form.addRow(desc)
+            for p in spec.parameters:
+                val=step.params[p.key]
+                if p.kind=="host":
+                    field=LiquidComboBox()
+                    for host in host_specs():field.addItem(host.capitalize(),host)
+                    field.setCurrentIndex(field.findData(val))
+                    field.currentIndexChanged.connect(lambda _,f=field,i=ident,k=p.key:self.change(i,k,f.currentData()))
+                elif p.kind=="boolean":
+                    field=w.QCheckBox();field.setChecked(val)
+                    field.toggled.connect(lambda v,i=ident,k=p.key:self.change(i,k,v))
+                elif p.kind in ("strings","frames","options","integer","number"):
+                    field=w.QPlainTextEdit();field.setMaximumHeight(68)
+                    raw=self.raw_fields.get(ident,{}).get(p.key,json.dumps(val,ensure_ascii=False))
+                    field.setPlainText(raw)
+                    field.textChanged.connect(lambda f=field,i=ident,k=p.key:self.change_json(i,k,f.toPlainText()))
+                else:
+                    field=w.QLineEdit(val)
+                    field.textChanged.connect(lambda v,i=ident,k=p.key:self.change(i,k,v))
+                if p.kind in ("source","directory"):
+                    row=w.QWidget();layout=w.QHBoxLayout(row);layout.setContentsMargins(0,0,0,0)
+                    layout.addWidget(field,1);pick=button("…");layout.addWidget(pick)
+                    pick.clicked.connect(lambda _,f=field,k=p.kind:self.pick_path(f,k))
+                    self.form.addRow(p.label,row)
+                else:self.form.addRow(p.label,field)
+        finally:self._building=False
+
+    def pick_path(self,field,kind):
+        if kind=="source":value,_=w.QFileDialog.getOpenFileName(self,"选择场景",field.text(),"Scene (*.ma *.mb *.blend)")
+        else:value=w.QFileDialog.getExistingDirectory(self,"选择目录",field.text())
+        if value:field.setText(value)
+
+    def pick_executable(self,host):
+        field=self.executables[host]
+        value,_=w.QFileDialog.getOpenFileName(self,"选择宿主程序",field.text(),"Executable (*.exe);;All files (*)")
+        if value:field.setText(value)
+
+    def change_json(self,ident,key,raw):
+        if self._building:return
+        self.raw_fields.setdefault(ident,{})[key]=raw
+        self._queue_save()
+        try:
+            from export_workbench.model import _pairs
+            value=json.loads(raw,object_pairs_hook=_pairs,parse_constant=lambda v: (_ for _ in ()).throw(ValueError("Invalid JSON constant: "+v)))
+            self.change(ident,key,value)
+        except (ValueError,TypeError) as exc:
+            self.errors.setdefault(ident,{})[key]=str(exc)
+            self.error("参数 JSON 未完成: "+key)
+
+    def change(self,ident,key,value):
+        if self._building or self.process.busy:return
+        try:
+            step=self.steps[ident];params=copy.deepcopy(step.params);params[key]=value
+            self.steps[ident]=self.registry().normalize(ModuleInstance(step.id,step.ref,params))
+            self.errors.setdefault(ident,{}).pop(key,None);self._queue_save()
+        except (ValueError,TypeError) as exc:
+            self.errors.setdefault(ident,{})[key]=str(exc);self.error(str(exc))
+
+    def document(self,allow_invalid=False):
+        if not allow_invalid and any(self.errors.values()):raise ValueError("请先修复未完成的模块参数")
+        steps=self.ordered();reg=self.registry()
+        return Workflow.parse(dict(schema=1,name=self.name.text(),steps=[x.document() for x in steps],
+                                   composites=reg.manifests_for(steps)))
+
+    def compose_dialog(self):
+        if self.process.busy:return
+        try:
+            if any(self.errors.values()):raise ValueError("请先修复参数")
+            selected={item.data(c.Qt.UserRole) for item in self.flow.selectedItems()}
+            steps=[s for s in self.ordered() if s.id in selected]
+            if not steps:raise ValueError("请选择要封装的步骤")
+            name,ok=w.QInputDialog.getText(self,"封装为本地模块","模块名称")
+            if not ok:return
+            self.create_composite(name,steps)
+        except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
+
+    def create_composite(self,name,steps):
+        reg=self.registry()
+        module=compose(steps,reg,name)
+        deps=reg.manifests_for(steps)
+        merged={raw["module_id"]+"@"+raw["version"]:raw for raw in self.modules+deps+[module]}
+        candidates=list(merged.values())
+        self.library.save(candidates);self.modules=candidates
+        self.refresh_shelf()
+        self._status("saved","本地组合模块已保存，路径等参数需在实例中重新指定")
+        return module
+
+    def load(self,path):
+        if self.process.busy:return
+        wf=load_workflow(path)
+        self._load_document(wf);self.profile=Path(path);self._queue_save()
+        self._status("loaded","已载入；未打开源场景")
+
+    def _load_document(self,wf):
+        old=self.embedded;self.embedded=list(wf.composites)
+        try:self.registry()
+        except BaseException:self.embedded=old;raise
+        self._building=True
+        self.flow.clear();self.steps={};self.errors={};self.raw_fields={}
+        self.name.setText(wf.name)
+        for step in wf.steps:self._insert(step,self.flow.count())
+        self.refresh_shelf();self._building=False
+        if self.flow.count():self.flow.setCurrentRow(0)
+
+    def open_dialog(self):
+        value,_=w.QFileDialog.getOpenFileName(self,"打开工作流","","Workflow (*.json)")
+        if not value:return
+        try:self.load(value)
+        except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
+
+    def save_dialog(self):
+        value,_=w.QFileDialog.getSaveFileName(self,"保存工作流",str(self.profile or ""),"Workflow (*.json)")
+        if not value:return
+        try:
+            path=Path(value)
+            replace=path.exists()
+            if replace and w.QMessageBox.question(self,"Replace workflow","Replace the existing workflow file?",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:return
+            save_workflow(path,self.document().document(),replace=replace)
+            self.profile=path;self._status("saved","已保存本地工作流备份")
+        except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
+
+    def preview(self):
+        try:
+            plan=compile_workflow(self.document())
+            self.log.clear()
+            self._log("\n".join(a.type+"  "+str(a.path) for a in plan.outputs))
+            self._status("preview","预检完成；"+("存在输出冲突" if plan.conflicts else "未发现输出冲突"))
+            return plan
+        except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc));return None
+
+    def run(self):
+        try:self.process.start(self.document(),{key:v.text() for key,v in self.executables.items()})
+        except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
+
+    def error(self,message):self._status("error",message)
+    def _status(self,state,message):self.status.setText(state+" · "+message)
+    def _log(self,text):
+        self.log.moveCursor(g.QTextCursor.End);self.log.insertPlainText(text);self.log.ensureCursorVisible()
+    def _node_status(self,path,state,message):
+        self._log("\n["+path+"] "+state+" · "+message+"\n")
+    def _busy(self,busy):
+        self.split.setEnabled(not busy)
+        for widget in (self.open_button,self.save_button,self.name,self.preview_button,self.run_button,self.theme_box,*self.executables.values()):widget.setEnabled(not busy)
+        self.cancel_button.setEnabled(busy)
+    def closeEvent(self,event):
+        if self.process.busy:
+            self.error("请先取消或等待当前流程完成")
+            event.ignore();return
+        self.save_timer.stop()
+        if not self._save_workspace() and w.QMessageBox.question(self,"Workspace not saved","Close without saving the workspace?",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:
+            event.ignore();return
+        super().closeEvent(event)

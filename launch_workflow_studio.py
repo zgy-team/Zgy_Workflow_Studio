@@ -1,0 +1,9 @@
+"""Launch local Workflow Studio candidate; no network access on startup."""
+import sys
+def main():
+    from zgy_ui.qt import QtWidgets as w
+    from workflow_studio.editor import StudioWindow
+    app=w.QApplication.instance() or w.QApplication(sys.argv)
+    window=StudioWindow();window.show()
+    return (getattr(app,"exec",None) or app.exec_)()
+if __name__=="__main__":sys.exit(main())
