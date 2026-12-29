@@ -26,7 +26,15 @@ parent, singleton, reopen and cross-host rejection are tested.
 
 先停止当前任务和批量队列，关闭工作台；在**原安装目录**更新源码，保留 config。UI Kit 版本和激活路径未改变时，将 `reload_workflow_studio.py` 拖进 Maya，可安全重新加载工作台核心并打开窗口。
 
-这个开发入口检查源码、拒绝运行中的任务及未关闭的旧窗口，只重载本项目 Python 模块，不重载 Qt/UI Kit、不修改场景。换目录、更新 UI Kit 或无法确认窗口已释放时必须重启 Maya。
+这个开发入口检查源码、拒绝运行中的任务及未关闭的旧窗口，只重载本项目 Python 模块，不重载 Qt/UI Kit、不修改场景。换目录、激活了不同 UI Kit 或无法确认窗口已释放时必须重启 Maya。已成功重启进入新版在线缓存后，不要求该版本与内置回退包一致；继续同目录代码热重载即可。如 Maya 缓存了旧重载脚本，在 Python Script Editor 中执行：
+
+```python
+import importlib
+import reload_workflow_studio
+importlib.reload(reload_workflow_studio).reload_in_maya()
+```
+
+不要重载 PySide 或 zgy_ui 本身。
 
 ## Blender
 Blender uses its native bpy UI, not PySide. Build the small addon ZIP from the

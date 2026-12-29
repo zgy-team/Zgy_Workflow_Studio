@@ -4,7 +4,7 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.23--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.24--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -15,7 +15,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.23-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.24-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -105,6 +105,7 @@
 
 ## 最近更新
 
+- **0.1.24-dev**：修复已激活在线 UI Kit 后误报需要重启；同一已加载且通过验证的缓存可热重载工作台核心，真正切换或损坏仍要求重启。
 - **0.1.23-dev**：四套可执行内置复合节点，Hair/CSV 等嵌套参数使用实际宿主控件；MCP 可查询、构建与静态验证组合示例。
 - **0.1.22-dev**：多层组合模块内部浏览、边界端口映射、实例参数与新版本编辑；拖线到空白处过滤兼容节点，一步添加并连接。
 - **0.1.21-dev**：双向拖线、直接替换已有输入连接、金色预览反馈与单步撤销；释放到空白或无效端口保留原连接；打开工作流时适应延迟布局，不覆盖用户缩放。

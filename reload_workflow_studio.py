@@ -68,15 +68,26 @@ def _verify_kit(root,config):
     if package!=bundled.resolve():
         try:package.relative_to(cache.resolve())
         except ValueError:raise RuntimeError("当前 Maya 已加载其他目录的 UI Kit，需要重启。")
-    if _version(package)!=kit.__version__ or _version(bundled)!=kit.__version__:
-        raise RuntimeError("UI Kit 版本已改变，需要重启 Maya；不会热重载 Qt 组件库。")
+    # When a verified cache version is selected, it is intentionally newer
+    # than the bundled fallback. Comparing the fallback's version here made
+    # every restart into an updated Kit permanently unable to reload Studio.
+    # The actual live package and the next startup selection must agree.
+    loaded_version=kit.__version__
+    disk_version=_version(package)
+    if disk_version!=loaded_version:
+        raise RuntimeError("当前 UI Kit v%s 的源文件已变为 v%s，需要重启 Maya。"%(loaded_version,disk_version))
     # An explicitly activated cache version must not silently change in a live
     # Maya process. Use the updater in the verified root, no unrelated imports.
     spec=importlib.util.spec_from_file_location("_zgy_studio_reload_update",str(bundled/"update.py"))
     updater=importlib.util.module_from_spec(spec);spec.loader.exec_module(updater)
     choice=updater.startup_selection(cache,bundled)
-    if choice["source"]=="none" or Path(choice["package"]).resolve()!=package:
-        raise RuntimeError("UI Kit 安装位置或激活版本改变，需要重启 Maya。")
+    if choice["source"]=="none":
+        raise RuntimeError("无法确认下一次启动的 UI Kit，需要重启 Maya："+str(choice["reason"]))
+    selected=Path(choice["package"]).resolve()
+    selected_version=_version(selected)
+    if selected!=package or selected_version!=loaded_version:
+        raise RuntimeError("当前 UI Kit v%s；下次启动将使用 v%s（%s）。请重启 Maya 一次；不会热重载 Qt 组件库。"%(
+            loaded_version,selected_version,"已激活缓存" if choice["source"]=="cache" else "内置版本"))
 
 
 def _check_sources(root):

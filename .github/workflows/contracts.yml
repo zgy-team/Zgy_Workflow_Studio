@@ -65,6 +65,7 @@ jobs:
       - run: python tests/workflow_layers_smoke.py
       - run: python tests/window_geometry_smoke.py
       - run: python tests/dev_reload_qt_smoke.py
+      - run: python tests/dev_reload_cache_qt_smoke.py
       - run: python tests/graph_wire_lifetime_smoke.py
       - run: python tests/graph_canvas_ux_smoke.py
       - run: python tests/composite_browser_qt_smoke.py
