@@ -95,3 +95,24 @@ and verify the exact selected geometry, unchanged original scene hashes and
 no-overwrite behavior. Blender native 5.0 and 5.2 each run a graph-composite
 workflow with two verified outputs. No actual user scene, host installation,
 production viewport, or real public/community submission was used.
+
+## Official graph examples (1.13.0+)
+
+These reviewed project-owned templates can be installed by pasting their
+exact links in the graph's **链接安装** dialog. They require an external scene
+port and supply two independent output branches; fill in your local frame
+range, output directory and selection. No scene or local settings are in the
+template. Each manifest declares AGPL-3.0-only for this project-owned example.
+
+- [Maya dual ABC graph](https://github.com/zgy-team/Zgy_Export_Workbench/blob/main/registry/modules/zgy.maya.dual-graph/1.0.0.json?sha256=dc5a885c610e6782327467a527334358b0b772c70cd668277ddef724877e41b0)
+- [Blender ABC + FBX graph](https://github.com/zgy-team/Zgy_Export_Workbench/blob/main/registry/modules/zgy.blender.dual-graph/1.0.0.json?sha256=ec3c577aca85e1cc3a0196701417b83e67b6d0eff20ee1ac07859cc2e2d102f0)
+
+Both editors now use one responsive card gallery: 1/2/3 columns, grouped
+categories, typed DCC labels and original pictograms, keyboard and double-click
+activation, Qt-native drag MIME, bounded shared motion and disabled planned
+features. The final gallery and catalog smoke test passed on Maya2024/PySide2
+and Maya2025/PySide6 across all five themes. The final integrated code ran 269
+unit tests three times per Maya environment. Both host-pair graph-composite
+reimport tests and both Blender native schema-2/legacy catalog smoke tests
+passed. Real production scenes and native interactive viewport appearance
+remain to be accepted.
