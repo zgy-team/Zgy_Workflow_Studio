@@ -32,18 +32,22 @@ with tempfile.TemporaryDirectory(prefix="zgy_graph_qt_") as td:
     sel=add("blender.context.selection",350,260,{"targets":["Body"]})
     abc=add("blender.export.abc",670,180,{})
     win.fit();app.processEvents()
-    def click_port(ident,name,output):
+    def port_point(ident,name,output):
         item=win.scene.items_by_id[ident];port=(item.outs if output else item.ins)[name]
-        p=win.view.mapFromScene(port.scenePos())
-        QtTest.QTest.mouseClick(win.view.viewport(),c.Qt.LeftButton,c.Qt.NoModifier,p);app.processEvents()
+        return win.view.mapFromScene(port.scenePos())
+    def drag_link(a,out,b,ins):
+        viewport=win.view.viewport();start=port_point(a,out,True);end=port_point(b,ins,False)
+        QtTest.QTest.mousePress(viewport,c.Qt.LeftButton,c.Qt.NoModifier,start)
+        QtTest.QTest.mouseMove(viewport,end)
+        QtTest.QTest.mouseRelease(viewport,c.Qt.LeftButton,c.Qt.NoModifier,end);app.processEvents()
     def link(a,out,b,ins):
-        before=len(win.edges);click_port(a,out,True);click_port(b,ins,False)
+        before=len(win.edges);drag_link(a,out,b,ins)
         assert len(win.edges)==before+1,(a,b,win.status.text(),win.scene.pending)
     link(src,"scene",loc,"scene");link(src,"scene",sel,"scene")
     link(src,"scene",abc,"scene");link(loc,"destination",abc,"destination");link(sel,"selection",abc,"selection")
     assert win.preview() and len(win.preview().outputs)==1
     # Incompatible port does not mutate graph.
-    before=len(win.edges);click_port(sel,"selection",True);click_port(loc,"scene",False);assert len(win.edges)==before
+    before=len(win.edges);drag_link(sel,"selection",loc,"scene");assert len(win.edges)==before
     # Drag node via actual viewport events; graph tracks coordinates.
     node=win.scene.items_by_id[abc];start=win.view.mapFromScene(node.scenePos()+c.QPointF(200,15));end=start+c.QPoint(35,20)
     QtTest.QTest.mousePress(win.view.viewport(),c.Qt.LeftButton,c.Qt.NoModifier,start)

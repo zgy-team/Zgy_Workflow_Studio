@@ -1,0 +1,431 @@
+"""Host-independent graph canvas: painting and pointer gestures only."""
+import math
+from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
+from zgy_ui.theme import theme_for
+from .editor import MIME
+from .graph import GraphNode, ports
+from .model import ModuleInstance, Composite
+if w.__name__.startswith("PySide6"):
+    from shiboken6 import isValid as _qt_valid
+else:
+    from shiboken2 import isValid as _qt_valid
+
+COLORS={"Scene":"#78b7dd","Selection":"#b8cc89","FrameRange":"#e4be73","OutputLocation":"#be9fdf","GeometryCache":"#7ec9bd","FBX":"#dc9387","CSV":"#a7c3ec","FileSet":"#c7c7c7","Video":"#d6c5ff","Report":"#edc7a2"}
+
+ARTIFACT_LABELS={"Scene":"场景","Selection":"选择集","FrameRange":"帧范围","OutputLocation":"输出位置","GeometryCache":"几何缓存","FBX":"FBX","CSV":"CSV","FileSet":"文件集","Video":"视频","Report":"报告"}
+
+def _mix(a,b,t):
+    a,b=g.QColor(a),g.QColor(b)
+    return g.QColor(*(round(x+(y-x)*t) for x,y in zip(a.getRgb(),b.getRgb())))
+
+
+class PortItem(w.QGraphicsEllipseItem):
+    """Paint a small visible socket inside a generous native hit area."""
+    def __init__(self,node,port,output,index,duplicate=False):
+        super().__init__(-9,-9,18,18,node)
+        self.node=node;self.port=port;self.output=output;self.state="normal";self.connected=False
+        self.color=g.QColor(COLORS.get(port.artifact,"#c7c7c7"))
+        self.setPos(node.rect().width() if output else 0,58+index*25);self.setZValue(5)
+        title=ARTIFACT_LABELS.get(port.artifact,port.artifact)+(" · "+port.name if duplicate else "")
+        self.text=w.QGraphicsSimpleTextItem(node)
+        font=self.text.font();font.setPointSizeF(9.5);self.text.setFont(font)
+        metrics=g.QFontMetrics(font)
+        self.text.setText(metrics.elidedText(title,c.Qt.ElideRight,102))
+        self.text.setPos(node.rect().width()-15-self.text.boundingRect().width() if output else 15,58+index*25-self.text.boundingRect().height()/2)
+        self.text.setAcceptedMouseButtons(c.Qt.NoButton)
+        self.setToolTip(("输出" if output else "输入")+" · "+title+" / "+port.name+" ("+port.artifact+")")
+        # Gestures belong to GraphView (QMouseEvent), not transient Python
+        # QGraphicsSceneMouseEvent wrappers dispatched by scene items.
+        self.setAcceptedMouseButtons(c.Qt.NoButton)
+        self.refresh_theme()
+
+    def refresh_theme(self):
+        self.text.setBrush(g.QColor(theme_for(self.node.canvas.window)["muted"]));self.update()
+
+    def set_state(self,state):
+        if self.state!=state:self.state=state;self.update()
+
+    def paint(self,painter,option,widget=None):
+        t=theme_for(self.node.canvas.window);painter.save();painter.setRenderHint(g.QPainter.Antialiasing,True)
+        color=self.color if self.state!="invalid" else g.QColor(t["danger"])
+        active=self.state in ("source","valid","hover","invalid")
+        if active:
+            glow=g.QColor(color);glow.setAlpha(55)
+            painter.setPen(c.Qt.NoPen);painter.setBrush(glow);painter.drawEllipse(c.QPointF(),8.2,8.2)
+        painter.setPen(g.QPen(color,1.8));painter.setBrush(color if self.connected or self.state in ("source","valid") else g.QColor(t["input"]))
+        painter.drawEllipse(c.QPointF(),4.8 if active else 4.3,4.8 if active else 4.3)
+        if self.state=="valid":
+            painter.setPen(g.QPen(g.QColor(t["text"]),1.2));painter.drawEllipse(c.QPointF(),7,7)
+        painter.restore()
+
+
+class NodeItem(w.QGraphicsRectItem):
+    WIDTH=248
+    def __init__(self,scene,node,spec,dcc_label):
+        ins,outs=ports(spec)
+        priority=tuple(ARTIFACT_LABELS)
+        def key(port):return (priority.index(port.artifact) if port.artifact in priority else len(priority),port.name)
+        ins=sorted(ins,key=key);outs=sorted(outs,key=key)
+        height=83+25*max(1,len(ins),len(outs))
+        super().__init__(0,0,self.WIDTH,height)
+        self.ident=node.id;self.canvas=scene;self.ins={};self.outs={}
+        self.accent=g.QColor("#75b9d9" if dcc_label.startswith("Maya") else "#d3a36f" if dcc_label.startswith("Blender") else "#a8bf9f")
+        self.setPen(g.QPen(g.QColor("#617486"),1.2))
+        self.setFlag(w.QGraphicsItem.ItemIsMovable,True);self.setFlag(w.QGraphicsItem.ItemIsSelectable,True)
+        self.setFlag(w.QGraphicsItem.ItemSendsGeometryChanges,True)
+        self.title=w.QGraphicsSimpleTextItem(self);font=self.title.font();font.setPointSizeF(11);font.setBold(True);self.title.setFont(font)
+        self.title.setText(g.QFontMetrics(font).elidedText(spec.label,c.Qt.ElideRight,self.WIDTH-34));self.title.setPos(15,10)
+        self.title.setAcceptedMouseButtons(c.Qt.NoButton)
+        scope=dcc_label+(" · 模块" if isinstance(spec,Composite) else " · 命令")
+        self.badge=w.QGraphicsSimpleTextItem(scope,self);font=self.badge.font();font.setPointSizeF(8.5);self.badge.setFont(font)
+        self.badge.setPos(15,height-24);self.badge.setAcceptedMouseButtons(c.Qt.NoButton)
+        self.setToolTip(spec.label+"\n"+scope)
+        self.in_label=w.QGraphicsSimpleTextItem("输入" if ins else "",self);self.out_label=w.QGraphicsSimpleTextItem("输出" if outs else "",self)
+        for item in (self.in_label,self.out_label):
+            font=item.font();font.setPointSizeF(8);item.setFont(font);item.setAcceptedMouseButtons(c.Qt.NoButton)
+        self.in_label.setPos(15,34);self.out_label.setPos(self.WIDTH-15-self.out_label.boundingRect().width(),34)
+        for i,port in enumerate(ins):self.ins[port.name]=PortItem(self,port,False,i,sum(p.artifact==port.artifact for p in ins)>1)
+        for i,port in enumerate(outs):self.outs[port.name]=PortItem(self,port,True,i,sum(p.artifact==port.artifact for p in outs)>1)
+        self.setPos(node.x,node.y);self.refresh_theme()
+
+    def refresh_theme(self):
+        t=theme_for(self.canvas.window)
+        self.title.setBrush(g.QColor(t["text"]));self.badge.setBrush(self.accent)
+        for item in (self.in_label,self.out_label):item.setBrush(g.QColor(t["subtle"]))
+        for port in (*self.ins.values(),*self.outs.values()):port.refresh_theme()
+        self.update()
+
+    def paint(self,painter,option,widget=None):
+        painter.save();painter.setRenderHint(g.QPainter.Antialiasing,True)
+        t=theme_for(self.canvas.window);rect=self.rect().adjusted(.9,.9,-.9,-.9)
+        # Restrained material. No custom shadow widget, opacity effect or timer.
+        painter.setPen(g.QPen(self.accent if self.isSelected() else g.QColor(t["border"]),1.9 if self.isSelected() else 1.0))
+        painter.setBrush(g.QColor(t["surface"]));painter.drawRoundedRect(rect,10,10)
+        header=c.QRectF(rect.left()+1,rect.top()+1,rect.width()-2,29)
+        painter.save();clip=g.QPainterPath();clip.addRoundedRect(rect,10,10);painter.setClipPath(clip)
+        painter.setPen(c.Qt.NoPen);painter.setBrush(_mix(t["panel"],self.accent,.08));painter.drawRect(header);painter.restore()
+        accent=g.QColor(self.accent);accent.setAlpha(235 if self.isSelected() else 145)
+        painter.setPen(g.QPen(accent,2,c.Qt.SolidLine,c.Qt.RoundCap));painter.drawLine(c.QPointF(3,10),c.QPointF(3,23))
+        line=g.QColor(t["border"]);line.setAlpha(120)
+        painter.setPen(g.QPen(line,1));painter.drawLine(c.QPointF(14,30),c.QPointF(self.WIDTH-14,30))
+        painter.drawLine(c.QPointF(14,rect.bottom()-29),c.QPointF(self.WIDTH-14,rect.bottom()-29))
+        painter.restore()
+
+    def itemChange(self,change,value):
+        if change==w.QGraphicsItem.ItemPositionHasChanged and _qt_valid(self) and self.scene() and _qt_valid(self.canvas):
+            self.canvas.moved(self.ident,value)
+        return super().itemChange(change,value)
+
+
+def wire_path(a,b):
+    path=g.QPainterPath(a);dx=max(45,abs(b.x()-a.x())*.45)
+    # Tangent stays horizontal regardless of node order.
+    path.cubicTo(a+c.QPointF(dx,0),b-c.QPointF(dx,0),b);return path
+
+
+class WireItem(w.QGraphicsPathItem):
+    def __init__(self,path,color,raw):
+        super().__init__(path);self.color=g.QColor(color)
+        self.setPen(g.QPen(self.color,2.0,c.Qt.SolidLine,c.Qt.RoundCap))
+        self.setZValue(-1);self.setFlag(w.QGraphicsItem.ItemIsSelectable,True);self.setData(0,raw)
+    def shape(self):
+        stroker=g.QPainterPathStroker();stroker.setWidth(12);stroker.setCapStyle(c.Qt.RoundCap)
+        return stroker.createStroke(self.path())
+    def boundingRect(self):
+        return self.path().controlPointRect().adjusted(-6,-6,6,6)
+    def paint(self,painter,option,widget=None):
+        painter.save();painter.setRenderHint(g.QPainter.Antialiasing,True)
+        if self.isSelected():
+            halo=g.QColor(self.color);halo.setAlpha(65)
+            painter.setPen(g.QPen(halo,6,c.Qt.SolidLine,c.Qt.RoundCap));painter.drawPath(self.path())
+        painter.setPen(g.QPen(self.color,2.7 if self.isSelected() else 1.8,c.Qt.SolidLine,c.Qt.RoundCap))
+        painter.drawPath(self.path());painter.restore()
+
+
+class GraphScene(w.QGraphicsScene):
+    """Stable graph model and non-item temporary wire preview.
+
+    QGraphicsScene owns/deletes its C++ items. Keep transient drag state as
+    stable node/port identities and a value-type QPainterPath, never a borrowed
+    QGraphicsPathItem which can be invalidated by a native event or rebuild.
+    """
+    def __init__(self,window):
+        super().__init__(window);self.window=window;self.items_by_id={};self.wires=[]
+        self.pending=None;self._preview_path=None;self._rebuilding=False
+        self._target=None;self._hover=None;self._blocked=set();self._occupied=set()
+        self.setSceneRect(-5000,-5000,10000,10000)
+        self.setBackgroundBrush(g.QColor("#19232e"))
+    def drawBackground(self,painter,rect):
+        super().drawBackground(painter,rect)
+        zoom=max(.001,abs(painter.worldTransform().m11()))
+        step=24
+        while step*zoom<14 or rect.width()*rect.height()/(step*step)>8000:step*=2
+        t=theme_for(self.window);point=g.QColor(t["highlight"]);point.setAlpha(52)
+        painter.save();painter.setRenderHint(g.QPainter.Antialiasing,False)
+        painter.setPen(g.QPen(point,0))
+        points=[];x=math.floor(rect.left()/step)*step
+        while x<rect.right():
+            y=math.floor(rect.top()/step)*step
+            while y<rect.bottom():points.append(c.QPointF(x,y));y+=step
+            x+=step
+        if points:painter.drawPoints(g.QPolygonF(points))
+        painter.restore()
+
+    def drawForeground(self,painter,rect):
+        super().drawForeground(painter,rect)
+        path=self._preview_path
+        if path is None:return
+        src=self._port(*self.pending,True) if self.pending else None
+        if src is None:return
+        painter.save();painter.setRenderHint(g.QPainter.Antialiasing,True)
+        color=src.color if self._target is None or self._valid_target(self._target) else g.QColor(theme_for(self.window)["danger"])
+        painter.setPen(g.QPen(color,2.3,c.Qt.SolidLine if self._target and self._valid_target(self._target) else c.Qt.DashLine,c.Qt.RoundCap))
+        painter.setBrush(c.Qt.NoBrush);painter.drawPath(path);painter.restore()
+
+    def _set_preview(self,path):
+        old=self._preview_path;self._preview_path=path
+        area=c.QRectF()
+        for value in (old,path):
+            if value is not None:
+                box=value.controlPointRect().adjusted(-4,-4,4,4)
+                area=box if area.isEmpty() else area.united(box)
+        if not area.isEmpty():self.update(area)
+    def clear(self):
+        # Invalidate bookkeeping before Qt destroys the owned items. No
+        # selection/move callback can subsequently access an old wrapper.
+        self.cancel_wire();self.items_by_id={};self.wires=[]
+        super().clear()
+    def rebuild(self):
+        self._rebuilding=True
+        old_block=self.blockSignals(True)
+        try:
+            self.clear()
+            reg=self.window.registry()
+            for raw in self.window.nodes.values():
+                node=GraphNode(ModuleInstance.parse({k:raw[k] for k in ("id","ref","params")}),raw["x"],raw["y"])
+                item=NodeItem(self,node,reg.get(node.instance.ref),reg.dcc_label(node.instance.ref));self.addItem(item);self.items_by_id[node.id]=item
+            self.update_wires()
+        finally:
+            self._rebuilding=False;self.blockSignals(old_block)
+        if not old_block:self.selectionChanged.emit()
+    def _live_item(self,item):
+        return item is not None and _qt_valid(item) and item.scene() is self
+    def _port(self,ident,name,output):
+        node=self.items_by_id.get(ident)
+        if not self._live_item(node):return None
+        candidate=(node.outs if output else node.ins).get(name)
+        return candidate if self._live_item(candidate) else None
+    def _port_key(self,port):
+        if not self._live_item(port):return None
+        ident=port.node.ident;name=port.port.name
+        if self._port(ident,name,port.output) is not port:return None
+        return ident,name
+    def update_wires(self):
+        old=self.wires;self.wires=[]
+        for item in old:
+            if self._live_item(item):self.removeItem(item)
+        for node in self.items_by_id.values():
+            if self._live_item(node):
+                for port in (*node.ins.values(),*node.outs.values()):port.connected=False;port.update()
+        for raw in self.window.edges:
+            src=self._port(raw["source"],raw["output"],True)
+            dst=self._port(raw["target"],raw["input"],False)
+            if src is None or dst is None:continue
+            src.connected=dst.connected=True;src.update();dst.update()
+            item=WireItem(wire_path(src.scenePos(),dst.scenePos()),src.color,raw)
+            self.addItem(item);self.wires.append(item)
+        if hasattr(self.window,"update_canvas_info"):self.window.update_canvas_info()
+    def moved(self,ident,pos):
+        if self._rebuilding:return
+        if ident in self.window.nodes:
+            self.window.nodes[ident]["x"]=pos.x();self.window.nodes[ident]["y"]=pos.y()
+            for item in self.wires:
+                if not self._live_item(item):continue
+                edge=item.data(0)
+                if ident not in (edge["source"],edge["target"]):continue
+                src=self._port(edge["source"],edge["output"],True)
+                dst=self._port(edge["target"],edge["input"],False)
+                if src is not None and dst is not None:item.setPath(wire_path(src.scenePos(),dst.scenePos()))
+            self.window.queue_save()
+    def set_hover(self,port):
+        if self.pending: return
+        if self._hover is port:return
+        if self._live_item(self._hover):self._hover.set_state("normal")
+        self._hover=port
+        if self._live_item(port):port.set_state("hover")
+
+    def begin_wire(self,port,pos):
+        self.cancel_wire();self.set_hover(None)
+        key=self._port_key(port)
+        if key is None or not port.output or self.window.pending or self.window.process.busy:return
+        self.pending=key
+        # One graph traversal per gesture. Adding source->target must not
+        # close a cycle when target can already reach source.
+        reverse={}
+        self._occupied={(edge["target"],edge["input"]) for edge in self.window.edges}
+        for edge in self.window.edges:reverse.setdefault(edge["target"],[]).append(edge["source"])
+        todo=[key[0]]
+        while todo:
+            ident=todo.pop()
+            if ident in self._blocked:continue
+            self._blocked.add(ident);todo.extend(reverse.get(ident,()))
+        port.set_state("source");self.move_wire(pos)
+
+    def _valid_target(self,port):
+        if self.pending is None or not self._live_item(port) or port.output:return False
+        src=self._port(*self.pending,True);target=self._port_key(port)
+        return bool(src and target and target[0] not in self._blocked
+                    and target not in self._occupied and src.port.artifact==port.port.artifact)
+
+    def port_at(self,pos,tolerance=0):
+        items=self.items(c.QRectF(pos.x()-tolerance,pos.y()-tolerance,2*tolerance,2*tolerance)) if tolerance>0 else self.items(pos)
+        ports=[item for item in items if isinstance(item,PortItem) and self._live_item(item)]
+        return min(ports,key=lambda item:(item.scenePos()-pos).manhattanLength()) if ports else None
+
+    def move_wire(self,pos,target=None):
+        if self.pending is None:return
+        src=self._port(*self.pending,True)
+        if src is None:self.cancel_wire();return
+        if target is not self._target:
+            if self._live_item(self._target) and self._target is not src:self._target.set_state("normal")
+            self._target=target
+            if self._live_item(target) and target is not src:target.set_state("valid" if self._valid_target(target) else "invalid")
+        end=target.scenePos() if self._valid_target(target) else pos
+        self._set_preview(wire_path(src.scenePos(),end))
+
+    def cancel_wire(self):
+        src=self._port(*self.pending,True) if self.pending else None
+        for port in (src,self._target,self._hover):
+            if self._live_item(port):port.set_state("normal")
+        self.pending=None;self._target=None;self._hover=None;self._blocked=set();self._occupied=set();self._set_preview(None)
+
+    def release_wire(self,port,pos,target=None):
+        # A late release belonging to a deleted/previous source is harmless.
+        key=self._port_key(port)
+        if key is None or key!=self.pending:return
+        target=target if target is not None else self.port_at(pos)
+        if self._valid_target(target):self.end_wire(target)
+        else:self.cancel_wire()
+
+    def end_wire(self,port):
+        if self.pending is None:return
+        if not self._valid_target(port):self.cancel_wire();return
+        source,output=self.pending;target=self._port_key(port)
+        raw=dict(source=source,output=output,target=target[0],input=target[1])
+        self.cancel_wire();self.window.connect_edge(raw)
+
+
+class GraphView(w.QGraphicsView):
+    zoomChanged=c.Signal(float)
+    def sizeHint(self):return c.QSize(480,320)
+    def minimumSizeHint(self):return c.QSize(80,72)
+    def __init__(self,scene):
+        super().__init__(scene);self.setAcceptDrops(True);self.setRenderHint(g.QPainter.Antialiasing);self.setFrameShape(w.QFrame.NoFrame)
+        self.setDragMode(w.QGraphicsView.RubberBandDrag);self.setTransformationAnchor(w.QGraphicsView.AnchorUnderMouse)
+        self.setMouseTracking(True);self.viewport().setMouseTracking(True)
+        self.setHorizontalScrollBarPolicy(c.Qt.ScrollBarAlwaysOff);self.setVerticalScrollBarPolicy(c.Qt.ScrollBarAlwaysOff)
+        self._pan=None;self._wire_source=None
+        self.centerOn(350,200)
+
+    @staticmethod
+    def _pos(event):return event.position().toPoint() if hasattr(event,"position") else event.pos()
+
+    def _target_at(self,pos):
+        if not self.viewport().rect().contains(pos):return None
+        return self.scene().port_at(self.mapToScene(pos),min(15,5/max(.15,self.transform().m11())))
+
+    def _cancel_gesture(self):
+        self._pan=None;self._wire_source=None;self.viewport().unsetCursor()
+        scene=self.scene()
+        if scene is not None and _qt_valid(scene):scene.cancel_wire()
+
+    def keyPressEvent(self,event):
+        if event.key()==c.Qt.Key_Escape:
+            self._cancel_gesture();event.accept();return
+        if event.key()==c.Qt.Key_Delete:
+            self.scene().window.delete_selected();event.accept();return
+        super().keyPressEvent(event)
+
+    def hideEvent(self,event):
+        self._cancel_gesture();super().hideEvent(event)
+
+    def focusOutEvent(self,event):
+        self._cancel_gesture();super().focusOutEvent(event)
+
+    def mousePressEvent(self,event):
+        pos=self._pos(event);scene=self.scene()
+        if event.button()==c.Qt.MiddleButton:
+            self._cancel_gesture();self._pan=pos;self.viewport().setCursor(c.Qt.ClosedHandCursor)
+            event.accept();return
+        if event.button()==c.Qt.LeftButton:
+            port=self._target_at(pos)
+            if port is not None:
+                self._cancel_gesture()
+                if port.output:
+                    scene.begin_wire(port,self.mapToScene(pos))
+                    if scene.pending is not None:self._wire_source=port;self.viewport().setCursor(c.Qt.CrossCursor)
+                event.accept();return
+        if scene.pending is not None:self._cancel_gesture()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self,event):
+        pos=self._pos(event);scene=self.scene()
+        if self._pan is not None:
+            delta=pos-self._pan;self._pan=pos
+            self.horizontalScrollBar().setValue(self.horizontalScrollBar().value()-delta.x())
+            self.verticalScrollBar().setValue(self.verticalScrollBar().value()-delta.y())
+            event.accept();return
+        if self._wire_source is not None:
+            scene.move_wire(self.mapToScene(pos),self._target_at(pos));event.accept();return
+        scene.set_hover(self._target_at(pos))
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self,event):
+        pos=self._pos(event)
+        if event.button()==c.Qt.MiddleButton and self._pan is not None:
+            self._pan=None;self.viewport().unsetCursor();event.accept();return
+        if event.button()==c.Qt.LeftButton and self._wire_source is not None:
+            src=self._wire_source;self._wire_source=None
+            scene=self.scene()
+            # Outside viewport, invalid/empty targets and stale source all
+            # cancel without writing anything to the graph.
+            target=self._target_at(pos)
+            if target is not None:scene.release_wire(src,self.mapToScene(pos),target)
+            else:scene.cancel_wire()
+            self.viewport().unsetCursor();event.accept();return
+        super().mouseReleaseEvent(event)
+
+    def leaveEvent(self,event):
+        if self._wire_source is None:self.scene().set_hover(None)
+        super().leaveEvent(event)
+
+    def dragEnterEvent(self,event):
+        if event.mimeData().hasFormat(MIME):event.acceptProposedAction()
+        else:super().dragEnterEvent(event)
+    def dragMoveEvent(self,event):
+        if event.mimeData().hasFormat(MIME):event.acceptProposedAction()
+        else:super().dragMoveEvent(event)
+    def dropEvent(self,event):
+        if event.mimeData().hasFormat(MIME):
+            try:ref=bytes(event.mimeData().data(MIME)).decode()
+            except UnicodeError:event.ignore();return
+            self.scene().window.add_module(ref,self.mapToScene(self._pos(event)));event.acceptProposedAction()
+        else:super().dropEvent(event)
+
+    def set_zoom(self,value,anchor=None):
+        old=self.transform().m11();value=max(min(.15,old),min(3.,value))
+        if abs(value-old)<.00001:return
+        if anchor is None:anchor=self.viewport().rect().center()
+        before=self.mapToScene(anchor)
+        self.setTransformationAnchor(w.QGraphicsView.NoAnchor);self.scale(value/old,value/old)
+        after=self.mapToScene(anchor)
+        delta=after-before
+        self.translate(delta.x(),delta.y())
+        self.setTransformationAnchor(w.QGraphicsView.AnchorUnderMouse)
+        self.zoomChanged.emit(self.transform().m11())
+
+    def wheelEvent(self,event):
+        delta=event.angleDelta().y() or event.pixelDelta().y()
+        if delta:
+            self.set_zoom(self.transform().m11()*pow(1.13,delta/120.),self._pos(event));event.accept()
+        else:super().wheelEvent(event)

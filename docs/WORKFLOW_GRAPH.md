@@ -98,3 +98,9 @@ to verify only the requested geometry and unchanged source SHA256. Native
 Blender graph and previous native sequential workflow smoke tests passed
 on both 5.0 and 5.2. These are generated fixtures in isolated host processes,
 not a production-scene or interactive native-window acceptance claim.
+
+## 画布操作
+
+- 中键按住拖动平移，滚轮以指针为锚点缩放；底部 − / 百分比 / + 调节缩放，适应视图恢复全图。
+- 左键拖动节点或在空白处框选；从输出圆点拖到匹配输入圆点松开。不兼容、已占用或会形成环的端口标红，不写入连接；空白/画布外释放、Esc、失焦时自动取消。
+- 选中连线或节点后 Delete 删除；节点和连线的底层数据格式不变。

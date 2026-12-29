@@ -38,14 +38,16 @@ try:
             scene.move_wire(pos);scene.items(pos);events()
         assert len(scene.items())==count and scene._preview_path is not None
         scene.cancel_wire();scene.cancel_wire();assert scene.pending is None and scene._preview_path is None
-        # Real native click-to-connect still works.
+        # A click, an empty release and a wrong type do not leave a dangling wire.
         QtTest.QTest.mouseClick(viewport,c.Qt.LeftButton,c.Qt.NoModifier,point(source()));events()
-        QtTest.QTest.mouseClick(viewport,c.Qt.LeftButton,c.Qt.NoModifier,point(target("builtin.context.output@1.0.0")));events()
-        assert len(win.edges)==1 and scene.pending is None
-        # Real drag release on a second input (same typed scene).
-        QtTest.QTest.mousePress(viewport,c.Qt.LeftButton,c.Qt.NoModifier,point(source()));events()
-        end=point(target("builtin.maya.context.selection@1.0.0"))
-        QtTest.QTest.mouseMove(viewport,end);QtTest.QTest.mouseRelease(viewport,c.Qt.LeftButton,c.Qt.NoModifier,end);events()
+        assert scene.pending is None and not win.edges
+        QtTest.QTest.mousePress(viewport,c.Qt.LeftButton,c.Qt.NoModifier,point(source()))
+        QtTest.QTest.mouseMove(viewport,c.QPoint(3,3));QtTest.QTest.mouseRelease(viewport,c.Qt.LeftButton,c.Qt.NoModifier,c.QPoint(3,3));events()
+        assert scene.pending is None and not win.edges
+        for ref in ("builtin.context.output@1.0.0","builtin.maya.context.selection@1.0.0"):
+            QtTest.QTest.mousePress(viewport,c.Qt.LeftButton,c.Qt.NoModifier,point(source()));events()
+            end=point(target(ref))
+            QtTest.QTest.mouseMove(viewport,end);QtTest.QTest.mouseRelease(viewport,c.Qt.LeftButton,c.Qt.NoModifier,end);events()
         assert len(win.edges)==2 and scene.pending is None
         # A stale item wrapper from the original gesture can survive as Python
         # data but the late release must never touch deleted C++ graphics.
@@ -69,4 +71,4 @@ try:
         assert not errors,errors
         assert win.close();events()
 finally:sys.excepthook=old_hook
-print("WIRE LIFE: 120 moves / native click and drag / 15 stale releases / cancel and clear; no Qt exceptions",w.__name__)
+print("WIRE LIFE: 120 moves / native drag / blank cancellation / 15 stale releases / cancel and clear; no Qt exceptions",w.__name__)
