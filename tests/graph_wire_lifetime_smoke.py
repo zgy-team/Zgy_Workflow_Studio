@@ -51,8 +51,8 @@ try:
         assert len(win.edges)==2 and scene.pending is None
         # A stale item wrapper from the original gesture can survive as Python
         # data but the late release must never touch deleted C++ graphics.
-        for _ in range(15):
-            stale=source();scene.begin_wire(stale,stale.scenePos());scene.move_wire(c.QPointF(40,80))
+        for i in range(30):
+            stale=source() if i%2==0 else target("builtin.context.output@1.0.0");scene.begin_wire(stale,stale.scenePos());scene.move_wire(c.QPointF(40,80))
             scene.rebuild();events()
             assert not isValid(stale)
             scene.release_wire(stale,c.QPointF(400,100))
@@ -71,4 +71,4 @@ try:
         assert not errors,errors
         assert win.close();events()
 finally:sys.excepthook=old_hook
-print("WIRE LIFE: 120 moves / native drag / blank cancellation / 15 stale releases / cancel and clear; no Qt exceptions",w.__name__)
+print("WIRE LIFE: 120 moves / native drag / blank cancellation / 30 stale releases (both port directions) / cancel and clear; no Qt exceptions",w.__name__)

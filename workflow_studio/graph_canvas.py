@@ -48,14 +48,14 @@ class PortItem(w.QGraphicsEllipseItem):
 
     def paint(self,painter,option,widget=None):
         t=theme_for(self.node.canvas.window);painter.save();painter.setRenderHint(g.QPainter.Antialiasing,True)
-        color=self.color if self.state!="invalid" else g.QColor(t["danger"])
-        active=self.state in ("source","valid","hover","invalid")
+        color=g.QColor(t["warn"]) if self.state=="replace" else g.QColor(t["danger"]) if self.state=="invalid" else self.color
+        active=self.state in ("source","valid","replace","hover","invalid")
         if active:
             glow=g.QColor(color);glow.setAlpha(55)
             painter.setPen(c.Qt.NoPen);painter.setBrush(glow);painter.drawEllipse(c.QPointF(),8.2,8.2)
-        painter.setPen(g.QPen(color,1.8));painter.setBrush(color if self.connected or self.state in ("source","valid") else g.QColor(t["input"]))
+        painter.setPen(g.QPen(color,1.8));painter.setBrush(color if self.connected or self.state in ("source","valid","replace") else g.QColor(t["input"]))
         painter.drawEllipse(c.QPointF(),4.8 if active else 4.3,4.8 if active else 4.3)
-        if self.state=="valid":
+        if self.state in ("valid","replace"):
             painter.setPen(g.QPen(g.QColor(t["text"]),1.2));painter.drawEllipse(c.QPointF(),7,7)
         painter.restore()
 
@@ -179,7 +179,7 @@ class GraphScene(w.QGraphicsScene):
     def __init__(self,window):
         super().__init__(window);self.window=window;self.items_by_id={};self.wires=[];self._adjacent={}
         self.pending=None;self._preview_path=None;self._rebuilding=False
-        self._target=None;self._hover=None;self._blocked=set();self._occupied=set()
+        self._target=None;self._hover=None;self._blocked=set();self._occupied={}
         self.setSceneRect(-5000,-5000,10000,10000)
         self.setBackgroundBrush(g.QColor("#19232e"))
     def drawBackground(self,painter,rect):
@@ -202,11 +202,13 @@ class GraphScene(w.QGraphicsScene):
         super().drawForeground(painter,rect)
         path=self._preview_path
         if path is None:return
-        src=self._port(*self.pending,True) if self.pending else None
+        src=self._port(*self.pending) if self.pending else None
         if src is None:return
         painter.save();painter.setRenderHint(g.QPainter.Antialiasing,True)
-        color=src.color if self._target is None or self._valid_target(self._target) else g.QColor(theme_for(self.window)["danger"])
-        painter.setPen(g.QPen(color,2.3,c.Qt.SolidLine if self._target and self._valid_target(self._target) else c.Qt.DashLine,c.Qt.RoundCap))
+        state=self._target_state(self._target)
+        theme=theme_for(self.window)
+        color=g.QColor(theme["warn"]) if state=="replace" else g.QColor(theme["danger"]) if self._target is not None and state=="invalid" else src.color
+        painter.setPen(g.QPen(color,2.3,c.Qt.SolidLine if state in ("valid","replace") else c.Qt.DashLine,c.Qt.RoundCap))
         painter.setBrush(c.Qt.NoBrush);painter.drawPath(path);painter.restore()
 
     def _set_preview(self,path):
@@ -324,25 +326,44 @@ class GraphScene(w.QGraphicsScene):
     def begin_wire(self,port,pos):
         self.cancel_wire();self.set_hover(None)
         key=self._port_key(port)
-        if key is None or not port.output or self.window.process.busy or not self.window.finish_parameter_edit():return
-        self.pending=key
-        # One graph traversal per gesture. Adding source->target must not
-        # close a cycle when target can already reach source.
-        reverse={}
-        self._occupied={(edge["target"],edge["input"]) for edge in self.window.edges}
-        for edge in self.window.edges:reverse.setdefault(edge["target"],[]).append(edge["source"])
+        if key is None or self.window.process.busy or not self.window.finish_parameter_edit():return
+        self.pending=(*key,port.output)
+        # One traversal per gesture: output-origin blocks ancestors, input-
+        # origin blocks descendants. Replacing an incoming edge cannot create
+        # a new path from the destination back to the source.
+        adjacency={}
+        self._occupied={(edge["target"],edge["input"]):dict(edge) for edge in self.window.edges}
+        for edge in self.window.edges:
+            a,b=(edge["target"],edge["source"]) if port.output else (edge["source"],edge["target"])
+            adjacency.setdefault(a,[]).append(b)
         todo=[key[0]]
         while todo:
             ident=todo.pop()
             if ident in self._blocked:continue
-            self._blocked.add(ident);todo.extend(reverse.get(ident,()))
-        port.set_state("source");self.move_wire(pos)
+            self._blocked.add(ident);todo.extend(adjacency.get(ident,()))
+        port.set_state("source")
+        if hasattr(self.window,"canvas_info"):self.window.canvas_info.setText("拖至匹配端口 · 空白处释放取消")
+        self.move_wire(pos)
+
+    def _candidate(self,port):
+        if self.pending is None or not self._live_item(port):return None,None
+        anchor=self._port(*self.pending);other=self._port_key(port)
+        if (anchor is None or other is None or anchor.output==port.output
+                or other[0] in self._blocked or anchor.port.artifact!=port.port.artifact):
+            return None,None
+        a=self.pending[:2];b=other
+        source,target=(a,b) if anchor.output else (b,a)
+        raw=dict(source=source[0],output=source[1],target=target[0],input=target[1])
+        previous=self._occupied.get(target)
+        if raw==previous:return None,None  # same connection is a no-op
+        return raw,previous
+
+    def _target_state(self,port):
+        raw,previous=self._candidate(port)
+        return "invalid" if raw is None else "replace" if previous else "valid"
 
     def _valid_target(self,port):
-        if self.pending is None or not self._live_item(port) or port.output:return False
-        src=self._port(*self.pending,True);target=self._port_key(port)
-        return bool(src and target and target[0] not in self._blocked
-                    and target not in self._occupied and src.port.artifact==port.port.artifact)
+        return self._candidate(port)[0] is not None
 
     def port_at(self,pos,tolerance=0):
         items=self.items(c.QRectF(pos.x()-tolerance,pos.y()-tolerance,2*tolerance,2*tolerance)) if tolerance>0 else self.items(pos)
@@ -351,35 +372,43 @@ class GraphScene(w.QGraphicsScene):
 
     def move_wire(self,pos,target=None):
         if self.pending is None:return
-        src=self._port(*self.pending,True)
-        if src is None:self.cancel_wire();return
+        anchor=self._port(*self.pending)
+        if anchor is None:self.cancel_wire();return
         if target is not self._target:
-            if self._live_item(self._target) and self._target is not src:self._target.set_state("normal")
+            if self._live_item(self._target) and self._target is not anchor:self._target.set_state("normal")
             self._target=target
-            if self._live_item(target) and target is not src:target.set_state("valid" if self._valid_target(target) else "invalid")
+            state=self._target_state(target)
+            if self._live_item(target) and target is not anchor:target.set_state(state)
+            if hasattr(self.window,"canvas_info"):
+                self.window.canvas_info.setText(
+                    "释放以替换已有连线 · Esc 取消" if state=="replace" else
+                    "释放以连接 · Esc 取消" if state=="valid" else
+                    "拖至匹配端口 · 空白处释放取消" if target is None else
+                    "端口不兼容或已连接 · 不修改原连线")
         end=target.scenePos() if self._valid_target(target) else pos
-        self._set_preview(wire_path(src.scenePos(),end))
+        self._set_preview(wire_path(anchor.scenePos(),end) if anchor.output else wire_path(end,anchor.scenePos()))
 
     def cancel_wire(self):
-        src=self._port(*self.pending,True) if self.pending else None
-        for port in (src,self._target,self._hover):
+        was_pending=self.pending is not None
+        anchor=self._port(*self.pending) if self.pending else None
+        for port in (anchor,self._target,self._hover):
             if self._live_item(port):port.set_state("normal")
-        self.pending=None;self._target=None;self._hover=None;self._blocked=set();self._occupied=set();self._set_preview(None)
+        self.pending=None;self._target=None;self._hover=None;self._blocked=set();self._occupied={};self._set_preview(None)
+        if was_pending:self.window.update_canvas_info()
 
     def release_wire(self,port,pos,target=None):
-        # A late release belonging to a deleted/previous source is harmless.
+        # A late release belonging to a deleted/previous origin is harmless.
         key=self._port_key(port)
-        if key is None or key!=self.pending:return
+        if key is None or (*key,port.output)!=self.pending:return
         target=target if target is not None else self.port_at(pos)
         if self._valid_target(target):self.end_wire(target)
         else:self.cancel_wire()
 
     def end_wire(self,port):
         if self.pending is None:return
-        if not self._valid_target(port):self.cancel_wire();return
-        source,output=self.pending;target=self._port_key(port)
-        raw=dict(source=source,output=output,target=target[0],input=target[1])
-        self.cancel_wire();self.window.connect_edge(raw)
+        raw,previous=self._candidate(port)
+        self.cancel_wire()
+        if raw is not None:self.window.connect_edge(raw,replace_edge=previous)
 
 
 class GraphView(w.QGraphicsView):
@@ -414,6 +443,22 @@ class GraphView(w.QGraphicsView):
         scene=self.scene()
         if scene is not None and _qt_valid(scene):scene.cancel_wire()
 
+    def showEvent(self,event):
+        super().showEvent(event)
+        scene=self.scene()
+        if scene is not None and _qt_valid(scene):
+            window=scene.window
+            if getattr(window,"_fit_pending",False) and getattr(window,"view",None) is self:
+                window.request_fit()
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        scene=self.scene()
+        if scene is not None and _qt_valid(scene):
+            window=scene.window
+            if getattr(window,"_fit_pending",False) and getattr(window,"view",None) is self:
+                window.fit()
+
     def keyPressEvent(self,event):
         if event.key()==c.Qt.Key_Escape:
             self._cancel_gesture();event.accept();return
@@ -428,7 +473,7 @@ class GraphView(w.QGraphicsView):
             if not window.process.busy and window.finish_parameter_edit():window._select_nodes(list(window.nodes))
             event.accept();return
         if event.key()==c.Qt.Key_F and event.modifiers()==c.Qt.NoModifier:
-            self.scene().window.fit(selected=True);event.accept();return
+            self.scene().window.cancel_pending_fit();self.scene().window.fit(selected=True);event.accept();return
         if event.key()==c.Qt.Key_Delete:
             self.scene().window.delete_selected();event.accept();return
         super().keyPressEvent(event)
@@ -441,6 +486,7 @@ class GraphView(w.QGraphicsView):
 
     def mousePressEvent(self,event):
         pos=self._pos(event);scene=self.scene()
+        scene.window.cancel_pending_fit()
         if event.button()==c.Qt.MiddleButton:
             self._cancel_gesture();self._pan=pos;self.viewport().setCursor(c.Qt.ClosedHandCursor)
             event.accept();return
@@ -448,9 +494,8 @@ class GraphView(w.QGraphicsView):
             port=self._target_at(pos)
             if port is not None:
                 self._cancel_gesture()
-                if port.output:
-                    scene.begin_wire(port,self.mapToScene(pos))
-                    if scene.pending is not None:self._wire_source=port;self.viewport().setCursor(c.Qt.CrossCursor)
+                scene.begin_wire(port,self.mapToScene(pos))
+                if scene.pending is not None:self._wire_source=port;self.viewport().setCursor(c.Qt.CrossCursor)
                 event.accept();return
         if scene.pending is not None:self._cancel_gesture()
         if event.button()==c.Qt.LeftButton:
@@ -518,6 +563,7 @@ class GraphView(w.QGraphicsView):
         else:super().dropEvent(event)
 
     def set_zoom(self,value,anchor=None):
+        self.scene().window.cancel_pending_fit()
         old=self.transform().m11();value=max(min(.15,old),min(3.,value))
         if abs(value-old)<.00001:return
         if anchor is None:anchor=self.viewport().rect().center()

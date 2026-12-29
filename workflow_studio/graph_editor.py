@@ -42,7 +42,7 @@ class GraphWindow(w.QWidget):
         self.host_filter=host_filter;self.library=ModuleLibrary(self.config)
         self.modules=self.library.load();self.embedded=[];self.nodes={};self.edges=[];self.current=None;self.pending=False
         self._catalog_worker=None;self.path=None;self._loading=True;self.restored=False;self.last_document=None
-        self._canvas_drag=False;self._deferred_save=False
+        self._canvas_drag=False;self._deferred_save=False;self._fit_pending=False;self._fitting=False
         self._undo=[];self._redo=[];self._drag_before=None;self._selection_guard=False
         self._form_change=False;self._raw_pending=False
         self.store=GraphStore(self.config/("module_drafts" if workspace_mode=="module" else "graph")/(host_filter or "standalone"))
@@ -109,7 +109,7 @@ class GraphWindow(w.QWidget):
         self.shelf.itemDoubleClicked.connect(lambda item:self.add_module(item.data(c.Qt.UserRole),self.view.mapToScene(self.view.viewport().rect().center())))
         mid=GlassCard("模块内部画布" if workspace_mode=="module" else "工作流画布");self.split.addWidget(mid)
         self.scene=GraphScene(self);self.view=GraphView(self.scene)
-        self.fit_timer=c.QTimer(self);self.fit_timer.setSingleShot(True);self.fit_timer.timeout.connect(self.fit)
+        self.fit_timer=c.QTimer(self);self.fit_timer.setSingleShot(True);self.fit_timer.timeout.connect(self._finish_pending_fit)
         row=w.QHBoxLayout();mid.content.addLayout(row);row.setSpacing(4)
         self.resource_toggle=button("资源",lambda:None);icon_button(self.resource_toggle,"library");self.resource_toggle.setCheckable(True);self.resource_toggle.setChecked(True)
         self.resource_toggle.toggled.connect(left.setVisible);row.addWidget(self.resource_toggle)
@@ -130,7 +130,7 @@ class GraphWindow(w.QWidget):
         mid.content.addWidget(self.view,1)
         canvas_footer=w.QHBoxLayout();canvas_footer.setSpacing(5);mid.content.addLayout(canvas_footer)
         self.canvas_info=CompactStatusLabel("0 节点 · 0 连线  |  中键平移 · 滚轮缩放");canvas_footer.addWidget(self.canvas_info,1)
-        self.canvas_info.setToolTip("左键拖动节点或框选；输出端口拖向输入；中键平移；滚轮缩放；Esc 取消；Delete 删除；Ctrl+D 复制；Ctrl+Z/Y 撤销/重做")
+        self.canvas_info.setToolTip("左键拖动节点或框选；从任一端口拖向匹配端口；金色提示替换；中键平移；滚轮缩放；Esc 取消；Delete 删除；Ctrl+D 复制；Ctrl+Z/Y 撤销/重做")
         self.zoom_out=button("−",lambda:self.view.set_zoom(self.view.transform().m11()/1.15))
         self.zoom_in=button("+",lambda:self.view.set_zoom(self.view.transform().m11()*1.15))
         self.zoom_label=button("100%",lambda:self.view.set_zoom(1.0))
@@ -203,7 +203,7 @@ class GraphWindow(w.QWidget):
         self.scene.invalidate();self.view.resetCachedContent();self.view.viewport().update()
 
     def update_canvas_info(self):
-        if hasattr(self,"canvas_info"):self.canvas_info.setText("%d 节点 · %d 连线  |  中键平移 · 滚轮缩放"%(len(self.nodes),len(self.edges)));self.canvas_info.setToolTip("左键拖动节点或框选；从输出端口拖到输入端口；中键平移；滚轮缩放；Esc 取消；Delete 删除；Ctrl+D 复制；Ctrl+Z/Y 撤销/重做")
+        if hasattr(self,"canvas_info"):self.canvas_info.setText("%d 节点 · %d 连线  |  中键平移 · 滚轮缩放"%(len(self.nodes),len(self.edges)));self.canvas_info.setToolTip("左键拖动节点或框选；双向拖线；金色提示替换已有连线；中键平移；滚轮缩放；Esc 取消；Delete 删除；Ctrl+D 复制；Ctrl+Z/Y 撤销/重做")
 
     def begin_canvas_drag(self):
         if not self._canvas_drag:self._drag_before=self._edit_snapshot()
@@ -356,14 +356,24 @@ class GraphWindow(w.QWidget):
             self._remember_edit(before);self.queue_save()
         except (ValueError,RuntimeError) as exc:self.error(exc)
 
-    def connect_edge(self,edge):
-        if self.process.busy or not self.finish_parameter_edit():return
-        before=self._edit_snapshot();old=self.edges;self.edges=old+[edge]
+    def connect_edge(self,edge,replace_edge=None):
+        if self.process.busy or not self.finish_parameter_edit():return False
+        before=self._edit_snapshot();old=self.edges
+        if replace_edge is not None:
+            # The gesture captures the exact prior edge. Never unplug a
+            # different connection if the model changed before release.
+            if replace_edge not in old or any(replace_edge[k]!=edge[k] for k in ("target","input")):
+                self.error("原连线已变化，取消替换");return False
+            if replace_edge==edge:return False
+            self.edges=[edge if row==replace_edge else row for row in old]
+        else:self.edges=old+[edge]
         try:self.document()
-        except (ValueError,RuntimeError) as exc:self.edges=old;self.error(exc);return
+        except (ValueError,RuntimeError) as exc:self.edges=old;self.error(exc);return False
         self.scene.update_wires()
         for field in getattr(self,"_frame_editors",[]):field.set_consumers(downstream_refs(self.nodes,self.edges,self.current))
         self._remember_edit(before);self.queue_save()
+        if replace_edge is not None:self.status.setText("已替换连线 · Ctrl+Z 撤销")
+        return True
 
     def delete_selected(self):
         if self.process.busy or not self.finish_parameter_edit():return
@@ -768,7 +778,7 @@ class GraphWindow(w.QWidget):
         except BaseException:self.embedded=old;raise
         self._undo.clear();self._redo.clear();self._drag_before=None;self._refresh_history()
         self.nodes={n.id:n.document() for n in graph.nodes};self.edges=[e.document() for e in graph.edges];self.path=None
-        self.current=None;self.name.setText(graph.name);self.scene.rebuild();self.fit()
+        self.current=None;self.name.setText(graph.name);self.scene.rebuild();self.request_fit()
         self.last_document=graph.document()
         self.status.setText("已生成节点流程副本，原顺序流程未改动" if isinstance(value,Workflow) else "节点流程已加载");self.queue_save()
     def _may_replace_draft(self):
@@ -809,7 +819,7 @@ class GraphWindow(w.QWidget):
             graph=build(template_id,context)
             if append:return self.append_snapshot(graph)
             self.load_value(graph);self.auto_layout()
-            self.last_document=None;self.status.setText(message);self.queue_save();self.fit_timer.start(0)
+            self.last_document=None;self.status.setText(message);self.queue_save();self.request_fit()
             return True
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc);return False
 
@@ -820,7 +830,7 @@ class GraphWindow(w.QWidget):
         merged=append_workflow(original,graph,self.host_filter)
         self.load_value(merged);self.last_document=old_last
         self.status.setText("已追加独立节点子图，原工作流和已保存快照不变。")
-        self.queue_save();self.fit_timer.start(0);return True
+        self.queue_save();self.request_fit();return True
 
     def new_draft(self):
         try:
@@ -833,7 +843,7 @@ class GraphWindow(w.QWidget):
         if not self._may_replace_draft():return False
         self.load_value(graph)
         if not saved:self.last_document=None
-        self.fit_timer.start(0);return True
+        self.request_fit();return True
 
     def open_saved_snapshot(self,graph):
         if not self._may_replace_draft():return False
@@ -890,22 +900,41 @@ class GraphWindow(w.QWidget):
             if exists and confirm(self,"替换工作流","覆盖已有 JSON 文件？") is False:return
             save_graph(target,self.document(),replace=exists);self.path=target;self.last_document=self.document().document()
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    def request_fit(self):
+        # Opening or appending a graph may resize the embedded viewport after
+        # its first layout pass. Fit immediately, then cover that bounded
+        # layout transition; never zoom later once the user begins navigating.
+        self._fit_pending=True
+        if self.view.isVisible():self.fit();self.fit_timer.start(60)
+
+    def cancel_pending_fit(self):
+        self._fit_pending=False
+        if hasattr(self,"fit_timer"):self.fit_timer.stop()
+
+    def _finish_pending_fit(self):
+        if self._fit_pending and self.view.isVisible():
+            self._fit_pending=False;self.fit()
+
     def fit(self,selected=False):
-        if self.scene.items_by_id:
-            nodes=[item for item in self.scene.selectedItems() if isinstance(item,NodeItem)] if selected else []
-            if nodes:
-                rect=nodes[0].sceneBoundingRect()
-                for item in nodes[1:]:rect=rect.united(item.sceneBoundingRect())
-            else:rect=self.scene.itemsBoundingRect()
-            rect=rect.adjusted(-30,-30,30,30)
-            vp=self.view.viewport().size()
-            zoom=max(.01,min(1.,max(1,vp.width()-8)/rect.width(),max(1,vp.height()-8)/rect.height()))
-            self.view.setTransformationAnchor(w.QGraphicsView.NoAnchor)
-            self.view.resetTransform();self.view.scale(zoom,zoom)
-            self.view.centerOn(rect.center())
-            self.view.setTransformationAnchor(w.QGraphicsView.AnchorUnderMouse)
-            self.view.zoomChanged.emit(zoom)
-        else:self.view.set_zoom(1.0);self.view.centerOn(350,200)
+        if self._fitting:return
+        self._fitting=True
+        try:
+            if self.scene.items_by_id:
+                nodes=[item for item in self.scene.selectedItems() if isinstance(item,NodeItem)] if selected else []
+                if nodes:
+                    rect=nodes[0].sceneBoundingRect()
+                    for item in nodes[1:]:rect=rect.united(item.sceneBoundingRect())
+                else:rect=self.scene.itemsBoundingRect()
+                rect=rect.adjusted(-30,-30,30,30)
+                vp=self.view.viewport().size()
+                zoom=max(.01,min(1.,max(1,vp.width()-8)/rect.width(),max(1,vp.height()-8)/rect.height()))
+                self.view.setTransformationAnchor(w.QGraphicsView.NoAnchor)
+                self.view.resetTransform();self.view.scale(zoom,zoom)
+                self.view.centerOn(rect.center())
+                self.view.setTransformationAnchor(w.QGraphicsView.AnchorUnderMouse)
+                self.view.zoomChanged.emit(zoom)
+            else:self.view.set_zoom(1.0);self.view.centerOn(350,200)
+        finally:self._fitting=False
     def _live_mode_changed(self,on):
         self.run_button.setText("运行当前场景" if on else "运行")
         for field in getattr(self,"_frame_editors",[]):field.set_live_mode(on)
@@ -960,6 +989,6 @@ class GraphWindow(w.QWidget):
         from .batch.qt_window import busy
         if busy(self.config,self.host_filter):self.error("请暂停批量队列后再关闭画布");event.ignore();return
         if self.process.busy or self._catalog_worker is not None:self.error("Finish active run/catalog check first");event.ignore();return
-        self.finish_parameter_edit();self.save_timer.stop()
+        self.finish_parameter_edit();self.save_timer.stop();self.cancel_pending_fit()
         if not self.save_workspace() and confirm(self,"草稿保存失败","不保存草稿并关闭？") is False:event.ignore();return
         super().closeEvent(event)

@@ -42,10 +42,10 @@ try:
             app.sendEvent(vp,e);events()
         def release(p,button=c.Qt.LeftButton):QtTest.QTest.mouseRelease(vp,button,c.Qt.NoModifier,p);events()
         def drag(a,b,valid):
-            press(pos(a));move(pos(b));assert b.state==("valid" if valid else "invalid"),b.state
+            press(pos(a));move(pos(b));assert b.state==(valid if isinstance(valid,str) else "valid" if valid else "invalid"),(b.state,a.node.ident,b.node.ident,pos(a),pos(b),vp.rect(),scene.pending,scene._target_state(b))
             release(pos(b));assert scene.pending is None and scene._preview_path is None
-        # Connect valid nodes, hover/snap, refuse wrong type and occupied input.
-        drag(sp,dest.ins["scene"],True)
+        # Connect in either direction, hover/snap, refuse wrong type and duplicate.
+        drag(dest.ins["scene"],sp,True)
         drag(sp,sel.ins["scene"],True)
         drag(sel.outs["selection"],abc.ins["scene"],False)
         drag(sp,dest.ins["scene"],False)
@@ -55,6 +55,37 @@ try:
         assert len(win.edges)==5
         assert sp.connected and abc.ins["selection"].connected
         assert "5" in win.canvas_info.text()
+        # Occupied input: new source is preview only until release. Both
+        # directions support replacement, with exactly one graph undo entry.
+        win.add_module("builtin.maya.scene.source@1.0.0",c.QPointF(-315,90));alt_id=next(reversed(win.nodes))
+        alt=scene.items_by_id[alt_id].outs["scene"];win.fit();events()
+        old_edges=copy.deepcopy(win.edges);old_wires=list(scene.wires)
+        original=next(e for e in old_edges if e["target"]==dest.ident)
+        history=len(win._undo)
+        press(pos(alt));move(pos(dest.ins["scene"]))
+        assert dest.ins["scene"].state=="replace" and "替换" in win.canvas_info.text()
+        assert win.edges==old_edges and len(scene.wires)==5
+        snapshot=os.environ.get("STUDIO_CANVAS_SNAPSHOT")
+        if snapshot:assert win.grab().save(str(Path(snapshot)/("wire-replace-"+w.__name__.split(".")[0]+".png")))
+        release(pos(dest.ins["scene"]))
+        changed=copy.deepcopy(win.edges)
+        assert len(changed)==5 and any(e["source"]==alt_id and e["target"]==dest.ident for e in changed)
+        assert len(win._undo)==min(40,history+1) and all(a is b for a,b in zip(old_wires[1:],scene.wires[1:]))
+        assert win.undo_edit() and win.edges==old_edges
+        assert win.redo_edit() and win.edges==changed
+        # Reverse rewire back to the original endpoint; blank/cancel do not unplug.
+        press(pos(dest.ins["scene"]));move(pos(sp))
+        assert sp.state=="replace" and win.edges==changed
+        move(c.QPoint(3,3));release(c.QPoint(3,3));assert win.edges==changed
+        drag(dest.ins["scene"],sp,"replace");assert win.edges==old_edges
+        assert win.undo_edit() and win.edges==changed
+        assert win.redo_edit() and win.edges==old_edges
+        drag(dest.ins["scene"],sel.outs["selection"],False);assert win.edges==old_edges
+        drag(dest.ins["scene"],sp,False);assert win.edges==old_edges
+        # Direct stale replacement cannot disconnect the present source.
+        assert not win.connect_edge(dict(original,source=alt_id),replace_edge=dict(original,source=alt_id))
+        assert win.edges==old_edges
+        win._select_nodes([alt_id]);win.delete_selected();win.fit();events()
         # Native mouse pan changes viewport only, no node or edge mutations.
         baseline=copy.deepcopy(win.nodes);edges=copy.deepcopy(win.edges)
         scene.clearSelection();src.setSelected(True)
@@ -109,5 +140,19 @@ try:
         assert win.nodes==baseline and win.edges==edges
         assert not errors,errors
         assert win.close();events()
+    with tempfile.TemporaryDirectory(prefix="studio_canvas_cycle_") as temp:
+        win=GraphWindow(temp,host_filter="maya");win.resize(1300,720);win.show();events()
+        for x in (0,330,660):win.add_module("builtin.maya.scene.reference-swap@1.1.0",c.QPointF(x,80))
+        view=win.view;scene=win.scene;vp=view.viewport();events();win.fit();events();win.fit();events()
+        a,b,d=list(scene.items_by_id.values())
+        drag(a.outs["scene"],b.ins["scene"],True);drag(b.outs["scene"],d.ins["scene"],True)
+        old=copy.deepcopy(win.edges);history=len(win._undo)
+        # A->B->D: D->A and D->B would form cycles, even if B's old input
+        # is replaced. Reverse input-origin gesture must reject these too.
+        for start,end in ((d.outs["scene"],a.ins["scene"]),(d.outs["scene"],b.ins["scene"]),
+                          (a.ins["scene"],d.outs["scene"]),(b.ins["scene"],d.outs["scene"])):
+            drag(start,end,False);assert win.edges==old and len(win._undo)==history
+        assert not errors,errors
+        assert win.close();events()
 finally:sys.excepthook=old_hook
-print("CANVAS UX: 20 middle pans / 100 cancel and popup gestures / typed drag & zoom pivot / 3 themes; no Qt callback exception",w.__name__,flush=True)
+print("CANVAS UX: 20 middle pans / 100 cancel and popup gestures / bidirectional rewire / safe replacement & zoom pivot / 3 themes; no Qt callback exception",w.__name__,flush=True)

@@ -39,6 +39,15 @@ try:
         assert graph.name.text()=="场景导出 FBX" and len(graph.nodes)==4 and not graph.saved_workflows.list()[0]
         rect=graph.view.mapFromScene(graph.scene.itemsBoundingRect()).boundingRect()
         assert graph.view.viewport().rect().adjusted(-2,-2,2,2).contains(rect)
+        # The initial fit follows a late layout-size change, then stops when
+        # the user explicitly zooms. Keep the complete graph in the viewport.
+        graph.request_fit();win.resize(910,670);app.processEvents()
+        rect=graph.view.mapFromScene(graph.scene.itemsBoundingRect()).boundingRect()
+        assert graph.view.viewport().rect().adjusted(-2,-2,2,2).contains(rect)
+        graph.view.set_zoom(.72);zoom=graph.view.transform().m11()
+        loop=c.QEventLoop();c.QTimer.singleShot(100,loop.quit);(getattr(loop,"exec",None) or loop.exec_)()
+        assert not graph._fit_pending and abs(graph.view.transform().m11()-zoom)<.00001
+        win.resize(1210,750);app.processEvents();graph.fit()
         graph.name.setText("已保存示例");entry=graph.save_to_library();app.processEvents()
         assert entry and sh.saved_list.count()==1 and sh.saved_list.isVisible()
         saved=copy.deepcopy(entry.graph.document())
