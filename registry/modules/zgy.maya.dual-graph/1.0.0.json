@@ -1,0 +1,377 @@
+{
+  "author": "ZGY Team",
+  "bindings": [
+    {
+      "field": "directory",
+      "parameter": "n1_directory",
+      "step_id": "n1"
+    },
+    {
+      "field": "name",
+      "parameter": "n1_name",
+      "step_id": "n1"
+    },
+    {
+      "field": "frames",
+      "parameter": "n2_frames",
+      "step_id": "n2"
+    },
+    {
+      "field": "targets",
+      "parameter": "n3_targets",
+      "step_id": "n3"
+    },
+    {
+      "field": "name",
+      "parameter": "n4_name",
+      "step_id": "n4"
+    },
+    {
+      "field": "options",
+      "parameter": "n4_options",
+      "step_id": "n4"
+    },
+    {
+      "field": "directory",
+      "parameter": "n5_directory",
+      "step_id": "n5"
+    },
+    {
+      "field": "name",
+      "parameter": "n5_name",
+      "step_id": "n5"
+    },
+    {
+      "field": "frames",
+      "parameter": "n6_frames",
+      "step_id": "n6"
+    },
+    {
+      "field": "targets",
+      "parameter": "n7_targets",
+      "step_id": "n7"
+    },
+    {
+      "field": "name",
+      "parameter": "n8_name",
+      "step_id": "n8"
+    },
+    {
+      "field": "options",
+      "parameter": "n8_options",
+      "step_id": "n8"
+    }
+  ],
+  "capabilities": [
+    "artifact.write",
+    "host.process",
+    "scene.read",
+    "selection.read",
+    "timeline.read"
+  ],
+  "dependencies": [
+    {
+      "ref": "builtin.context.output@1.0.0",
+      "sha256": "d43a10a8e6d035bfb27d6e83cb4d939c84d87bde2177e67a9384c145692b1607"
+    },
+    {
+      "ref": "builtin.maya.context.frames@1.0.0",
+      "sha256": "2d9766bfacfa10e14eea4135d0ef3db7376d2407852f6a97f3121b93a1717985"
+    },
+    {
+      "ref": "builtin.maya.context.selection@1.0.0",
+      "sha256": "b2536e5e3e517039fad6daf81c1b04fddcefe5e86c3cab297142cc300dad290f"
+    },
+    {
+      "ref": "builtin.maya.export.abc@1.0.0",
+      "sha256": "95083ea9e68dbe81119ac97a349e29f0db5b46caaed459b9c6a58d96fba69650"
+    }
+  ],
+  "description": "One external scene input; two independent output, selection and frame branches. Bind local data at execution time. Requires Workflow Studio 1.13.0+. License: AGPL-3.0-only.",
+  "edges": [
+    {
+      "input": "destination",
+      "output": "destination",
+      "source": "n1",
+      "target": "n4"
+    },
+    {
+      "input": "selection",
+      "output": "selection",
+      "source": "n3",
+      "target": "n4"
+    },
+    {
+      "input": "timeline",
+      "output": "timeline",
+      "source": "n2",
+      "target": "n4"
+    },
+    {
+      "input": "destination",
+      "output": "destination",
+      "source": "n5",
+      "target": "n8"
+    },
+    {
+      "input": "selection",
+      "output": "selection",
+      "source": "n7",
+      "target": "n8"
+    },
+    {
+      "input": "timeline",
+      "output": "timeline",
+      "source": "n6",
+      "target": "n8"
+    }
+  ],
+  "inputs": [
+    {
+      "artifact": "Scene",
+      "name": "in_1",
+      "required": true,
+      "targets": [
+        [
+          "n1",
+          "scene"
+        ],
+        [
+          "n2",
+          "scene"
+        ],
+        [
+          "n3",
+          "scene"
+        ],
+        [
+          "n4",
+          "scene"
+        ],
+        [
+          "n5",
+          "scene"
+        ],
+        [
+          "n6",
+          "scene"
+        ],
+        [
+          "n7",
+          "scene"
+        ],
+        [
+          "n8",
+          "scene"
+        ]
+      ]
+    }
+  ],
+  "license": "AGPL-3.0-only",
+  "module_id": "zgy.maya.dual-graph",
+  "name": "Maya · 双分支 ABC",
+  "outputs": [
+    {
+      "artifact": "GeometryCache",
+      "name": "out_1",
+      "required": true,
+      "source": [
+        "n4",
+        "file"
+      ]
+    },
+    {
+      "artifact": "FileSet",
+      "name": "out_2",
+      "required": false,
+      "source": [
+        "n4",
+        "attached"
+      ]
+    },
+    {
+      "artifact": "GeometryCache",
+      "name": "out_3",
+      "required": true,
+      "source": [
+        "n8",
+        "file"
+      ]
+    },
+    {
+      "artifact": "FileSet",
+      "name": "out_4",
+      "required": false,
+      "source": [
+        "n8",
+        "attached"
+      ]
+    }
+  ],
+  "parameters": [
+    {
+      "default": "",
+      "description": "",
+      "key": "n1_directory",
+      "kind": "directory",
+      "label": "输出位置 / 输出目录",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "n1_name",
+      "kind": "string",
+      "label": "输出位置 / 基名",
+      "parameterize": true
+    },
+    {
+      "default": null,
+      "description": "",
+      "key": "n2_frames",
+      "kind": "frames",
+      "label": "时间范围 / 帧范围",
+      "parameterize": true
+    },
+    {
+      "default": [],
+      "description": "",
+      "key": "n3_targets",
+      "kind": "strings",
+      "label": "选取对象 / 对象名单",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "n4_name",
+      "kind": "string",
+      "label": "Alembic / ABC / 独立输出基名",
+      "parameterize": true
+    },
+    {
+      "default": {},
+      "description": "",
+      "key": "n4_options",
+      "kind": "options",
+      "label": "Alembic / ABC / 宿主参数",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "n5_directory",
+      "kind": "directory",
+      "label": "输出位置 / 输出目录",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "n5_name",
+      "kind": "string",
+      "label": "输出位置 / 基名",
+      "parameterize": true
+    },
+    {
+      "default": null,
+      "description": "",
+      "key": "n6_frames",
+      "kind": "frames",
+      "label": "时间范围 / 帧范围",
+      "parameterize": true
+    },
+    {
+      "default": [],
+      "description": "",
+      "key": "n7_targets",
+      "kind": "strings",
+      "label": "选取对象 / 对象名单",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "n8_name",
+      "kind": "string",
+      "label": "Alembic / ABC / 独立输出基名",
+      "parameterize": true
+    },
+    {
+      "default": {},
+      "description": "",
+      "key": "n8_options",
+      "kind": "options",
+      "label": "Alembic / ABC / 宿主参数",
+      "parameterize": true
+    }
+  ],
+  "schema": 2,
+  "sha256": "dc5a885c610e6782327467a527334358b0b772c70cd668277ddef724877e41b0",
+  "steps": [
+    {
+      "id": "n1",
+      "params": {
+        "directory": "",
+        "name": ""
+      },
+      "ref": "builtin.context.output@1.0.0"
+    },
+    {
+      "id": "n2",
+      "params": {
+        "frames": null
+      },
+      "ref": "builtin.maya.context.frames@1.0.0"
+    },
+    {
+      "id": "n3",
+      "params": {
+        "targets": []
+      },
+      "ref": "builtin.maya.context.selection@1.0.0"
+    },
+    {
+      "id": "n4",
+      "params": {
+        "name": "",
+        "options": {},
+        "zip": false
+      },
+      "ref": "builtin.maya.export.abc@1.0.0"
+    },
+    {
+      "id": "n5",
+      "params": {
+        "directory": "",
+        "name": ""
+      },
+      "ref": "builtin.context.output@1.0.0"
+    },
+    {
+      "id": "n6",
+      "params": {
+        "frames": null
+      },
+      "ref": "builtin.maya.context.frames@1.0.0"
+    },
+    {
+      "id": "n7",
+      "params": {
+        "targets": []
+      },
+      "ref": "builtin.maya.context.selection@1.0.0"
+    },
+    {
+      "id": "n8",
+      "params": {
+        "name": "",
+        "options": {},
+        "zip": false
+      },
+      "ref": "builtin.maya.export.abc@1.0.0"
+    }
+  ],
+  "version": "1.0.0",
+  "visibility": "public"
+}

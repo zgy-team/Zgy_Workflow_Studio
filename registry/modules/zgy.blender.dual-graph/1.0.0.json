@@ -1,0 +1,381 @@
+{
+  "author": "ZGY Team",
+  "bindings": [
+    {
+      "field": "directory",
+      "parameter": "n1_directory",
+      "step_id": "n1"
+    },
+    {
+      "field": "name",
+      "parameter": "n1_name",
+      "step_id": "n1"
+    },
+    {
+      "field": "frames",
+      "parameter": "n2_frames",
+      "step_id": "n2"
+    },
+    {
+      "field": "targets",
+      "parameter": "n3_targets",
+      "step_id": "n3"
+    },
+    {
+      "field": "name",
+      "parameter": "n4_name",
+      "step_id": "n4"
+    },
+    {
+      "field": "options",
+      "parameter": "n4_options",
+      "step_id": "n4"
+    },
+    {
+      "field": "directory",
+      "parameter": "n5_directory",
+      "step_id": "n5"
+    },
+    {
+      "field": "name",
+      "parameter": "n5_name",
+      "step_id": "n5"
+    },
+    {
+      "field": "frames",
+      "parameter": "n6_frames",
+      "step_id": "n6"
+    },
+    {
+      "field": "targets",
+      "parameter": "n7_targets",
+      "step_id": "n7"
+    },
+    {
+      "field": "name",
+      "parameter": "n8_name",
+      "step_id": "n8"
+    },
+    {
+      "field": "options",
+      "parameter": "n8_options",
+      "step_id": "n8"
+    }
+  ],
+  "capabilities": [
+    "artifact.write",
+    "host.process",
+    "scene.read",
+    "selection.read",
+    "timeline.read"
+  ],
+  "dependencies": [
+    {
+      "ref": "builtin.blender.context.frames@1.0.0",
+      "sha256": "2eb619f487b30e1e03fae414068819ddc2ff15c648f467f07923816076af363c"
+    },
+    {
+      "ref": "builtin.blender.context.selection@1.0.0",
+      "sha256": "b8be3746dd2bdacb94d757b1b0dcdeed0e7fa03905dd102ab7aedbcbec37e2b6"
+    },
+    {
+      "ref": "builtin.blender.export.abc@1.0.0",
+      "sha256": "bf441202e4af11d453986f1d12f37448b545a4e2d9dc0646798e8278d5c680d9"
+    },
+    {
+      "ref": "builtin.blender.export.fbx@1.0.0",
+      "sha256": "4802e592069a2ebbab8f1be3866366134c9fcd77e1f73d8ee67f0b8250e851ef"
+    },
+    {
+      "ref": "builtin.context.output@1.0.0",
+      "sha256": "d43a10a8e6d035bfb27d6e83cb4d939c84d87bde2177e67a9384c145692b1607"
+    }
+  ],
+  "description": "One external scene input; two independent output, selection and frame branches. Bind local data at execution time. Requires Workflow Studio 1.13.0+. License: AGPL-3.0-only.",
+  "edges": [
+    {
+      "input": "destination",
+      "output": "destination",
+      "source": "n1",
+      "target": "n4"
+    },
+    {
+      "input": "selection",
+      "output": "selection",
+      "source": "n3",
+      "target": "n4"
+    },
+    {
+      "input": "timeline",
+      "output": "timeline",
+      "source": "n2",
+      "target": "n4"
+    },
+    {
+      "input": "destination",
+      "output": "destination",
+      "source": "n5",
+      "target": "n8"
+    },
+    {
+      "input": "selection",
+      "output": "selection",
+      "source": "n7",
+      "target": "n8"
+    },
+    {
+      "input": "timeline",
+      "output": "timeline",
+      "source": "n6",
+      "target": "n8"
+    }
+  ],
+  "inputs": [
+    {
+      "artifact": "Scene",
+      "name": "in_1",
+      "required": true,
+      "targets": [
+        [
+          "n1",
+          "scene"
+        ],
+        [
+          "n2",
+          "scene"
+        ],
+        [
+          "n3",
+          "scene"
+        ],
+        [
+          "n4",
+          "scene"
+        ],
+        [
+          "n5",
+          "scene"
+        ],
+        [
+          "n6",
+          "scene"
+        ],
+        [
+          "n7",
+          "scene"
+        ],
+        [
+          "n8",
+          "scene"
+        ]
+      ]
+    }
+  ],
+  "license": "AGPL-3.0-only",
+  "module_id": "zgy.blender.dual-graph",
+  "name": "Blender · ABC 与 FBX",
+  "outputs": [
+    {
+      "artifact": "GeometryCache",
+      "name": "out_1",
+      "required": true,
+      "source": [
+        "n4",
+        "file"
+      ]
+    },
+    {
+      "artifact": "FileSet",
+      "name": "out_2",
+      "required": false,
+      "source": [
+        "n4",
+        "attached"
+      ]
+    },
+    {
+      "artifact": "FBX",
+      "name": "out_3",
+      "required": true,
+      "source": [
+        "n8",
+        "file"
+      ]
+    },
+    {
+      "artifact": "FileSet",
+      "name": "out_4",
+      "required": false,
+      "source": [
+        "n8",
+        "attached"
+      ]
+    }
+  ],
+  "parameters": [
+    {
+      "default": "",
+      "description": "",
+      "key": "n1_directory",
+      "kind": "directory",
+      "label": "输出位置 / 输出目录",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "n1_name",
+      "kind": "string",
+      "label": "输出位置 / 基名",
+      "parameterize": true
+    },
+    {
+      "default": null,
+      "description": "",
+      "key": "n2_frames",
+      "kind": "frames",
+      "label": "时间范围 / 帧范围",
+      "parameterize": true
+    },
+    {
+      "default": [],
+      "description": "",
+      "key": "n3_targets",
+      "kind": "strings",
+      "label": "选取对象 / 对象名单",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "n4_name",
+      "kind": "string",
+      "label": "Alembic / ABC / 独立输出基名",
+      "parameterize": true
+    },
+    {
+      "default": {},
+      "description": "",
+      "key": "n4_options",
+      "kind": "options",
+      "label": "Alembic / ABC / 宿主参数",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "n5_directory",
+      "kind": "directory",
+      "label": "输出位置 / 输出目录",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "n5_name",
+      "kind": "string",
+      "label": "输出位置 / 基名",
+      "parameterize": true
+    },
+    {
+      "default": null,
+      "description": "",
+      "key": "n6_frames",
+      "kind": "frames",
+      "label": "时间范围 / 帧范围",
+      "parameterize": true
+    },
+    {
+      "default": [],
+      "description": "",
+      "key": "n7_targets",
+      "kind": "strings",
+      "label": "选取对象 / 对象名单",
+      "parameterize": true
+    },
+    {
+      "default": "",
+      "description": "",
+      "key": "n8_name",
+      "kind": "string",
+      "label": "动画 FBX / 独立输出基名",
+      "parameterize": true
+    },
+    {
+      "default": {},
+      "description": "",
+      "key": "n8_options",
+      "kind": "options",
+      "label": "动画 FBX / 宿主参数",
+      "parameterize": true
+    }
+  ],
+  "schema": 2,
+  "sha256": "ec3c577aca85e1cc3a0196701417b83e67b6d0eff20ee1ac07859cc2e2d102f0",
+  "steps": [
+    {
+      "id": "n1",
+      "params": {
+        "directory": "",
+        "name": ""
+      },
+      "ref": "builtin.context.output@1.0.0"
+    },
+    {
+      "id": "n2",
+      "params": {
+        "frames": null
+      },
+      "ref": "builtin.blender.context.frames@1.0.0"
+    },
+    {
+      "id": "n3",
+      "params": {
+        "targets": []
+      },
+      "ref": "builtin.blender.context.selection@1.0.0"
+    },
+    {
+      "id": "n4",
+      "params": {
+        "name": "",
+        "options": {},
+        "zip": false
+      },
+      "ref": "builtin.blender.export.abc@1.0.0"
+    },
+    {
+      "id": "n5",
+      "params": {
+        "directory": "",
+        "name": ""
+      },
+      "ref": "builtin.context.output@1.0.0"
+    },
+    {
+      "id": "n6",
+      "params": {
+        "frames": null
+      },
+      "ref": "builtin.blender.context.frames@1.0.0"
+    },
+    {
+      "id": "n7",
+      "params": {
+        "targets": []
+      },
+      "ref": "builtin.blender.context.selection@1.0.0"
+    },
+    {
+      "id": "n8",
+      "params": {
+        "name": "",
+        "options": {},
+        "zip": false
+      },
+      "ref": "builtin.blender.export.fbx@1.0.0"
+    }
+  ],
+  "version": "1.0.0",
+  "visibility": "public"
+}

@@ -5,7 +5,8 @@ from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
 from zgy_ui.widgets import GlassCard,label,button
 from zgy_ui.theme import apply_theme
 from zgy_ui.liquid import LiquidComboBox
-from .editor import ModuleShelf,MIME
+from .editor import MIME
+from .module_gallery import ModuleGallery,item_for
 from .catalog import ModuleSpec,legacy_spec
 from .graph import GraphWorkflow,GraphNode,Edge,ports,load_document,migrate_workflow,save_graph
 from .model import Registry,ModuleInstance,Workflow,Composite
@@ -188,9 +189,13 @@ class GraphWindow(w.QWidget):
         if host_filter:self.scope.setCurrentIndex(self.scope.findData(host_filter));self.scope.setEnabled(False)
         left.content.addWidget(self.scope)
         self.search=w.QLineEdit();self.search.setPlaceholderText("搜索模块名称");left.content.addWidget(self.search)
-        self.shelf=ModuleShelf();left.content.addWidget(self.shelf,1)
-        left.content.addWidget(button("通过分享链接安装",self.import_share_dialog))
-        left.content.addWidget(button("复制已审核版本链接",self.copy_share_dialog))
+        self.shelf=ModuleGallery();left.content.addWidget(self.shelf,1)
+        share_row=w.QHBoxLayout();left.content.addLayout(share_row)
+        share_row.addWidget(button("官方目录",self.open_graph_catalog))
+        share_row.addWidget(button("链接安装",self.import_share_dialog))
+        publish_row=w.QHBoxLayout();left.content.addLayout(publish_row)
+        publish_row.addWidget(button("复制链接",self.copy_share_dialog))
+        publish_row.addWidget(button("发布准备",self.prepare_publish_dialog))
         self.scope.currentIndexChanged.connect(lambda *_:self.refresh_shelf());self.search.textChanged.connect(lambda *_:self.refresh_shelf())
         self.shelf.itemDoubleClicked.connect(lambda item:self.add_module(item.data(c.Qt.UserRole),self.view.mapToScene(self.view.viewport().rect().center())))
         mid=GlassCard("自由画布 · 拖入模块 / 拖动端口连接");self.split.addWidget(mid)
@@ -273,9 +278,7 @@ class GraphWindow(w.QWidget):
             if scope!="all" and scope not in tags and not (self.host_filter and tags=={"common"}):continue
             query=self.search.text().strip().casefold()
             if query and query not in (reg.dcc_label(ref)+" "+spec.label+" "+ref).casefold():continue
-            item=w.QListWidgetItem(reg.dcc_label(ref)+" · "+spec.label)
-            item.setData(c.Qt.UserRole,ref);item.setToolTip(spec.description)
-            if not reg.enabled(ref):item.setFlags(item.flags()&~(c.Qt.ItemIsEnabled|c.Qt.ItemIsDragEnabled));item.setText(item.text()+" · 待实现");item.setForeground(g.QBrush(g.QColor("#728697")))
+            item=item_for(reg,ref)
             self.shelf.addItem(item)
     def document(self,allow_pending=False):
         if self.pending and not allow_pending:raise ValueError("Apply pending node parameters first")
@@ -325,13 +328,61 @@ class GraphWindow(w.QWidget):
         from .registry import CatalogClient,install_share_link,parse_share_link
         link,ok=w.QInputDialog.getText(self,"安装已审核模块","官方 GitHub 分享链接")
         if not ok:return
-        try:parse_share_link(link)
+        try:ref,_=parse_share_link(link)
         except ValueError as exc:self.error(exc);return
         directory=self.config
-        def action():return install_share_link(CatalogClient(),link,ModuleLibrary(directory))
+        def action():return install_share_link(CatalogClient(),link,ModuleLibrary(directory),self.host_filter)
         def done(_):
-            self.modules=self.library.load();self.refresh_shelf();self.status.setText("Installed exact catalog version; existing nodes unchanged")
+            self.modules=self.library.load();self.reveal_module(ref);self.status.setText("Installed exact catalog version; existing nodes unchanged")
         self._catalog_action(action,done)
+    def reveal_module(self,ref):
+        self.search.clear()
+        if not self.host_filter:self.scope.setCurrentIndex(self.scope.findData("all"))
+        self.refresh_shelf()
+        spec=self.registry().get(ref)
+        self.shelf.set_category(getattr(spec,"category","组合"))
+        for row in range(self.shelf.count()):
+            if self.shelf.item(row).data(c.Qt.UserRole)==ref:self.shelf.setCurrentRow(row);break
+    def open_graph_catalog(self):
+        if self.process.busy or self._catalog_worker is not None:return
+        try:
+            from .graph_catalog import GraphCatalog
+            dialog=GraphCatalog(self.config,self.host_filter,parent=self)
+            (getattr(dialog,"exec",None) or dialog.exec_)()
+            self.modules=self.library.load()
+            if dialog.last_installed:self.reveal_module(dialog.last_installed)
+            else:self.refresh_shelf()
+        except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
+    def prepare_publish_dialog(self):
+        if self.process.busy or self._catalog_worker is not None:return
+        item=self.shelf.currentItem()
+        if item is None:self.error("请先选择需要发布的图式组合模块");return
+        ref=item.data(c.Qt.UserRole);reg=self.registry();spec=reg.get(ref)
+        if not isinstance(spec,Composite) or not spec.graph:self.error("只能准备图式组合模块，内置执行器不能发布");return
+        dialog=w.QDialog(self);dialog.setWindowTitle("准备 GitHub 模块审核")
+        form=w.QFormLayout(dialog)
+        intro=w.QLabel("无需服务器。只生成净化后的公开模板与索引候选，不上传、不提交 PR。审核通过后才能分享安装链接。");intro.setWordWrap(True);form.addRow(intro)
+        name=w.QLineEdit(spec.label);author=w.QLineEdit();identifier=w.QLineEdit()
+        identifier.setPlaceholderText("namespace.module@1.0.0")
+        desc=w.QLineEdit();form.addRow("公开名称",name);form.addRow("作者",author);form.addRow("公开模块 ID 与版本",identifier);form.addRow("简介",desc)
+        from .model import GRAPH_LICENSES
+        license_box=LiquidComboBox();license_box.addItem("请选择模板许可证",None)
+        for license_id in GRAPH_LICENSES:license_box.addItem(license_id,license_id)
+        form.addRow("公开模板许可",license_box)
+        buttons=w.QDialogButtonBox(w.QDialogButtonBox.Ok|w.QDialogButtonBox.Cancel);buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);form.addRow(buttons)
+        if (getattr(dialog,"exec",None) or dialog.exec_)()!=w.QDialog.Accepted:return
+        try:
+            from .graph_catalog import write_submission
+            from .registry import prepare_graph_submission
+            manifest,entry=prepare_graph_submission(reg,ref,identifier.text().strip(),author.text().strip(),name.text().strip(),desc.text().strip(),license_box.currentData())
+            destination=w.QFileDialog.getExistingDirectory(self,"选择审核草稿保存目录")
+            if not destination:return
+            from pathlib import Path
+            root=Path(destination)/("module-review-"+entry.ref.replace("@","-"))
+            write_submission(root,manifest,entry)
+            w.QMessageBox.information(self,"审核草稿已保存","已净化模板参数并保存到："+str(root)+"\n通过 GitHub 仓库 PR 审核加入官方目录后，可复制可安装分享链接。")
+            self.status.setText("审核草稿已保存；尚未公开。")
+        except (ValueError,OSError,RuntimeError,TypeError) as exc:self.error(exc)
     def copy_share_dialog(self):
         if self.process.busy or self._catalog_worker is not None:return
         from .registry import CatalogClient,share_link
@@ -362,7 +413,7 @@ class GraphWindow(w.QWidget):
             if ref in merged and merged[ref]["sha256"]!=raw["sha256"]:raise ValueError("Immutable version exists")
             merged[ref]=raw
         library=list(merged.values());self.library.save(library);self.modules=library
-        self.load_value(graph);self.last_document=None;self.refresh_shelf();self.queue_save()
+        self.load_value(graph);self.last_document=None;self.reveal_module(manifest["module_id"]+"@"+manifest["version"]);self.queue_save()
         self.status.setText("Graph module saved; private parameters remain only in instance")
         return manifest
     def compose_dialog(self):

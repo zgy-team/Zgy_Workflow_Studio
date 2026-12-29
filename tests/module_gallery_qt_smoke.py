@@ -1,0 +1,62 @@
+"""Actual Qt cards, responsive layout, category chips, drag MIME and online catalog fixture."""
+import os,sys,tempfile,time
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT));os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
+from unittest.mock import patch
+from zgy_ui.qt import QtCore as c,QtGui as g,QtWidgets as w
+from zgy_ui.theme import apply_theme
+if w.__name__.startswith("PySide6"):from PySide6 import QtTest
+else:from PySide2 import QtTest
+from workflow_studio.graph_editor import GraphWindow
+from workflow_studio.module_gallery import ModuleGallery,item_for,ModuleCard,MIME
+from workflow_studio.model import Registry
+from workflow_studio.graph_catalog import GraphCatalog
+from workflow_studio.registry import CatalogClient
+from workflow_studio.storage import ModuleLibrary
+app=w.QApplication.instance() or w.QApplication([])
+def events():
+    for _ in range(5):app.processEvents();time.sleep(.01)
+with tempfile.TemporaryDirectory() as td:
+    d=Path(td);gallery=ModuleGallery();gallery.resize(330,560);gallery.show()
+    reg=Registry()
+    for ref in reg.entries:
+        if reg.visible(ref):gallery.addItem(item_for(reg,ref))
+    events();assert gallery._columns>=2 and len(gallery._groups)>=4
+    QtTest.QTest.mouseClick(gallery._chips["导出"],c.Qt.LeftButton);events()
+    assert len(gallery._cards)==5
+    ref="builtin.blender.export.fbx@1.0.0";card=gallery._cards[ref]
+    assert card.isEnabled() and card.meta["dcc"]=="Blender"
+    captured=[]
+    class FakeDrag:
+        def __init__(self,parent):self.source=parent
+        def setMimeData(self,mime):captured.append(bytes(mime.data(MIME)).decode())
+        def setPixmap(self,pixmap):assert not pixmap.isNull()
+        def exec(self,action):return c.Qt.CopyAction
+    with patch("workflow_studio.module_gallery.g.QDrag",FakeDrag):
+        QtTest.QTest.mousePress(card,c.Qt.LeftButton,c.Qt.NoModifier,c.QPoint(30,30))
+        pos=c.QPoint(70,30);event=g.QMouseEvent(c.QEvent.MouseMove,c.QPointF(pos),c.QPointF(card.mapToGlobal(pos)),c.Qt.NoButton,c.Qt.LeftButton,c.Qt.NoModifier);app.sendEvent(card,event)
+        QtTest.QTest.mouseRelease(card,c.Qt.LeftButton,c.Qt.NoModifier,pos)
+    assert captured==[ref]
+    gallery.resize(175,560);events();assert gallery._columns==1 and gallery._chip_columns==3
+    gallery.resize(420,560);events();assert gallery._columns>=2
+    for theme in ("liquid-dark","liquid-light","heritage","daiqing-dark","daiqing-light"):
+        apply_theme(gallery,theme);events();assert not gallery.grab().isNull()
+    gallery.set_category("制作");events();assert all(not card.isEnabled() for card in gallery._cards.values())
+    gallery.close()
+    win=GraphWindow(d);win.show();events();win.shelf.set_category("导出");events()
+    card=win.shelf._cards[ref];QtTest.QTest.mouseDClick(card,c.Qt.LeftButton,c.Qt.NoModifier,c.QPoint(30,40));events()
+    assert len(win.nodes)==1 and next(iter(win.nodes.values()))["ref"]==ref
+    calls=[]
+    def fetch(path,limit):calls.append(path);return (ROOT/"registry"/path).read_bytes()
+    dialog=GraphCatalog(d/"catalog","blender",CatalogClient(fetch));dialog.show();events();assert not calls
+    def wait():
+        due=time.monotonic()+10
+        while dialog.worker is not None and time.monotonic()<due:events()
+        assert dialog.worker is None
+    dialog.refresh();wait();events();assert len(dialog.entries)==3
+    target="zgy.blender.dual-graph@1.0.0";assert target in dialog.gallery._cards
+    card=dialog.gallery._cards[target];QtTest.QTest.mouseClick(card,c.Qt.LeftButton);events();assert dialog.selected()==target
+    dialog.install_selected();wait();assert dialog.last_installed==target
+    assert len(ModuleLibrary(d/"catalog").load())==1
+    dialog.close();win.close();events()
+print("Card grouping, search/category, 1/2+ columns, real Qt mouse, exact drag MIME, five themes, reviewed catalog async install OK",flush=True)

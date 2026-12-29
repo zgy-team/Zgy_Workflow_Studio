@@ -131,7 +131,7 @@ class _LatestManifestRedirect(urllib.request.HTTPRedirectHandler):
 
 def _read_response(url,limit,handler,allowed):
     opener=urllib.request.build_opener(handler)
-    req=urllib.request.Request(url,headers={"User-Agent":"ABC-Hair-Exporter/1.12.0","Accept":"application/vnd.github+json" if url==API else "application/octet-stream"})
+    req=urllib.request.Request(url,headers={"User-Agent":"ABC-Hair-Exporter/1.13.0","Accept":"application/vnd.github+json" if url==API else "application/octet-stream"})
     try:
         with opener.open(req,timeout=15) as response:
             if not allowed(response.geturl()):

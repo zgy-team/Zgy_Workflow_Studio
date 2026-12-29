@@ -39,9 +39,16 @@ def main():
     for host,fmt in (("maya","abc"),("blender","fbx")):
         for version,pack in (("1.0.0",False),("1.1.0",True)):
             entry,raw=template(host,fmt,version,pack);result.append((entry,raw));entries.append(entry.__dict__)
-    index={"schema":1,"entries":entries}
-    parse_index(index)
     root=ROOT/"registry"
+    index_file=root/"index.json"
+    previous=json.loads(index_file.read_bytes()) if index_file.exists() else {"schema":1,"entries":[]}
+    parse_index(previous)
+    merged={row["ref"]:row for row in previous["entries"]}
+    for row in entries:
+        if row["ref"] in merged and merged[row["ref"]]!=row:raise RuntimeError("Immutable catalog version differs")
+        merged[row["ref"]]=row
+    index={"schema":1,"entries":list(merged.values())}
+    parse_index(index)
     for entry,raw in result:
         f=root/relative_manifest(entry.ref);data=(json.dumps(raw,ensure_ascii=False,sort_keys=True,indent=2)+"\n").encode("utf-8")
         f.parent.mkdir(parents=True,exist_ok=True)

@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 PROJECT = Path(__file__).resolve().parents[1]
-installer_globals = runpy.run_path(str(PROJECT / "install_abc_hair_exporter_v1_12_0.py"))
+installer_globals = runpy.run_path(str(PROJECT / "install_abc_hair_exporter_v1_13_0.py"))
 drop = installer_globals["onMayaDroppedPythonFile"]
 state = drop.__globals__
 
@@ -75,7 +75,7 @@ def fixture():
         maya = types.ModuleType("maya")
         maya.cmds = cfg
         old_path = list(sys.path)
-        with patch.dict(sys.modules, {"maya": maya}), patch.dict(state, {"__file__": str(source / "install_abc_hair_exporter_v1_12_0.py")}):
+        with patch.dict(sys.modules, {"maya": maya}), patch.dict(state, {"__file__": str(source / "install_abc_hair_exporter_v1_13_0.py")}):
             for name in list(sys.modules):
                 if name == "abc_hair_exporter" or name.startswith("abc_hair_exporter."):
                     del sys.modules[name]
@@ -157,8 +157,8 @@ class DropTests(unittest.TestCase):
                 'VERSION = "V1.8.7"\ndef onMayaDroppedPythonFile(): return VERSION\n', encoding="utf-8")
             (source / "install_drag_to_maya.py").write_text(
                 'VERSION = "V1.8.8"\ndef onMayaDroppedPythonFile(): return VERSION\n', encoding="utf-8")
-            shutil.copyfile(PROJECT / "install_abc_hair_exporter_v1_12_0.py",
-                            source / "install_abc_hair_exporter_v1_12_0.py")
+            shutil.copyfile(PROJECT / "install_abc_hair_exporter_v1_13_0.py",
+                            source / "install_abc_hair_exporter_v1_13_0.py")
             sys.path.insert(0, str(old))
             cached = importlib.import_module("install_drag_to_maya")
             self.assertEqual(cached.onMayaDroppedPythonFile(), "V1.8.7")
@@ -171,9 +171,9 @@ class DropTests(unittest.TestCase):
             previous.__file__ = str(old / "abc_hair_exporter" / "__init__.py")
             previous.__version__ = "1.8.7"
             sys.modules["abc_hair_exporter"] = previous
-            new = importlib.import_module("install_abc_hair_exporter_v1_12_0")
+            new = importlib.import_module("install_abc_hair_exporter_v1_13_0")
             self.assertTrue(new.onMayaDroppedPythonFile())
-            self.assertEqual(sys.modules["abc_hair_exporter"].__version__, "1.12.0")
+            self.assertEqual(sys.modules["abc_hair_exporter"].__version__, "1.13.0")
             self.assertEqual(Path(sys.modules["abc_hair_exporter"].__file__).parent.parent, source)
             self.assertEqual(cfg.shelf_count, 1)
 
@@ -185,7 +185,7 @@ class DropTests(unittest.TestCase):
             old.__version__ = "1.8.7"
             self.assertTrue(drop())
             self.assertIsNot(sys.modules["abc_hair_exporter"], old)
-            self.assertEqual(sys.modules["abc_hair_exporter"].__version__, "1.12.0")
+            self.assertEqual(sys.modules["abc_hair_exporter"].__version__, "1.13.0")
             self.assertEqual(cfg.shelf_count, 2)
             self.assertTrue(cfg.open)
             self.assertFalse(installed.exists())
@@ -198,7 +198,7 @@ class DropTests(unittest.TestCase):
             self.assertFalse(drop())
             self.assertEqual(cfg.shelf_count, 0)
             self.assertFalse(cfg.open)
-            self.assertIn("不是 V1.12.0", cfg.warning_messages[-1])
+            self.assertIn("不是 V1.13.0", cfg.warning_messages[-1])
             self.assertFalse(cfg.scripts.exists())
 
     def test_portable_copy_priority_and_old_install_never_modified(self):

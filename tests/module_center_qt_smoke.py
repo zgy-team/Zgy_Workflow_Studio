@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as td:
     dialog=ModuleCenter(win,CatalogClient(fetch))
     assert not calls and dialog.list.count()==0
     dialog.show();dialog.refresh();wait(dialog)
-    assert dialog.list.count()==2
+    assert dialog.list.count()==3
     assert all(dialog.list.item(i).data(c.Qt.UserRole).startswith("zgy.maya.") for i in range(2))
     dialog.list.setCurrentRow(1);dialog.install_selected();wait(dialog)
     installed=win.library.load()

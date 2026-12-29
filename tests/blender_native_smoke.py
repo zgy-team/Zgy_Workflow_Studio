@@ -37,7 +37,7 @@ def main():
                 assert bpy.ops.zgws.catalog()=={"FINISHED"}
                 deadline=time.monotonic()+10
                 while addon._CATALOG_BUSY and time.monotonic()<deadline:addon._catalog_tick();time.sleep(.01)
-                assert not addon._CATALOG_BUSY and len(addon._CATALOG_ROWS)==2
+                assert not addon._CATALOG_BUSY and len(addon._CATALOG_ROWS)==3
                 assert all("Blender" in row for row in addon._CATALOG_ROWS)
                 bpy.context.window_manager.zgws_module_ref="zgy.blender.fbx-delivery@1.0.0"
                 assert bpy.ops.zgws.install_module()=={"FINISHED"}

@@ -292,15 +292,18 @@ def parse_share_link(link):
         raise ValidationError("Share link must contain exact version and digest")
     return ref,url.query[7:]
 
-def install_share_link(client,link,library):
+def install_share_link(client,link,library,host=None):
     ref,sha=parse_share_link(link)
     if client.entries is None:client.refresh()
     entry=client.entries.get(ref)
     if entry is None or entry.sha256!=sha:raise ValidationError("Share link is not in the reviewed catalog or digest changed")
+    if host is not None and (host not in ("maya","blender") or entry.dcc not in (host,"common")):raise ValidationError("Module belongs to another DCC")
     return client.install(ref,library)
 
-def prepare_graph_submission(registry,ref,public_ref,author,name,description=""):
+def prepare_graph_submission(registry,ref,public_ref,author,name,description="",license_id=None):
     """Return public PR draft, never uploads or approves a template."""
+    from .model import GRAPH_LICENSES
+    if license_id not in GRAPH_LICENSES:raise ValidationError("Choose an explicit public template license")
     _ref(public_ref);metadata_text(author,100);metadata_text(name,100);metadata_text(description,1000,True)
     spec=registry.get(ref)
     if not isinstance(spec,Composite) or not spec.graph:raise ValidationError("Select a graph module")
@@ -308,7 +311,7 @@ def prepare_graph_submission(registry,ref,public_ref,author,name,description="")
     if any(d["ref"].startswith("local.") for d in raw["dependencies"]):
         raise ValidationError("Publish local dependencies separately and pin their reviewed versions first")
     ident,version=public_ref.rsplit("@",1)
-    raw.update(module_id=ident,version=version,visibility="public",author=author,name=name,description=description)
+    raw.update(module_id=ident,version=version,visibility="public",author=author,name=name,description=description,license=license_id)
     from .catalog import digest
     raw["sha256"]=digest({k:v for k,v in raw.items() if k!="sha256"})
     deps=registry.manifests_for(spec.steps)

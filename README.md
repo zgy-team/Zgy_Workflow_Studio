@@ -3,7 +3,7 @@
 面向动画制作流程的模块化工作台。把不同的工具组成可复用流程，按指定 DCC 执行，而不是把所有功能固定在一个导出窗口里。
 
 [![License](https://img.shields.io/badge/core-AGPL--3.0--only-blue)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.12.0-2E5A6F)
+![Version](https://img.shields.io/badge/version-1.13.0-2E5A6F)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
 
@@ -20,9 +20,12 @@
 - [x] 公开官方模块目录：显式检查、固定版本下载、依赖校验、旧版本保留。
 - [x] Maya 内嵌窗口与 Blender 原生侧栏（执行已保存流程）。
 - [x] 自由节点画布、类型端口、独立分支与确定性顺序执行。
-- [ ] 并行任务、图式组合子图和跨节点数据处理。
+- [x] 选中子图封装为可复用、有类型端口、独立版本的图式模块。
+- [x] 卡片模块库、分类导航、模块版本与 DCC 标签。
+- [x] GitHub 静态模块中心：审核目录、分享链接安装、公开审核草稿（无需自建服务器）。
+- [ ] 并行任务与更多跨节点产物处理。
 - [ ] 拍屏、视频处理、场景检查等独立业务模块。
-- [ ] 社区模块发布、搜索与审核中心。
+- [ ] 自动提交社区模块审核、在线收藏与社区搜索。
 
 ## 模块与 DCC
 
@@ -56,7 +59,7 @@ import maya_workflow_studio
 maya_workflow_studio.show()
 ```
 
-原 ABC/Hair 工具：拖入 `install_abc_hair_exporter_v1_12_0.py`，保留原有配置、队列和工具架行为。更新前备份项目内 `config/` 与 `.ui-kit-cache/`，不要覆盖自己的导出文件。
+原 ABC/Hair 工具：拖入 `install_abc_hair_exporter_v1_13_0.py`，保留原有配置、队列和工具架行为。更新前备份项目内 `config/` 与 `.ui-kit-cache/`，不要覆盖自己的导出文件。
 
 ### Blender
 
@@ -66,7 +69,7 @@ maya_workflow_studio.show()
 
 在模块中心点击「检查目录」，选择 DCC 对应版本并安装，再按需升级选中步骤。旧流程与旧版本继续有效；不会开机联网、自动替换流程、下载运行脚本或上传本地路径。
 
-官方示例目前提供 Maya ABC Delivery 和 Blender FBX Delivery，各有 1.0.0 与 1.1.0 可选。控制台也可使用：
+官方示例提供 Maya ABC Delivery 和 Blender FBX Delivery 版本模块，并新增 Maya 双 ABC 分支与 Blender ABC/FBX 图式模块。点击节点画布的官方目录安装；选中已审核卡片可以复制分享链接，无需自建服务器。选中本地组合卡片点发布准备，填写名称、公开 ID、作者和模板许可，生成净化后的 GitHub PR 审核草稿；审核入库后链接方可安装。控制台也可使用：
 
 ```bash
 python -m workflow_studio.registry_cli --dcc maya list
@@ -78,13 +81,14 @@ python -m workflow_studio.registry_cli --dcc maya updates
 
 ## 版本更新
 
+- **1.13.0**：卡片式模块库、可复用类型子图、官方图式模板及分享链接安装、发布准备。
 - **1.12.0**：类型节点画布、独立分支执行、旧流程迁移、图草稿持久化、原生执行兼容。
 - **1.11.0**：模块化流程底座，独立 DCC 协议，组合模块、官方版本目录和原生宿主入口。
 - **1.10.0**：通用后台导出协议、Maya/Blender 导出适配，保留原 ABC Hair 工作台。
 
-[节点画布指南](docs/WORKFLOW_GRAPH.md) · [详细更新日志](CHANGELOG.md) · [历史导出协议](docs/VALIDATION.md)
+[图式模块与分享](docs/GRAPH_COMPOSITES.md) · [节点画布指南](docs/WORKFLOW_GRAPH.md) · [详细更新日志](CHANGELOG.md) · [历史导出协议](docs/VALIDATION.md)
 
-当前节点画布支持真实导出分支，按稳定拓扑顺序执行；并行调度、场景修改、拍屏、图式组合模块及任意产物处理尚未实现。宿主测试使用隔离环境与合成场景；真实制作场景及交互视觉仍需实际验收。输出发布要求同文件系统支持独占硬链接，不满足时安全失败，不覆盖已有文件。
+当前节点画布支持真实导出分支，按稳定拓扑顺序执行；并行调度、场景修改、拍屏和任意产物处理尚未实现。宿主测试使用隔离环境与合成场景；真实制作场景及交互视觉仍需实际验收。输出发布要求同文件系统支持独占硬链接，不满足时安全失败，不覆盖已有文件。
 
 ## 开源许可
 

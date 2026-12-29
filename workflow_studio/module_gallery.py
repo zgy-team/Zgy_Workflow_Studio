@@ -35,9 +35,11 @@ def item_for(registry,ref):
     dcc=registry.dcc_label(ref);category=getattr(spec,"category","组合")
     item=w.QListWidgetItem(dcc+" · "+spec.label)
     item.setData(c.Qt.UserRole,ref)
+    raw=getattr(spec,"raw",None)
+    subtitle=("v"+raw["version"]+" · "+("已审核" if raw["visibility"]=="public" else "本地")) if isinstance(raw,dict) else _short(ref)
     item.setData(META_ROLE,dict(title=spec.label,dcc=dcc,category=category,description=spec.description,
-                                subtitle=_short(ref),glyph=_glyph(ref),tags=sorted(registry.dcc_tags(ref))))
-    item.setToolTip(ref+"\n"+spec.description)
+                                subtitle=subtitle,glyph=_glyph(ref),tags=sorted(registry.dcc_tags(ref))))
+    item.setToolTip(ref+"\n"+spec.description+("\n许可："+raw.get("license","未声明（旧格式）") if isinstance(raw,dict) else ""))
     if not enabled:item.setFlags(item.flags()&~(c.Qt.ItemIsEnabled|c.Qt.ItemIsDragEnabled))
     return item
 
@@ -222,7 +224,7 @@ class ModuleGallery(w.QWidget):
         for category,caption in (("all","全部"),("上下文","场景"),("导出","导出"),("制作","制作"),("组合","组合"),("后处理","后期")):
             chip=CategoryChip(caption)
             chip.setToolTip(GROUPS.get(category,"所有模块"));chip.setAccessibleName("模块类型："+caption)
-            chip.clicked.connect(lambda _,key=category:self.set_category(key))
+            chip.clicked.connect(lambda _=False,key=category:self.set_category(key))
             self.category_buttons.addButton(chip);self._chips[category]=chip
         self._chips["all"].setChecked(True);outer.addWidget(self.category_bar)
         self.scroll=w.QScrollArea();self.scroll.setWidgetResizable(True)

@@ -125,7 +125,7 @@ def compose_graph(graph,selected,name,module_id=None,version="1.0.0"):
             if key not in outgoing or key in external_out:
                 outputs.append(dict(name="out_%d"%(len(outputs)+1),artifact=port.artifact,required=port.required,source=[newid,port.name]))
     raw=dict(schema=2,module_id=module_id or "local.graph."+uuid.uuid4().hex,version=version,name=name,
-             description="",author="",visibility="private",capabilities=sorted(caps),
+             description="",author="",visibility="private",license="UNLICENSED",capabilities=sorted(caps),
              dependencies=[dict(ref=k,sha256=v) for k,v in sorted(deps.items())],parameters=params,bindings=bindings,
              steps=steps,edges=internal,inputs=inputs,outputs=outputs)
     raw["sha256"]=digest(raw)

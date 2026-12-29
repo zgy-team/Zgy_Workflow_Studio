@@ -15,7 +15,8 @@ REF=re.compile(r"[a-z][a-z0-9.-]{0,90}@(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9
 INSTANCE_ID=re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 PARAM_KEY=re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
 HASH=re.compile(r"[0-9a-f]{64}\Z")
-GRAPH_FIELDS={"edges","inputs","outputs"}
+GRAPH_FIELDS={"edges","inputs","outputs","license"}
+GRAPH_LICENSES=("AGPL-3.0-only","Apache-2.0","MIT","CC-BY-4.0","CC0-1.0")
 MANIFEST_KEYS={"schema","module_id","version","name","description","author","visibility",
                "capabilities","dependencies","parameters","bindings","steps","sha256"}
 
@@ -42,7 +43,7 @@ def _kind_valid(kind,value):
     if kind=="integer":
         return type(value)is int and abs(value)<=1000000
     if kind=="number":
-        return type(value) in (int,float) and math.isfinite(value) and abs(value)<=1000000
+        return type(value) in (int,float) and abs(value)<=1000000 and math.isfinite(value)
     return False
 
 
@@ -131,6 +132,12 @@ class Composite:
             _text(raw[key],key,limit,blank)
         if raw["visibility"] not in ("private","unlisted","public"):
             raise ValidationError("组合模块可见性无效")
+        if raw["schema"]==2:
+            license_id=raw["license"]
+            if not isinstance(license_id,str) or (license_id not in GRAPH_LICENSES and license_id!="UNLICENSED"):
+                raise ValidationError("Unknown graph template license")
+            if raw["visibility"]=="public" and license_id not in GRAPH_LICENSES:
+                raise ValidationError("Public graph templates must declare an explicit license")
         _strings(raw["capabilities"],"模块能力")
         if not isinstance(raw["sha256"],str) or not HASH.fullmatch(raw["sha256"]) or digest({k:v for k,v in raw.items() if k!="sha256"})!=raw["sha256"]:
             raise ValidationError("组合模块清单摘要不匹配")

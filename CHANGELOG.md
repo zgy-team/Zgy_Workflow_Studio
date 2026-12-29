@@ -1,3 +1,10 @@
+## 1.13.0
+- Responsive group/card module library in both editors, DCC labels, original category glyphs, theme-aware glass material, search and interaction states.
+- Typed graph composites with inferred boundary ports, private parameter bindings, immutable version/dependency digests, explicit compatible upgrades and nested graph compilation.
+- Reviewed official GitHub catalog and exact version/SHA share links, user-facing browse/install/copy and sanitized publication preparation with explicit template license. Two new official graph templates.
+- Legacy ordered flows/old composites, separate DCC host checks, original ABC exporter, local data and license packaging retained.
+- No dedicated server; public submission still requires GitHub PR review. Capture feasibility verified separately, capture executors remain disabled.
+
 ## 1.12.0
 - Typed free-node canvas, mouse drag/ports, branch-specific scene/selection/frame/destination, deterministic graph compiler.
 - Graph schema 2 and explicit schema 1 snapshot migration; independent per-host local workspace and unsaved parameter preservation.

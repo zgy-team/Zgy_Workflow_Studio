@@ -55,7 +55,7 @@ for private information; automatic path/credential heuristics are not a
 substitute for review. No user account backend or community upload service
 is implemented.
 
-For an already reviewed public version, select it in the graph library and
+Use the graph's Official Catalog to browse and install reviewed modules. The two project-owned dual-branch graph examples are already prepared for the 1.13 release. For an already reviewed public version, select it in the graph library and
 click **复制已审核版本链接**. The resulting GitHub link opens the versioned
 manifest in a browser and carries its precise SHA256 query. Another user
 pastes the link in **通过分享链接安装**. The app accepts only the fixed official
@@ -66,17 +66,17 @@ network requests. Network checks/install run off the GUI thread and leave
 existing module versions/instances untouched. Local-only modules cannot
 produce an installable public link until reviewed.
 
-Developers can prepare a public PR candidate locally with:
+Use **发布准备** in the card library to choose a public ID, author, description and explicit template license, then save a sanitized PR candidate. Developers can also prepare a public PR candidate locally with:
 
 ```sh
 python prepare_graph_module_submission.py --library <Studio-config> \
  --local-ref <local.graph.id@version> --public-ref <namespace.module@version> \
- --author "<author>" --name "<display name>" --output <new-folder>
+ --author "<author>" --name "<display name>" --license CC-BY-4.0 --output <new-folder>
 ```
 
 This writes only a sanitized manifest candidate and its index entry to a new
 folder. It does not upload or create a PR. The link printed by the command is
-not installable until review and index inclusion. Nested local dependencies
+not installable until review and index inclusion. Public template license is recorded in the graph manifest and bound by its SHA256. Dependencies retain their own licenses. Nested local dependencies
 must be published and replaced by exact reviewed references first; automated
 publication/remapping of an entire local dependency graph is not implemented.
 Existing official schema-1 catalog entries remain supported.

@@ -11,10 +11,12 @@ def main():
     p.add_argument("--local-ref",required=True)
     p.add_argument("--public-ref",required=True,help="Public namespace.module@version")
     p.add_argument("--author",required=True);p.add_argument("--name",required=True);p.add_argument("--description",default="")
+    from workflow_studio.model import GRAPH_LICENSES
+    p.add_argument("--license",required=True,choices=GRAPH_LICENSES)
     p.add_argument("--output",required=True,help="New directory for PR candidate")
     args=p.parse_args()
     reg=Registry(ModuleLibrary(args.library).load())
-    manifest,entry=prepare_graph_submission(reg,args.local_ref,args.public_ref,args.author,args.name,args.description)
+    manifest,entry=prepare_graph_submission(reg,args.local_ref,args.public_ref,args.author,args.name,args.description,args.license)
     out=Path(args.output);out.mkdir(parents=True,exist_ok=False)
     path=out/relative_manifest(entry.ref);path.parent.mkdir(parents=True)
     path.write_text(json.dumps(manifest,indent=2,ensure_ascii=False)+"\n",encoding="utf8")

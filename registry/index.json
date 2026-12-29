@@ -31,6 +31,22 @@
       "name": "Blender FBX Delivery",
       "ref": "zgy.blender.fbx-delivery@1.1.0",
       "sha256": "e883af981b8abfef983b237dcab5bfcb91892834074615cb648e5523f1e52851"
+    },
+    {
+      "author": "ZGY Team",
+      "dcc": "maya",
+      "description": "One external scene input; two independent output, selection and frame branches. Bind local data at execution time. Requires Workflow Studio 1.13.0+. License: AGPL-3.0-only.",
+      "name": "Maya · 双分支 ABC",
+      "ref": "zgy.maya.dual-graph@1.0.0",
+      "sha256": "dc5a885c610e6782327467a527334358b0b772c70cd668277ddef724877e41b0"
+    },
+    {
+      "author": "ZGY Team",
+      "dcc": "blender",
+      "description": "One external scene input; two independent output, selection and frame branches. Bind local data at execution time. Requires Workflow Studio 1.13.0+. License: AGPL-3.0-only.",
+      "name": "Blender · ABC 与 FBX",
+      "ref": "zgy.blender.dual-graph@1.0.0",
+      "sha256": "ec3c577aca85e1cc3a0196701417b83e67b6d0eff20ee1ac07859cc2e2d102f0"
     }
   ],
   "schema": 1

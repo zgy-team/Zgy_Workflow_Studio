@@ -24,7 +24,7 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaises(ValidationError):self.client.install(OLD,self.library)
         self.assertEqual(self.calls,[])
     def test_install_pins_both(self):
-        self.assertEqual(len(self.client.refresh()),4)
+        self.assertEqual(len(self.client.refresh()),6)
         a=self.client.install(OLD,self.library)
         self.assertEqual(self.client.updates(a),[{"installed":OLD,"available":NEW}])
         original=copy.deepcopy(a[0])

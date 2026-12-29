@@ -46,7 +46,10 @@ class CompositeGraphTests(test_graph.GraphTests):
         from workflow_studio.storage import ModuleLibrary
         from workflow_studio.catalog import canonical
         m,graph=compose_graph(GraphWorkflow.parse(self.doc()),{"sel_a","abc"},"Portable")
-        public,entry=prepare_graph_submission(Registry([m]),m["module_id"]+"@1.0.0","community.synthetic@1.0.0","Reviewer","Portable")
+        with self.assertRaises(ValidationError):
+            prepare_graph_submission(Registry([m]),m["module_id"]+"@1.0.0","community.synthetic@1.0.0","Reviewer","Portable")
+        public,entry=prepare_graph_submission(Registry([m]),m["module_id"]+"@1.0.0","community.synthetic@1.0.0","Reviewer","Portable",license_id="CC-BY-4.0")
+        self.assertEqual(public["license"],"CC-BY-4.0")
         self.assertNotIn("BodyA",str(public));link=share_link(entry)
         self.assertEqual(parse_share_link(link),(entry.ref,entry.sha256))
         data={"index.json":canonical({"schema":1,"entries":[asdict(entry)]}),relative_manifest(entry.ref):canonical(public)}

@@ -12,6 +12,7 @@ from .compiler import compile_workflow
 from .storage import ModuleLibrary, WorkspaceStore, save_workflow
 from .process import WorkflowProcess
 from .catalog import ModuleSpec
+from .module_gallery import ModuleGallery,item_for
 
 MIME="application/x-zgy-workflow-module-ref"
 
@@ -95,7 +96,7 @@ class StudioWindow(w.QWidget):
         self.dcc_filter.currentIndexChanged.connect(lambda *_:self.refresh_shelf())
         self.center_button=button("模块中心");left.content.addWidget(self.center_button)
         self.center_button.clicked.connect(self.open_module_center)
-        self.shelf=ModuleShelf();left.content.addWidget(self.shelf,1)
+        self.shelf=ModuleGallery();left.content.addWidget(self.shelf,1)
         self.add_button=button("添加到流程");left.content.addWidget(self.add_button)
         self.add_button.clicked.connect(self.add_selected)
         self.shelf.itemDoubleClicked.connect(lambda _:self.add_selected())
@@ -196,11 +197,7 @@ class StudioWindow(w.QWidget):
             if scope in ("maya","blender") and scope not in tags and tags!={"common"}:continue
             if scope=="common" and tags!={"common"}:continue
             if scope=="composite" and ref not in reg.composites:continue
-            item=w.QListWidgetItem("["+reg.dcc_label(ref)+"] "+spec.category+"  ·  "+spec.label)
-            item.setData(c.Qt.UserRole,ref);item.setToolTip(spec.description)
-            if not reg.enabled(ref):
-                item.setText(item.text()+"  [规划]")
-                item.setFlags(item.flags()&~(c.Qt.ItemIsEnabled|c.Qt.ItemIsDragEnabled))
+            item=item_for(reg,ref)
             self.shelf.addItem(item)
 
     def _insert(self,step,index):
