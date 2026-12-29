@@ -14,7 +14,7 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(build("maya-fbx").nodes[0].instance.params["source"],"")
         with tempfile.TemporaryDirectory() as td:
             target=Path(td)/"workflows";shutil.copytree(BUILTIN_WORKFLOWS,target)
-            self.assertEqual(len(load_catalog(target)),13)
+            self.assertEqual(len(load_catalog(target)),15)
             p=target/"maya"/"maya-fbx"/"1.0.0"/"workflow.json"
             p.write_text(p.read_text(encoding="utf-8").replace("场景导出 FBX","改动"),encoding="utf-8")
             with self.assertRaises(ValueError):load_catalog(target)
@@ -29,9 +29,9 @@ class TemplateTests(unittest.TestCase):
         self.assertTrue(all(e.source in new and e.target in new for e in merged.edges[5:]))
         with self.assertRaises(ValueError):append_workflow(graph,build("blender-fbx"),"maya")
     def test_all_are_distinct_typed_dcc_graphs(self):
-        self.assertEqual(len(available()),13)
+        self.assertEqual(len(available()),15)
         for host in ("maya","blender"):
-            self.assertEqual(len(available(host)),7 if host=="maya" else 6)
+            self.assertEqual(len(available(host)),8 if host=="maya" else 7)
             for t in available(host):
                 graph=build(t.id)
                 self.assertTrue(graph.edges)

@@ -8,6 +8,7 @@ from .workflow_shelf import WorkflowShelf
 from .bounded_scroll import BoundedScrollArea
 from .version import __version__
 from .menu_button import menu_button
+from .studio_icons import bind as icon_button,refresh_buttons
 from zgy_ui.widgets import GlassCard,label,button
 from zgy_ui.theme import apply_theme,theme_for
 from zgy_ui.liquid import LiquidComboBox
@@ -52,7 +53,7 @@ class GraphWindow(w.QWidget):
         self.name=w.QLineEdit("新建模块" if workspace_mode=="module" else "新建工作流");top.addWidget(self.name,1)
         self.name.setPlaceholderText("模块名称" if workspace_mode=="module" else "工作流名称")
         self.save_button=button("封装为模块" if workspace_mode=="module" else "保存工作流",self.compose_dialog if workspace_mode=="module" else self.save_to_library,"primary" if workspace_mode=="module" else None)
-        top.addWidget(self.save_button)
+        top.addWidget(icon_button(self.save_button,"layers" if workspace_mode=="module" else "save"))
         more,menu=menu_button("更多")
         for title,callback in (("新建空白",self.new_draft),("导入 JSON",self.open_dialog),("导出 JSON",self.save_dialog),("刷新模块",self.refresh_library),("UI Kit 更新",self.open_kit_manager)):
             menu.addAction(title,callback)
@@ -62,8 +63,8 @@ class GraphWindow(w.QWidget):
         self.live_toggle=live_ui.mode_toggle(host_filter,self,self._live_mode_changed);top.addWidget(self.live_toggle)
         if workspace_mode=="module":self.live_toggle.hide()
         self.preview_button=button("预检",self.preview);self.run_button=button("运行",self.run,"primary");self.cancel_button=button("停止",self.cancel)
-        for b in (self.preview_button,self.run_button,self.cancel_button):
-            top.addWidget(b)
+        for b,kind in zip((self.preview_button,self.run_button,self.cancel_button),("check","play","stop")):
+            top.addWidget(icon_button(b,kind))
             if workspace_mode=="module":b.hide()
         self.cancel_button.setEnabled(False)
         self.split=w.QSplitter();outer.addWidget(self.split,1)
@@ -75,8 +76,8 @@ class GraphWindow(w.QWidget):
             self.node_tab=button("节点库",lambda:self.show_library("nodes"))
             self.workflow_tab=button("工作流库",lambda:self.show_library("workflows"))
             self.library_group=w.QButtonGroup(self);self.library_group.setExclusive(True)
-            for b in (self.node_tab,self.workflow_tab):
-                b.setCheckable(True);self.library_group.addButton(b);switch.addWidget(b,1)
+            for b,kind in zip((self.node_tab,self.workflow_tab),("layers","library")):
+                icon_button(b,kind);b.setCheckable(True);self.library_group.addButton(b);switch.addWidget(b,1)
             self.library_stack=ActivePageStack();left.content.addWidget(self.library_stack,1)
             self.library_stack.addWidget(node_body);self.node_tab.setChecked(True)
             wf_body=w.QWidget();wf_layout=w.QVBoxLayout(wf_body);wf_layout.setContentsMargins(0,0,0,0);wf_layout.setSpacing(4)
@@ -107,14 +108,14 @@ class GraphWindow(w.QWidget):
         self.scene=GraphScene(self);self.view=GraphView(self.scene)
         self.fit_timer=c.QTimer(self);self.fit_timer.setSingleShot(True);self.fit_timer.timeout.connect(self.fit)
         row=w.QHBoxLayout();mid.content.addLayout(row);row.setSpacing(4)
-        self.resource_toggle=button("资源",lambda:None);self.resource_toggle.setCheckable(True);self.resource_toggle.setChecked(True)
+        self.resource_toggle=button("资源",lambda:None);icon_button(self.resource_toggle,"library");self.resource_toggle.setCheckable(True);self.resource_toggle.setChecked(True)
         self.resource_toggle.toggled.connect(left.setVisible);row.addWidget(self.resource_toggle)
-        self.add_node_button=button("+ 节点",lambda:self.search_node_at(self.view.mapToScene(self.view.viewport().rect().center())))
-        self.add_node_button.setToolTip("双击画布空白处也可搜索节点");row.addWidget(self.add_node_button)
+        self.add_node_button=button("节点",lambda:self.search_node_at(self.view.mapToScene(self.view.viewport().rect().center())))
+        self.add_node_button.setToolTip("双击画布空白处也可搜索节点");row.addWidget(icon_button(self.add_node_button,"add"))
         if workspace_mode=="workflow":row.addWidget(button("封装",self.compose_dialog))
-        row.addWidget(button("自动排列",self.auto_layout));row.addWidget(button("适应视图",self.fit))
+        row.addWidget(icon_button(button("自动排列",self.auto_layout),"layout"));row.addWidget(icon_button(button("适应视图",self.fit),"fit"))
         row.addStretch(1)
-        self.inspect_toggle=button("属性",lambda:None);self.inspect_toggle.setCheckable(True);row.addWidget(self.inspect_toggle)
+        self.inspect_toggle=button("属性",lambda:None);icon_button(self.inspect_toggle,"sliders");self.inspect_toggle.setCheckable(True);row.addWidget(self.inspect_toggle)
         tools,tools_menu=menu_button("编辑")
         for text,callback in (("删除所选",self.delete_selected),("取消连线",self.scene.cancel_wire),("更新模块版本",self.upgrade_dialog)):
             tools_menu.addAction(text,callback)
@@ -145,7 +146,7 @@ class GraphWindow(w.QWidget):
         self.status=CompactStatusLabel("连接命令后点击封装为模块" if workspace_mode=="module" else "就绪 · 双击空白添加节点");row.addWidget(self.status,1)
         self.progress=label("","muted",False);self.progress.setSizePolicy(w.QSizePolicy.Fixed,w.QSizePolicy.Fixed);row.addWidget(self.progress);self.progress.hide()
         self.settings_toggle=button("宿主设置",lambda:None);self.settings_toggle.setCheckable(True);row.addWidget(self.settings_toggle)
-        self.log_toggle=button("日志",lambda:None);self.log_toggle.setCheckable(True);row.addWidget(self.log_toggle)
+        self.log_toggle=button("日志",lambda:None);icon_button(self.log_toggle,"log");self.log_toggle.setCheckable(True);row.addWidget(self.log_toggle)
         self.settings=w.QWidget();settings_row=w.QHBoxLayout(self.settings);settings_row.setContentsMargins(0,0,0,0);bottom.content.addWidget(self.settings)
         self.executables={}
         for host in host_specs():
@@ -183,6 +184,7 @@ class GraphWindow(w.QWidget):
         finally:self._loading=False
 
     def refresh_theme(self):
+        refresh_buttons(self)
         t=theme_for(self);self.scene.setBackgroundBrush(g.QColor(t["input"]))
         for item in self.scene.items_by_id.values():item.refresh_theme()
         if self.workflow_shelf:self.workflow_shelf.refresh_theme()

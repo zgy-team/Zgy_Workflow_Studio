@@ -121,6 +121,12 @@ class Toolset:
                 parent=next((n for n in graph.nodes if edge and n.id==edge.source),None)
                 frames=parent.instance.params.get("frames") if parent else None
                 if (frames is None and not live) or (frames is not None and frames[0]!=frames[1]):issues.append(dict(node=parent.id if parent else node.id,kind="parameter",parameter="frames",message="OBJ 需要明确同一个起止帧"))
+            if getattr(spec,"format_id","")=="transform-report":
+                parents={edge.input:next(n for n in graph.nodes if n.id==edge.source) for edge in graph.edges if edge.target==node.id}
+                frames=parents["timeline"].instance.params.get("frames") if "timeline" in parents else None
+                targets=parents["selection"].instance.params.get("targets") if "selection" in parents else None
+                if frames is None and not live or frames is not None and (frames[0]>frames[1] or (frames[1]-frames[0]+1)*max(1,len(targets or []))>20000):
+                    issues.append(dict(node=node.id,kind="parameter",parameter="frames",message="对象变换采样需要明确帧范围，最多 20000 对象帧"))
             if executor=="capture.cli":
                 if not instance.params.get("camera"):issues.append(dict(node=node.id,kind="parameter",parameter="camera",message="需要明确相机"))
                 edge=next((e for e in graph.edges if e.target==node.id and e.input=="timeline"),None)

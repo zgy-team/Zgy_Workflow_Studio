@@ -52,8 +52,8 @@ class EditorModelTests(unittest.TestCase):
     def test_capability_driven_metadata_is_consistent(self):
         specs=host_specs()
         maya=specs["maya"];blender=specs["blender"]
-        self.assertEqual(set(maya["target_formats"]),{"abc","selection-fbx","obj-snapshot"})
-        self.assertEqual(set(blender["target_formats"]),{"abc","fbx","obj-snapshot"})
+        self.assertEqual(set(maya["target_formats"]),{"abc","selection-fbx","obj-snapshot","transform-report"})
+        self.assertEqual(set(blender["target_formats"]),{"abc","fbx","obj-snapshot","transform-report"})
         self.assertIn("hair-fbx",maya["formats"])
         self.assertNotIn("hair-fbx",blender["formats"])
         for cap in specs.values():

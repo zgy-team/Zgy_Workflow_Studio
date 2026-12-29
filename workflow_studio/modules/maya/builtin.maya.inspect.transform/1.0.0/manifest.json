@@ -1,0 +1,74 @@
+{
+  "availability": "implemented",
+  "dcc": "maya",
+  "schema": 1,
+  "sha256": "a42bd6fb02235a4c937621ef4a5cb83185a5b3ede45844d7ff8683ac3d3fac53",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "selection.read",
+      "timeline.read",
+      "report.write"
+    ],
+    "category": "制作",
+    "description": "按帧读取指定对象的变换通道及求值世界矩阵，输出 JSON，不修改场景。最多 20000 对象帧。",
+    "executor": "export.cli",
+    "format_id": "transform-report",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": true
+      }
+    ],
+    "label": "对象变换采样",
+    "module_id": "builtin.maya.inspect.transform",
+    "outputs": [
+      {
+        "artifact": "Report",
+        "name": "file",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_transforms",
+    "version": "1.0.0"
+  }
+}

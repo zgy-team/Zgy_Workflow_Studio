@@ -5,6 +5,7 @@ from zgy_ui.theme import theme_for
 from .editor import MIME
 from .graph import GraphNode, ports
 from .model import ModuleInstance, Composite
+from .studio_icons import glyph,paint_icon,accent_for
 if w.__name__.startswith("PySide6"):
     from shiboken6 import isValid as _qt_valid
 else:
@@ -69,13 +70,14 @@ class NodeItem(w.QGraphicsRectItem):
         height=83+25*max(1,len(ins),len(outs))
         super().__init__(0,0,self.WIDTH,height)
         self.ident=node.id;self.canvas=scene;self.ins={};self.outs={};self.runtime_state=""
-        self.accent=g.QColor("#75b9d9" if dcc_label.startswith("Maya") else "#d3a36f" if dcc_label.startswith("Blender") else "#a8bf9f")
+        self.dcc_label=dcc_label;self.glyph=glyph(node.instance.ref)
+        self.accent=accent_for(dcc_label,theme_for(scene.window))
         self.setPen(g.QPen(g.QColor("#617486"),1.2))
         self.setFlag(w.QGraphicsItem.ItemIsMovable,True);self.setFlag(w.QGraphicsItem.ItemIsSelectable,True)
         self.setFlag(w.QGraphicsItem.ItemSendsGeometryChanges,True)
         self.setCacheMode(w.QGraphicsItem.DeviceCoordinateCache)
         self.title=w.QGraphicsSimpleTextItem(self);font=self.title.font();font.setPointSizeF(11);font.setBold(True);self.title.setFont(font)
-        self.title.setText(g.QFontMetrics(font).elidedText(spec.label,c.Qt.ElideRight,self.WIDTH-34));self.title.setPos(15,10)
+        self.title.setText(g.QFontMetrics(font).elidedText(spec.label,c.Qt.ElideRight,self.WIDTH-52));self.title.setPos(36,8)
         self.title.setAcceptedMouseButtons(c.Qt.NoButton);self.title.setCacheMode(w.QGraphicsItem.DeviceCoordinateCache)
         scope=dcc_label+(" · 模块" if isinstance(spec,Composite) else " · 命令")
         self.badge=w.QGraphicsSimpleTextItem(scope,self);font=self.badge.font();font.setPointSizeF(8.5);self.badge.setFont(font)
@@ -93,7 +95,7 @@ class NodeItem(w.QGraphicsRectItem):
         if self.runtime_state!=state:self.runtime_state=state;self.update()
     def refresh_theme(self):
         t=theme_for(self.canvas.window)
-        self.title.setBrush(g.QColor(t["text"]));self.badge.setBrush(self.accent)
+        self.accent=accent_for(self.dcc_label,t);self.title.setBrush(g.QColor(t["text"]));self.badge.setBrush(self.accent)
         for item in (self.in_label,self.out_label):item.setBrush(g.QColor(t["subtle"]))
         for port in (*self.ins.values(),*self.outs.values()):port.refresh_theme()
         self.update()
@@ -109,6 +111,8 @@ class NodeItem(w.QGraphicsRectItem):
         painter.setPen(c.Qt.NoPen);painter.setBrush(_mix(t["panel"],self.accent,.08));painter.drawRect(header);painter.restore()
         accent=g.QColor(self.accent);accent.setAlpha(235 if self.isSelected() else 145)
         painter.setPen(g.QPen(accent,2,c.Qt.SolidLine,c.Qt.RoundCap));painter.drawLine(c.QPointF(3,10),c.QPointF(3,23))
+        painter.setPen(c.Qt.NoPen);painter.setBrush(_mix(t["panel"],self.accent,.22));painter.drawRoundedRect(c.QRectF(9,5,23,23),6,6)
+        paint_icon(painter,self.glyph,c.QRectF(12,8,17,17),self.accent)
         line=g.QColor(t["border"]);line.setAlpha(120)
         painter.setPen(g.QPen(line,1));painter.drawLine(c.QPointF(14,30),c.QPointF(self.WIDTH-14,30))
         painter.drawLine(c.QPointF(14,rect.bottom()-29),c.QPointF(self.WIDTH-14,rect.bottom()-29))

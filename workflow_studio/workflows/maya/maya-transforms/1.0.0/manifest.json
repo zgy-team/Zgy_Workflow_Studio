@@ -1,0 +1,11 @@
+{
+  "dcc": "maya",
+  "description": "读取指定对象逐帧 TRS 与世界矩阵，输出 JSON。",
+  "format": "transform-report",
+  "graph_sha256": "52d8ad5f8d41c1fcfa777f6c27c6a227297ee0938cf45b3bd3561954cd91a7e2",
+  "id": "maya-transforms",
+  "name": "对象变换采样",
+  "schema": 1,
+  "selection": true,
+  "version": "1.0.0"
+}

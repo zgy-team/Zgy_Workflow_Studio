@@ -2,6 +2,7 @@
 from zgy_ui.qt import QtCore as c,QtWidgets as w
 from zgy_ui.theme import apply_theme,theme_for
 from zgy_ui.widgets import label,button
+from .studio_icons import glyph,icon
 
 class NodeSearch(w.QDialog):
     def __init__(self,registry,host,parent=None):
@@ -10,7 +11,7 @@ class NodeSearch(w.QDialog):
         layout=w.QVBoxLayout(self);layout.setContentsMargins(13,13,13,13);layout.setSpacing(6)
         line=w.QHBoxLayout();layout.addLayout(line);line.addWidget(label("添加节点","heading"),1);line.addWidget(button("关闭",self.reject,"ghost"))
         self.search=w.QLineEdit();self.search.setPlaceholderText("搜索命令、模块或 DCC…");layout.addWidget(self.search)
-        self.list=w.QListWidget();layout.addWidget(self.list,1)
+        self.list=w.QListWidget();self.list.setIconSize(c.QSize(20,20));layout.addWidget(self.list,1)
         self.search.textChanged.connect(self.refresh);self.search.returnPressed.connect(self.choose)
         self.list.itemDoubleClicked.connect(lambda *_:self.choose());self.list.itemActivated.connect(lambda *_:self.choose())
         layout.addWidget(label("Enter 添加 · Esc 取消 · 双击节点编辑属性","muted"))
@@ -26,7 +27,7 @@ class NodeSearch(w.QDialog):
             if self.host and not tags<={self.host,"common"}:continue
             title=spec.label+"   ·   "+self.registry.dcc_label(ref)+" / "+spec.category
             if query and query not in (title+ref).casefold():continue
-            item=w.QListWidgetItem(title);item.setData(c.Qt.UserRole,ref);item.setToolTip(ref);self.list.addItem(item)
+            item=w.QListWidgetItem(title);item.setData(c.Qt.UserRole,ref);item.setToolTip(ref);item.setIcon(icon(glyph(ref),self,self.registry.dcc_label(ref),20));self.list.addItem(item)
         if self.list.count():self.list.setCurrentRow(0)
     def choose(self):
         item=self.list.currentItem()

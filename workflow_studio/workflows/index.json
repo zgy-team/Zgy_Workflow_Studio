@@ -77,6 +77,18 @@
       "id": "blender-report",
       "manifest_sha256": "3be3c268e16133eb95bc9ef66d703b9a128cb01c145cfe4ae3bd4d3cb2764750",
       "version": "1.0.0"
+    },
+    {
+      "dcc": "maya",
+      "id": "maya-transforms",
+      "manifest_sha256": "43c42a1e7c9bce1724aabb0e866a578a3ad0c34fbdcda75795d049b20f81b460",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "blender",
+      "id": "blender-transforms",
+      "manifest_sha256": "390b8c2be5677043ccdbf25a129fa54d02b04308809ba42d2f00e72d6af7844d",
+      "version": "1.0.0"
     }
   ],
   "schema": 1

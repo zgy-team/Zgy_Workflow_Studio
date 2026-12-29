@@ -5,6 +5,7 @@ from zgy_ui.theme import theme_for
 from .compact_status import CompactStatusLabel,ActivePageStack
 from .workflow_library import WorkflowLibrary
 from .templates import available
+from .studio_icons import icon
 
 class WorkflowShelf(w.QWidget):
     changed=c.Signal(str,str)
@@ -23,7 +24,7 @@ class WorkflowShelf(w.QWidget):
         self.stack=ActivePageStack();outer.addWidget(self.stack,1)
         self.builtin_list=w.QListWidget();self.saved_list=w.QListWidget()
         for kind,view in (("builtin",self.builtin_list),("saved",self.saved_list)):
-            view.setSpacing(3);view.setMinimumHeight(55);view.setSizePolicy(w.QSizePolicy.Ignored,w.QSizePolicy.Expanding)
+            view.setIconSize(c.QSize(22,22));view.setSpacing(3);view.setMinimumHeight(55);view.setSizePolicy(w.QSizePolicy.Ignored,w.QSizePolicy.Expanding)
             self.stack.addWidget(view)
             view.currentItemChanged.connect(lambda *_args,k=kind:self._notify(k))
             view.itemDoubleClicked.connect(lambda item,k=kind:self.activated.emit(k,item.data(c.Qt.UserRole)))
@@ -44,7 +45,13 @@ class WorkflowShelf(w.QWidget):
     def refresh_theme(self):
         t=theme_for(self)
         style="QListWidget{background:"+t["input"]+";border:0;border-radius:7px;padding:3px;outline:0;} QListWidget::item{background:"+t["surface"]+";border:1px solid "+t["border"]+";border-radius:7px;padding:5px;color:"+t["text"]+";} QListWidget::item:selected{background:"+t["selected"]+";border:1px solid "+t["highlight"]+";color:"+t["text"]+";}"
-        for view in (self.builtin_list,self.saved_list):view.setStyleSheet(style)
+        formats={"abc":"cube","fbx":"bones","selection-fbx":"bones","obj-snapshot":"mesh","camera-preview":"camera","scene-report":"inspect","timing-report":"clock","transform-report":"transform"}
+        for view in (self.builtin_list,self.saved_list):
+            view.setStyleSheet(style)
+            for i in range(view.count()):
+                item=view.item(i)
+                t=self.builtins.get(item.data(c.Qt.UserRole)) if view is self.builtin_list else None
+                item.setIcon(icon(formats.get(t.format_id,"layers") if t else "layers",self,t.host.capitalize() if t else "",22))
 
     def refresh(self,select=None):
         keep=select or (self.saved_list.currentItem().data(c.Qt.UserRole) if self.saved_list.currentItem() else None)
@@ -59,6 +66,7 @@ class WorkflowShelf(w.QWidget):
             if x.ident==keep:view.setCurrentItem(item)
         if view.currentItem() is None and view.count():view.setCurrentRow(0)
         view.blockSignals(False)
+        self.refresh_theme()
         self.builtin_tab.setText("内置 %d"%len(self.builtins));self.saved_tab.setText("已保存 %d"%len(rows))
         if select:self.search.clear()
         self._filter()

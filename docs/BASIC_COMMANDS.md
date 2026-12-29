@@ -30,6 +30,14 @@
 
 这是提示性检查，不会修改时间轴、重新指定导出帧范围或替用户决定动画有效区间。Maya 曲线可能来自引用；Blender 检查所有非空 Action 数据块（含未被当前场景使用的 Action）。约束、驱动、NLA、模拟等最终求值结果不能仅靠关键帧范围判断。
 
+## 对象变换采样
+
+连接「场景 → 选取对象 / 帧范围 / 输出位置 → 对象变换采样」。也可直接打开两个对应 DCC 的内置工作流。
+- 逐帧采样精确对象（Maya 完整 DAG Transform，Blender 活动 View Layer 对象），最多 20,000 对象帧。
+- JSON 使用 targets、first_frame、last_frame、samples；samples 按帧及 targets 顺序排列，无重复帧号。每项保存 channels 与求值 world_matrix，不修改对象。
+- Maya 通道为 translate/rotate/scale 及 rotateOrder，矩阵按 Maya 行主序（平移索引 12–14），单位由场景记录。Blender 取求值对象的 transform 通道及 rotation_mode，矩阵为 Blender 行主序（平移索引 3/7/11），欧拉角采用弧度，四元数 WXYZ。两者不能直接混用。
+- 当前场景模式留空帧范围时使用当前整数帧，留空选择时使用当前选择；后台必须指定范围与对象。恢复当前时间，不保存场景。大批量建议后台运行。
+
 ## 推荐构建方法
 
 - 导出模型快照：使用指定帧 OBJ 示例。

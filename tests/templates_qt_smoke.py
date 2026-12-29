@@ -32,7 +32,7 @@ try:
         assert __version__ in win.windowTitle() and __version__ in win.version_label.text()
         assert isinstance(win.tools_button,w.QPushButton)
         click(graph.workflow_tab)
-        assert sh.isVisible() and sh.builtin_list.isVisible() and sh.builtin_list.count()==7
+        assert sh.isVisible() and sh.builtin_list.isVisible() and sh.builtin_list.count()==8
         assert "FBX" in sh.builtin_list.item(0).text() and "拍屏" in sh.builtin_list.item(1).text()
         assert not hasattr(graph,"templates_button")
         click(graph.open_workflow_button)

@@ -47,6 +47,10 @@ with tempfile.TemporaryDirectory(prefix="studio_live_blender_") as td:
         bpy.ops.mesh.primitive_uv_sphere_add();child=bpy.context.object
         child.name="NotSelectedChild";child.parent=mesh
         child.select_set(False);mesh.select_set(True);bpy.context.view_layer.objects.active=mesh
+        invoke("blender-transforms",frames=[12,15])
+        transforms=json.loads((root/"saved_transforms.json").read_text(encoding="utf8"))
+        assert transforms["targets"]==["UnsavedMesh"] and transforms["samples"][0][0]["channels"]["translate"][0]==10
+        assert transforms["samples"][-1][0]["channels"]["translate"][0]==20
         invoke("blender-abc",frames=[12,15])
         assert (root/"saved_abc.abc").stat().st_size>0
         assert current_binding("blender").selection==binding.selection and current_binding("blender").frame==12

@@ -219,6 +219,16 @@
       "dcc": "blender",
       "ref": "builtin.blender.inspect.timing@1.0.0",
       "sha256": "efa7b91701aa24c673dab195e6affd032435bab39558538359972973db8f215a"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.inspect.transform@1.0.0",
+      "sha256": "a42bd6fb02235a4c937621ef4a5cb83185a5b3ede45844d7ff8683ac3d3fac53"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.inspect.transform@1.0.0",
+      "sha256": "a4b7a672e9f59dcd60fdfdcffdf390a0e68b5c421f06a38ec1505959325be447"
     }
   ],
   "schema": 1

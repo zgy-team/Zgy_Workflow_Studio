@@ -8,27 +8,17 @@ from .bounded_scroll import BoundedScrollArea
 from zgy_ui.theme import theme_for
 from zgy_ui.motion import MotionValue
 from collections import OrderedDict
+from .studio_icons import glyph as _glyph,paint_icon as _stroke_icon,accent_for
 
 MIME="application/x-zgy-workflow-module-ref"
 META_ROLE=int(c.Qt.UserRole)+1
 GROUPS={"上下文":"场景与上下文","导出":"导出模块","组合":"组合与复用","制作":"制作与检查","后处理":"媒体与整理"}
 ORDER=("上下文","导出","组合","制作","后处理")
 # Semantic names, not third-party DCC logos. The DCC is always plain text.
-def _glyph(ref):
-    name=ref.split("@",1)[0]
-    variants=(("scene.source","folder"),("context.output","output"),("context.selection","select"),
-              ("context.frames","frames"),("export.abc","cube"),("export.hair-fbx","hair"),
-              ("export.obj-snapshot","cube"),("export.selection-fbx","bones"),("export.fbx","bones"),("export.csv","grid"),("capture.playblast","camera"),("capture.camera-preview","camera"),
-              ("scene.reference-swap","link"),("scene.bake","wave"),("inspect.timing","frames"),("inspect.scene","inspect"),
-              ("media.transcode","media"),("files.organize","folder"),("archive.zip","zip"))
-    for suffix,kind in variants:
-        if name.endswith(suffix):return kind
-    return "layers"
-
 def _short(ref):
     kind=_glyph(ref)
     return {"folder":"指定场景或目录","output":"配置输出目标","select":"精确对象清单","frames":"设置帧范围",
-            "cube":"几何缓存导出","bones":"动画数据导出","hair":"毛发控制器","grid":"逐帧属性数据",
+            "cube":"几何缓存导出","mesh":"指定帧网格","clock":"动画范围检查","transform":"对象变换检查","bones":"动画数据导出","hair":"毛发控制器","grid":"逐帧属性数据",
             "camera":"生成预览画面","link":"替换场景引用","wave":"动画预处理","inspect":"验证场景数据",
             "media":"处理视频产物","zip":"产物归档","layers":"可复用工作流"}.get(kind,"工作流模块")
 
@@ -49,59 +39,6 @@ def item_for(registry,ref):
 def _blend(a,b,f):
     return g.QColor(round(a.red()*(1-f)+b.red()*f),round(a.green()*(1-f)+b.green()*f),
                     round(a.blue()*(1-f)+b.blue()*f),round(a.alpha()*(1-f)+b.alpha()*f))
-
-def _stroke_icon(p,kind,rect,color):
-    """Native, original 24-unit stroke pictograms; opaque accent lane."""
-    p.save();p.translate(rect.left(),rect.top());p.scale(rect.width()/24,rect.height()/24)
-    p.setPen(g.QPen(color,1.55,c.Qt.SolidLine,c.Qt.RoundCap,c.Qt.RoundJoin));p.setBrush(c.Qt.NoBrush)
-    def line(a,b):p.drawLine(c.QPointF(*a),c.QPointF(*b))
-    def path(points,close=False):
-        q=g.QPainterPath(c.QPointF(*points[0]))
-        for pt in points[1:]:q.lineTo(c.QPointF(*pt))
-        if close:q.closeSubpath()
-        p.drawPath(q)
-    def box(x,y,ww,hh,r=2):p.drawRoundedRect(c.QRectF(x,y,ww,hh),r,r)
-    def circle(x,y,r=2):p.drawEllipse(c.QPointF(x,y),r,r)
-    def arrow(a,b):
-        line(a,b);line((b[0]-3,b[1]-3),b);line((b[0]-3,b[1]+3),b)
-    if kind=="folder":
-        path([(3,6),(3,19),(21,19),(21,8),(12,8),(10,5),(3,5)],True);line((3,9),(21,9))
-    elif kind=="output":
-        box(3,5,13,14);arrow((10,12),(22,12))
-    elif kind=="select":
-        for pts in [[(3,8),(3,3),(8,3)],[(16,3),(21,3),(21,8)],[(21,16),(21,21),(16,21)],[(8,21),(3,21),(3,16)]]:path(pts)
-        box(8,8,8,8,1.5)
-    elif kind=="frames":
-        box(3,5,18,14);line((7,8),(7,16));line((12,9),(12,16));line((17,8),(17,16));circle(12,12,2)
-    elif kind=="cube":
-        path([(12,2.5),(21,7.5),(21,16.5),(12,21.5),(3,16.5),(3,7.5)],True)
-        path([(3,7.5),(12,12.5),(21,7.5)]);line((12,12.5),(12,21.5))
-    elif kind in {"bones","hair"}:
-        if kind=="bones":
-            path([(5,5),(12,11),(19,5)]);line((12,11),(12,19))
-            for x,y in [(5,5),(12,11),(19,5),(12,19)]:circle(x,y,2.1)
-        else:
-            for x in (5,12,19):
-                q=g.QPainterPath(c.QPointF(x,3));q.cubicTo(c.QPointF(x-4,9),c.QPointF(x+4,14),c.QPointF(x,21));p.drawPath(q)
-    elif kind=="grid":
-        box(3,4,18,16)
-        for x in (9,15):line((x,4),(x,20))
-        for y in (9,14):line((3,y),(21,y))
-    elif kind=="camera":
-        box(3,7,13,11);path([(16,10),(21,7),(21,18),(16,15)],True);circle(9.5,12.5,2.4)
-    elif kind=="link":
-        box(3,5,8,13,3);box(13,6,8,13,3);line((9,9),(15,9));line((9,15),(15,15))
-    elif kind=="wave":
-        path([(3,14),(7,9),(11,17),(16,6),(21,12)],False);line((3,21),(21,21))
-    elif kind=="inspect":
-        circle(10,10,6);line((14.5,14.5),(21,21));path([(7,10),(9,12),(13,8)])
-    elif kind=="media":
-        box(3,4,18,16);path([(10,8),(16,12),(10,16)],True)
-    elif kind=="zip":
-        box(4,3,16,18);line((12,3),(12,14));line((12,6),(15,6));line((9,9),(12,9));box(10,14,4,4,1)
-    else:
-        box(3,4,12,12,3);box(9,9,12,12,3)
-    p.restore()
 
 class ModuleCard(w.QAbstractButton):
     def __init__(self,item,gallery,parent=None):
@@ -155,10 +92,7 @@ class ModuleCard(w.QAbstractButton):
         t=theme_for(self);p=g.QPainter(self);p.setRenderHint(g.QPainter.Antialiasing)
         rect=c.QRectF(self.rect()).adjusted(1,1,-1,-1)
         text=g.QColor(t["text"]);muted=g.QColor(t["muted"]);disabled=g.QColor(t["disabled"])
-        dark=g.QColor(t["canvas"]).lightness()<128
-        colors={"maya":"#74BBD9" if dark else "#205D87","blender":"#DDB17C" if dark else "#985A22",
-                "common":"#A9C9A1" if dark else "#3E7148"}
-        tags=self.meta["tags"];accent=g.QColor(colors.get(tags[0],t["accent"]) if len(tags)==1 else t["accent"])
+        accent=accent_for(self.meta["dcc"],t)
         enabled=self.isEnabled();selected=self.gallery.currentItem() is self.item
         base=g.QColor(t["surface"]);panel=g.QColor(t["panel"]);border=g.QColor(t["border"])
         fill=_blend(base,accent,.08*self._hover+(.12 if selected else 0)) if enabled else panel

@@ -1,0 +1,11 @@
+{
+  "dcc": "blender",
+  "description": "读取指定对象逐帧 TRS 与世界矩阵，输出 JSON。",
+  "format": "transform-report",
+  "graph_sha256": "64642882c1e93afe7d4b8a2afeb9138ad8c33c270f1c7b6d476f31f8837e4323",
+  "id": "blender-transforms",
+  "name": "对象变换采样",
+  "schema": 1,
+  "selection": true,
+  "version": "1.0.0"
+}

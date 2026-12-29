@@ -15,7 +15,7 @@ from .runtime.model import ValidationError,RESERVED
 from .runtime.geometry_snapshot import verify_obj
 from .runtime.timeline_report import describe
 
-LIVE_FORMATS=frozenset(("scene-report","timing-report","obj-snapshot","fbx","selection-fbx","abc"))
+LIVE_FORMATS=frozenset(("scene-report","timing-report","obj-snapshot","fbx","selection-fbx","abc","transform-report"))
 
 @dataclass(frozen=True)
 class LiveBinding:
@@ -91,6 +91,9 @@ def _resolve(task):
         else:
             from .runtime.adapters.blender.geometry_snapshot import resolve_targets
         resolve_targets(task)
+    elif task.format=="transform-report":
+        from .runtime.transform_report import adapter
+        adapter(task.host).resolve_targets(task.targets)
     elif task.format=="abc":
         if task.host=="maya":
             from .runtime.adapters.maya.alembic_live import resolve_targets
@@ -163,6 +166,14 @@ def compile_live(workflow,host,*,binding=None,validate_targets=True):
                     frames=(int(frame),int(frame))
                 if frames[0]!=frames[1]:raise ValidationError("OBJ snapshot needs one explicit frame")
                 if host=="maya" and any(not x.startswith("|") for x in targets):raise ValidationError("Maya OBJ requires full DAG transforms")
+            elif fmt=="transform-report":
+                from .runtime.transform_report import validate_request
+                if frames is None:
+                    frame=binding.frame
+                    if not math.isfinite(frame) or int(frame)!=frame or abs(frame)>1000000:raise ValidationError("Specify integer transform sample frames")
+                    frames=(int(frame),int(frame))
+                validate_request(targets,frames)
+                if host=="maya" and any(not x.startswith("|") for x in targets):raise ValidationError("Maya transform sampling needs full DAG paths")
             elif fmt in ("fbx","selection-fbx","abc"):
                 if fmt in ("selection-fbx","abc") or host=="blender":
                     if not targets:raise ValidationError("Select exact geometry or FBX targets in the current scene")
@@ -246,6 +257,9 @@ def _execute(task,path,binding):
     if task.format=="scene-report":
         from .runtime.scene_report import inspect_maya_current,inspect_blender_current
         report=(inspect_maya_current if task.host=="maya" else inspect_blender_current)()
+    elif task.format=="transform-report":
+        from .runtime.transform_report import adapter
+        report=adapter(task.host).inspect_current(task)
     elif task.format=="timing-report":
         if task.host=="maya":
             from .runtime.adapters.maya.timeline_report import inspect_current
