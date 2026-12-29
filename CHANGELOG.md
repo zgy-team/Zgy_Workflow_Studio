@@ -1,0 +1,12 @@
+# 更新日志
+
+## 1.10.0
+- 正式产品名 Zgy Export Workbench，建立独立公开项目。
+- 保留 ABC / Hair Ctrl Exporter 1.9.19 完整 Maya 兼容包、配置及原有业务链路；版本化拖拽安装与原启动器继续支持。
+- 新增宿主无关任务 schema、能力检查、任务预检、适配器接口及独占输出发布；提供 Maya 通用 ABC/Hair FBX/CSV/ZIP 和 Blender 后台 ABC/动画 FBX/ZIP 入口。
+- 内置 Zgy UI Kit 1.5.4，原独立在线更新、离线、重启激活和回退机制保留。
+- 新增契约测试和真实 Maya/Blender 合成场景验证；目前 Blender 原生界面与跨宿主队列、续传为后续工作，详见架构和验证记录。
+
+## 1.9.19（原 ABC / Hair Ctrl Exporter 基线）
+- 保留精确模型导出、预热、Hair FBX、CSV、参考替换、后台队列、取消/续传、磁盘保护、ETA 与持久化。
+- UI Kit 公开清单备用路径处理 GitHub API 限流或暂时故障；校验固定版本、大小、SHA256 与接口。

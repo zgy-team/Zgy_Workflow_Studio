@@ -1,0 +1,99 @@
+"""Registry, planning and exclusive publication shared by all adapters."""
+from dataclasses import asdict, dataclass
+from pathlib import Path
+import os
+import tempfile
+from .model import Job, ValidationError
+
+
+@dataclass(frozen=True)
+class Capabilities:
+    host: str
+    scene_extensions: tuple
+    formats: tuple
+    notes: str
+
+
+class Adapter:
+    """Extension boundary. Implement capabilities, validate, files and export."""
+    capabilities = None
+
+    def validate(self, job):
+        caps = self.capabilities
+        if job.source.suffix.lower() not in caps.scene_extensions:
+            raise ValidationError("Source type is not supported by " + caps.host)
+        unsupported = set(job.formats) - set(caps.formats)
+        if unsupported:
+            raise ValidationError("Unsupported formats: " + ", ".join(sorted(unsupported)))
+
+    def files(self, job):
+        raise NotImplementedError
+
+    def export(self, job, stage):
+        raise NotImplementedError
+
+
+def registry():
+    from .adapters.maya import MayaAdapter
+    from .adapters.blender import BlenderAdapter
+    adapters = (MayaAdapter(), BlenderAdapter())
+    return {a.capabilities.host: a for a in adapters}
+
+
+def capabilities(host=None):
+    adapters = registry()
+    if host and host not in adapters:
+        raise ValidationError("Unknown host: " + str(host))
+    return [asdict(a.capabilities) for key, a in adapters.items() if not host or key == host]
+
+
+def plan(job, adapters=None):
+    if not isinstance(job, Job):
+        raise TypeError("Expected Job")
+    adapters = registry() if adapters is None else adapters
+    adapter = adapters.get(job.host)
+    if adapter is None:
+        raise ValidationError("Unsupported host: " + job.host)
+    adapter.validate(job)
+    names = tuple(adapter.files(job))
+    if not names or any(not isinstance(n, str) for n in names) or len({n.casefold() for n in names}) != len(names):
+        raise ValidationError("Invalid or duplicate planned filenames")
+    if any(not isinstance(n, str) or Path(n).name != n or "/" in n or "\\" in n or n in (".", "..") for n in names):
+        raise ValidationError("Unsafe planned filename")
+    return adapter, names
+
+
+def run(job, adapters=None):
+    """Stage on the target filesystem. Never replace existing output files."""
+    adapter, names = plan(job, adapters)
+    outputs = [job.output_dir / name for name in names]
+    if any(os.path.lexists(p) for p in outputs):
+        raise FileExistsError("Planned output already exists; choose a new name")
+    with tempfile.TemporaryDirectory(prefix=".zgy-export-", dir=str(job.output_dir)) as td:
+        stage = Path(td)
+        adapter.export(job, stage)
+        for name in names:
+            path = stage / name
+            if path.is_symlink() or not path.is_file() or path.stat().st_size <= 0:
+                raise RuntimeError("Export did not produce a complete file: " + name)
+        published = []
+        try:
+            for name, dst in zip(names, outputs):
+                src = stage / name
+                # Atomic no-replace publication on filesystems supporting hard links.
+                try:
+                    os.link(src, dst)
+                except FileExistsError:
+                    raise
+                except OSError as exc:
+                    raise RuntimeError("Cannot publish safely; output filesystem must support exclusive hard links. Choose a compatible local directory.") from exc
+                published.append((src, dst))
+        except BaseException:
+            for src, dst in reversed(published):
+                try:
+                    if os.path.samefile(src, dst):
+                        dst.unlink()
+                except OSError:
+                    pass
+            raise
+    return tuple(outputs)

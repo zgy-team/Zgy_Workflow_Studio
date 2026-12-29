@@ -1,0 +1,25 @@
+# Private runtime state; never add these to a public repository.
+config/
+.ui-kit-cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+_zgy_export_tmp/
+.zgy-export-*/
+.abcExp_*/
+_qa*
+_blenderConfig/
+*.log
+*.ma
+*.mb
+*.blend
+*.blend1
+*.abc
+*.fbx
+*.csv
+*.zip
+*.tmp
+.env*
+.idea/
+.vscode/

@@ -1,0 +1,54 @@
+# 验证记录 · v1.10.0
+
+测试源为新建合成场景和临时目录，不访问实际项目资产、生产 Maya 主窗口或个人配置。
+
+## 已验证
+
+| 场景 | 环境 | 结果 |
+| --- | --- | --- |
+| 全部导出/配置/队列/安装/更新与通用契约 | Windows Maya2024 mayapy（Python 3.10.8 / PySide2 5.15） | 221 项 × 3 轮通过 |
+| 同一套回归 | Windows Maya2025 mayapy（Python 3.11.4 / PySide6 6.5） | 221 项 × 3 轮通过 |
+| 原 Maya Qt 界面布局、窄屏 8 页、精确选择持久化、拖拽队列、工具架与回调 | 两套真实 Qt，offscreen | 通过 |
+| UI Kit 内置 1.5.4、REST/备用清单、下载、验证、激活、重启、损坏回退、内置回退和配置哨兵 | 两套真实 Qt，受控 HTTP | 通过 |
+| 原 Maya 精确 Alembic 选择、CSV 前后台、引用替换与源 SHA | Maya2024/2025 独立 mayapy | 通过 |
+| 新通用 Maya CLI：独立 mayapy 子进程，ABC/Hair FBX/CSV/ZIP，文件回读 | Maya2024/2025 | 通过；ABC 仅指定模型，CSV 1001–1003 逐帧值，Hair FBX 含指定关键帧范围，ZIP 完整，源文件摘要不变 |
+| 新通用 Blender CLI：独立 Blender 子进程，ABC/FBX/ZIP，文件回读 | Blender 5.0.0、5.2.0 LTS | 通过；父节点位移 10，目标世界位移 101–103 帧为 [11, 14]，同父非选兄弟 mesh 不进入结果，ZIP 完整、源 SHA 不变、重名拒绝、缺失目标不输出 |
+| 无 DCC/Qt 的任务契约、扩展适配器、无覆盖及发布冲突/不支持硬链接失败保护 | 普通 Python | 8 项通过 |
+
+Blender FBX 导入器默认带 1 帧偏移。测试显式 `anim_offset=0.0` 回读源时间轴，避免将导入器偏移误当成导出错误；两版 Blender 均通过非零起始帧回读。
+
+内置 UI Kit 是公开 v1.5.4 正式 ZIP，提交 `a1720f5e7149b289f72762ac41c06e07e52465a4`，SHA256 `9efe4a61443fe569b67d2011145ea1bd7489ff6758c90d35bb1532af08d00d0d`。下载后通过原工作台更新器的双 Qt 清单规则与包接口/摘要检查，未修改 vendored 内容。
+
+## 复现
+
+普通 Python：`python -m unittest discover -s tests -p test_workbench.py`。
+
+使用独立 mayapy，设置隔离的 MAYA_APP_DIR 与 QT_QPA_PLATFORM=offscreen，在项目目录运行：
+
+```bash
+mayapy -m unittest discover -s tests -p "test_*.py"
+mayapy tests/qt_layout_smoke.py
+mayapy tests/qt_adapter_smoke.py
+mayapy tests/qt_queue_drop_smoke.py
+mayapy tests/qt_style_smoke.py
+mayapy tests/ui_wiring_smoke.py
+mayapy tests/kit_update_qt_smoke.py
+mayapy tests/maya_abc_selection_smoke.py
+mayapy tests/maya_csv_smoke.py
+mayapy tests/maya_reference_swap_smoke.py
+mayapy tests/maya_workbench_smoke.py
+```
+
+另设置 `ABC_TEST_FALLBACK=1` 重跑 kit_update_qt_smoke，验证备用清单路径。
+
+```bash
+blender --background --factory-startup --disable-autoexec --python-exit-code 17 --python tests/blender_workbench_smoke.py
+```
+
+## 尚未验证
+
+- 生产 Maya docked 窗口、真实绑定与 40GB 级输出压力测试。
+- 真实网络盘是否支持硬链接；通用任务必须在支持独占硬链接的输出文件系统工作，不支持时明确拒绝。原 Maya 工作台行为未改。
+- macOS/Linux 原生 Maya、Blender 实际宿主运行及其他版本（跨平台契约 CI 独立运行，首次远端 CI 状态待观察）。
+- Blender 复杂骨架/毛发/粒子与生产资产；当前已验证普通 mesh 动画的 ABC/FBX 和层级位置。
+- Blender 原生界面、跨宿主队列/进度/断点与通用引用替换尚未实现；不能将 Maya 原界面能力等同于所有宿主能力。

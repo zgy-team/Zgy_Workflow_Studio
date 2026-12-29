@@ -1,0 +1,20 @@
+/* 国风主题 · Maya 原生备用窗口，仅作用于本窗口。 */
+QWidget[abcExporterRoot="true"] { background:#17242E; }
+QLabel,QCheckBox,QRadioButton,QGroupBox { color:#F2E8D5; }
+QLabel[abcRole="hero"] { background:#2C3E50; color:#F2E8D5; font-weight:700; font-size:16px; padding-left:10px; }
+QLabel[abcRole="subtle"] { color:#C8A276; }
+QLabel[abcRole="warning"] { color:#F5B6BA; background:#462F36; border:1px solid #9D2933; padding:3px 6px; }
+QPushButton,QToolButton { color:#F2E8D5; background:#2C3E50; border:1px solid #415361; border-radius:5px; padding:3px 7px; }
+QPushButton:hover,QToolButton:hover,QPushButton:focus,QToolButton:focus { background:#354653; color:#F2E8D5; border-color:#D4AF37; }
+QPushButton:pressed,QToolButton:pressed { background:#192934; }
+QPushButton:disabled,QToolButton:disabled { background:#22323F; border-color:#364753; color:#8C969E; }
+QPushButton[abcRole="primary"]:enabled { background:#D4AF37; color:#17242E; border-color:#D4AF37; font-weight:700; }
+QPushButton[abcRole="primary"]:hover,QPushButton[abcRole="primary"]:focus { background:#E6C86D; color:#17242E; }
+QPushButton[abcRole="danger"]:enabled { background:#9D2933; color:#F2E8D5; border-color:#9D2933; }
+QLineEdit,QSpinBox,QTextEdit,QPlainTextEdit,QListView { background:#192934; color:#F2E8D5; selection-background-color:#D4AF37; selection-color:#17242E; border:1px solid #415361; border-radius:4px; }
+QLineEdit:focus,QSpinBox:focus,QTextEdit:focus,QListView:focus { border-color:#D4AF37; }
+QLineEdit:disabled,QSpinBox:disabled { color:#8C969E; background:#22323F; }
+QGroupBox { border:1px solid #415361; border-radius:5px; margin-top:7px; }
+QGroupBox::title { subcontrol-origin:margin; left:7px; padding:0 4px; color:#C8A276; }
+QProgressBar { background:#192934; color:#F2E8D5; border-radius:4px; }
+QProgressBar::chunk { background:#4A5F44; border-radius:4px; }
