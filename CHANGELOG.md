@@ -1,3 +1,11 @@
+## 2.0.0
+- Repository restructuring: retire standalone legacy ABC GUI, launchers, old installer and UI resources; retain tested Maya ABC/Hair/CSV algorithms in isolated execution engine.
+- Trusted built-ins now use 35 independently versioned manifest files and explicit index, DCC-specific folders, cached validated snapshot. Published 33 module locks unchanged.
+- Project-local immutable installed modules by DCC/ID/version; safe first-write legacy migration, byte-exact backup, atomic index and concurrency/tamper fail-closed checks.
+- Independent Maya OGS and Blender Workbench camera-preview modules; exact PNG ordinal/frame manifest, optional verified silent H.264 MP4, source FPS or explicit playback override, cancellation and no-overwrite.
+- New Studio drag installer, dedicated shelf icon and standalone UI Kit 1.6.0 update manager/cache; no copying old user installations. Legacy releases remain intact.
+- Standalone legacy FIFO/resume/ETA UI is retired; reintroducing its advanced capabilities as workflow nodes is future work. Native interactive viewport capture remains pending.
+
 ## 1.13.0
 - Responsive group/card module library in both editors, DCC labels, original category glyphs, theme-aware glass material, search and interaction states.
 - Typed graph composites with inferred boundary ports, private parameter bindings, immutable version/dependency digests, explicit compatible upgrades and nested graph compilation.

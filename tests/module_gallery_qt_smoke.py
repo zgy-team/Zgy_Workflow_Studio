@@ -50,7 +50,8 @@ with tempfile.TemporaryDirectory() as td:
     gallery.resize(420,560);events();assert gallery._columns>=2
     for theme in ("liquid-dark","liquid-light","heritage","daiqing-dark","daiqing-light"):
         apply_theme(gallery,theme);events();assert not gallery.grab().isNull()
-    gallery.set_category("制作");events();assert all(not card.isEnabled() for card in gallery._cards.values())
+    gallery.set_category("制作");events();assert {ref for ref,card in gallery._cards.items() if card.isEnabled()}=={"builtin.maya.capture.camera-preview@1.0.0","builtin.blender.capture.camera-preview@1.0.0"}
+    assert all(card.isEnabled() for card in list(gallery._cards.values())[:2])
     gallery.close()
     win=GraphWindow(d);win.show();events();win.shelf.set_category("导出");events()
     card=win.shelf._cards[ref];QtTest.QTest.mouseDClick(card,c.Qt.LeftButton,c.Qt.NoModifier,c.QPoint(30,40));events()

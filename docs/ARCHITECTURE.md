@@ -17,13 +17,15 @@ Zgy_Export_Workbench/
 │   ├── graph_composite.py          # 类型端口、子图封装和展开
 │   ├── compiler.py, graph_compiler.py
 │   ├── process.py, native_run.py   # 工作流顺序调度与实际回执
-│   ├── storage.py, graph_storage.py
+│   ├── modules/                   # 信任索引及按 DCC/ID/版本独立的声明
+│   ├── module_paths.py, storage.py, graph_storage.py
 │   ├── editor.py, graph_editor.py  # 顺序与节点工作台
-│   └── module_gallery.py, registry.py
+│   ├── module_gallery.py, registry.py, graph_catalog.py
+│   └── kit_bootstrap.py, kit_manager.py, resources/
 ├── export_workbench/               # 不依赖 Qt 的任务契约与执行
 │   ├── model.py, runner.py, receipt.py
 │   ├── editor_model.py             # 可移植任务草稿、预检、启动参数
-│   ├── capture.py, png_verify.py
+│   ├── capture.py, png_verify.py, capture_video.py
 │   └── adapters/
 │       ├── maya.py, blender.py
 │       ├── capture_maya.py, capture_blender.py
@@ -38,7 +40,11 @@ Zgy_Export_Workbench/
 ├── zgy_ui/                         # 独立维护的 vendored UI Kit
 ├── tests/                          # 纯契约、Qt、真实宿主合成验收
 ├── docs/                           # 用户使用、协议与历史验证证据
-└── config/                         # 运行时本地配置，不进入 Git
+└── config/workflow_studio/          # 运行时本地配置，不进入 Git
+    ├── module_library/             # DCC/模块/版本与原子索引、历史备份
+    ├── graph/                      # 独立宿主图草稿
+    ├── runs/                       # 执行记录
+    └── ui_kit_cache/               # 独立 Kit 缓存
 ```
 
 ## 分层边界
@@ -77,3 +83,5 @@ Job schema 1 保持兼容，包含 host、源场景、输出目录、名称、�
 export，禁止用用户输入动态导入执行器。新增模块不得改变已发行 ID
 或既有锁定 digest；需要兼容变更时发布新版本。所有功能需纯模型
 测试、对应宿主真实合成场景验证、源文件 SHA 及防覆盖回归。
+
+内置及已安装模块详细字段、版本锁、迁移和信任边界见 [模块标准](MODULE_STANDARD.md)。

@@ -21,3 +21,6 @@
   test_capture.py。完整单测用 unittest discover。
 - 真实 DCC 测试用隔离 MAYA_APP_DIR、BLENDER_USER_CONFIG、
   QT_QPA_PLATFORM=offscreen；不接触正式用户场景/配置。
+
+- 新增/调整内置模块、安装模块、迁移旧库或分享前，先读 docs/MODULE_STANDARD.md。维护清单与显式索引、精确摘要，已发布 ID@version 不可覆写。提交验证以 verify_builtin_catalog.py 和 test_module_standard.py 全部通过为准。
+- UI Kit 加载或更新前读 docs/UI_KIT_UPDATES.md；拍屏/视频相关读 docs/CAMERA_PREVIEW.md。
