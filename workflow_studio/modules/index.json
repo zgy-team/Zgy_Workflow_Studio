@@ -184,6 +184,21 @@
       "dcc": "maya",
       "ref": "builtin.maya.export.fbx@1.0.0",
       "sha256": "ea224a03d6d1763967f52fcedb066b9e285ecc8ee4028231323811ad4bd4edb8"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.export.selection-fbx@1.0.0",
+      "sha256": "94996943c8cb22d27e3ac914bed2a0a9eb5f78ee2854089994ff1db8f58d9099"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.inspect.scene@1.1.0",
+      "sha256": "f0d7223c4306ec39bf5335d963d5f67b06b72dbb9182d89049c6d5dd980d1f51"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.inspect.scene@1.1.0",
+      "sha256": "168ef1b1b0f03f56736182ddf39b843c3ab397c14bdc7286f041f065aae91c03"
     }
   ],
   "schema": 1

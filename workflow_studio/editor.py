@@ -100,11 +100,11 @@ class StudioWindow(w.QWidget):
         self.sequence_button.hide();self.sequence_button.setChecked(True)
         self.graph_button.setToolTip("连接命令与封装模块，保存可运行的工作流快照")
         self.module_button.setToolTip("组合基础命令，封装为可复用、可分享的模块")
-        self.quick_button.setToolTip("从已保存的工作流库直接运行或加入批量队列")
+        self.quick_button.setToolTip("配置内置或已保存工作流的本次参数并运行")
         self.sequence_button.clicked.connect(self.open_sequence);self.graph_button.clicked.connect(self.open_graph)
         self.module_button.clicked.connect(self.open_module);self.quick_button.clicked.connect(self.open_quick)
         self.tools_button,menu=menu_button("工具");tools=self.tools_button
-        menu.addAction("恢复窗口大小",self.geometry_guard.restore);menu.addAction("复制窗口诊断",self.geometry_guard.copy_diagnostics);menu.addSeparator();menu.addAction("打开顺序草稿",self.open_sequence);menu.addAction("UI Kit 更新",self.open_kit_manager)
+        menu.addAction("恢复窗口大小",self.geometry_guard.restore);menu.addAction("复制窗口诊断",self.geometry_guard.copy_diagnostics);menu.addSeparator();menu.addAction("打开顺序草稿",self.open_sequence);menu.addAction("UI Kit 更新",self.open_kit_manager);menu.addAction("AI / MCP 接入",self.open_mcp_setup)
         header.addWidget(tools)
         self.pages=ActivePageStack();self.pages.setFrameShape(w.QFrame.NoFrame);self.pages.setProperty("dqRole","pageStack")
         shell.addWidget(self.pages,1)
@@ -423,6 +423,12 @@ class StudioWindow(w.QWidget):
         self.pages.setCurrentWidget(page);button.setChecked(True)
         self.batch_button.setEnabled(page is not getattr(self,"_module_window",None))
         return True
+
+    def open_mcp_setup(self):
+        from .mcp_setup import MCPSetup
+        dialog=MCPSetup(self)
+        try:(getattr(dialog,"exec",None) or dialog.exec_)()
+        finally:dialog.deleteLater()
 
     def open_sequence(self):
         self._switch(self.sequence_page,self.sequence_button)

@@ -55,6 +55,7 @@ class GraphWindow(w.QWidget):
         more,menu=menu_button("更多")
         for title,callback in (("新建空白",self.new_draft),("导入 JSON",self.open_dialog),("导出 JSON",self.save_dialog),("刷新模块",self.refresh_library),("UI Kit 更新",self.open_kit_manager)):
             menu.addAction(title,callback)
+        if workspace_mode=="workflow":menu.addAction("导入 AI 草稿",self.open_ai_draft)
         if not embedded:menu.addAction("批量队列",self.open_batch)
         top.addWidget(more)
         self.preview_button=button("预检",self.preview);self.run_button=button("运行",self.run,"primary");self.cancel_button=button("停止",self.cancel)
@@ -599,6 +600,7 @@ class GraphWindow(w.QWidget):
         self.path=Path(path) if isinstance(value,GraphWorkflow) else None
     def load_value(self,value):
         graph=migrate_workflow(value) if isinstance(value,Workflow) else value
+        if self.host_filter:require_host(graph,self.host_filter)
         old=self.embedded;self.embedded=list(graph.composites)
         try:self.registry()
         except BaseException:self.embedded=old;raise
@@ -702,12 +704,17 @@ class GraphWindow(w.QWidget):
             self.fit();self.queue_save()
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
 
-    def open_dialog(self):
+    def open_ai_draft(self):
+        from .mcp.tools import INBOX
+        if not INBOX.is_dir():self.error("AI 草稿收件箱为空；先在 MCP 生成并暂存工作流。");return
+        self.open_dialog(INBOX)
+
+    def open_dialog(self,directory=None):
         if self.process.busy:return
         if self.pending:self.error("Apply or discard pending parameters first");return
         if self.nodes and self.document().document()!=self.last_document:
             if confirm(self,"当前草稿未保存","打开其他文件将替换当前草稿；如需保留，请先保存。继续？") is False:return
-        path,_=w.QFileDialog.getOpenFileName(self,"Open or migrate workflow","","JSON (*.json)")
+        path,_=w.QFileDialog.getOpenFileName(self,"导入工作流",str(directory or ""),"JSON (*.json)")
         if path:
             try:self.load(path)
             except (ValueError,OSError,RuntimeError) as exc:self.error(exc)

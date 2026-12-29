@@ -1,0 +1,50 @@
+"""Bounded read-only scene inspection through an isolated DCC process."""
+import json
+from .runner import Adapter,Capabilities
+from .model import ValidationError
+
+MAX_NAMES=1024
+def _names(values):
+    values=sorted(set(values))
+    return {"count":len(values),"names":values[:MAX_NAMES],"truncated":len(values)>MAX_NAMES}
+
+class SceneReportAdapter(Adapter):
+    def __init__(self,host,extensions):
+        self.capabilities=Capabilities(host,extensions,("scene-report",),"Saved scene inspection report, no source changes")
+    def validate(self,job):
+        super().validate(job)
+        if job.formats!=("scene-report",) or job.targets or job.frames is not None or job.options:
+            raise ValidationError("Scene report is an independent read-only job")
+    def files(self,job):return [job.name+".json"]
+    def export(self,job,stage):
+        if job.host=="maya":report=self._maya(job)
+        elif job.host=="blender":report=self._blender(job)
+        else:raise ValidationError("Unsupported report host")
+        report.update(schema=1,host=job.host,source_name=job.source.name)
+        with (stage/self.files(job)[0]).open("x",encoding="utf-8") as fh:json.dump(report,fh,ensure_ascii=False,indent=2,allow_nan=False)
+        print("[REPORT] scene metadata verified",flush=True)
+    def _maya(self,job):
+        import maya.cmds as cmds
+        import maya.api.OpenMaya as om
+        from .adapters.maya.timeline import saved_timeline
+        if not cmds.about(batch=True):raise RuntimeError("Scene report requires mayapy")
+        cmds.file(str(job.source).replace("\\","/"),open=True,force=True,prompt=False,executeScriptNodes=False)
+        try:timeline={"status":"verified","saved":saved_timeline(cmds)}
+        except ValidationError:timeline={"status":"ambiguous","saved":None}
+        shapes=[]
+        for shape in cmds.ls(type="mesh",long=True) or []:
+            if not cmds.getAttr(shape+".intermediateObject"):
+                shapes.extend(cmds.listRelatives(shape,parent=True,fullPath=True) or [])
+        cameras=[]
+        for shape in cmds.ls(type="camera",long=True) or []:cameras.extend(cmds.listRelatives(shape,parent=True,fullPath=True) or [])
+        return dict(fps=om.MTime(1,om.MTime.kSeconds).asUnits(om.MTime.uiUnit()),timeline=timeline,
+                    meshes=_names(shapes),cameras=_names(cameras),joints=len(cmds.ls(type="joint",long=True) or []),
+                    references=len(cmds.file(query=True,reference=True) or []))
+    def _blender(self,job):
+        import bpy
+        if not bpy.app.background:raise RuntimeError("Scene report requires background Blender")
+        bpy.ops.wm.open_mainfile(filepath=str(job.source),load_ui=False,use_scripts=False)
+        scene=bpy.context.scene;objects=list(scene.objects)
+        return dict(fps=scene.render.fps/scene.render.fps_base,timeline={"status":"verified","saved":{"minTime":scene.frame_start,"maxTime":scene.frame_end}},
+                    meshes=_names(o.name for o in objects if o.type=="MESH"),cameras=_names(o.name for o in objects if o.type=="CAMERA"),
+                    armatures=sum(o.type=="ARMATURE" for o in objects),libraries=len(bpy.data.libraries))

@@ -63,9 +63,9 @@ def capabilities(host=None):
     records=[]
     for key,a in adapters.items():
         if host and key!=host:continue
-        cap=asdict(a.capabilities);cap["formats"]+= (FORMAT,);cap["options"]+=tuple(asdict(p) for p in OPTIONS)
+        cap=asdict(a.capabilities);cap["formats"]+= (FORMAT,"scene-report");cap["options"]+=tuple(asdict(p) for p in OPTIONS)
         if key=="maya":
-            cap["formats"]+=("fbx",)
+            cap["formats"]+=("fbx","selection-fbx");cap["target_formats"]+=("selection-fbx",)
             cap["notes"]+=" / 通用场景 FBX 走独立模块。"
         records.append(cap)
     return records
@@ -76,9 +76,12 @@ def plan(job, adapters=None):
         raise TypeError("Expected Job")
     adapters = registry() if adapters is None else adapters
     adapter = adapters.get(job.host)
-    if adapter is not None and job.host=="maya" and "fbx" in job.formats:
+    if adapter is not None and job.host=="maya" and set(job.formats)&{"fbx","selection-fbx"}:
         from .adapters.maya.fbx import SceneFbxAdapter
         adapter=SceneFbxAdapter()
+    if adapter is not None and "scene-report" in job.formats:
+        from .scene_report import SceneReportAdapter
+        adapter=SceneReportAdapter(job.host,adapter.capabilities.scene_extensions)
     if adapter is not None and "camera-preview" in job.formats:
         from .capture import CaptureAdapter
         if job.formats!=("camera-preview",):raise ValidationError("Camera preview must be an independent job")

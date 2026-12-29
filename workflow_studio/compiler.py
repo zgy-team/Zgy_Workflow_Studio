@@ -88,7 +88,7 @@ def compile_workflow(workflow):
     registry=Registry(wf.composites)
     ctx=ExecutionContext()
     nodes=[];outputs=[];conflicts=[];seen=set()
-    suffixes={".abc":"GeometryCache",".fbx":"FBX",".csv":"CSV",".txt":"Report",".zip":"FileSet",".mp4":"Video"}
+    suffixes={".abc":"GeometryCache",".fbx":"FBX",".csv":"CSV",".txt":"Report",".json":"Report",".zip":"FileSet",".mp4":"Video"}
     for expanded in expand(wf.steps,registry):
         instance=expanded.instance
         spec=registry.get(instance.ref)

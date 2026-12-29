@@ -1,0 +1,85 @@
+{
+  "availability": "implemented",
+  "dcc": "maya",
+  "schema": 1,
+  "sha256": "94996943c8cb22d27e3ac914bed2a0a9eb5f78ee2854089994ff1db8f58d9099",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "artifact.write"
+    ],
+    "category": "导出",
+    "description": "后台选中对象 FBX，严格核对完整 DAG 名称；FBX 可能保留必要子层级和依赖。原场景不修改。",
+    "executor": "export.cli",
+    "format_id": "selection-fbx",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": false
+      }
+    ],
+    "label": "选中对象 FBX",
+    "module_id": "builtin.maya.export.selection-fbx",
+    "outputs": [
+      {
+        "artifact": "FBX",
+        "name": "file",
+        "required": true
+      },
+      {
+        "artifact": "FileSet",
+        "name": "attached",
+        "required": false
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": false,
+        "description": "",
+        "key": "zip",
+        "kind": "boolean",
+        "label": "同时打包本节点",
+        "parameterize": false
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_selection_fbx",
+    "version": "1.0.0"
+  }
+}
