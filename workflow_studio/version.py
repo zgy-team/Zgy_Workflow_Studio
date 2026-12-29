@@ -1,2 +1,2 @@
 """Product version; adapter and worker packages share this version."""
-__version__ = "0.1.17-dev"
+__version__ = "0.1.18-dev"

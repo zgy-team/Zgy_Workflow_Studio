@@ -4,7 +4,7 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.17--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.18--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -15,7 +15,7 @@
 
 [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.17-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.18-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -52,7 +52,7 @@
    - **独立运行**：Python 3.8+，安装兼容的 PySide2 或 PySide6，运行 `python launch_workflow_studio.py`。
    - **Maya**：将 `install_workflow_studio.py` 拖入 Maya，安装工具架快捷入口。无需复制整个项目到 Maya 用户目录。同一目录、UI Kit 未变的代码迭代可拖入 `reload_workflow_studio.py` 安全重载；切换安装或 Kit 仍需重启。窗口异常超高时使用「工具 → 恢复窗口大小」；也可复制窗口诊断。
    - **Blender**：使用 `python tools/build_blender_addon.py Zgy_Workflow_Studio_Blender_Addon.zip` 构建当前 Blender Add-on ZIP，安装后在插件偏好选择完整 Studio 的解压目录。在 3D View → N 侧栏 → Zgy Workflow 预检与执行已保存流程；图形编排在独立工作台完成。
-3. 打开「工作流编排」，双击画布空白搜索节点，双击节点展开属性；连接端口后使用顶部「运行」。也可从「快速运行」选择内置/已保存工作流，填写本次输入、预检、运行。
+3. 打开「工作流编排」，双击画布空白搜索节点，双击节点展开属性；画布 Ctrl+D 复制选中子图、Ctrl+Z/Y 撤销/重做、Ctrl+A 全选、F 聚焦选中节点；连接端口后使用顶部「运行」。也可从「快速运行」选择内置/已保存工作流，填写本次输入、预检、运行。
 
 [宿主安装与运行](docs/WORKFLOW_HOSTS.md) · [节点画布指南](docs/WORKFLOW_GRAPH.md) · [镜头预览](docs/CAMERA_PREVIEW.md) · [Maya 引用替换](docs/MAYA_REFERENCE_SWAP.md) · [批量队列指南](docs/BATCH_QUEUE.md)
 
@@ -92,6 +92,7 @@
 
 ## 最近更新
 
+- **0.1.18-dev**：画布撤销/重做、子图复制、全选与聚焦，增删节点和连线使用增量更新。
 - **0.1.17-dev**：同步工作流搜索验收数量，保持新增命令可见。
 - **0.1.16-dev**：统一工作区图标、节点、资源及搜索；新增双 DCC 对象变换逐帧采样与两个示例。
 - **0.1.15-dev**：当前场景支持精确 ABC 导出，不重新打开场景；仍保留后台预热与引用替换。

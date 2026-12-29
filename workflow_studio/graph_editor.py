@@ -42,6 +42,7 @@ class GraphWindow(w.QWidget):
         self.modules=self.library.load();self.embedded=[];self.nodes={};self.edges=[];self.current=None;self.pending=False
         self._catalog_worker=None;self.path=None;self._loading=True;self.restored=False;self.last_document=None
         self._canvas_drag=False;self._deferred_save=False
+        self._undo=[];self._redo=[];self._drag_before=None;self._selection_guard=False
         self.store=GraphStore(self.config/("module_drafts" if workspace_mode=="module" else "graph")/(host_filter or "standalone"))
         from .workflow_library import WorkflowLibrary
         self.saved_workflows=WorkflowLibrary(self.config,host_filter)
@@ -115,15 +116,19 @@ class GraphWindow(w.QWidget):
         if workspace_mode=="workflow":row.addWidget(button("封装",self.compose_dialog))
         row.addWidget(icon_button(button("自动排列",self.auto_layout),"layout"));row.addWidget(icon_button(button("适应视图",self.fit),"fit"))
         row.addStretch(1)
+        self.undo_button=icon_button(button("",self.undo_edit),"undo")
+        self.redo_button=icon_button(button("",self.redo_edit),"redo")
+        for b,title in ((self.undo_button,"撤销画布编辑 · Ctrl+Z"),(self.redo_button,"重做画布编辑 · Ctrl+Y / Ctrl+Shift+Z")):
+            b.setFixedWidth(32);b.setToolTip(title);b.setAccessibleName(title);b.setEnabled(False);row.addWidget(b)
         self.inspect_toggle=button("属性",lambda:None);icon_button(self.inspect_toggle,"sliders");self.inspect_toggle.setCheckable(True);row.addWidget(self.inspect_toggle)
         tools,tools_menu=menu_button("编辑")
-        for text,callback in (("删除所选",self.delete_selected),("取消连线",self.scene.cancel_wire),("更新模块版本",self.upgrade_dialog)):
+        for text,callback in (("复制所选节点 · Ctrl+D",self.duplicate_selected),("删除所选",self.delete_selected),("取消连线",self.scene.cancel_wire),("更新模块版本",self.upgrade_dialog)):
             tools_menu.addAction(text,callback)
         row.addWidget(tools)
         mid.content.addWidget(self.view,1)
         canvas_footer=w.QHBoxLayout();canvas_footer.setSpacing(5);mid.content.addLayout(canvas_footer)
         self.canvas_info=CompactStatusLabel("0 节点 · 0 连线  |  中键平移 · 滚轮缩放");canvas_footer.addWidget(self.canvas_info,1)
-        self.canvas_info.setToolTip("左键拖动节点或框选；输出端口拖向输入；中键平移；滚轮缩放；Esc 取消；Delete 删除选中")
+        self.canvas_info.setToolTip("左键拖动节点或框选；输出端口拖向输入；中键平移；滚轮缩放；Esc 取消；Delete 删除；Ctrl+D 复制；Ctrl+Z/Y 撤销/重做")
         self.zoom_out=button("−",lambda:self.view.set_zoom(self.view.transform().m11()/1.15))
         self.zoom_in=button("+",lambda:self.view.set_zoom(self.view.transform().m11()*1.15))
         self.zoom_label=button("100%",lambda:self.view.set_zoom(1.0))
@@ -191,15 +196,18 @@ class GraphWindow(w.QWidget):
         self.scene.invalidate();self.view.resetCachedContent();self.view.viewport().update()
 
     def update_canvas_info(self):
-        if hasattr(self,"canvas_info"):self.canvas_info.setText("%d 节点 · %d 连线  |  中键平移 · 滚轮缩放"%(len(self.nodes),len(self.edges)));self.canvas_info.setToolTip("左键拖动节点或框选；从输出端口拖到输入端口；中键平移；滚轮缩放；Esc 取消；Delete 删除选中")
+        if hasattr(self,"canvas_info"):self.canvas_info.setText("%d 节点 · %d 连线  |  中键平移 · 滚轮缩放"%(len(self.nodes),len(self.edges)));self.canvas_info.setToolTip("左键拖动节点或框选；从输出端口拖到输入端口；中键平移；滚轮缩放；Esc 取消；Delete 删除；Ctrl+D 复制；Ctrl+Z/Y 撤销/重做")
 
     def begin_canvas_drag(self):
-        self._canvas_drag=True
+        if not self._canvas_drag:self._drag_before=self._edit_snapshot()
+        self._canvas_drag=True;self._refresh_history()
         if hasattr(self,"save_timer") and self.save_timer.isActive():
             self.save_timer.stop();self._deferred_save=True
 
     def end_canvas_drag(self):
         self._canvas_drag=False
+        if self._drag_before is not None:self._remember_edit(self._drag_before);self._drag_before=None
+        self._refresh_history()
         if self._deferred_save:
             self._deferred_save=False;self.queue_save()
 
@@ -288,29 +296,95 @@ class GraphWindow(w.QWidget):
         if self.pending and not allow_pending:raise ValueError("Apply pending node parameters first")
         instances=[ModuleInstance.parse({k:n[k] for k in ("id","ref","params")}) for n in self.nodes.values()]
         return GraphWorkflow.parse(dict(schema=2,name=self.name.text(),nodes=list(self.nodes.values()),edges=self.edges,composites=self.registry().manifests_for(instances)))
+    def _edit_snapshot(self):
+        return copy.deepcopy((self.nodes,self.edges))
+
+    def _refresh_history(self):
+        if not hasattr(self,"undo_button"):return
+        allowed=not (self.pending or self._canvas_drag or getattr(getattr(self,"process",None),"busy",False))
+        self.undo_button.setEnabled(allowed and bool(self._undo))
+        self.redo_button.setEnabled(allowed and bool(self._redo))
+
+    def _remember_edit(self,before):
+        if before!=(self.nodes,self.edges):
+            self._undo.append(before);self._undo=self._undo[-40:];self._redo.clear()
+        self._refresh_history()
+
+    def _restore_edit(self,source,destination,message):
+        if self.process.busy or self.pending or self._canvas_drag:return False
+        if not source:return False
+        self.view._cancel_gesture()
+        destination.append(self._edit_snapshot())
+        self.nodes,self.edges=source.pop()
+        self.current=None
+        self.scene.sync_nodes(self.registry());self._refresh_history();self.queue_save();self.status.setText(message)
+        return True
+
+    def undo_edit(self):
+        return self._restore_edit(self._undo,self._redo,"已撤销画布编辑")
+
+    def redo_edit(self):
+        return self._restore_edit(self._redo,self._undo,"已重做画布编辑")
+
+    def _select_nodes(self,ids):
+        blocked=self.scene.blockSignals(True)
+        try:
+            self.scene.clearSelection()
+            for ident in ids:self.scene.items_by_id[ident].setSelected(True)
+        finally:self.scene.blockSignals(blocked)
+        if not blocked:self.selection()
+
     def add_module(self,ref,pos):
         if self.process.busy or self.pending:return
         try:
             reg=self.registry()
             if not reg.enabled(ref):raise ValueError("Module unavailable")
             if self.host_filter and not reg.dcc_tags(ref)<={self.host_filter,"common"}:raise ValueError("Module belongs to another DCC")
-            instance=reg.instance(ref)
+            instance=reg.instance(ref);before=self._edit_snapshot()
             self.nodes[instance.id]=GraphNode(instance,pos.x(),pos.y()).document()
-            self.scene.rebuild();self.scene.items_by_id[instance.id].setSelected(True);self.show_inspector();self.queue_save()
+            try:self.document()
+            except (ValueError,RuntimeError):self.nodes,self.edges=before;raise
+            self.scene.sync_nodes(reg,notify=False);self._select_nodes([instance.id]);self.show_inspector()
+            self._remember_edit(before);self.queue_save()
         except (ValueError,RuntimeError) as exc:self.error(exc)
+
     def connect_edge(self,edge):
         if self.process.busy or self.pending:return
-        old=self.edges;self.edges=old+[edge]
+        before=self._edit_snapshot();old=self.edges;self.edges=old+[edge]
         try:self.document()
-        except (ValueError,RuntimeError) as exc:self.edges=old;self.error(exc)
-        self.scene.update_wires();self.queue_save()
+        except (ValueError,RuntimeError) as exc:self.edges=old;self.error(exc);return
+        self.scene.update_wires();self._remember_edit(before);self.queue_save()
+
     def delete_selected(self):
         if self.process.busy or self.pending:return
         ids={i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)}
         selected=[i.data(0) for i in self.scene.selectedItems() if i in self.scene.wires]
+        if not ids and not selected:return
+        before=self._edit_snapshot()
         self.edges=[e for e in self.edges if e not in selected and e["source"] not in ids and e["target"] not in ids]
         for ident in ids:self.nodes.pop(ident)
-        self.scene.rebuild();self.queue_save()
+        self.scene.sync_nodes(self.registry());self._remember_edit(before);self.queue_save()
+
+    def duplicate_selected(self):
+        if self.process.busy or self.pending:return False
+        ids={i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem)}
+        if not ids:return False
+        before=self._edit_snapshot()
+        try:
+            reg=self.registry();mapping={}
+            for ident,raw in before[0].items():
+                if ident not in ids:continue
+                instance=reg.instance(raw["ref"])
+                copy_raw=copy.deepcopy(raw);copy_raw.update(id=instance.id,x=raw["x"]+36,y=raw["y"]+36)
+                self.nodes[instance.id]=copy_raw;mapping[ident]=instance.id
+            self.edges.extend(dict(raw,source=mapping[raw["source"]],target=mapping[raw["target"]])
+                              for raw in before[1] if raw["source"] in mapping and raw["target"] in mapping)
+            self.document()
+        except (ValueError,RuntimeError) as exc:
+            self.nodes,self.edges=before;self.error(exc);return False
+        self.scene.sync_nodes(reg,notify=False);self._select_nodes(mapping.values())
+        self._remember_edit(before);self.queue_save();return True
+
     def _catalog_action(self,action,done):
         if self.process.busy or self._catalog_worker is not None:return
         from .module_center import CatalogWorker
@@ -472,9 +546,14 @@ class GraphWindow(w.QWidget):
             if ok:self.load_value(upgrade_graph_instance(self.document(),node["id"],value,self.modules));self.last_document=None;self.queue_save()
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
     def selection(self):
+        if self._selection_guard:return
         selected=[i.ident for i in self.scene.selectedItems() if isinstance(i,NodeItem) and i.ident in self.nodes]
         if self.pending:
-            self.error("Apply node parameters before changing selection")
+            if selected!=[self.current]:
+                self._selection_guard=True
+                try:self._select_nodes([self.current] if self.current in self.scene.items_by_id else [])
+                finally:self._selection_guard=False
+                self.error("Apply node parameters before changing selection")
             return
         self.current=selected[0] if len(selected)==1 else None
         self.props.blockSignals(True);self.props.setPlainText(json.dumps(self.nodes[self.current]["params"],ensure_ascii=False,indent=2) if self.current else "");self.props.blockSignals(False)
@@ -586,7 +665,7 @@ class GraphWindow(w.QWidget):
             self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2))
         except (ValueError,TypeError) as exc:self.error("Fix advanced JSON before editing form: "+str(exc))
     def _dirty(self):
-        if self.current:self.pending=True;self.queue_save()
+        if self.current:self.pending=True;self._refresh_history();self.queue_save()
     def apply(self):
         if not self.current:return
         try:
@@ -594,11 +673,11 @@ class GraphWindow(w.QWidget):
             params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
             row=self.nodes[self.current]
             instance=self.registry().normalize(ModuleInstance(row["id"],row["ref"],params))
-            row["params"]=instance.params;self.pending=False
+            before=self._edit_snapshot();row["params"]=instance.params;self.pending=False;self._remember_edit(before)
             self.status.setText("Parameters applied");self.selection();self.queue_save()
         except (ValueError,TypeError) as exc:self.error(exc)
     def discard_pending(self):
-        self.pending=False;self.selection();self.queue_save()
+        self.pending=False;self.selection();self._refresh_history();self.queue_save()
     def load(self,path):
         if self.pending:raise ValueError("Apply pending node parameters first")
         value=load_document(path);self.load_value(value)
@@ -609,6 +688,7 @@ class GraphWindow(w.QWidget):
         old=self.embedded;self.embedded=list(graph.composites)
         try:self.registry()
         except BaseException:self.embedded=old;raise
+        self._undo.clear();self._redo.clear();self._drag_before=None;self._refresh_history()
         self.nodes={n.id:n.document() for n in graph.nodes};self.edges=[e.document() for e in graph.edges];self.path=None
         self.current=None;self.name.setText(graph.name);self.scene.rebuild();self.fit()
         self.last_document=graph.document()
@@ -698,7 +778,7 @@ class GraphWindow(w.QWidget):
     def auto_layout(self):
         if self.pending or self.process.busy:return
         try:
-            graph=self.document();depth={n.id:0 for n in graph.nodes};rows={}
+            graph=self.document();before=self._edit_snapshot();depth={n.id:0 for n in graph.nodes};rows={}
             outgoing={}
             for edge in graph.edges:outgoing.setdefault(edge.source,[]).append(edge.target)
             for ident in graph.order():
@@ -706,7 +786,7 @@ class GraphWindow(w.QWidget):
                 node=self.scene.items_by_id[ident];node.setPos(x,y)
                 rows[depth[ident]]=y+max(120,node.rect().height())+40
                 for target in outgoing.get(ident,[]):depth[target]=max(depth[target],depth[ident]+1)
-            self.fit();self.queue_save()
+            self.fit();self._remember_edit(before);self.queue_save()
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
 
     def open_ai_draft(self):
@@ -732,9 +812,14 @@ class GraphWindow(w.QWidget):
             if exists and confirm(self,"替换工作流","覆盖已有 JSON 文件？") is False:return
             save_graph(target,self.document(),replace=exists);self.path=target;self.last_document=self.document().document()
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
-    def fit(self):
+    def fit(self,selected=False):
         if self.scene.items_by_id:
-            rect=self.scene.itemsBoundingRect().adjusted(-30,-30,30,30)
+            nodes=[item for item in self.scene.selectedItems() if isinstance(item,NodeItem)] if selected else []
+            if nodes:
+                rect=nodes[0].sceneBoundingRect()
+                for item in nodes[1:]:rect=rect.united(item.sceneBoundingRect())
+            else:rect=self.scene.itemsBoundingRect()
+            rect=rect.adjusted(-30,-30,30,30)
             vp=self.view.viewport().size()
             zoom=max(.01,min(1.,max(1,vp.width()-8)/rect.width(),max(1,vp.height()-8)/rect.height()))
             self.view.setTransformationAnchor(w.QGraphicsView.NoAnchor)
@@ -789,6 +874,7 @@ class GraphWindow(w.QWidget):
     def busy(self,busy):
         self.split.setEnabled(not busy);self.name.setEnabled(not busy);self.preview_button.setEnabled(not busy);self.run_button.setEnabled(not busy);self.cancel_button.setEnabled(busy)
         self.live_toggle.setEnabled(not busy)
+        self._refresh_history()
         for field in self.executables.values():field.setEnabled(not busy)
     def closeEvent(self,event):
         from .batch.qt_window import busy

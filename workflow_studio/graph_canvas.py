@@ -231,21 +231,60 @@ class GraphScene(w.QGraphicsScene):
         ident=port.node.ident;name=port.port.name
         if self._port(ident,name,port.output) is not port:return None
         return ident,name
+    @staticmethod
+    def edge_key(raw):
+        return tuple(raw[key] for key in ("source","output","target","input"))
+
+    def add_node(self,raw,reg):
+        node=GraphNode(ModuleInstance.parse({k:raw[k] for k in ("id","ref","params")}),raw["x"],raw["y"])
+        item=NodeItem(self,node,reg.get(node.instance.ref),reg.dcc_label(node.instance.ref))
+        self.addItem(item);self.items_by_id[node.id]=item
+        return item
+
+    def sync_nodes(self,reg,notify=True):
+        """Keep unaffected C++ items, selection and caches alive when editing."""
+        self.cancel_wire()
+        old_block=self.blockSignals(True);self._rebuilding=True
+        try:
+            for ident,item in list(self.items_by_id.items()):
+                if ident not in self.window.nodes:
+                    self.items_by_id.pop(ident)
+                    if self._live_item(item):self.removeItem(item)
+            for ident,raw in self.window.nodes.items():
+                if ident not in self.items_by_id:self.add_node(raw,reg)
+                else:
+                    item=self.items_by_id[ident];pos=c.QPointF(raw["x"],raw["y"])
+                    if item.pos()!=pos:item.setPos(pos)
+            self.update_wires()
+        finally:
+            self._rebuilding=False;self.blockSignals(old_block)
+        if notify and not old_block:self.selectionChanged.emit()
+
     def update_wires(self):
-        old=self.wires;self.wires=[];self._adjacent={}
-        for item in old:
-            if self._live_item(item):self.removeItem(item)
-        for node in self.items_by_id.values():
-            if self._live_item(node):
-                for port in (*node.ins.values(),*node.outs.values()):port.connected=False;port.update()
+        old={self.edge_key(item.data(0)):item for item in self.wires if self._live_item(item)}
+        wires=[];adjacent={};connected=set()
         for raw in self.window.edges:
             src=self._port(raw["source"],raw["output"],True)
             dst=self._port(raw["target"],raw["input"],False)
             if src is None or dst is None:continue
-            src.connected=dst.connected=True;src.update();dst.update()
-            item=WireItem(wire_path(src.scenePos(),dst.scenePos()),src.color,raw)
-            self.addItem(item);self.wires.append(item)
-            for ident in (raw["source"],raw["target"]):self._adjacent.setdefault(ident,[]).append(item)
+            connected.update(((raw["source"],raw["output"],True),(raw["target"],raw["input"],False)))
+            item=old.pop(self.edge_key(raw),None)
+            if item is None:
+                item=WireItem(wire_path(src.scenePos(),dst.scenePos()),src.color,raw);self.addItem(item)
+            else:
+                path=item.path()
+                if path.elementCount()==0 or path.currentPosition()!=dst.scenePos() or c.QPointF(path.elementAt(0).x,path.elementAt(0).y)!=src.scenePos():
+                    item.setPath(wire_path(src.scenePos(),dst.scenePos()))
+            wires.append(item)
+            for ident in (raw["source"],raw["target"]):adjacent.setdefault(ident,[]).append(item)
+        for item in old.values():
+            if self._live_item(item):self.removeItem(item)
+        self.wires=wires;self._adjacent=adjacent
+        for ident,node in self.items_by_id.items():
+            for output,ports_ in ((False,node.ins),(True,node.outs)):
+                for name,port in ports_.items():
+                    state=(ident,name,output) in connected
+                    if port.connected!=state:port.connected=state;port.update()
         if hasattr(self.window,"update_canvas_info"):self.window.update_canvas_info()
     def moved(self,ident,pos):
         if self._rebuilding:return
@@ -361,6 +400,18 @@ class GraphView(w.QGraphicsView):
     def keyPressEvent(self,event):
         if event.key()==c.Qt.Key_Escape:
             self._cancel_gesture();event.accept();return
+        if event.matches(g.QKeySequence.Undo):
+            self.scene().window.undo_edit();event.accept();return
+        if event.matches(g.QKeySequence.Redo) or (event.key()==c.Qt.Key_Z and event.modifiers()==(c.Qt.ControlModifier|c.Qt.ShiftModifier)):
+            self.scene().window.redo_edit();event.accept();return
+        if event.key()==c.Qt.Key_D and event.modifiers()&c.Qt.ControlModifier:
+            self.scene().window.duplicate_selected();event.accept();return
+        if event.matches(g.QKeySequence.SelectAll):
+            window=self.scene().window
+            if not window.pending and not window.process.busy:window._select_nodes(list(window.nodes))
+            event.accept();return
+        if event.key()==c.Qt.Key_F and event.modifiers()==c.Qt.NoModifier:
+            self.scene().window.fit(selected=True);event.accept();return
         if event.key()==c.Qt.Key_Delete:
             self.scene().window.delete_selected();event.accept();return
         super().keyPressEvent(event)

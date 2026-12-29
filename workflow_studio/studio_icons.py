@@ -87,6 +87,10 @@ def paint_icon(p,kind,rect,color):
         box(8,4,8,6,1);box(8,14,8,6,1)
     elif kind=="add":
         box(4,4,16,16,3);line((8,12),(16,12));line((12,8),(12,16))
+    elif kind in {"undo","redo"}:
+        if kind=="redo":p.translate(24,0);p.scale(-1,1)
+        q=g.QPainterPath(c.QPointF(4,11));q.cubicTo(c.QPointF(9,3),c.QPointF(21,6),c.QPointF(20,15));q.cubicTo(c.QPointF(19,19),c.QPointF(15,20),c.QPointF(12,20));p.drawPath(q)
+        path([(4,5),(4,11),(10,11)])
     elif kind=="layout":
         box(3,4,7,6,1.5);box(14,4,7,6,1.5);box(8.5,15,7,6,1.5)
         path([(6.5,10),(6.5,12.5),(12,12.5),(12,15)]);path([(17.5,10),(17.5,12.5),(12,12.5)])
