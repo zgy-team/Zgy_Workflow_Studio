@@ -59,6 +59,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install PySide6-Essentials==6.8.3
+      - run: python tests/windows_launcher_smoke.py
       - run: python tests/module_center_modal_smoke.py
       - run: python tests/reference_picker_qt_smoke.py
       - run: python tests/batch_qt_smoke.py
