@@ -1,0 +1,11 @@
+{
+  "dcc": "blender",
+  "description": "检查播放范围、FPS 与关键帧数据范围，不修改源场景。",
+  "format": "timing-report",
+  "graph_sha256": "74931f0cd6c3527833465b428461a582f3d7e80223cd318083e5efd6962b304b",
+  "id": "blender-timing",
+  "name": "动画范围检查",
+  "schema": 1,
+  "selection": false,
+  "version": "1.0.0"
+}

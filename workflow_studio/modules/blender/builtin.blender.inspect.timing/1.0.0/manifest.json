@@ -1,0 +1,68 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "efa7b91701aa24c673dab195e6affd032435bab39558538359972973db8f215a",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "timeline.read",
+      "report.write"
+    ],
+    "category": "制作",
+    "description": "报告已保存播放范围、FPS、可选目标区间与动画数据范围。Blender Action 局部关键帧范围，不等于 NLA 重映射后的场景时间。",
+    "executor": "export.cli",
+    "format_id": "timing-report",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": false
+      }
+    ],
+    "label": "动画范围检查",
+    "module_id": "builtin.blender.inspect.timing",
+    "outputs": [
+      {
+        "artifact": "Report",
+        "name": "report",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_timing",
+    "version": "1.0.0"
+  }
+}

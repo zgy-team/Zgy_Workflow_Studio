@@ -35,6 +35,48 @@
       "id": "blender-abc",
       "manifest_sha256": "563fce3621f1ebbc971bdd3eedf798904fb5b12ef774fc296d27692d2c0e995e",
       "version": "1.0.0"
+    },
+    {
+      "dcc": "maya",
+      "id": "maya-obj",
+      "manifest_sha256": "09f68c3b6d8e456737fb7cde9d5f1511113f5f8b988ec7d7eb04fcd21432546e",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "maya",
+      "id": "maya-timing",
+      "manifest_sha256": "f385334b04bbec2e82418ff948845a571ada1e8e428a622ea0a1dad02aa49e12",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "maya",
+      "id": "maya-report",
+      "manifest_sha256": "58c330e3f000e7a66a2698598403cc6f12b52288ff1947f1006d27230da9bc57",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "maya",
+      "id": "maya-selection-fbx",
+      "manifest_sha256": "c5a4336e5c4d8cc56ec845bf0f4d68f4dc8093728442706112dbed903ba719a7",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "blender",
+      "id": "blender-obj",
+      "manifest_sha256": "476e02170ea0ce90f368c121bfb1aee79ac4fe40c83730fdfdb365b34b4c4d62",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "blender",
+      "id": "blender-timing",
+      "manifest_sha256": "182d74dd2921d27c59849facd48b2fda856ce3a6bd7e3fe4be59dc1f991bf758",
+      "version": "1.0.0"
+    },
+    {
+      "dcc": "blender",
+      "id": "blender-report",
+      "manifest_sha256": "3be3c268e16133eb95bc9ef66d703b9a128cb01c145cfe4ae3bd4d3cb2764750",
+      "version": "1.0.0"
     }
   ],
   "schema": 1

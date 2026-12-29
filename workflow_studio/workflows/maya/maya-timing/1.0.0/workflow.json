@@ -1,0 +1,78 @@
+{
+  "composites": [],
+  "edges": [
+    {
+      "input": "scene",
+      "output": "scene",
+      "source": "source",
+      "target": "output"
+    },
+    {
+      "input": "scene",
+      "output": "scene",
+      "source": "source",
+      "target": "frames"
+    },
+    {
+      "input": "scene",
+      "output": "scene",
+      "source": "source",
+      "target": "result"
+    },
+    {
+      "input": "destination",
+      "output": "destination",
+      "source": "output",
+      "target": "result"
+    },
+    {
+      "input": "timeline",
+      "output": "timeline",
+      "source": "frames",
+      "target": "result"
+    }
+  ],
+  "name": "动画范围检查",
+  "nodes": [
+    {
+      "id": "source",
+      "params": {
+        "host": "maya",
+        "source": ""
+      },
+      "ref": "builtin.maya.scene.source@1.0.0",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "output",
+      "params": {
+        "directory": "",
+        "name": ""
+      },
+      "ref": "builtin.context.output@1.0.0",
+      "x": 310,
+      "y": 0
+    },
+    {
+      "id": "frames",
+      "params": {
+        "frames": null
+      },
+      "ref": "builtin.maya.context.frames@1.0.0",
+      "x": 310,
+      "y": 160
+    },
+    {
+      "id": "result",
+      "params": {
+        "name": "",
+        "options": {}
+      },
+      "ref": "builtin.maya.inspect.timing@1.0.0",
+      "x": 630,
+      "y": 80
+    }
+  ],
+  "schema": 2
+}

@@ -1,0 +1,68 @@
+{
+  "availability": "implemented",
+  "dcc": "maya",
+  "schema": 1,
+  "sha256": "4d4bf443d62ac4e294d2a408b94d1d2bada3b36b091a269b808604d899278bb7",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "timeline.read",
+      "report.write"
+    ],
+    "category": "制作",
+    "description": "报告已保存播放范围、FPS、可选目标区间与动画数据范围。Maya 时间驱动动画曲线（含引用），不等于实际求值动画。",
+    "executor": "export.cli",
+    "format_id": "timing-report",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": false
+      }
+    ],
+    "label": "动画范围检查",
+    "module_id": "builtin.maya.inspect.timing",
+    "outputs": [
+      {
+        "artifact": "Report",
+        "name": "report",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_timing",
+    "version": "1.0.0"
+  }
+}

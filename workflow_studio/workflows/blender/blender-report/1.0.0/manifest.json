@@ -1,0 +1,11 @@
+{
+  "dcc": "blender",
+  "description": "输出场景对象、相机、时间轴与绑定概要。",
+  "format": "scene-report",
+  "graph_sha256": "43d052fa3050376b56c1af9e5f3e89a829132c163ad910e3759aecae0e62c8d4",
+  "id": "blender-report",
+  "name": "场景检查报告",
+  "schema": 1,
+  "selection": false,
+  "version": "1.0.0"
+}

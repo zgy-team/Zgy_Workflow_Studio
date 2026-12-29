@@ -111,6 +111,11 @@ class Toolset:
                 if key in instance.params and not instance.params[key]:issues.append(dict(node=node.id,kind="parameter",parameter=key,message="需要用户填写路径"))
             if executor=="context.selection" and not instance.params.get("targets"):
                 issues.append(dict(node=node.id,kind="parameter",parameter="targets",message="需要用户填写对象清单"))
+            if getattr(spec,"format_id","")=="obj-snapshot":
+                edge=next((e for e in graph.edges if e.target==node.id and e.input=="timeline"),None)
+                parent=next((n for n in graph.nodes if edge and n.id==edge.source),None)
+                frames=parent.instance.params.get("frames") if parent else None
+                if frames is None or frames[0]!=frames[1]:issues.append(dict(node=parent.id if parent else node.id,kind="parameter",parameter="frames",message="OBJ 需要明确同一个起止帧"))
             if executor=="capture.cli":
                 if not instance.params.get("camera"):issues.append(dict(node=node.id,kind="parameter",parameter="camera",message="需要明确相机"))
                 edge=next((e for e in graph.edges if e.target==node.id and e.input=="timeline"),None)

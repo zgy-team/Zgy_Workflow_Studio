@@ -18,8 +18,8 @@ def _glyph(ref):
     name=ref.split("@",1)[0]
     variants=(("scene.source","folder"),("context.output","output"),("context.selection","select"),
               ("context.frames","frames"),("export.abc","cube"),("export.hair-fbx","hair"),
-              ("export.selection-fbx","bones"),("export.fbx","bones"),("export.csv","grid"),("capture.playblast","camera"),("capture.camera-preview","camera"),
-              ("scene.reference-swap","link"),("scene.bake","wave"),("inspect.scene","inspect"),
+              ("export.obj-snapshot","cube"),("export.selection-fbx","bones"),("export.fbx","bones"),("export.csv","grid"),("capture.playblast","camera"),("capture.camera-preview","camera"),
+              ("scene.reference-swap","link"),("scene.bake","wave"),("inspect.timing","frames"),("inspect.scene","inspect"),
               ("media.transcode","media"),("files.organize","folder"),("archive.zip","zip"))
     for suffix,kind in variants:
         if name.endswith(suffix):return kind

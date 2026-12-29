@@ -9,7 +9,7 @@ from .host_context import require_host
 from .module_paths import read_bytes,decode_json
 
 BUILTIN_WORKFLOWS=Path(__file__).resolve().parent/"workflows"
-INDEX_SHA256="68689d45a291f2b047f758452df3e51eb97438994c7a01d215643f3e67ba1ff0"
+INDEX_SHA256="99a3ed1ae4cc90bb582cd50328fb8ba938f7b71264cbf07fb1e9e1c225987de9"
 
 @dataclass(frozen=True)
 class Template:
@@ -88,7 +88,10 @@ def current_maya_context(template_id,cmds=None):
             if panel and cmds.getPanel(typeOf=panel)=="modelPanel":
                 camera=cmds.modelPanel(panel,query=True,camera=True)
                 if camera:context["camera"]=camera
-        if template_id=="maya-abc":context["targets"]=cmds.ls(selection=True,long=True) or []
+        if template_id in ("maya-abc","maya-selection-fbx","maya-obj"):context["targets"]=cmds.ls(selection=True,long=True) or []
+        if template_id=="maya-obj":
+            frame=cmds.currentTime(query=True)
+            if int(frame)==frame and abs(frame)<=1000000:context["frames"]=[int(frame),int(frame)]
         return context,"已绑定当前已保存场景（后续切换场景不会自动改写）。请核对参数并预检。"
     except (RuntimeError,ValueError,TypeError,AttributeError):
         return {},"无法读取当前场景信息，请手动配置模板。"

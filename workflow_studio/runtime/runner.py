@@ -63,7 +63,7 @@ def capabilities(host=None):
     records=[]
     for key,a in adapters.items():
         if host and key!=host:continue
-        cap=asdict(a.capabilities);cap["formats"]+= (FORMAT,"scene-report");cap["options"]+=tuple(asdict(p) for p in OPTIONS)
+        cap=asdict(a.capabilities);cap["formats"]+= (FORMAT,"scene-report","obj-snapshot","timing-report");cap["options"]+=tuple(asdict(p) for p in OPTIONS);cap["target_formats"]+=("obj-snapshot",)
         if key=="maya":
             cap["formats"]+=("fbx","selection-fbx");cap["target_formats"]+=("selection-fbx",)
             cap["notes"]+=" / 通用场景 FBX 走独立模块。"
@@ -82,6 +82,12 @@ def plan(job, adapters=None):
     if adapter is not None and "scene-report" in job.formats:
         from .scene_report import SceneReportAdapter
         adapter=SceneReportAdapter(job.host,adapter.capabilities.scene_extensions)
+    if adapter is not None and "obj-snapshot" in job.formats:
+        from .geometry_snapshot import GeometrySnapshotAdapter
+        adapter=GeometrySnapshotAdapter(job.host,adapter.capabilities.scene_extensions)
+    if adapter is not None and "timing-report" in job.formats:
+        from .timeline_report import TimelineReportAdapter
+        adapter=TimelineReportAdapter(job.host,adapter.capabilities.scene_extensions)
     if adapter is not None and "camera-preview" in job.formats:
         from .capture import CaptureAdapter
         if job.formats!=("camera-preview",):raise ValidationError("Camera preview must be an independent job")

@@ -14,7 +14,7 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(build("maya-fbx").nodes[0].instance.params["source"],"")
         with tempfile.TemporaryDirectory() as td:
             target=Path(td)/"workflows";shutil.copytree(BUILTIN_WORKFLOWS,target)
-            self.assertEqual(len(load_catalog(target)),6)
+            self.assertEqual(len(load_catalog(target)),13)
             p=target/"maya"/"maya-fbx"/"1.0.0"/"workflow.json"
             p.write_text(p.read_text(encoding="utf-8").replace("场景导出 FBX","改动"),encoding="utf-8")
             with self.assertRaises(ValueError):load_catalog(target)
@@ -29,9 +29,9 @@ class TemplateTests(unittest.TestCase):
         self.assertTrue(all(e.source in new and e.target in new for e in merged.edges[5:]))
         with self.assertRaises(ValueError):append_workflow(graph,build("blender-fbx"),"maya")
     def test_all_are_distinct_typed_dcc_graphs(self):
-        self.assertEqual(len(available()),6)
+        self.assertEqual(len(available()),13)
         for host in ("maya","blender"):
-            self.assertEqual(len(available(host)),3)
+            self.assertEqual(len(available(host)),7 if host=="maya" else 6)
             for t in available(host):
                 graph=build(t.id)
                 self.assertTrue(graph.edges)
@@ -43,7 +43,7 @@ class TemplateTests(unittest.TestCase):
             dest=Path(temp)
             for t in available():
                 source=dest/("source.ma" if t.host=="maya" else "source.blend");source.touch()
-                graph=build(t.id,dict(source=str(source),directory=temp,frames=[1,2],targets=["Mesh"],camera="Camera"))
+                graph=build(t.id,dict(source=str(source),directory=temp,frames=[1,1] if t.format_id=="obj-snapshot" else [1,2],targets=["|Mesh"] if t.host=="maya" else ["Mesh"],camera="Camera"))
                 plan=compile_workflow(graph)
                 self.assertEqual(len(plan.tasks),1)
                 self.assertEqual(plan.tasks[0].draft["formats"],[t.format_id])

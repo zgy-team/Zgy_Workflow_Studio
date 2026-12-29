@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as td:
         if reg.visible(ref):gallery.addItem(item_for(reg,ref))
     events();assert gallery._columns>=2 and len(gallery._groups)>=4
     QtTest.QTest.mouseClick(gallery._chips["导出"],c.Qt.LeftButton);events()
-    assert len(gallery._cards)==7
+    assert len(gallery._cards)==9
     # Gallery cards use the shared scope motion policy; zero motion settles immediately.
     for tile in gallery._cards.values():tile._animate(1.)
     assert active_motion_count(gallery)<=6
@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as td:
     gallery.resize(420,560);events();assert gallery._columns>=2
     for theme in ("liquid-dark","heritage","daiqing-dark"):
         apply_theme(gallery,theme);events();assert not gallery.grab().isNull()
-    gallery.set_category("制作");events();assert {ref for ref,card in gallery._cards.items() if card.isEnabled()}=={"builtin.maya.capture.camera-preview@1.0.0","builtin.blender.capture.camera-preview@1.0.0","builtin.maya.scene.reference-swap@1.1.0","builtin.maya.inspect.scene@1.1.0","builtin.blender.inspect.scene@1.1.0"}
+    gallery.set_category("制作");events();assert {ref for ref,card in gallery._cards.items() if card.isEnabled()}=={"builtin.maya.capture.camera-preview@1.0.0","builtin.blender.capture.camera-preview@1.0.0","builtin.maya.scene.reference-swap@1.1.0","builtin.maya.inspect.scene@1.1.0","builtin.blender.inspect.scene@1.1.0","builtin.maya.inspect.timing@1.0.0","builtin.blender.inspect.timing@1.0.0"}
     assert all(card.isEnabled() for card in list(gallery._cards.values())[:2])
     gallery.close()
     win=GraphWindow(d);win.show();events();win.shelf.set_category("导出");events()

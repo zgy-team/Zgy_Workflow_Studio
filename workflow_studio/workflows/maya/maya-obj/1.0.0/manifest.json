@@ -1,0 +1,11 @@
+{
+  "dcc": "maya",
+  "description": "精确选择网格，明确起止为同一帧，仅导出 OBJ 几何。",
+  "format": "obj-snapshot",
+  "graph_sha256": "b46d95faeac482733b163480dd667ced7a34bacb17a4fbb901345ae1aade708d",
+  "id": "maya-obj",
+  "name": "指定帧导出 OBJ",
+  "schema": 1,
+  "selection": true,
+  "version": "1.0.0"
+}

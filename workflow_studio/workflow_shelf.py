@@ -19,6 +19,7 @@ class WorkflowShelf(w.QWidget):
         self.group=w.QButtonGroup(self);self.group.setExclusive(True)
         for b in (self.builtin_tab,self.saved_tab):
             b.setCheckable(True);self.group.addButton(b);tabs.addWidget(b,1)
+        self.search=w.QLineEdit();self.search.setPlaceholderText("搜索工作流名称 / DCC / 格式");self.search.setClearButtonEnabled(True);outer.addWidget(self.search)
         self.stack=ActivePageStack();outer.addWidget(self.stack,1)
         self.builtin_list=w.QListWidget();self.saved_list=w.QListWidget()
         for kind,view in (("builtin",self.builtin_list),("saved",self.saved_list)):
@@ -32,6 +33,7 @@ class WorkflowShelf(w.QWidget):
         self.builtin_list.setCurrentRow(0)
         self.info=CompactStatusLabel("");outer.addWidget(self.info)
         self.refresh_button=button("刷新工作流",self.refresh,"ghost");outer.addWidget(self.refresh_button)
+        self.search.textChanged.connect(self._filter)
         self.refresh();self.switch("builtin");self.refresh_theme()
 
     @staticmethod
@@ -58,8 +60,23 @@ class WorkflowShelf(w.QWidget):
         if view.currentItem() is None and view.count():view.setCurrentRow(0)
         view.blockSignals(False)
         self.builtin_tab.setText("内置 %d"%len(self.builtins));self.saved_tab.setText("已保存 %d"%len(rows))
+        if select:self.search.clear()
+        self._filter()
         if select:self.switch("saved")
         else:self._notify(self.kind)
+
+    def _filter(self,*_):
+        words=self.search.text().casefold().split()
+        for view in (self.builtin_list,self.saved_list):
+            view.blockSignals(True)
+            for i in range(view.count()):
+                item=view.item(i);hay=(item.text()+" "+item.toolTip()+" "+str(item.data(c.Qt.UserRole))).casefold()
+                item.setHidden(not all(word in hay for word in words))
+            current=view.currentItem()
+            if current is not None and current.isHidden():
+                view.setCurrentItem(None);view.clearSelection()
+            view.blockSignals(False)
+        self._notify(self.kind)
 
     def switch(self,kind):
         self.kind=kind
@@ -69,7 +86,7 @@ class WorkflowShelf(w.QWidget):
 
     def current(self):
         view=self.builtin_list if self.kind=="builtin" else self.saved_list
-        item=view.currentItem();return self.kind,item.data(c.Qt.UserRole) if item else ""
+        item=view.currentItem();return self.kind,item.data(c.Qt.UserRole) if item and not item.isHidden() else ""
 
     def _notify(self,kind):
         if kind!=self.kind:return
@@ -78,6 +95,8 @@ class WorkflowShelf(w.QWidget):
             text=self.builtins[ident].description
         elif ident:
             text="已保存的本地快照 · 打开或追加副本"
+        elif self.search.text().strip():text="请选择搜索结果中的工作流。没有匹配时可清空搜索。"
+        elif k=="builtin":text="请选择内置工作流。"
         else:text="暂无已保存工作流，先在画布保存。"
         if self.issues and k=="saved":text+="（%d 个文件无法读取）"%len(self.issues)
         if hasattr(self,"info"):self.info.setText(text)

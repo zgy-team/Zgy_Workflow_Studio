@@ -199,6 +199,26 @@
       "dcc": "blender",
       "ref": "builtin.blender.inspect.scene@1.1.0",
       "sha256": "168ef1b1b0f03f56736182ddf39b843c3ab397c14bdc7286f041f065aae91c03"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.export.obj-snapshot@1.0.0",
+      "sha256": "5e5245ab585883a237b5ac54e3b5673f106f7d74adc176a52e8d5206e1c1070c"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.inspect.timing@1.0.0",
+      "sha256": "4d4bf443d62ac4e294d2a408b94d1d2bada3b36b091a269b808604d899278bb7"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.export.obj-snapshot@1.0.0",
+      "sha256": "a5f304ed72de1ffc0f53185c5a1778eb3a16bda131bbbc90a67eb345c8564c7c"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.inspect.timing@1.0.0",
+      "sha256": "efa7b91701aa24c673dab195e6affd032435bab39558538359972973db8f215a"
     }
   ],
   "schema": 1

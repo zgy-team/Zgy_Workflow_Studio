@@ -1,0 +1,11 @@
+{
+  "dcc": "maya",
+  "description": "检查播放范围、FPS 与关键帧数据范围，不修改源场景。",
+  "format": "timing-report",
+  "graph_sha256": "5b2faab3f725b00a2f66408211fcecc6a09ec4bf9cbdf922ae6e19330ca4a093",
+  "id": "maya-timing",
+  "name": "动画范围检查",
+  "schema": 1,
+  "selection": false,
+  "version": "1.0.0"
+}

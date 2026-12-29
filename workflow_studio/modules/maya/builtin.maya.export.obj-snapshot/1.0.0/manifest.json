@@ -1,0 +1,74 @@
+{
+  "availability": "implemented",
+  "dcc": "maya",
+  "schema": 1,
+  "sha256": "5e5245ab585883a237b5ac54e3b5673f106f7d74adc176a52e8d5206e1c1070c",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "selection.read",
+      "timeline.read",
+      "artifact.write"
+    ],
+    "category": "导出",
+    "description": "精确网格对象，在明确的一帧导出已求值的 OBJ（仅网格、UV、法线，无材质文件）。不修改源场景。",
+    "executor": "export.cli",
+    "format_id": "obj-snapshot",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": true
+      }
+    ],
+    "label": "指定帧 OBJ",
+    "module_id": "builtin.maya.export.obj-snapshot",
+    "outputs": [
+      {
+        "artifact": "FileSet",
+        "name": "file",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_obj",
+    "version": "1.0.0"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "dcc": "blender",
+  "description": "精确选择网格，明确起止为同一帧，仅导出 OBJ 几何。",
+  "format": "obj-snapshot",
+  "graph_sha256": "cde9a7f990b17fda8123d720e7b5518c4e465072f43b3ac99a155102f8c41503",
+  "id": "blender-obj",
+  "name": "指定帧导出 OBJ",
+  "schema": 1,
+  "selection": true,
+  "version": "1.0.0"
+}

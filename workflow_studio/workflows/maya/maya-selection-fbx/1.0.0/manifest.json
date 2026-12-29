@@ -1,0 +1,11 @@
+{
+  "dcc": "maya",
+  "description": "精确选择对象，后台导出 FBX 动画。",
+  "format": "selection-fbx",
+  "graph_sha256": "097e69672ba3eabbf8582c58b8ecbece26b64061d45714441b279e95fbca497a",
+  "id": "maya-selection-fbx",
+  "name": "选中对象导出 FBX",
+  "schema": 1,
+  "selection": true,
+  "version": "1.0.0"
+}

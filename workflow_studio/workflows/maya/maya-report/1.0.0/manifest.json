@@ -1,0 +1,11 @@
+{
+  "dcc": "maya",
+  "description": "输出场景对象、相机、时间轴与绑定概要。",
+  "format": "scene-report",
+  "graph_sha256": "77a29cea624ef194cccc7160bd939e4c757debd8889fc32406025399984ee8ec",
+  "id": "maya-report",
+  "name": "场景检查报告",
+  "schema": 1,
+  "selection": false,
+  "version": "1.0.0"
+}

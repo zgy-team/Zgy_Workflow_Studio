@@ -96,7 +96,7 @@ class QuickParameters(w.QWidget):
     def pick_current(self):
         if self.base is None:return
         refs=[n.instance.ref for n in self.base.nodes]
-        kind="maya-camera" if any("capture.camera-preview" in ref for ref in refs) else "maya-abc" if any("context.selection" in ref for ref in refs) else "maya-fbx"
+        kind="maya-obj" if any("export.obj-snapshot" in ref for ref in refs) else "maya-camera" if any("capture.camera-preview" in ref for ref in refs) else "maya-abc" if any("context.selection" in ref for ref in refs) else "maya-fbx"
         ctx,msg=current_maya_context(kind);self.on_status(msg)
         if not ctx:return
         sources=[n.id for n in self.base.nodes if n.instance.ref.startswith("builtin.maya.scene.source@")]
@@ -135,6 +135,11 @@ class QuickParameters(w.QWidget):
             if getattr(spec,"executor","")=="context.selection" and not p.get("targets"):
                 required=any(edge.source==node.id and edge.output=="selection" for edge in graph.edges)
                 if required:issues.append((node.id,"targets","选取对象：请填写模型/对象清单"))
+            if getattr(spec,"format_id","")=="obj-snapshot":
+                timeline=next((edge.source for edge in graph.edges if edge.target==node.id and edge.input=="timeline"),None)
+                source=next((n for n in graph.nodes if n.id==timeline),None)
+                frames=source.instance.params.get("frames") if source else None
+                if frames is None or frames[0]!=frames[1]:issues.append((timeline or node.id,"frames","OBJ：请明确同一个起止帧"))
             if getattr(spec,"executor","")=="capture.cli":
                 if not p.get("camera"):issues.append((node.id,"camera","镜头预览：请填写精确相机名"))
                 timeline=next((edge.source for edge in graph.edges if edge.target==node.id and edge.input=="timeline"),None)

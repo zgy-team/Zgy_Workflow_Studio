@@ -1,0 +1,74 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "a5f304ed72de1ffc0f53185c5a1778eb3a16bda131bbbc90a67eb345c8564c7c",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "selection.read",
+      "timeline.read",
+      "artifact.write"
+    ],
+    "category": "导出",
+    "description": "精确网格对象，在明确的一帧导出已求值的 OBJ（仅网格、UV、法线，无材质文件）。不修改源场景。",
+    "executor": "export.cli",
+    "format_id": "obj-snapshot",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": true
+      }
+    ],
+    "label": "指定帧 OBJ",
+    "module_id": "builtin.blender.export.obj-snapshot",
+    "outputs": [
+      {
+        "artifact": "FileSet",
+        "name": "file",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_obj",
+    "version": "1.0.0"
+  }
+}
