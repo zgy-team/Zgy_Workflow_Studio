@@ -274,6 +274,13 @@ class StudioWindow(w.QWidget):
                 elif p.kind=="boolean":
                     field=w.QCheckBox();field.setChecked(val)
                     field.toggled.connect(lambda v,i=ident,k=p.key:self.change(i,k,v))
+                elif isinstance(spec,ModuleSpec) and spec.executor=="capture.cli" and p.key in ("width","height","fps"):
+                    from export_workbench.capture import OPTIONS
+                    option=next(o for o in OPTIONS if o.key=="capture_"+p.key)
+                    field=w.QSpinBox();field.setRange(int(option.minimum),int(option.maximum))
+                    if p.key=="fps":field.setSpecialValueText("跟随场景")
+                    else:field.setSuffix(" px")
+                    field.setValue(val);field.valueChanged.connect(lambda v,i=ident,k=p.key:self.change(i,k,v))
                 elif p.kind in ("strings","frames","options","integer","number"):
                     field=w.QPlainTextEdit();field.setMaximumHeight(68)
                     raw=self.raw_fields.get(ident,{}).get(p.key,json.dumps(val,ensure_ascii=False))
@@ -282,16 +289,17 @@ class StudioWindow(w.QWidget):
                 else:
                     field=w.QLineEdit(val)
                     field.textChanged.connect(lambda v,i=ident,k=p.key:self.change(i,k,v))
-                if p.kind in ("source","directory"):
+                if p.kind in ("source","directory") or (isinstance(spec,ModuleSpec) and spec.executor=="capture.cli" and p.key=="ffmpeg"):
                     row=w.QWidget();layout=w.QHBoxLayout(row);layout.setContentsMargins(0,0,0,0)
                     layout.addWidget(field,1);pick=button("…");layout.addWidget(pick)
-                    pick.clicked.connect(lambda _,f=field,k=p.kind:self.pick_path(f,k))
+                    pick.clicked.connect(lambda _,f=field,k=("ffmpeg" if p.key=="ffmpeg" else p.kind):self.pick_path(f,k))
                     self.form.addRow(p.label,row)
                 else:self.form.addRow(p.label,field)
         finally:self._building=False
 
     def pick_path(self,field,kind):
         if kind=="source":value,_=w.QFileDialog.getOpenFileName(self,"选择场景",field.text(),"Scene (*.ma *.mb *.blend)")
+        elif kind=="ffmpeg":value,_=w.QFileDialog.getOpenFileName(self,"选择 FFmpeg",field.text(),"FFmpeg (ffmpeg.exe ffmpeg)")
         else:value=w.QFileDialog.getExistingDirectory(self,"选择目录",field.text())
         if value:field.setText(value)
 

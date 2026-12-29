@@ -488,7 +488,15 @@ class GraphWindow(w.QWidget):
                     a.setEnabled(on.isChecked());b.setEnabled(on.isChecked());self.edit_field(k,[a.value(),b.value()] if on.isChecked() else None)
                 enabled.toggled.connect(update);start.valueChanged.connect(update);end.valueChanged.connect(update)
             elif kind in ("integer","number"):
-                field=w.QDoubleSpinBox() if kind=="number" else w.QSpinBox();field.setRange(-1000000,1000000);field.setValue(value)
+                field=w.QDoubleSpinBox() if kind=="number" else w.QSpinBox()
+                if isinstance(spec,ModuleSpec) and spec.executor=="capture.cli" and key in ("width","height","fps"):
+                    from export_workbench.capture import OPTIONS
+                    option=next(o for o in OPTIONS if o.key=="capture_"+key)
+                    field.setRange(int(option.minimum),int(option.maximum))
+                    if key=="fps":field.setSpecialValueText("跟随场景")
+                    else:field.setSuffix(" px")
+                else:field.setRange(-1000000,1000000)
+                field.setValue(value)
                 field.valueChanged.connect(lambda v,k=key:self.edit_field(k,v))
             elif kind=="options":
                 self.form.addRow(parameter.label,label("Edit in advanced JSON","muted"));continue
