@@ -65,6 +65,7 @@ jobs:
       - run: python tests/graph_wire_lifetime_smoke.py
       - run: python tests/graph_canvas_ux_smoke.py
       - run: python tests/graph_edit_history_qt_smoke.py
+      - run: python tests/parameter_ui_qt_smoke.py
       - run: python tests/graph_qt_smoke.py
       - run: python tests/studio_icons_qt_smoke.py
       - run: python tests/templates_qt_smoke.py

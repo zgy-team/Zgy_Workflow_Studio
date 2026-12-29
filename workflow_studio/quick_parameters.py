@@ -7,6 +7,7 @@ from .bounded_scroll import BoundedScrollArea
 from .graph import GraphWorkflow
 from .model import Registry
 from .templates import current_maya_context
+from .parameter_ui import FrameRangeEditor,HostOptionsEditor,host_options,number_bounds,parameter_title,parameter_help,parameter_placeholder,downstream_refs,validate_frame_value
 
 class QuickParameters(w.QWidget):
     def __init__(self,host,on_status,parent=None):
@@ -30,7 +31,7 @@ class QuickParameters(w.QWidget):
         self.base=graph;self.fields={};self._basic={};self._advanced=[];self._advanced_sections=[]
         while self.form.rowCount():self.form.removeRow(0)
         if graph is None:self.form.addRow(label("请选择内置或已保存的工作流。","muted"));return
-        reg=Registry(graph.composites)
+        reg=Registry(graph.composites);document=graph.document();nodes={n['id']:n for n in document['nodes']}
         for node in graph.nodes:
             spec=reg.get(node.instance.ref)
             if not spec.parameters:continue
@@ -39,11 +40,14 @@ class QuickParameters(w.QWidget):
             for param in spec.parameters:
                 k=param.key;v=node.instance.params[k];kind=param.kind
                 if kind=="host":continue
-                row=self._field(param,v,node.id)
+                row=self._field(spec,param,v,node.id,downstream_refs(nodes,document["edges"],node.id))
                 if row is None:continue
-                title=label(param.label,"fieldLabel",False);title.setToolTip(param.description or spec.label)
-                self.form.addRow(title,row)
-                if k in ("options","zip","ffmpeg","fps") or (k=="name" and getattr(spec,"executor","")=="export.cli"):
+                title=label(parameter_title(spec,param),"fieldLabel");title.setToolTip(parameter_help(spec,param));row.setToolTip(parameter_help(spec,param))
+                if kind in ("frames","options","strings"):
+                    self.form.addRow(title);self.form.addRow(row)
+                else:self.form.addRow(title,row)
+                if k=="options" and isinstance(row,HostOptionsEditor) and row.required:visible_count+=1
+                elif k in ("options","zip","ffmpeg","fps") or (k=="name" and getattr(spec,"executor","")=="export.cli"):
                     self._advanced.append((title,row))
                 else:visible_count+=1
             if not visible_count:self._advanced_sections.append(section)
@@ -54,10 +58,11 @@ class QuickParameters(w.QWidget):
         self.live_mode=on
         if self.bind_button:self.bind_button.setEnabled(not on)
         for (ident,key),(_,field) in self.fields.items():
+            if isinstance(field,(FrameRangeEditor,HostOptionsEditor)):field.set_live_mode(on)
             if key=="source":
                 field.setEnabled(not on);field.setToolTip("当前场景模式忽略此路径" if on else "后台模式读取此路径")
 
-    def _field(self,param,value,ident):
+    def _field(self,spec,param,value,ident,refs):
         k=param.key;kind=param.kind;key=(ident,k)
         if kind=="boolean":
             widget=w.QCheckBox();widget.setChecked(value);getter=widget.isChecked
@@ -65,16 +70,12 @@ class QuickParameters(w.QWidget):
             widget=w.QPlainTextEdit("\n".join(value));widget.setMaximumHeight(62)
             getter=lambda f=widget:[x for x in f.toPlainText().splitlines() if x.strip()]
         elif kind=="frames":
-            widget=w.QWidget();row=w.QHBoxLayout(widget);row.setContentsMargins(0,0,0,0)
-            on=w.QCheckBox("指定帧" if value is not None else "跟随场景");on.setChecked(value is not None);on.setToolTip("勾选后自定义帧范围，未勾选跟随已保存的场景时间轴");row.addWidget(on)
-            a=w.QSpinBox();b=w.QSpinBox()
-            for spin,val in zip((a,b),value or (1,120)):
-                spin.setRange(-1000000,1000000);spin.setValue(val);spin.setEnabled(on.isChecked());row.addWidget(spin,1)
-            on.toggled.connect(a.setEnabled);on.toggled.connect(b.setEnabled);on.toggled.connect(lambda enabled,btn=on:btn.setText("指定帧" if enabled else "跟随场景"))
-            getter=lambda on=on,a=a,b=b:[a.value(),b.value()] if on.isChecked() else None
-            self._basic[key]=(on,a,b)
+            widget=FrameRangeEditor(value,refs,self.live_mode);getter=widget.value;self._basic[key]=widget
         elif kind=="integer":
-            widget=w.QSpinBox();widget.setRange(-1000000,1000000)
+            widget=w.QSpinBox();widget.setRange(*number_bounds(spec,k))
+            if getattr(spec,"executor","")=="capture.cli":
+                if k=="fps":widget.setSpecialValueText("跟随场景")
+                elif k in ("width","height"):widget.setSuffix(" px")
             widget.setValue(value);getter=widget.value
         elif kind=="number":
             widget=w.QLineEdit(str(value))
@@ -82,20 +83,22 @@ class QuickParameters(w.QWidget):
                 text=f.text().strip()
                 return original if text==str(original) else float(text)
         elif kind=="options":
-            widget=w.QPlainTextEdit(json.dumps(value,ensure_ascii=False,indent=2));widget.setMaximumHeight(90)
-            def getter(f=widget):
-                obj=json.loads(f.toPlainText())
-                if not isinstance(obj,dict):raise ValueError("高级参数必须为 JSON 对象")
-                return obj
+            if host_options(spec):
+                widget=HostOptionsEditor(spec,value,self.live_mode);getter=widget.value
+            else:
+                widget=w.QPlainTextEdit(json.dumps(value,ensure_ascii=False,indent=2));widget.setMaximumHeight(90)
+                def getter(f=widget):
+                    obj=json.loads(f.toPlainText())
+                    if not isinstance(obj,dict):raise ValueError("高级参数必须为 JSON 对象")
+                    return obj
         else:
-            edit=w.QLineEdit(value);edit.setCursorPosition(0);edit.setPlaceholderText("请选择文件" if kind=="source" else "请选择目录" if kind=="directory" else "选填")
-            if k=="camera":edit.setPlaceholderText("相机的精确名称")
+            edit=w.QLineEdit(value);edit.setCursorPosition(0);edit.setPlaceholderText(parameter_placeholder(spec,param))
             getter=edit.text;widget=edit;self._basic[key]=edit
             if kind in ("source","directory") or k=="ffmpeg":
                 widget=w.QWidget();row=w.QHBoxLayout(widget);row.setContentsMargins(0,0,0,0);row.addWidget(edit,1)
                 def choose(f=edit,kind=kind,k=k):
                     if kind=="directory":path=w.QFileDialog.getExistingDirectory(self,"选择输出目录",f.text())
-                    else:path=w.QFileDialog.getOpenFileName(self,"选择场景文件" if k!="ffmpeg" else "选择 FFmpeg",f.text(),"DCC Scene (*.ma *.mb *.blend)" if k!="ffmpeg" else "Executable (*)")[0]
+                    else:path=w.QFileDialog.getOpenFileName(self,"选择场景文件" if k!="ffmpeg" else "选择 FFmpeg",f.text(),"场景文件 (*.ma *.mb *.blend)" if k!="ffmpeg" else "可执行文件 (*)")[0]
                     if path:f.setText(path)
                 row.addWidget(button("…",choose))
         self.fields[key]=(getter,widget)
@@ -114,8 +117,8 @@ class QuickParameters(w.QWidget):
         for (ident,k),widget in self._basic.items():
             if k=="directory" and isinstance(widget,w.QLineEdit) and not widget.text():widget.setText(ctx["directory"])
             elif k=="camera" and isinstance(widget,w.QLineEdit) and not widget.text() and ctx.get("camera"):widget.setText(ctx["camera"])
-            elif k=="frames" and isinstance(widget,tuple) and not widget[0].isChecked() and ctx.get("frames"):
-                widget[0].setChecked(True);widget[1].setValue(ctx["frames"][0]);widget[2].setValue(ctx["frames"][1])
+            elif k=="frames" and isinstance(widget,FrameRangeEditor) and widget.value() is None and ctx.get("frames"):
+                widget.set_custom(*ctx["frames"])
         if ctx.get("targets"):
             for (ident,k),(getter,widget) in self.fields.items():
                 if k=="targets" and isinstance(widget,w.QPlainTextEdit) and not widget.toPlainText():widget.setPlainText("\n".join(ctx["targets"]))
@@ -127,8 +130,14 @@ class QuickParameters(w.QWidget):
             for k in node["params"]:
                 field=self.fields.get((node["id"],k))
                 if field:
-                    try:node["params"][k]=field[0]()
-                    except (ValueError,TypeError) as exc:raise ValueError(node["id"]+" · "+k+"："+str(exc)) from exc
+                    try:
+                        value=field[0]()
+                        if isinstance(field[1],FrameRangeEditor):validate_frame_value(value)
+                        node["params"][k]=value
+                    except (ValueError,TypeError) as exc:
+                        spec=Registry(self.base.composites).get(node["ref"])
+                        param=next(p for p in spec.parameters if p.key==k)
+                        raise ValueError(spec.label+" · "+parameter_title(spec,param)+"："+str(exc)) from exc
         return GraphWorkflow.parse(raw)
 
     def check_required(self,graph):
@@ -140,6 +149,9 @@ class QuickParameters(w.QWidget):
                 value=p[key]
                 if not value or not Path(value).is_absolute() or not (Path(value).is_file() if key=="source" else Path(value).is_dir()):
                     issues.append((node.id,key,spec.label+"：请选择有效"+kind))
+            for option in host_options(spec):
+                if spec.format_id in option["required_for"] and not p.get("options",{}).get(option["key"]):
+                    issues.append((node.id,"options",spec.label+"：请填写"+option["label"]))
             if getattr(spec,"executor","")=="context.selection" and not p.get("targets"):
                 required=any(edge.source==node.id and edge.output=="selection" for edge in graph.edges)
                 if required:issues.append((node.id,"targets","选取对象：请填写模型/对象清单"))

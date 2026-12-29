@@ -21,12 +21,12 @@ with tempfile.TemporaryDirectory() as td:
         qc.params._basic[("source","source")].setText(str(src))
         qc.params._basic[("output","directory")].setText(str(root))
         qc.params.fields[("selection","targets")][1].setPlainText("|Mesh" if host=="maya" else "Mesh")
-        on,a,b=qc.params._basic[("frames","frames")]
-        on.setChecked(True);a.setValue(1);b.setValue(2)
+        frame=qc.params._basic[("frames","frames")]
+        frame.set_custom(1,2)
         try:qc.params.check_required(qc.params.graph())
         except ValueError:pass
         else:raise AssertionError("Multi-frame OBJ accepted")
-        b.setValue(1)
+        frame.end.setValue(1)
         plan=qc.preview();assert plan and plan.outputs[0].path==root/"fixture_obj.obj"
         assert not qc.process.busy
         sh.search.setText("not-a-template-at-all");app.processEvents()

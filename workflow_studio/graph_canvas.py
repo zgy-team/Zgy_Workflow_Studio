@@ -83,6 +83,13 @@ class NodeItem(w.QGraphicsRectItem):
         self.badge=w.QGraphicsSimpleTextItem(scope,self);font=self.badge.font();font.setPointSizeF(8.5);self.badge.setFont(font)
         self.badge.setPos(15,height-24);self.badge.setAcceptedMouseButtons(c.Qt.NoButton);self.badge.setCacheMode(w.QGraphicsItem.DeviceCoordinateCache)
         self.setToolTip(spec.label+"\n"+scope)
+        self.param_summary=None
+        self.frame_param=next((p.key for p in spec.parameters if p.kind=="frames"),None)
+        if self.frame_param is not None:
+            self.param_summary=w.QGraphicsSimpleTextItem(self)
+            self.param_summary.setFont(self.badge.font());self.param_summary.setAcceptedMouseButtons(c.Qt.NoButton)
+            self.param_summary.setCacheMode(w.QGraphicsItem.DeviceCoordinateCache)
+            self.set_parameter_summary(node.instance.params)
         self.in_label=w.QGraphicsSimpleTextItem("输入" if ins else "",self);self.out_label=w.QGraphicsSimpleTextItem("输出" if outs else "",self)
         for item in (self.in_label,self.out_label):
             font=item.font();font.setPointSizeF(8);item.setFont(font);item.setAcceptedMouseButtons(c.Qt.NoButton);item.setCacheMode(w.QGraphicsItem.DeviceCoordinateCache)
@@ -91,11 +98,20 @@ class NodeItem(w.QGraphicsRectItem):
         for i,port in enumerate(outs):self.outs[port.name]=PortItem(self,port,True,i,sum(p.artifact==port.artifact for p in outs)>1)
         self.setPos(node.x,node.y);self.refresh_theme()
 
+    def set_parameter_summary(self,params):
+        if self.param_summary is None:return
+        frames=params.get(self.frame_param)
+        summary="场景时间" if frames is None else "%s – %s"%(frames[0],frames[1])
+        if self.param_summary.text()!=summary:
+            full=summary;summary=g.QFontMetrics(self.param_summary.font()).elidedText(full,c.Qt.ElideLeft,112)
+            self.param_summary.setText(summary);self.param_summary.setToolTip(full)
+            self.param_summary.setPos(self.WIDTH-27-self.param_summary.boundingRect().width(),self.rect().height()-24)
     def set_execution_state(self,state):
         if self.runtime_state!=state:self.runtime_state=state;self.update()
     def refresh_theme(self):
         t=theme_for(self.canvas.window)
         self.accent=accent_for(self.dcc_label,t);self.title.setBrush(g.QColor(t["text"]));self.badge.setBrush(self.accent)
+        if self.param_summary is not None:self.param_summary.setBrush(g.QColor(t["text"]))
         for item in (self.in_label,self.out_label):item.setBrush(g.QColor(t["subtle"]))
         for port in (*self.ins.values(),*self.outs.values()):port.refresh_theme()
         self.update()
@@ -255,6 +271,7 @@ class GraphScene(w.QGraphicsScene):
                 else:
                     item=self.items_by_id[ident];pos=c.QPointF(raw["x"],raw["y"])
                     if item.pos()!=pos:item.setPos(pos)
+                    item.set_parameter_summary(raw["params"])
             self.update_wires()
         finally:
             self._rebuilding=False;self.blockSignals(old_block)

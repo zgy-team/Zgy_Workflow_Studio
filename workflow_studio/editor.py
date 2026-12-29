@@ -374,7 +374,7 @@ class StudioWindow(w.QWidget):
             self.show_properties(self.flow.currentItem())
         except (ValueError,RuntimeError,ImportError,TypeError) as exc:self.error(str(exc))
     def pick_path(self,field,kind):
-        if kind=="maya_source":value,_=w.QFileDialog.getOpenFileName(self,"选择 Maya Rig",field.text(),"Maya scene (*.ma *.mb)")
+        if kind=="maya_source":value,_=w.QFileDialog.getOpenFileName(self,"选择 Maya Rig",field.text(),"Maya 场景 (*.ma *.mb)")
         elif kind=="source":value,_=w.QFileDialog.getOpenFileName(self,"选择场景",field.text(),"Scene (*.ma *.mb *.blend)")
         elif kind=="ffmpeg":value,_=w.QFileDialog.getOpenFileName(self,"选择 FFmpeg",field.text(),"FFmpeg (ffmpeg.exe ffmpeg)")
         else:value=w.QFileDialog.getExistingDirectory(self,"选择目录",field.text())

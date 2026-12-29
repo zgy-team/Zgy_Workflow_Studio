@@ -28,6 +28,7 @@ from .paths import PROJECT_ROOT as ROOT
 from .runtime.task_profile import host_specs
 
 from .graph_canvas import GraphScene, GraphView, NodeItem, PortItem, wire_path
+from .parameter_ui import FrameRangeEditor,HostOptionsEditor,host_options,node_help,number_bounds,parameter_title,parameter_help,parameter_placeholder,downstream_refs,validate_frame_value
 
 class GraphWindow(w.QWidget):
     workflowSaved=c.Signal(str)
@@ -139,7 +140,7 @@ class GraphWindow(w.QWidget):
         self.inspect_toggle.toggled.connect(right.setVisible)
         self.form_scroll=BoundedScrollArea(preferred=(240,220),minimum=(48,48));self.form_body=w.QWidget();self.form=w.QFormLayout(self.form_body);self.form.setFormAlignment(c.Qt.AlignTop|c.Qt.AlignLeft);self.form.setVerticalSpacing(6);self.form.setContentsMargins(3,3,3,3);self.form.setRowWrapPolicy(w.QFormLayout.WrapLongRows);self.form_scroll.setWidget(self.form_body);right.content.addWidget(self.form_scroll,2)
         self.advanced_toggle=button("高级 JSON",lambda:None);self.advanced_toggle.setCheckable(True);right.content.addWidget(self.advanced_toggle)
-        self.props=w.QPlainTextEdit();self.props.setPlaceholderText("选择节点；参数 JSON 可编辑");self.props.setMaximumHeight(140);right.content.addWidget(self.props);self.props.hide()
+        self.props=w.QPlainTextEdit();self.props.setPlaceholderText("高级参数（JSON 键名用于模块协议）");self.props.setMaximumHeight(140);right.content.addWidget(self.props);self.props.hide()
         self.advanced_toggle.toggled.connect(self.props.setVisible)
         self.props.textChanged.connect(self._dirty)
         property_actions=w.QHBoxLayout();right.content.addLayout(property_actions)
@@ -293,7 +294,7 @@ class GraphWindow(w.QWidget):
             item=item_for(reg,ref)
             self.shelf.addItem(item)
     def document(self,allow_pending=False):
-        if self.pending and not allow_pending:raise ValueError("Apply pending node parameters first")
+        if self.pending and not allow_pending:raise ValueError("请先应用或放弃当前节点参数")
         instances=[ModuleInstance.parse({k:n[k] for k in ("id","ref","params")}) for n in self.nodes.values()]
         return GraphWorkflow.parse(dict(schema=2,name=self.name.text(),nodes=list(self.nodes.values()),edges=self.edges,composites=self.registry().manifests_for(instances)))
     def _edit_snapshot(self):
@@ -353,7 +354,9 @@ class GraphWindow(w.QWidget):
         before=self._edit_snapshot();old=self.edges;self.edges=old+[edge]
         try:self.document()
         except (ValueError,RuntimeError) as exc:self.edges=old;self.error(exc);return
-        self.scene.update_wires();self._remember_edit(before);self.queue_save()
+        self.scene.update_wires()
+        for field in getattr(self,"_frame_editors",[]):field.set_consumers(downstream_refs(self.nodes,self.edges,self.current))
+        self._remember_edit(before);self.queue_save()
 
     def delete_selected(self):
         if self.process.busy or self.pending:return
@@ -553,18 +556,20 @@ class GraphWindow(w.QWidget):
                 self._selection_guard=True
                 try:self._select_nodes([self.current] if self.current in self.scene.items_by_id else [])
                 finally:self._selection_guard=False
-                self.error("Apply node parameters before changing selection")
+                self.error("请先应用或放弃当前节点参数，再切换节点")
             return
         self.current=selected[0] if len(selected)==1 else None
         self.props.blockSignals(True);self.props.setPlainText(json.dumps(self.nodes[self.current]["params"],ensure_ascii=False,indent=2) if self.current else "");self.props.blockSignals(False)
         self.pending=False;self.rebuild_form()
     def rebuild_form(self):
         while self.form.rowCount():self.form.removeRow(0)
-        self.apply_button.setEnabled(bool(self.current));self.discard_button.setEnabled(bool(self.current))
+        self.apply_button.setEnabled(bool(self.current and self.pending));self.discard_button.setEnabled(bool(self.current and self.pending))
+        self._frame_editor=None;self._frame_editors=[];self._host_option_editors=[]
         if not self.current:
             self.form.addRow(label("选择画布中的节点以编辑参数","muted"));return
         raw=self.nodes[self.current];spec=self.registry().get(raw["ref"])
-        self.form.addRow(label(spec.label,"muted"))
+        self.form.addRow(label(spec.label,"heading"))
+        if node_help(spec):self.form.addRow(label(node_help(spec),"muted"))
         if isinstance(spec,ModuleSpec) and spec.executor=="context.reference" and self.host_filter=="maya":
             self.form.addRow(button("从 Maya 当前选择拾取源引用",self.pick_reference))
         if isinstance(spec,ModuleSpec) and spec.module_id=="builtin.maya.context.selection" and self.host_filter=="maya":
@@ -584,29 +589,25 @@ class GraphWindow(w.QWidget):
                 field=w.QPlainTextEdit("\n".join(value));field.setMaximumHeight(75)
                 field.textChanged.connect(lambda f=field,k=key:self.edit_field(k,[line.strip() for line in f.toPlainText().splitlines() if line.strip()]))
             elif kind=="frames":
-                field=w.QWidget();row=w.QVBoxLayout(field);row.setContentsMargins(0,0,0,0)
-                enabled=w.QCheckBox("Specify frames");enabled.setChecked(value is not None);row.addWidget(enabled)
-                pair=w.QHBoxLayout();row.addLayout(pair);start=w.QSpinBox();end=w.QSpinBox()
-                for spin,v in zip((start,end),value or [1,1]):spin.setRange(-1000000,1000000);spin.setValue(v);spin.setEnabled(enabled.isChecked());pair.addWidget(spin)
-                def update(*_,k=key,on=enabled,a=start,b=end):
-                    a.setEnabled(on.isChecked());b.setEnabled(on.isChecked());self.edit_field(k,[a.value(),b.value()] if on.isChecked() else None)
-                enabled.toggled.connect(update);start.valueChanged.connect(update);end.valueChanged.connect(update)
+                field=FrameRangeEditor(value,downstream_refs(self.nodes,self.edges,self.current),live_ui.enabled(self.live_toggle))
+                self._frame_editor=field;self._frame_editors.append(field)
+                field.valueChanged.connect(lambda v,k=key:self.edit_field(k,v))
             elif kind in ("integer","number"):
                 field=w.QDoubleSpinBox() if kind=="number" else w.QSpinBox()
+                field.setRange(*number_bounds(spec,key))
                 if isinstance(spec,ModuleSpec) and spec.executor=="capture.cli" and key in ("width","height","fps"):
-                    from workflow_studio.runtime.capture import OPTIONS
-                    option=next(o for o in OPTIONS if o.key=="capture_"+key)
-                    field.setRange(int(option.minimum),int(option.maximum))
                     if key=="fps":field.setSpecialValueText("跟随场景")
                     else:field.setSuffix(" px")
-                else:field.setRange(-1000000,1000000)
                 field.setValue(value)
                 field.valueChanged.connect(lambda v,k=key:self.edit_field(k,v))
             elif kind=="options":
-                self.form.addRow(parameter.label,label("Edit in advanced JSON","muted"));continue
+                if host_options(spec):
+                    field=HostOptionsEditor(spec,value,live_ui.enabled(self.live_toggle))
+                    self._host_option_editors.append(field)
+                    field.optionEdited.connect(lambda opt,v,on,k=key:self.edit_option(k,opt,v,on))
+                else:field=label("通常留空；在「高级 JSON」中编辑。","muted")
             else:
-                edit=w.QLineEdit(value);edit.setCursorPosition(0);edit.textChanged.connect(lambda v,k=key:self.edit_field(k,v))
-                if key=="ffmpeg":edit.setPlaceholderText("留空使用 PATH")
+                edit=w.QLineEdit(value);edit.setCursorPosition(0);edit.setPlaceholderText(parameter_placeholder(spec,parameter));edit.textChanged.connect(lambda v,k=key:self.edit_field(k,v))
                 if key=="camera" and isinstance(spec,ModuleSpec) and spec.executor=="capture.cli" and self.host_filter=="maya":
                     field=w.QWidget();row=w.QHBoxLayout(field);row.setContentsMargins(0,0,0,0);row.addWidget(edit,1)
                     def choose_camera(f=edit):
@@ -625,16 +626,23 @@ class GraphWindow(w.QWidget):
                             if ok:f.setText(selected)
                         except (ImportError,RuntimeError,ValueError) as exc:self.error(exc)
                     row.addWidget(button("拾取",choose_camera))
-                    self.form.addRow(parameter.label,field);continue
+                    self._parameter_row(spec,parameter,field);continue
 
                 if kind in ("source","directory") or key=="ffmpeg":
                     field=w.QWidget();row=w.QHBoxLayout(field);row.setContentsMargins(0,0,0,0);row.addWidget(edit,1)
                     def choose(f=edit,k=kind,key_name=key):
-                        path=w.QFileDialog.getExistingDirectory(self,"Choose directory",f.text()) if k=="directory" else w.QFileDialog.getOpenFileName(self,"Choose FFmpeg" if key_name=="ffmpeg" else "Choose scene",f.text(),"FFmpeg (ffmpeg.exe ffmpeg)" if key_name=="ffmpeg" else ("Maya scene (*.ma *.mb)" if isinstance(spec,ModuleSpec) and spec.executor=="context.reference" else "Scene (*.ma *.mb *.blend)"))[0]
+                        path=w.QFileDialog.getExistingDirectory(self,"选择输出目录",f.text()) if k=="directory" else w.QFileDialog.getOpenFileName(self,"选择 FFmpeg" if key_name=="ffmpeg" else "选择场景文件",f.text(),"FFmpeg (ffmpeg.exe ffmpeg)" if key_name=="ffmpeg" else ("Maya 场景 (*.ma *.mb)" if isinstance(spec,ModuleSpec) and spec.executor=="context.reference" else "场景文件 (*.ma *.mb *.blend)"))[0]
                         if path:f.setText(path)
                     row.addWidget(button("…",choose))
                 else:field=edit
-            self.form.addRow(parameter.label,field)
+            self._parameter_row(spec,parameter,field)
+    def _parameter_row(self,spec,parameter,field):
+        title=label(parameter_title(spec,parameter),"fieldLabel")
+        help_text=parameter_help(spec,parameter)
+        title.setToolTip(help_text);field.setToolTip(help_text)
+        if parameter.kind in ("frames","options","strings"):
+            self.form.addRow(title);self.form.addRow(field)
+        else:self.form.addRow(title,field)
     def pick_reference(self):
         try:
             from .reference_pick import pick_current
@@ -656,6 +664,15 @@ class GraphWindow(w.QWidget):
             params["targets"]=list(dict.fromkeys((params["targets"] if append else [])+picked))
             self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2));self.apply()
         except (ValueError,RuntimeError,ImportError,TypeError) as exc:self.error(exc)
+    def edit_option(self,param,key,value,present):
+        try:
+            from workflow_studio.runtime.model import _pairs
+            params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
+            if not isinstance(params,dict) or not isinstance(params.get(param),dict):raise ValueError("高级参数必须为 JSON 对象")
+            if present:params[param][key]=value
+            else:params[param].pop(key,None)
+            self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2))
+        except (ValueError,TypeError) as exc:self.error("请先修正高级 JSON："+str(exc))
     def edit_field(self,key,value):
         try:
             from workflow_studio.runtime.model import _pairs
@@ -663,9 +680,12 @@ class GraphWindow(w.QWidget):
             if not isinstance(params,dict):raise ValueError("JSON must be an object")
             params[key]=value
             self.props.setPlainText(json.dumps(params,ensure_ascii=False,indent=2))
-        except (ValueError,TypeError) as exc:self.error("Fix advanced JSON before editing form: "+str(exc))
+        except (ValueError,TypeError) as exc:self.error("请先修正高级 JSON，再编辑表单："+str(exc))
     def _dirty(self):
-        if self.current:self.pending=True;self._refresh_history();self.queue_save()
+        if self.current:
+            if not self.pending:self.status.setText("节点参数已修改，请点击「应用」确认。")
+            self.pending=True;self.apply_button.setEnabled(True);self.discard_button.setEnabled(True)
+            self._refresh_history();self.queue_save()
     def apply(self):
         if not self.current:return
         try:
@@ -673,13 +693,16 @@ class GraphWindow(w.QWidget):
             params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
             row=self.nodes[self.current]
             instance=self.registry().normalize(ModuleInstance(row["id"],row["ref"],params))
+            for parameter in self.registry().get(row["ref"]).parameters:
+                if parameter.kind=="frames":validate_frame_value(instance.params[parameter.key])
             before=self._edit_snapshot();row["params"]=instance.params;self.pending=False;self._remember_edit(before)
-            self.status.setText("Parameters applied");self.selection();self.queue_save()
+            self.scene.items_by_id[self.current].set_parameter_summary(instance.params)
+            self.status.setText("节点参数已应用");self.selection();self.queue_save()
         except (ValueError,TypeError) as exc:self.error(exc)
     def discard_pending(self):
         self.pending=False;self.selection();self._refresh_history();self.queue_save()
     def load(self,path):
-        if self.pending:raise ValueError("Apply pending node parameters first")
+        if self.pending:raise ValueError("请先应用或放弃当前节点参数")
         value=load_document(path);self.load_value(value)
         self.path=Path(path) if isinstance(value,GraphWorkflow) else None
     def load_value(self,value):
@@ -796,7 +819,7 @@ class GraphWindow(w.QWidget):
 
     def open_dialog(self,directory=None):
         if self.process.busy:return
-        if self.pending:self.error("Apply or discard pending parameters first");return
+        if self.pending:self.error("请先应用或放弃当前节点参数");return
         if self.nodes and self.document().document()!=self.last_document:
             if confirm(self,"当前草稿未保存","打开其他文件将替换当前草稿；如需保留，请先保存。继续？") is False:return
         path,_=w.QFileDialog.getOpenFileName(self,"导入工作流",str(directory or ""),"JSON (*.json)")
@@ -830,6 +853,8 @@ class GraphWindow(w.QWidget):
         else:self.view.set_zoom(1.0);self.view.centerOn(350,200)
     def _live_mode_changed(self,on):
         self.run_button.setText("运行当前场景" if on else "运行")
+        for field in getattr(self,"_frame_editors",[]):field.set_live_mode(on)
+        for field in getattr(self,"_host_option_editors",[]):field.set_live_mode(on)
         self.status.setText("当前场景模式：忽略源文件路径；空选择/单帧使用当前场景值" if on else "后台模式：读取已保存场景")
 
     def preview(self):

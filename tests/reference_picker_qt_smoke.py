@@ -37,9 +37,9 @@ with tempfile.TemporaryDirectory() as td:
             if item and isinstance(item.widget(),w.QLabel) and item.widget().text()=="替换为渲染 Rig":
                 field=win.form.itemAt(row,w.QFormLayout.FieldRole).widget()
                 chooser=field.findChildren(w.QPushButton)[0]
-                with patch.object(w.QFileDialog,"getOpenFileName",return_value=(str(render),"Maya scene (*.ma *.mb)")) as dialog:
+                with patch.object(w.QFileDialog,"getOpenFileName",return_value=(str(render),"Maya 场景 (*.ma *.mb)")) as dialog:
                     chooser.click()
-                    assert "Maya scene" in dialog.call_args.args[-1]
+                    assert "Maya 场景" in dialog.call_args.args[-1] and "*.ma *.mb" in dialog.call_args.args[-1]
                 break
         else:raise AssertionError("render Rig picker missing")
         if not ordered:win.apply()

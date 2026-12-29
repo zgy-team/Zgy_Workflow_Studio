@@ -4,7 +4,7 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.18--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.19--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -13,9 +13,9 @@
 
 ![工作流编排](docs/graph-preview.png)
 
-[模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
+[节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.18-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.19-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -92,6 +92,7 @@
 
 ## 最近更新
 
+- **0.1.19-dev**：时间节点场景/自定义模式、起止帧和帧数、节点摘要；属性中文化及按宿主声明呈现高级参数。
 - **0.1.18-dev**：画布撤销/重做、子图复制、全选与聚焦，增删节点和连线使用增量更新。
 - **0.1.17-dev**：同步工作流搜索验收数量，保持新增命令可见。
 - **0.1.16-dev**：统一工作区图标、节点、资源及搜索；新增双 DCC 对象变换逐帧采样与两个示例。
