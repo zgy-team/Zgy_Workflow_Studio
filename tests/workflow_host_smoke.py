@@ -25,12 +25,12 @@ def main():
             inst=reg.instance("builtin."+kind+"@1.0.0")
             return reg.normalize(ModuleInstance(inst.id,inst.ref,params)).document()
         steps=[
-            step("scene.source",source=str(ma),host="maya"),step("context.output",directory=str(output),name="maya"),
-            step("context.selection",targets=["|RequiredBody"]),step("context.frames",frames=[1001,1003]),
-            step("export.abc"),step("export.csv",options={"csv_node":"AttributeFixture","csv_step":1}),
-            step("scene.source",source=str(bl),host="blender"),step("context.output",directory=str(output),name="blender"),
-            step("context.selection",targets=["RequiredBody"]),step("context.frames",frames=[101,103]),
-            step("export.abc"),step("export.fbx",zip=True)]
+            step("maya.scene.source",source=str(ma),host="maya"),step("context.output",directory=str(output),name="maya"),
+            step("maya.context.selection",targets=["|RequiredBody"]),step("maya.context.frames",frames=[1001,1003]),
+            step("maya.export.abc"),step("maya.export.csv",options={"csv_node":"AttributeFixture","csv_step":1}),
+            step("blender.scene.source",source=str(bl),host="blender"),step("context.output",directory=str(output),name="blender"),
+            step("blender.context.selection",targets=["RequiredBody"]),step("blender.context.frames",frames=[101,103]),
+            step("blender.export.abc"),step("blender.export.fbx",zip=True)]
         wf=Workflow.parse(dict(schema=1,name="Isolated workflow",steps=steps,composites=[]))
         plan=compile_workflow(wf)
         proc=WorkflowProcess(directory=temp/"runs")

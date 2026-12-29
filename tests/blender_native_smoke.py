@@ -27,6 +27,27 @@ def main():
         try:
             prefs=bpy.context.preferences.addons["workflow_studio_blender"].preferences
             prefs.core_root=str(ROOT);prefs.zgws_workflow=str(path)
+            # Catalog worker uses only the test registry and isolated library.
+            from workflow_studio.registry import CatalogClient
+            import workflow_studio.storage as storage
+            from unittest.mock import patch
+            original_library=storage.ModuleLibrary
+            addon._CATALOG=CatalogClient(lambda path,limit:(ROOT/"registry"/path).read_bytes())
+            with patch.object(storage,"ModuleLibrary",side_effect=lambda:original_library(d/"module-cache")):
+                assert bpy.ops.zgws.catalog()=={"FINISHED"}
+                deadline=time.monotonic()+10
+                while addon._CATALOG_BUSY and time.monotonic()<deadline:addon._catalog_tick();time.sleep(.01)
+                assert not addon._CATALOG_BUSY and len(addon._CATALOG_ROWS)==2
+                assert all("Blender" in row for row in addon._CATALOG_ROWS)
+                bpy.context.window_manager.zgws_module_ref="zgy.blender.fbx-delivery@1.0.0"
+                assert bpy.ops.zgws.install_module()=={"FINISHED"}
+                deadline=time.monotonic()+10
+                while addon._CATALOG_BUSY and time.monotonic()<deadline:addon._catalog_tick();time.sleep(.01)
+                assert len(original_library(d/"module-cache").load())==1
+                bpy.context.window_manager.zgws_module_ref="zgy.maya.abc-delivery@1.0.0"
+                try:assert bpy.ops.zgws.install_module()=={"CANCELLED"}
+                except RuntimeError as exc:assert "Blender/Common" in str(exc)
+            print("BLENDER CATALOG DCC FILTER / PINNED INSTALL OK",flush=True)
             assert bpy.ops.zgws.preflight()=={"FINISHED"}
             wrong=wf.document();wrong["steps"][0]["params"]["host"]="maya"
             wrongpath=d/"wrong.json";save_workflow(wrongpath,wrong)

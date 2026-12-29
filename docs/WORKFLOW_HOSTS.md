@@ -50,8 +50,7 @@ Cancellation stops the current child and later tasks; completed verified
 outputs are left intact. Unregister shuts down active work and unregisters
 its timer. Existing user scenes remain loaded and untouched.
 
-The native Blender panel currently runs saved workflows; authoring, module
-library editing and module center belong to standalone Studio. It is not a
+The native Blender panel runs saved workflows and explicitly checks/installs Blender and Common catalog versions. Authoring and upgrading individual saved workflow instances belong to standalone Studio. It is not a
 native Blender graph editor. Tested with real Blender 5.0 and 5.2 background
 processes through the Blender add-on enable/disable operators, plus standalone
 direct register/unregister, preflight, native run, two actual background
@@ -69,4 +68,4 @@ script is executed. The Blender add-on runs pure model/compiler + trusted
 native executor. Run ledgers and background logs stay under the local
 Studio configuration `config/workflow_studio/native_runs/`. The native
 runner records its own ledger and does not modify the original Maya exporter
-configuration. No network/startup check is triggered by the host entry.
+configuration. No network/startup check is triggered by the host entry. The native catalog controls use a background thread and accept only Blender/Common entries.

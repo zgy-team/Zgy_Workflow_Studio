@@ -1,4 +1,4 @@
-"""Local module-flow editor (candidate, no internet module center)."""
+"""Local module-flow editor with explicit versioned module center."""
 from pathlib import Path
 import copy
 import json
@@ -92,6 +92,8 @@ class StudioWindow(w.QWidget):
         if host_filter:self.dcc_filter.setCurrentIndex(self.dcc_filter.findData(host_filter));self.dcc_filter.setEnabled(False)
         left.content.addWidget(self.dcc_filter)
         self.dcc_filter.currentIndexChanged.connect(lambda *_:self.refresh_shelf())
+        self.center_button=button("模块中心");left.content.addWidget(self.center_button)
+        self.center_button.clicked.connect(self.open_module_center)
         self.shelf=ModuleShelf();left.content.addWidget(self.shelf,1)
         self.add_button=button("添加到流程");left.content.addWidget(self.add_button)
         self.add_button.clicked.connect(self.add_selected)
@@ -316,6 +318,17 @@ class StudioWindow(w.QWidget):
         steps=self.ordered();reg=self.registry()
         return Workflow.parse(dict(schema=1,name=self.name.text(),steps=[x.document() for x in steps],
                                    composites=reg.manifests_for(steps)))
+
+    def open_module_center(self):
+        if self.process.busy:return
+        try:
+            from .module_center import ModuleCenter
+            dialog=ModuleCenter(self)
+            (getattr(dialog,"exec",None) or dialog.exec_)()
+            self.modules=self.library.load()
+            if dialog.upgraded is not None:self._load_document(dialog.upgraded);self._queue_save()
+            self.refresh_shelf()
+        except (ValueError,OSError,RuntimeError,TypeError) as exc:self.error(str(exc))
 
     def compose_dialog(self):
         if self.process.busy:return

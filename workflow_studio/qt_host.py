@@ -9,12 +9,7 @@ class MayaStudioWindow(StudioWindow):
         wf=super().document(allow_invalid=allow_invalid)
         return wf if allow_invalid else require_host(wf,"maya")
 
-    def refresh_shelf(self):
-        super().refresh_shelf()
-        reg=self.registry()
-        for i in range(self.shelf.count()):
-            item=self.shelf.item(i);spec=reg.get(item.data(c.Qt.UserRole))
-            if isinstance(spec,ModuleSpec) and "maya" not in spec.hosts:item.setHidden(True)
+
 
 _WINDOW=None
 
@@ -24,7 +19,7 @@ def show_studio(parent=None,config_directory=None,host=None):
     if not isinstance(w.QApplication.instance(),w.QApplication):
         raise RuntimeError("A running QApplication is required")
     if _WINDOW is None:
-        window=(MayaStudioWindow if host=="maya" else StudioWindow)(config_directory,parent)
+        window=(MayaStudioWindow if host=="maya" else StudioWindow)(config_directory,parent,host_filter=host)
         window.setWindowFlag(c.Qt.Window,True)
         window.setAttribute(c.Qt.WA_DeleteOnClose,True)
         def released(*_):

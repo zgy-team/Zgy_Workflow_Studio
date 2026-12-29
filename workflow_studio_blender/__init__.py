@@ -1,5 +1,5 @@
 """Native Blender sidebar companion; no PySide in Blender."""
-bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(1,0,0),
+bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(1,11,0),
          "blender":(4,0,0),"location":"View3D > Sidebar > Zgy Workflow",
          "description":"Preflight and run trusted local workflows in isolated host processes","category":"Pipeline"}
 
@@ -7,6 +7,8 @@ import os
 import sys
 from pathlib import Path
 import importlib
+import threading
+import queue
 import bpy
 from bpy.props import StringProperty
 _RUN=None
@@ -14,6 +16,11 @@ _ROOT=None
 _PREVIEW=""
 _STATUS="Ready"
 _PACKAGE=__name__
+_CATALOG=None
+_CATALOG_BUSY=False
+_CATALOG_ROWS=[]
+_CATALOG_STATUS="Module catalog not checked"
+_CATALOG_RESULTS=queue.Queue()
 
 
 def _core(root):
@@ -113,6 +120,55 @@ class ZGWS_OT_cancel(bpy.types.Operator):
         return {"CANCELLED"}
 
 
+def _catalog_tick():
+    global _CATALOG_BUSY,_CATALOG_STATUS,_CATALOG_ROWS
+    try:
+        rows,message=_CATALOG_RESULTS.get_nowait()
+    except queue.Empty:return .2 if _CATALOG_BUSY else None
+    _CATALOG_BUSY=False;_CATALOG_STATUS=message
+    if rows is not None:_CATALOG_ROWS=rows
+    _redraw()
+    return None
+
+def _catalog_start(context,install=False):
+    global _CATALOG,_CATALOG_BUSY,_CATALOG_STATUS
+    if _CATALOG_BUSY or (_RUN and _RUN.busy):return False
+    settings=_settings(context)
+    native=_core(settings.core_root if hasattr(settings,"core_root") else context.window_manager.zgws_root)
+    from workflow_studio.registry import CatalogClient
+    from workflow_studio.storage import ModuleLibrary
+    if _CATALOG is None:_CATALOG=CatalogClient()
+    client=_CATALOG;ref=context.window_manager.zgws_module_ref
+    if install and (not client.entries or ref not in client.entries or client.entries[ref].dcc not in ("blender","common")):
+        raise ValueError("Check catalog and enter an exact Blender/Common module version")
+    results=_CATALOG_RESULTS
+    def work():
+        try:
+            library=ModuleLibrary()
+            if install:client.install(ref,library)
+            else:client.refresh()
+            installed={m["module_id"]+"@"+m["version"] for m in library.load()}
+            entries=[e for e in client.entries.values() if e.dcc in ("blender","common")]
+            rows=[("[%s] "%e.dcc.capitalize())+e.ref+(" (installed)" if e.ref in installed else "") for e in entries]
+            results.put((rows,"Installed "+ref if install else "Catalog checked; select exact version"))
+        except Exception as exc:results.put((None,str(exc)))
+    _CATALOG_BUSY=True;_CATALOG_STATUS="Working..."
+    threading.Thread(target=work,daemon=True).start()
+    if not bpy.app.timers.is_registered(_catalog_tick):bpy.app.timers.register(_catalog_tick,first_interval=.0)
+    return True
+
+class ZGWS_OT_catalog(bpy.types.Operator):
+    bl_idname="zgws.catalog";bl_label="Check Blender module updates"
+    def execute(self,context):
+        try:return {"FINISHED"} if _catalog_start(context) else {"CANCELLED"}
+        except (ValueError,OSError,RuntimeError,ImportError) as exc:self.report({"ERROR"},str(exc));return {"CANCELLED"}
+
+class ZGWS_OT_install_module(bpy.types.Operator):
+    bl_idname="zgws.install_module";bl_label="Install exact module version"
+    def execute(self,context):
+        try:return {"FINISHED"} if _catalog_start(context,True) else {"CANCELLED"}
+        except (ValueError,OSError,RuntimeError,ImportError) as exc:self.report({"ERROR"},str(exc));return {"CANCELLED"}
+
 class ZGWS_PT_panel(bpy.types.Panel):
     bl_idname="ZGWS_PT_panel";bl_label="Zgy Workflow Studio";bl_space_type="VIEW_3D";bl_region_type="UI";bl_category="Zgy Workflow"
     def draw(self,context):
@@ -131,20 +187,29 @@ class ZGWS_PT_panel(bpy.types.Panel):
             layout.label(text=f"{done}/{len(_RUN.ledger['nodes'])} steps")
             layout.label(text="Ledger: "+str(_RUN.run_path)[:100])
             op=layout.operator("wm.path_open",text="Open run folder");op.filepath=str(_RUN.run_path.parent)
+        box=layout.box();box.label(text="Module Center - Blender / Common")
+        controls=box.column();controls.enabled=not _CATALOG_BUSY and not (_RUN and _RUN.busy)
+        controls.operator("zgws.catalog")
+        for row in _CATALOG_ROWS:box.label(text=row)
+        controls.prop(wm,"zgws_module_ref");controls.operator("zgws.install_module")
+        box.label(text=_CATALOG_STATUS[:140])
         layout.label(text="Compose/edit workflows in standalone Studio")
 
 
-_CLASSES=(ZGWS_Preferences,ZGWS_OT_preflight,ZGWS_OT_run,ZGWS_OT_cancel,ZGWS_PT_panel)
+_CLASSES=(ZGWS_Preferences,ZGWS_OT_preflight,ZGWS_OT_run,ZGWS_OT_cancel,ZGWS_OT_catalog,ZGWS_OT_install_module,ZGWS_PT_panel)
 def register():
     for typ in _CLASSES:bpy.utils.register_class(typ)
     bpy.types.WindowManager.zgws_root=StringProperty(name="Studio root",subtype="DIR_PATH",default=str(Path(__file__).resolve().parent.parent),options={"SKIP_SAVE"})
+    bpy.types.WindowManager.zgws_module_ref=StringProperty(name="Exact module ref",options={"SKIP_SAVE"})
     bpy.types.WindowManager.zgws_workflow=StringProperty(name="Workflow JSON",subtype="FILE_PATH",options={"SKIP_SAVE"})
 
 
 def unregister():
-    global _RUN
+    global _RUN,_CATALOG,_CATALOG_BUSY,_CATALOG_RESULTS,_CATALOG_ROWS,_CATALOG_STATUS
     if _RUN and _RUN.busy:_RUN.shutdown()
     if bpy.app.timers.is_registered(_tick):bpy.app.timers.unregister(_tick)
+    if bpy.app.timers.is_registered(_catalog_tick):bpy.app.timers.unregister(_catalog_tick)
+    _CATALOG=None;_CATALOG_BUSY=False;_CATALOG_ROWS=[];_CATALOG_STATUS="Module catalog not checked";_CATALOG_RESULTS=queue.Queue()
     _RUN=None
-    for key in ("zgws_root","zgws_workflow"):delattr(bpy.types.WindowManager,key)
+    for key in ("zgws_root","zgws_workflow","zgws_module_ref"):delattr(bpy.types.WindowManager,key)
     for typ in reversed(_CLASSES):bpy.utils.unregister_class(typ)

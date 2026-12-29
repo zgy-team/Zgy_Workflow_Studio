@@ -88,7 +88,7 @@ def parse_index(raw):
         ref=item["ref"];_ref(ref)
         if ref in result:raise ValidationError("Duplicate module version")
         if not isinstance(item["sha256"],str) or not HASH.fullmatch(item["sha256"]):raise ValidationError("Invalid module digest")
-        if item["dcc"] not in DCCS:raise ValidationError("Invalid DCC declaration")
+        if not isinstance(item["dcc"],str) or item["dcc"] not in DCCS:raise ValidationError("Invalid DCC declaration")
         metadata_text(item["name"],100);metadata_text(item["description"],1000,True);metadata_text(item["author"],100)
         result[ref]=Entry(**item)
     return result
@@ -218,7 +218,10 @@ class CatalogClient:
                 if spec.ref!=target or spec.sha256!=entry.sha256:
                     raise ValidationError("Downloaded module reference or digest mismatch")
                 fetched[target]=raw
-            for dep in spec.raw["dependencies"]:
+            deps=spec.raw["dependencies"]
+            if not isinstance(deps,list) or any(not isinstance(d,dict) or set(d)!={"ref","sha256"} or not isinstance(d["ref"],str) or not isinstance(d["sha256"],str) or not HASH.fullmatch(d["sha256"]) for d in deps):
+                raise ValidationError("Invalid dependency lock")
+            for dep in deps:
                 dref=dep["ref"]
                 if dref.startswith("builtin."):
                     if existing.get(dref).sha256!=dep["sha256"]:

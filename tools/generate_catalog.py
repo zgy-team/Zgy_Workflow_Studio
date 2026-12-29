@@ -1,6 +1,8 @@
 """Build reviewed sample templates for the official catalog (no user data)."""
 from pathlib import Path
 import json
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from workflow_studio.model import Registry, ModuleInstance, compose, Composite
 from workflow_studio.catalog import digest
 from workflow_studio.registry import Entry, parse_index, validate_public_template, relative_manifest
@@ -46,7 +48,7 @@ def main():
         if f.exists() and f.read_bytes()!=data:
             raise RuntimeError("Module versions are immutable; create a new version: "+entry.ref)
         if not f.exists():f.write_bytes(data)
-    (root/"index.json").write_text(json.dumps(index,ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8",newline="\n")
+    (root/"index.json").write_bytes((json.dumps(index,ensure_ascii=False,sort_keys=True,indent=2)+"\n").encode("utf-8"))
     print("Official public templates:",len(entries))
 
 

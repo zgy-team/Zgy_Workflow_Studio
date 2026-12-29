@@ -1,4 +1,10 @@
-# 更新日志
+## 1.11.0
+- Zgy Workflow Studio foundation: typed sequential steps, versioned composite modules, persistent workspace, process receipts and cancellation.
+- Distinct Maya/Blender module identities, Common classification and native host guards.
+- Official data-only catalog, exact dependency hashes, atomic install and explicit single-instance version upgrade.
+- Maya embedded Qt entry and Blender native saved-workflow sidebar; separate addon ZIP.
+- Original ABC/Hair interface and built-in UI Kit 1.5.4 retained.
+\n# 更新日志
 
 ## 1.10.0
 - 正式产品名 Zgy Export Workbench，建立独立公开项目。

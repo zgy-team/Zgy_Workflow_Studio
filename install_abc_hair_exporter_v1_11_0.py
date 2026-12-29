@@ -6,7 +6,7 @@ from pathlib import Path
 import runpy
 import sys
 
-VERSION = "V1.10.0"
+VERSION = "V1.11.0"
 PREF_FILE = "abc_hair_exporter_preferences.json"
 KEEP, RESET, CANCEL = "保留我的设置", "重置本工具设置", "取消"
 FILES = ("launch.py", "run_export_job.py") + tuple("export_workbench/" + part for part in ("__init__.py", "model.py", "runner.py", "receipt.py", "adapters/__init__.py", "adapters/maya.py", "adapters/blender.py")) + tuple("abc_hair_exporter/" + part for part in (
