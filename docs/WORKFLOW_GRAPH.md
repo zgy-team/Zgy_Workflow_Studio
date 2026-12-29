@@ -1,7 +1,7 @@
 # Typed workflow graph (v1.12.0)
 
 The free-node canvas is an additive editor, not a replacement for the original
-workflow or the original Maya exporter. Start `python launch_workflow_graph.py`
+workflow or the original Maya exporter. Start `python launch_workflow_studio.py`
 or choose **节点画布** from the existing Studio. The latter creates a migrated
 copy of the current ordered workflow when no saved graph draft exists. When a
 graph draft already exists it restores that draft instead. Explicit **打开 /

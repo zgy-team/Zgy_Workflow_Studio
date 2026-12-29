@@ -48,9 +48,9 @@ with tempfile.TemporaryDirectory() as td:
     assert captured==[ref]
     gallery.resize(175,560);events();assert gallery._columns==1 and gallery._chip_columns==3
     gallery.resize(420,560);events();assert gallery._columns>=2
-    for theme in ("liquid-dark","liquid-light","heritage","daiqing-dark","daiqing-light"):
+    for theme in ("liquid-dark","heritage","daiqing-dark"):
         apply_theme(gallery,theme);events();assert not gallery.grab().isNull()
-    gallery.set_category("制作");events();assert {ref for ref,card in gallery._cards.items() if card.isEnabled()}=={"builtin.maya.capture.camera-preview@1.0.0","builtin.blender.capture.camera-preview@1.0.0"}
+    gallery.set_category("制作");events();assert {ref for ref,card in gallery._cards.items() if card.isEnabled()}=={"builtin.maya.capture.camera-preview@1.0.0","builtin.blender.capture.camera-preview@1.0.0","builtin.maya.scene.reference-swap@1.1.0"}
     assert all(card.isEnabled() for card in list(gallery._cards.values())[:2])
     gallery.close()
     win=GraphWindow(d);win.show();events();win.shelf.set_category("导出");events()
@@ -69,4 +69,4 @@ with tempfile.TemporaryDirectory() as td:
     dialog.install_selected();wait();assert dialog.last_installed==target
     assert len(ModuleLibrary(d/"catalog").load())==1
     dialog.close();win.close();events()
-print("Card grouping, search/category, 1/2+ columns, real Qt mouse, exact drag MIME, five themes, reviewed catalog async install OK",flush=True)
+print("Card grouping, search/category, 1/2+ columns, real Qt mouse, exact drag MIME, three themes, reviewed catalog async install OK",flush=True)

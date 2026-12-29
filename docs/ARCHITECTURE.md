@@ -7,8 +7,7 @@ Zgy Workflow Studio 是通用 DCC 制作流程工作台。旧 ABC/Hair Ctrl
 
 ```text
 Zgy_Workflow_Studio/
-├── launch_workflow_studio.py       # 独立顺序工作台
-├── launch_workflow_graph.py        # 独立节点画布
+├── launch_workflow_studio.py       # 单一独立工作台：节点/顺序模式
 ├── maya_workflow_studio.py         # Maya 原生入口
 ├── install_workflow_studio.py      # Maya 工具架安装入口
 ├── run_workflow_task.py            # 标准 DCC 后台任务入口
@@ -50,6 +49,10 @@ Zgy_Workflow_Studio/
     ├── runs/                       # 执行记录
     └── ui_kit_cache/               # UI Kit 独立更新
 ```
+
+## 单窗口编辑
+
+节点画布是默认入口；顺序流程作为同一窗口内的另一编排模式，共享主题与宿主边界。两个草稿分别保存，初次进入节点模式可从顺序草稿创建副本；来回切换不会覆盖已保存的另一草稿。日志和高级 JSON 按需展开。
 
 ## 分层边界
 

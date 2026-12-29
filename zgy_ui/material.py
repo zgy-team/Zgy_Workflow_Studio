@@ -126,87 +126,26 @@ class MaterialBackdrop(w.QWidget):
         return False
 
     def ensure(self):
-        # Lower resolution than the device surface, with a little supersampling
-        # at small sizes; memory remains bounded on ultrawide screens.
+        from .theme import theme
         width=max(1,self.root.width());height=max(1,self.root.height())
         key=(width,height,self.identifier)
         if self._key==key and self.background is not None:return
-        ratio=min(1.,(960. if self.identifier.startswith("liquid-") else 640.)/max(width,height))
-        iw=max(16,int(width*ratio));ih=max(16,int(height*ratio))
-        e=environment(self.identifier)
+        # No decorative field or ribbon. Only an explicitly supplied,
+        # app-owned liquid texture can introduce actual refracted content.
+        explicit=self.identifier=="liquid-dark" and self._content_image is not None
+        ratio=min(1.,960./max(width,height))
+        iw,ih=(max(16,int(width*ratio)),max(16,int(height*ratio))) if explicit else (16,16)
         im=g.QImage(iw,ih,g.QImage.Format_ARGB32_Premultiplied)
-        im.fill(g.QColor(e["base"]))
-        p=g.QPainter(im);p.setRenderHint(g.QPainter.Antialiasing,True)
-        grad=g.QLinearGradient(0,0,iw*.8,ih)
-        grad.setColorAt(0,g.QColor(e["base"]))
-        grad.setColorAt(1,g.QColor(e["edge"]))
-        p.fillRect(im.rect(),grad)
-        # A few spatially separated diffuse light pools, rather than one flat
-        # diagonal gradient. Frosted panes retain the light field underneath.
-        span=max(iw,ih)
-        for x,y,r,color,alpha in e["lights"]:
-            radial=g.QRadialGradient(c.QPointF(iw*x,ih*y),span*r)
-            radial.setColorAt(0,_alpha(color,alpha))
-            radial.setColorAt(.45,_alpha(color,alpha*.42))
-            radial.setColorAt(1,_alpha(color,0))
-            p.fillRect(im.rect(),radial)
-        # Broad, translucent color fields form an actual visual backdrop for
-        # refraction. Their edges are deliberately soft when seen through the
-        # panels, but not an animated ornament or wireframe.
-        liquid=self.identifier.startswith("liquid-")
-        if liquid:
-            # A softly defocused, app-owned reflection field. The ribbon is
-            # never a hard-edged graphic underneath important form content.
-            rw=max(12,iw//18);rh=max(12,ih//18)
-            ribbon_image=g.QImage(rw,rh,g.QImage.Format_ARGB32_Premultiplied)
-            ribbon_image.fill(c.Qt.transparent)
-            ribbon_painter=g.QPainter(ribbon_image)
-            ribbon_painter.setRenderHint(g.QPainter.Antialiasing,True)
+        im.fill(g.QColor(theme(self.identifier)["canvas"]))
+        if explicit:
+            p=g.QPainter(im);p.setRenderHint(g.QPainter.SmoothPixmapTransform,True)
+            p.drawImage(c.QRectF(0,0,iw,ih),self._content_image);p.end()
+            blur=im.scaled(max(6,iw//16),max(6,ih//16),c.Qt.IgnoreAspectRatio,c.Qt.SmoothTransformation)
+            blur=blur.scaled(iw,ih,c.Qt.IgnoreAspectRatio,c.Qt.SmoothTransformation)
         else:
-            rw,rh=iw,ih;ribbon_painter=p
-        ribbon_painter.save();ribbon_painter.scale(rw,rh)
-        sheet=g.QPainterPath(c.QPointF(.66,-.16))
-        sheet.cubicTo(.42,.08,.46,.29,.73,.48)
-        sheet.cubicTo(1.0,.66,1.04,.86,.75,1.16)
-        sheet.lineTo(1.24,1.16)
-        sheet.cubicTo(1.28,.66,.95,.43,.83,.20)
-        sheet.cubicTo(.76,.05,.93,-.08,1.05,-.16)
-        sheet.closeSubpath()
-        ribbon=g.QLinearGradient(.55,.02,1.02,.99)
-        colors=("#D9F8FE","#6F9FC0") if self.identifier in ("daiqing-light","liquid-light") else (
-            ("#89C2D2","#2A627D") if self.identifier in ("daiqing-dark","liquid-dark") else ("#A48E65","#435F6D"))
-        strength=.26 if liquid else .25 if self.identifier=="daiqing-light" else .16
-        ribbon.setColorAt(0,_alpha(colors[0],strength))
-        ribbon.setColorAt(.49,_alpha(colors[1],strength*.85))
-        ribbon.setColorAt(1,_alpha(colors[0],strength*.13))
-        ribbon_painter.setPen(c.Qt.NoPen);ribbon_painter.setBrush(ribbon);ribbon_painter.drawPath(sheet)
-        if liquid:
-            # Shape the background like a subdued satin ribbon, not a flat band.
-            # The quiet directional gradient gives optical surfaces something
-            # to bend without adding bright decorative lines behind content.
-            ribbon_painter.save();ribbon_painter.setClipPath(sheet)
-            satin=g.QLinearGradient(.43,.02,1.11,.36)
-            for stop,alpha in ((0.,0.),(.18,0.),(.40,.09),(.64,.035),(1.,0.)):
-                satin.setColorAt(stop,_alpha(colors[0],alpha))
-            ribbon_painter.fillRect(c.QRectF(0,0,1,1),satin)
-            ribbon_painter.restore()
-        ribbon_painter.restore()
-        if liquid:
-            ribbon_painter.end()
-            p.setRenderHint(g.QPainter.SmoothPixmapTransform,True)
-            p.drawImage(c.QRectF(0,0,iw,ih),ribbon_image)
-        if self._content_image is not None:
-            p.setRenderHint(g.QPainter.SmoothPixmapTransform,True)
-            p.drawImage(c.QRectF(0,0,iw,ih),self._content_image)
-        p.end()
-        self._optical_source=None
-        # Baked soft focus: low-frequency convolution approximation by
-        # downsample / smooth reconstruction of the static light field.
-        blur=im.scaled(max(6,iw//16),max(6,ih//16),c.Qt.IgnoreAspectRatio,c.Qt.SmoothTransformation)
-        blur=blur.scaled(iw,ih,c.Qt.IgnoreAspectRatio,c.Qt.SmoothTransformation)
-        self.background=g.QPixmap.fromImage(im)
-        self.blurred=g.QPixmap.fromImage(blur)
-        if self._grain is None:self._grain=_grain_pixmap()
+            blur=im
+        self.background=g.QPixmap.fromImage(im);self.blurred=g.QPixmap.fromImage(blur)
+        self._grain=None;self._optical_source=None
         self._key=key;self.build_count+=1
 
     def paintEvent(self,event):
@@ -311,6 +250,16 @@ class GlassSurface(w.QFrame):
         if r.width()<2 or r.height()<2:
             p.end();return g.QPixmap.fromImage(im)
         radius=min(self.radius,r.width()/2,r.height()/2)
+        if backdrop and backdrop._content_image is None:
+            # Workspace cards are deliberately calm on a solid canvas. Keep
+            # the glass meniscus at the contour, not a broad desktop reflection.
+            p.setBrush(g.QColor(t["panel"]))
+            edge=g.QLinearGradient(r.topLeft(),r.bottomLeft())
+            edge.setColorAt(0,g.QColor(140,180,200,92))
+            edge.setColorAt(.22,g.QColor(140,180,200,46))
+            edge.setColorAt(1,g.QColor(140,180,200,18))
+            p.setPen(g.QPen(g.QBrush(edge),.85));p.drawRoundedRect(r,radius,radius)
+            p.end();return g.QPixmap.fromImage(im)
         p.setPen(c.Qt.NoPen)
         p.setBrush(g.QColor(*e["shadow"]))
         p.drawRoundedRect(r.translated(0,1.4),radius,radius)
@@ -373,6 +322,14 @@ class GlassSurface(w.QFrame):
         from .theme import theme_for
         backdrop=backdrop_for(self)
         t=theme_for(self)
+        if not backdrop or backdrop.identifier!="liquid-dark":
+            # Flat themes render solid surfaces directly; no lens or texture cache.
+            self._material_key=None;self._material_pixmap=None;self._scroll_preview=False
+            p=g.QPainter(self);p.setRenderHint(g.QPainter.Antialiasing,True)
+            p.setPen(g.QPen(g.QColor(t["border"]),.7));p.setBrush(g.QColor(t["surface"]))
+            r=c.QRectF(self.rect()).adjusted(.5,.5,-.5,-.5)
+            radius=min(self.radius,8.,r.width()/2,r.height()/2)
+            p.drawRoundedRect(r,max(0.,radius),max(0.,radius));p.end();return
         e=environment(backdrop.identifier if backdrop else "daiqing-dark")
         if backdrop:
             backdrop.ensure()

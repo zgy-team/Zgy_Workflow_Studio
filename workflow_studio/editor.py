@@ -79,15 +79,28 @@ class StudioWindow(w.QWidget):
         self.profile=None;self.current=None;self._building=False
         self.setWindowTitle("Zgy Workflow Studio"+(" · "+host_filter.capitalize() if host_filter else ""))
         self.resize(1180,760);self.setMinimumSize(700,440)
-        outer=w.QVBoxLayout(self);outer.setContentsMargins(12,12,12,12)
-        top=w.QHBoxLayout();outer.addLayout(top)
-        top.addWidget(label("Zgy Workflow Studio","title"),1)
+        shell=w.QVBoxLayout(self);shell.setContentsMargins(9,8,9,8);shell.setSpacing(6)
+        header=w.QHBoxLayout();shell.addLayout(header);header.setSpacing(5)
+        header.addWidget(label("Zgy Workflow Studio","heading",False))
+        header.addStretch(1)
+        self.sequence_button=button("顺序流程");self.graph_button=button("节点画布")
+        self.mode_group=w.QButtonGroup(self);self.mode_group.setExclusive(True)
+        for b in (self.sequence_button,self.graph_button):
+            b.setCheckable(True);self.mode_group.addButton(b);header.addWidget(b)
+        self.sequence_button.setChecked(True)
+        self.sequence_button.setToolTip("按列表顺序执行；独立保存顺序草稿")
+        self.graph_button.setToolTip("在画布上连接模块；独立保存节点草稿")
+        self.sequence_button.clicked.connect(self.open_sequence);self.graph_button.clicked.connect(self.open_graph)
+        self.pages=w.QStackedWidget();self.pages.setFrameShape(w.QFrame.NoFrame);self.pages.setProperty("dqRole","pageStack")
+        shell.addWidget(self.pages,1)
+        self.sequence_page=w.QWidget();self.pages.addWidget(self.sequence_page)
+        outer=w.QVBoxLayout(self.sequence_page);outer.setContentsMargins(0,0,0,0);outer.setSpacing(5)
+        top=w.QHBoxLayout();outer.addLayout(top);top.setSpacing(5)
         self.name=w.QLineEdit("新建工作流");top.addWidget(self.name,1)
         self.open_button=button("打开");self.save_button=button("保存")
         for b in (self.open_button,self.save_button):top.addWidget(b)
         self.open_button.clicked.connect(self.open_dialog);self.save_button.clicked.connect(self.save_dialog)
-        self.graph_button=button("节点画布");top.addWidget(self.graph_button);self.graph_button.clicked.connect(self.open_graph)
-        self.batch_button=button("批量队列");top.addWidget(self.batch_button);self.batch_button.clicked.connect(self.open_batch)
+        self.batch_button=button("批量队列");header.addWidget(self.batch_button);self.batch_button.clicked.connect(lambda:self.pages.currentWidget().open_batch() if self.pages.currentWidget() is not self.sequence_page else self.open_batch())
         self.split=w.QSplitter(c.Qt.Horizontal);outer.addWidget(self.split,1)
         left=GlassCard("模块库");self.split.addWidget(left)
         self.dcc_filter=LiquidComboBox()
@@ -117,26 +130,32 @@ class StudioWindow(w.QWidget):
         right=GlassCard("模块属性");self.split.addWidget(right)
         self.properties=w.QScrollArea();self.properties.setWidgetResizable(True)
         self.property_body=w.QWidget();self.form=w.QFormLayout(self.property_body)
+        self.form.setFormAlignment(c.Qt.AlignTop|c.Qt.AlignLeft);self.form.setVerticalSpacing(6);self.form.setContentsMargins(3,3,3,3)
         self.form.setRowWrapPolicy(w.QFormLayout.WrapLongRows);self.properties.setWidget(self.property_body)
         right.content.addWidget(self.properties,1)
-        self.split.setSizes([240,430,430])
+        self.split.setSizes([215,650,270])
         self.split.setChildrenCollapsible(False)
         launch=GlassCard("宿主与执行");outer.addWidget(launch)
         exe=w.QHBoxLayout();launch.content.addLayout(exe)
         self.executables={}
         for host,cap in host_specs().items():
-            exe.addWidget(label(host.capitalize(),"muted"))
+            host_label=label(host.capitalize(),"muted");exe.addWidget(host_label)
             field=w.QLineEdit();field.setPlaceholderText("mayapy.exe" if host=="maya" else "blender.exe")
             self.executables[host]=field;exe.addWidget(field,1)
             pick=button("…");exe.addWidget(pick);pick.clicked.connect(lambda _,h=host:self.pick_executable(h))
+            if host_filter and host_filter!=host:
+                for hidden in (host_label,field,pick):hidden.hide()
         actions=w.QHBoxLayout();launch.content.addLayout(actions)
         self.preview_button=button("预检");self.run_button=button("执行流程","primary");self.cancel_button=button("取消")
         for b in (self.preview_button,self.run_button,self.cancel_button):actions.addWidget(b)
         self.cancel_button.setEnabled(False)
         self.preview_button.clicked.connect(self.preview);self.run_button.clicked.connect(self.run);self.cancel_button.clicked.connect(lambda:self.process.cancel())
-        self.status=label("未执行","muted");launch.content.addWidget(self.status)
+        self.status=label("未执行","muted");actions.addWidget(self.status,1)
+        self.log_toggle=button("日志");self.log_toggle.setCheckable(True);actions.addWidget(self.log_toggle)
         self.log=w.QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumBlockCount(800);self.log.setMaximumHeight(112)
-        launch.content.addWidget(self.log)
+        launch.content.addWidget(self.log);self.log.hide()
+        self.log_toggle.toggled.connect(self.log.setVisible)
+        for card in (left,mid,right,launch):card.content.setContentsMargins(10,8,10,8);card.content.setSpacing(5);card.radius=10
         self.process=WorkflowProcess(self,self.config/"runs")
         self.process.statusChanged.connect(self._status)
         self.process.logReceived.connect(self._log)
@@ -144,8 +163,9 @@ class StudioWindow(w.QWidget):
         self.process.busyChanged.connect(self._busy)
         self.theme_box=LiquidComboBox()
         from zgy_ui.theme import THEME_IDS, THEMES
-        for key in THEME_IDS:self.theme_box.addItem(THEMES[key]["label"],key)
-        top.addWidget(self.theme_box)
+        for key in ("daiqing-dark","heritage","liquid-dark"):
+            if key in THEME_IDS:self.theme_box.addItem(THEMES[key]["label"],key)
+        header.addWidget(self.theme_box)
         self.theme_box.currentIndexChanged.connect(self._theme_changed)
         self.save_timer=c.QTimer(self);self.save_timer.setSingleShot(True);self.save_timer.setInterval(600);self.save_timer.timeout.connect(self._save_workspace)
         self.name.textChanged.connect(self._queue_save)
@@ -156,8 +176,9 @@ class StudioWindow(w.QWidget):
         self.refresh_shelf()
         try:
             state=self.workspace.load()
-            self.theme_box.setCurrentIndex(max(0,self.theme_box.findData(state["theme"])))
-            apply_theme(self,state["theme"])
+            active={"daiqing-light":"daiqing-dark","liquid-light":"liquid-dark"}.get(state["theme"],state["theme"])
+            self.theme_box.setCurrentIndex(max(0,self.theme_box.findData(active)))
+            apply_theme(self,active)
             for host,path in state["executables"].items():self.executables[host].setText(path)
             self._load_document(Workflow.parse(state["workflow"]))
             self.raw_fields=copy.deepcopy(state["raw_fields"])
@@ -168,7 +189,10 @@ class StudioWindow(w.QWidget):
         finally:self._restoring=False
 
     def _theme_changed(self,*_):
-        apply_theme(self,self.theme_box.currentData());self._queue_save()
+        apply_theme(self,self.theme_box.currentData())
+        graph=getattr(self,"_graph_window",None)
+        if graph is not None:graph.refresh_theme()
+        self._queue_save()
 
     def _queue_save(self,*_):
         if not self._restoring:self.save_timer.start()
@@ -367,21 +391,32 @@ class StudioWindow(w.QWidget):
         return Workflow.parse(dict(schema=1,name=self.name.text(),steps=[x.document() for x in steps],
                                    composites=reg.manifests_for(steps)))
 
+    def open_sequence(self):
+        graph=getattr(self,"_graph_window",None)
+        if graph is not None and graph.process.busy:return
+        self.pages.setCurrentWidget(self.sequence_page);self.sequence_button.setChecked(True)
+
     def open_graph(self):
         if self.process.busy:return
         try:
             from .graph_editor import GraphWindow
             window=getattr(self,"_graph_window",None)
             if window is None:
-                window=GraphWindow(self.config,self,self.host_filter)
-                window.setWindowFlag(c.Qt.Window,True);window.setAttribute(c.Qt.WA_DeleteOnClose,True)
-                if not window.restored:window.load_value(self.document())
+                window=GraphWindow(self.config,self.pages,self.host_filter,embedded=True)
+                # Existing saved graph is authoritative; do not replace it when
+                # switching views. An invalid ordered draft remains in its page.
+                if not window.restored and self.flow.count():
+                    try:window.load_value(self.document())
+                    except (ValueError,OSError,RuntimeError) as exc:window.error("顺序草稿未迁移："+str(exc))
                 for host,field in window.executables.items():
                     if not window.restored or not field.text():field.setText(self.executables[host].text())
+                self.pages.addWidget(window);self._graph_window=window
+                window.process.busyChanged.connect(self._sync_modes)
                 window.destroyed.connect(lambda *_:setattr(self,"_graph_window",None))
-                self._graph_window=window
-            window.show();window.raise_()
-        except (ValueError,OSError,RuntimeError) as exc:self.error(str(exc))
+            self.pages.setCurrentWidget(window);self.graph_button.setChecked(True)
+            window.refresh_theme()
+        except (ValueError,OSError,RuntimeError) as exc:
+            self.open_sequence();self.error(str(exc))
 
     def open_module_center(self):
         if self.process.busy:return
@@ -481,19 +516,26 @@ class StudioWindow(w.QWidget):
         self.log.moveCursor(g.QTextCursor.End);self.log.insertPlainText(text);self.log.ensureCursorVisible()
     def _node_status(self,path,state,message):
         self._log("\n["+path+"] "+state+" · "+message+"\n")
+    def _sync_modes(self,*_):
+        graph=getattr(self,"_graph_window",None)
+        running=self.process.busy or (graph is not None and graph.process.busy)
+        self.sequence_button.setEnabled(not running);self.graph_button.setEnabled(not running)
     def _busy(self,busy):
+        self._sync_modes()
         self.split.setEnabled(not busy)
-        for widget in (self.open_button,self.save_button,self.graph_button,self.name,self.preview_button,self.run_button,self.theme_box,*self.executables.values()):widget.setEnabled(not busy)
+        for widget in (self.open_button,self.save_button,self.name,self.preview_button,self.run_button,*self.executables.values()):widget.setEnabled(not busy)
         self.cancel_button.setEnabled(busy)
     def closeEvent(self,event):
         from .batch.qt_window import busy
         if busy(self.config,self.host_filter):self.error("请暂停批量队列后再关闭工作台");event.ignore();return
         graph=getattr(self,"_graph_window",None)
-        if graph is not None and not graph.close():event.ignore();return
-        if self.process.busy:
+        if self.process.busy or (graph is not None and (graph.process.busy or graph._catalog_worker is not None)):
             self.error("请先取消或等待当前流程完成")
+            if graph is not None and graph.process.busy:self.open_graph()
+            else:self.open_sequence()
             event.ignore();return
         self.save_timer.stop()
         if not self._save_workspace() and w.QMessageBox.question(self,"Workspace not saved","Close without saving the workspace?",w.QMessageBox.Yes|w.QMessageBox.No,w.QMessageBox.No)!=w.QMessageBox.Yes:
             event.ignore();return
+        if graph is not None and not graph.close():event.ignore();return
         super().closeEvent(event)

@@ -109,7 +109,7 @@ class ModuleCard(w.QAbstractButton):
         self.meta=item.data(META_ROLE)
         self.setFocusPolicy(c.Qt.StrongFocus)
         self.setSizePolicy(w.QSizePolicy.Expanding,w.QSizePolicy.Fixed)
-        self.setMinimumSize(102,94);self.setFixedHeight(94)
+        self.setMinimumSize(102,68);self.setFixedHeight(68)
         self.setCursor(c.Qt.OpenHandCursor if item.flags()&c.Qt.ItemIsDragEnabled else c.Qt.ArrowCursor)
         self.setAccessibleName(self.meta["dcc"]+" "+self.meta["title"])
         self.setAccessibleDescription(self.meta["description"]+" "+item.data(c.Qt.UserRole))
@@ -160,30 +160,25 @@ class ModuleCard(w.QAbstractButton):
         tags=self.meta["tags"];accent=g.QColor(colors.get(tags[0],t["accent"]) if len(tags)==1 else t["accent"])
         enabled=self.isEnabled();selected=self.gallery.currentItem() is self.item
         base=g.QColor(t["surface"]);panel=g.QColor(t["panel"]);border=g.QColor(t["border"])
-        if enabled:
-            top=_blend(base,accent,.06+.12*self._hover+(.08 if selected else 0));bottom=_blend(panel,accent,.03+.04*self._hover)
-        else:top=_blend(base,panel,.8);bottom=panel
-        material=g.QLinearGradient(rect.topLeft(),rect.bottomRight());material.setColorAt(0,top);material.setColorAt(.58,base if enabled else panel);material.setColorAt(1,bottom)
-        p.setBrush(g.QBrush(material));p.setPen(g.QPen(accent if enabled and (selected or self.hasFocus()) else _blend(border,accent,self._hover*.5 if enabled else 0),1.5 if selected or self.hasFocus() else 1))
-        p.drawRoundedRect(rect,11,11)
-        # Restrained edge glint; never move the widget's layout or hit region.
-        h=_blend(g.QColor(t["highlight"]),accent,.45);h.setAlpha(105 if enabled else 30)
-        p.setPen(g.QPen(h,1,c.Qt.SolidLine,c.Qt.RoundCap));p.drawLine(c.QPointF(12,4),c.QPointF(rect.width()*.62,4))
-        icon_rect=c.QRectF(9,8,27,27);p.setPen(c.Qt.NoPen)
-        color=_blend(base,accent,.18 if enabled else .04);p.setBrush(color);p.drawRoundedRect(icon_rect,9,9)
-        _stroke_icon(p,self.meta["glyph"],icon_rect.adjusted(5,5,-5,-5),accent if enabled else disabled)
-        font=self.font();font.setPixelSize(10);font.setBold(True);p.setFont(font)
-        fm=p.fontMetrics();badge=self.meta["dcc"];badge_w=min(max(34,fm.horizontalAdvance(badge)+12),int(rect.width()-51))
-        badge_rect=c.QRectF(rect.right()-badge_w-7,11,badge_w,18)
-        p.setPen(c.Qt.NoPen);p.setBrush(_blend(panel,accent,.14 if enabled else .03));p.drawRoundedRect(badge_rect,7,7)
-        p.setPen(accent if enabled else disabled);p.drawText(badge_rect,c.Qt.AlignCenter,fm.elidedText(badge,c.Qt.ElideRight,max(1,badge_w-4)))
-        titlefont=self.font();titlefont.setPixelSize(13);titlefont.setBold(True);p.setFont(titlefont)
+        fill=_blend(base,accent,.08*self._hover+(.12 if selected else 0)) if enabled else panel
+        p.setBrush(fill);p.setPen(g.QPen(accent if enabled and (selected or self.hasFocus()) else _blend(border,accent,self._hover*.5 if enabled else 0),1.4 if selected or self.hasFocus() else .8))
+        p.drawRoundedRect(rect,8,8)
+        icon_rect=c.QRectF(7,8,24,24);p.setPen(c.Qt.NoPen)
+        color=_blend(base,accent,.18 if enabled else .04);p.setBrush(color);p.drawRoundedRect(icon_rect,7,7)
+        _stroke_icon(p,self.meta["glyph"],icon_rect.adjusted(4,4,-4,-4),accent if enabled else disabled)
+        titlefont=self.font();titlefont.setPixelSize(12);titlefont.setBold(True);p.setFont(titlefont)
         p.setPen(text if enabled else disabled)
-        p.drawText(c.QRectF(9,39,rect.width()-18,30),c.Qt.AlignLeft|c.Qt.AlignTop|c.Qt.TextWordWrap,self.meta["title"])
+        p.drawText(c.QRectF(38,6,max(1,rect.width()-44),32),c.Qt.AlignLeft|c.Qt.AlignVCenter|c.Qt.TextWordWrap,self.meta["title"])
+        font=self.font();font.setPixelSize(10);font.setBold(True);p.setFont(font)
+        fm=p.fontMetrics();badge=self.meta["dcc"];badge_w=min(max(30,fm.horizontalAdvance(badge)+10),int(rect.width()-25))
+        badge_rect=c.QRectF(8,43,badge_w,17)
+        p.setPen(c.Qt.NoPen);p.setBrush(_blend(panel,accent,.14 if enabled else .03));p.drawRoundedRect(badge_rect,6,6)
+        p.setPen(accent if enabled else disabled);p.drawText(badge_rect,c.Qt.AlignCenter,fm.elidedText(badge,c.Qt.ElideRight,max(1,badge_w-4)))
         tiny=self.font();tiny.setPixelSize(10);p.setFont(tiny);fm=p.fontMetrics()
         p.setPen(muted if enabled else disabled)
-        p.drawText(c.QRectF(9,70,rect.width()-19,15),c.Qt.AlignLeft|c.Qt.AlignVCenter,
-                   fm.elidedText(self.meta["subtitle"] if enabled else "待实现 · 暂不可用",c.Qt.ElideRight,max(1,int(rect.width()-20))))
+        subtitle_x=badge_rect.right()+5;subtitle_w=max(1,int(rect.right()-subtitle_x-12))
+        p.drawText(c.QRectF(subtitle_x,43,subtitle_w,17),c.Qt.AlignLeft|c.Qt.AlignVCenter,
+                   fm.elidedText(self.meta["subtitle"] if enabled else "待实现",c.Qt.ElideRight,subtitle_w))
         # Small functional state indicator, no decorative blinking.
         dot=g.QColor(t["good"] if enabled else t["disabled"]);p.setBrush(dot);p.setPen(c.Qt.NoPen);p.drawEllipse(c.QPointF(rect.right()-9,rect.bottom()-8),2.1,2.1)
         if self.isDown():
@@ -289,7 +284,7 @@ class ModuleGallery(w.QWidget):
         scroll=self.verticalScrollBar().value();columns=self._column_count();self._columns=columns
         # Keep the scroll area and its native controls; only replace the group body.
         body=w.QWidget();body.setObjectName("moduleGalleryBody")
-        layout=w.QVBoxLayout(body);layout.setContentsMargins(3,4,3,8);layout.setSpacing(10);self._cards={}
+        layout=w.QVBoxLayout(body);layout.setContentsMargins(3,4,3,8);layout.setSpacing(6);self._cards={}
         groups=OrderedDict()
         for item in self._items:
             category=item.data(META_ROLE)["category"]

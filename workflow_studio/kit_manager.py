@@ -1,6 +1,7 @@
 """Studio's explicit generic UI Kit update dialog; independent of module library."""
 from zgy_ui.qt import QtCore as c, QtWidgets as w
 from zgy_ui.theme import apply_theme
+from workflow_studio.presentation import inherited_theme
 from zgy_ui import __version__ as current_version
 from .kit_bootstrap import cache_directory,trusted_updater,BUNDLED
 from .module_center import CatalogWorker
@@ -24,7 +25,7 @@ class KitManager(w.QDialog):
         for b in (self.previous,self.builtin,self.close_button):row2.addWidget(b)
         self.check.clicked.connect(self.check_release);self.download.clicked.connect(self.stage_release);self.activate.clicked.connect(self.activate_release)
         self.previous.clicked.connect(lambda:self.rollback(False));self.builtin.clicked.connect(lambda:self.rollback(True));self.close_button.clicked.connect(self.accept)
-        apply_theme(self,"liquid-dark");self.refresh_pointer();self.buttons()
+        apply_theme(self, inherited_theme(self.parentWidget()));self.refresh_pointer();self.buttons()
     def refresh_pointer(self):
         try:
             state=self.store.pointer();active=state["active"]

@@ -3,7 +3,7 @@ import math,json,copy
 from pathlib import Path
 from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
 from zgy_ui.widgets import GlassCard,label,button
-from zgy_ui.theme import apply_theme
+from zgy_ui.theme import apply_theme,theme_for
 from zgy_ui.liquid import LiquidComboBox
 from .editor import MIME
 from .module_gallery import ModuleGallery,item_for
@@ -68,12 +68,10 @@ class NodeItem(w.QGraphicsRectItem):
         painter.save()
         painter.setRenderHint(g.QPainter.Antialiasing,True)
         rect=self.rect().adjusted(.8,.8,-.8,-.8)
-        material=g.QLinearGradient(rect.topLeft(),rect.bottomRight())
-        material.setColorAt(0,g.QColor("#35495a"))
-        material.setColorAt(.48,g.QColor("#293a49"))
-        material.setColorAt(1,g.QColor("#22313e"))
-        painter.setPen(g.QPen(self.accent if self.isSelected() else g.QColor("#5b7383"),1.7 if self.isSelected() else 1.0))
-        painter.setBrush(g.QBrush(material));painter.drawRoundedRect(rect,10,10)
+        # Canvas nodes stay flat and legible under every selected theme.
+        t=theme_for(self.canvas.window)
+        painter.setPen(g.QPen(self.accent if self.isSelected() else g.QColor(t["border"]),1.7 if self.isSelected() else 1.0))
+        painter.setBrush(g.QColor(t["surface"]));painter.drawRoundedRect(rect,8,8)
         accent=g.QColor(self.accent);accent.setAlpha(175 if self.isSelected() else 110)
         painter.setPen(g.QPen(accent,2,c.Qt.SolidLine,c.Qt.RoundCap))
         painter.drawLine(c.QPointF(12,3.5),c.QPointF(62,3.5))
@@ -97,7 +95,8 @@ class GraphScene(w.QGraphicsScene):
         self.setBackgroundBrush(g.QColor("#19232e"))
     def drawBackground(self,painter,rect):
         super().drawBackground(painter,rect)
-        painter.setPen(g.QPen(g.QColor("#344250"),0))
+        point=g.QColor(theme_for(self.window)["border"]);point.setAlpha(95)
+        painter.setPen(g.QPen(point,0))
         step=32
         while rect.width()*rect.height()/(step*step)>12000:step*=2
         points=[];x=math.floor(rect.left()/step)*step
@@ -170,19 +169,27 @@ class GraphView(w.QGraphicsView):
         else:super().wheelEvent(event)
 
 class GraphWindow(w.QWidget):
-    def __init__(self,config_directory=None,parent=None,host_filter=None):
+    def __init__(self,config_directory=None,parent=None,host_filter=None,embedded=False):
         super().__init__(parent)
+        self.embedded_view=bool(embedded)
         self.config=Path(config_directory) if config_directory else ROOT/"config"/"workflow_studio"
         self.host_filter=host_filter;self.library=ModuleLibrary(self.config)
         self.modules=self.library.load();self.embedded=[];self.nodes={};self.edges=[];self.current=None;self.pending=False
         self._catalog_worker=None;self.path=None;self._loading=True;self.restored=False;self.last_document=None
         self.store=GraphStore(self.config/"graph"/(host_filter or "standalone"))
         self.setWindowTitle("Zgy Workflow Studio · Graph");self.resize(1300,800)
-        outer=w.QVBoxLayout(self);top=w.QHBoxLayout();outer.addLayout(top)
-        top.addWidget(label("Workflow Graph","title"))
+        outer=w.QVBoxLayout(self);outer.setContentsMargins(0 if embedded else 9,0 if embedded else 8,0 if embedded else 9,0 if embedded else 8);outer.setSpacing(5)
+        top=w.QHBoxLayout();outer.addLayout(top);top.setSpacing(5)
+        if not embedded:top.addWidget(label("节点画布","heading"))
         self.name=w.QLineEdit("新建节点流程");top.addWidget(self.name,1)
-        for title,callback in (("打开 / 迁移",self.open_dialog),("保存图",self.save_dialog),("刷新模块",self.refresh_library),("适应画布",self.fit),("UI Kit",self.open_kit_manager),("批量队列",self.open_batch)):
+        for title,callback in (("打开 / 迁移",self.open_dialog),("保存",self.save_dialog),("适应画布",self.fit)):
             top.addWidget(button(title,callback))
+        more=w.QToolButton();more.setText("更多");more.setPopupMode(w.QToolButton.InstantPopup)
+        menu=w.QMenu(more)
+        for title,callback in (("刷新模块",self.refresh_library),("UI Kit 更新",self.open_kit_manager)):
+            menu.addAction(title,callback)
+        if not embedded:menu.addAction("批量队列",self.open_batch)
+        more.setMenu(menu);top.addWidget(more)
         self.split=w.QSplitter();outer.addWidget(self.split,1)
         left=GlassCard("模块库");self.split.addWidget(left)
         self.scope=LiquidComboBox()
@@ -199,34 +206,39 @@ class GraphWindow(w.QWidget):
         publish_row.addWidget(button("发布准备",self.prepare_publish_dialog))
         self.scope.currentIndexChanged.connect(lambda *_:self.refresh_shelf());self.search.textChanged.connect(lambda *_:self.refresh_shelf())
         self.shelf.itemDoubleClicked.connect(lambda item:self.add_module(item.data(c.Qt.UserRole),self.view.mapToScene(self.view.viewport().rect().center())))
-        mid=GlassCard("自由画布 · 拖入模块 / 拖动端口连接");self.split.addWidget(mid)
+        mid=GlassCard("节点画布");self.split.addWidget(mid)
         self.scene=GraphScene(self);self.view=GraphView(self.scene);mid.content.addWidget(self.view,1)
         row=w.QHBoxLayout();mid.content.addLayout(row)
-        for text,callback in (("删除所选节点/连线",self.delete_selected),("取消临时连线",self.scene.cancel_wire),("封装子图",self.compose_dialog),("更新模块版本",self.upgrade_dialog)):
+        for text,callback in (("删除所选",self.delete_selected),("取消连线",self.scene.cancel_wire),("封装子图",self.compose_dialog),("更新版本",self.upgrade_dialog)):
             row.addWidget(button(text,callback))
         right=GlassCard("节点属性");self.split.addWidget(right)
-        self.form_scroll=w.QScrollArea();self.form_scroll.setWidgetResizable(True);self.form_body=w.QWidget();self.form=w.QFormLayout(self.form_body);self.form.setRowWrapPolicy(w.QFormLayout.WrapLongRows);self.form_scroll.setWidget(self.form_body);right.content.addWidget(self.form_scroll,2)
-        right.content.addWidget(label("高级参数 JSON","muted"))
-        self.props=w.QPlainTextEdit();self.props.setPlaceholderText("选择节点；参数 JSON 可编辑");self.props.setMaximumHeight(140);right.content.addWidget(self.props,1)
+        self.form_scroll=w.QScrollArea();self.form_scroll.setWidgetResizable(True);self.form_body=w.QWidget();self.form=w.QFormLayout(self.form_body);self.form.setFormAlignment(c.Qt.AlignTop|c.Qt.AlignLeft);self.form.setVerticalSpacing(6);self.form.setContentsMargins(3,3,3,3);self.form.setRowWrapPolicy(w.QFormLayout.WrapLongRows);self.form_scroll.setWidget(self.form_body);right.content.addWidget(self.form_scroll,2)
+        self.advanced_toggle=button("高级 JSON",lambda:None);self.advanced_toggle.setCheckable(True);right.content.addWidget(self.advanced_toggle)
+        self.props=w.QPlainTextEdit();self.props.setPlaceholderText("选择节点；参数 JSON 可编辑");self.props.setMaximumHeight(140);right.content.addWidget(self.props);self.props.hide()
+        self.advanced_toggle.toggled.connect(self.props.setVisible)
         self.props.textChanged.connect(self._dirty)
         self.apply_button=button("应用节点参数",self.apply);right.content.addWidget(self.apply_button)
         right.content.addWidget(button("放弃未应用参数",self.discard_pending))
-        self.split.setSizes([240,780,260]);self.scene.selectionChanged.connect(self.selection)
+        self.split.setSizes([215,780,265]);self.scene.selectionChanged.connect(self.selection)
         bottom=GlassCard("预检与执行");outer.addWidget(bottom)
         row=w.QHBoxLayout();bottom.content.addLayout(row)
         self.executables={}
         for host in host_specs():
             if host_filter and host!=host_filter:continue
             row.addWidget(label(host,"muted"));field=w.QLineEdit();field.setPlaceholderText(host+" executable");row.addWidget(field,1);self.executables[host]=field
-        self.preview_button=button("预检",self.preview);self.run_button=button("执行图",self.run);self.cancel_button=button("取消",self.cancel)
+        self.preview_button=button("预检",self.preview);self.run_button=button("执行流程",self.run,"primary");self.cancel_button=button("取消",self.cancel)
         for b in (self.preview_button,self.run_button,self.cancel_button):row.addWidget(b)
         self.cancel_button.setEnabled(False)
-        self.status=label("Ready","muted");bottom.content.addWidget(self.status)
-        self.log=w.QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumHeight(90);self.log.setMaximumBlockCount(800);bottom.content.addWidget(self.log)
+        self.status=label("就绪","muted");row.addWidget(self.status,1)
+        self.log_toggle=button("日志",lambda:None);self.log_toggle.setCheckable(True);row.addWidget(self.log_toggle)
+        self.log=w.QPlainTextEdit();self.log.setReadOnly(True);self.log.setMaximumHeight(90);self.log.setMaximumBlockCount(800);bottom.content.addWidget(self.log);self.log.hide()
+        self.log_toggle.toggled.connect(self.log.setVisible)
+        for card in (left,mid,right,bottom):card.content.setContentsMargins(10,8,10,8);card.content.setSpacing(5);card.radius=10
         self.process=WorkflowProcess(self,self.config/"graph_runs")
         self.process.statusChanged.connect(lambda st,msg:self.status.setText(st+" · "+msg));self.process.busyChanged.connect(self.busy)
         self.process.logReceived.connect(lambda msg:self._log(msg));self.process.nodeChanged.connect(lambda a,b,d:self._log(a+" · "+b+" · "+d+"\n"))
-        apply_theme(self,"liquid-dark");self.refresh_shelf()
+        if not embedded:apply_theme(self,"liquid-dark")
+        self.refresh_theme();self.refresh_shelf();self.rebuild_form()
         self.save_timer=c.QTimer(self);self.save_timer.setSingleShot(True);self.save_timer.setInterval(600);self.save_timer.timeout.connect(self.save_workspace)
         self.name.textChanged.connect(self.queue_save)
         for field in self.executables.values():field.textChanged.connect(self.queue_save)
@@ -239,9 +251,13 @@ class GraphWindow(w.QWidget):
                 draft=state["pending"]
                 if draft:
                     self.scene.items_by_id[draft["id"]].setSelected(True);self.current=draft["id"]
-                    self.props.setPlainText(draft["text"]);self.pending=True
+                    self.props.setPlainText(draft["text"]);self.pending=True;self.advanced_toggle.setChecked(True)
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
         finally:self._loading=False
+
+    def refresh_theme(self):
+        t=theme_for(self);self.scene.setBackgroundBrush(g.QColor(t["input"]))
+        self.scene.invalidate();self.view.viewport().update()
 
     def queue_save(self,*_):
         if not self._loading:self.save_timer.start()
@@ -470,7 +486,8 @@ class GraphWindow(w.QWidget):
         self.pending=False;self.rebuild_form()
     def rebuild_form(self):
         while self.form.rowCount():self.form.removeRow(0)
-        if not self.current:return
+        if not self.current:
+            self.form.addRow(label("选择画布中的节点以编辑参数","muted"));return
         raw=self.nodes[self.current];spec=self.registry().get(raw["ref"])
         self.form.addRow(label(spec.label,"muted"))
         if isinstance(spec,ModuleSpec) and spec.executor=="context.reference" and self.host_filter=="maya":
@@ -578,7 +595,7 @@ class GraphWindow(w.QWidget):
         self.nodes={n.id:n.document() for n in graph.nodes};self.edges=[e.document() for e in graph.edges];self.path=None
         self.current=None;self.name.setText(graph.name);self.scene.rebuild();self.fit()
         self.last_document=graph.document()
-        self.status.setText("Migrated copy; original unchanged" if isinstance(value,Workflow) else "Graph loaded");self.queue_save()
+        self.status.setText("已生成节点流程副本，原顺序流程未改动" if isinstance(value,Workflow) else "节点流程已加载");self.queue_save()
     def open_dialog(self):
         if self.process.busy:return
         if self.pending:self.error("Apply or discard pending parameters first");return
@@ -598,7 +615,11 @@ class GraphWindow(w.QWidget):
             save_graph(target,self.document(),replace=exists);self.path=target;self.last_document=self.document().document()
         except (ValueError,OSError,RuntimeError) as exc:self.error(exc)
     def fit(self):
-        if self.scene.items_by_id:self.view.fitInView(self.scene.itemsBoundingRect().adjusted(-45,-45,45,45),c.Qt.KeepAspectRatio)
+        if self.scene.items_by_id:
+            rect=self.scene.itemsBoundingRect().adjusted(-45,-45,45,45)
+            self.view.fitInView(rect,c.Qt.KeepAspectRatio)
+            zoom=self.view.transform().m11()
+            if zoom>1.0:self.view.scale(1.0/zoom,1.0/zoom);self.view.centerOn(rect.center())
     def preview(self):
         try:
             graph=self.document()

@@ -6,6 +6,7 @@ import time
 from zgy_ui.qt import QtCore as c,QtGui as g,QtWidgets as w
 from zgy_ui.widgets import GlassCard,label,button
 from zgy_ui.theme import apply_theme,theme_for
+from workflow_studio.presentation import inherited_theme
 from .store import QueueStore
 from .runner import BatchRunner,estimate
 
@@ -27,6 +28,8 @@ def open_queue(owner):
         WINDOWS[key]=win
         win.destroyed.connect(lambda *_:WINDOWS.pop(key,None))
     else:win.owner=owner
+    current=inherited_theme(owner)
+    if win.property("dqTheme")!=current:apply_theme(win,current);win.style_table()
     if not win.timer.isActive():win.timer.start()
     win.show();win.raise_();win.activateWindow();win.refresh(True)
     return win
@@ -91,7 +94,7 @@ class BatchQueueWindow(w.QDialog):
         self.status=label("准备就绪","muted");self.status.setWordWrap(True);footer=w.QHBoxLayout();outer.addLayout(footer);footer.addWidget(self.status,1)
         self.hide_button=button("关闭 / 隐藏",self.close);footer.addWidget(self.hide_button)
         self.timer=c.QTimer(self);self.timer.setInterval(200);self.timer.timeout.connect(self.tick);self.timer.start()
-        apply_theme(self,"liquid-dark");self.style_table();self.refresh(True)
+        apply_theme(self, inherited_theme(self.parentWidget()));self.style_table();self.refresh(True)
 
     def style_table(self):
         t=theme_for(self)

@@ -2,7 +2,7 @@
 """Reusable glass cards, responsive sidebar and control primitives."""
 import math
 from .qt import QtCore as c, QtGui as g, QtWidgets as w
-from .theme import theme_for
+from .theme import theme_for,is_liquid
 from .motion import MotionValue, blend, active_motion_count, motion_scale
 from .material import GlassSurface,ScrollMaterialController
 from .interaction import InteractionState,surface_rect,paint_feedback
@@ -432,9 +432,9 @@ class NavigationTrack(w.QWidget):
             p.drawPixmap(r,selected,c.QRectF(selected.rect()))
             tint=g.QColor(t["accent"]);tint.setAlpha(43)
         else:
-            tint=g.QColor(t["selected"]);tint.setAlpha(228)
+            tint=g.QColor(t["selected"]);tint.setAlpha(228 if is_liquid(self) else 255)
         p.setPen(c.Qt.NoPen);p.setBrush(tint);p.drawRoundedRect(r,radius,radius)
-        if selected is None:
+        if selected is None and is_liquid(self):
             light=g.QColor(t["accent"]);light.setAlpha(36)
             sheen=g.QLinearGradient(r.topLeft(),r.bottomLeft());sheen.setColorAt(0,light);light.setAlpha(0);sheen.setColorAt(1,light)
             p.setBrush(sheen);p.drawRoundedRect(r,radius,radius)
@@ -471,7 +471,7 @@ class PageCue(w.QWidget):
         if target<=0:self.hide()
 
     def play(self):
-        if (not self.parentWidget().isVisible() or motion_scale(self)==0
+        if (not is_liquid(self) or not self.parentWidget().isVisible() or motion_scale(self)==0
                 or active_motion_count(self)>3):
             self._motion.to(0.,immediate=True);return
         self._fit()

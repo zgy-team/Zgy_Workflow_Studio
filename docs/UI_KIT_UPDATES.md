@@ -1,6 +1,6 @@
 # Studio independent UI Kit update channel
 
-The newly structured Studio bundles the verified Zgy UI Kit 1.6.0 runtime
+The newly structured Studio bundles the verified Zgy UI Kit 1.6.1 runtime
 with Apache-2.0 license/notice. The legacy ABC updater is not needed.
 
 - GUI: click UI Kit in the graph toolbar (or ordered Studio module area).
@@ -21,4 +21,6 @@ with Apache-2.0 license/notice. The legacy ABC updater is not needed.
 Anonymous official check/download, activation in a fresh mayapy process,
 immutable cache without __pycache__, rollback and unchanged module config
 were actually tested on Maya2024/PySide2 and Maya2025/PySide6. Source bundle
-integrity matches Zgy_UI_Kit v1.6.0 release; no user installation modified.
+integrity matches Zgy_UI_Kit v1.6.1 release; no user installation modified.
+
+Current bundled release: commit `924cb0397098ced943fe2ba5daefdf735b78ed41`, archive SHA-256 `c640d9b29aceb200692b65eba40841ea0cdf80a322e6e6d867c016ac2bfc9f13`. Former light theme IDs migrate to the corresponding dark theme. If a previous Kit cache was activated, explicitly update or select the bundled version and restart the host.

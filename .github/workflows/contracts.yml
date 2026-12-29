@@ -50,3 +50,4 @@ jobs:
       - run: python tests/module_center_modal_smoke.py
       - run: python tests/reference_picker_qt_smoke.py
       - run: python tests/batch_qt_smoke.py
+      - run: python tests/unified_window_smoke.py

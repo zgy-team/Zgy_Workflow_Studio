@@ -14,6 +14,7 @@ class RuntimeLayoutTests(unittest.TestCase):
         self.assertEqual(CONFIG_ROOT,PROJECT_ROOT/"config"/"workflow_studio")
         self.assertFalse((ROOT/"export_workbench").exists())
         self.assertFalse((ROOT/"run_export_job.py").exists())
+        self.assertFalse((ROOT/"launch_workflow_graph.py").exists())
         self.assertTrue((ROOT/"workflow_studio"/"modules"/"index.json").is_file())
         self.assertTrue((ROOT/"workflow_studio"/"runtime"/"adapters"/"maya"/"engine"/"core.py").is_file())
         self.assertTrue((ROOT/"workflow_studio"/"runtime"/"adapters"/"blender"/"export.py").is_file())

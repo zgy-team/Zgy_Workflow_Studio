@@ -44,4 +44,7 @@ def show_maya(config_directory=None):
     else:
         from shiboken2 import wrapInstance
     parent=wrapInstance(int(ptr),w.QWidget)
-    return show_studio(parent,config_directory,host="maya")
+    fresh=_WINDOW is None
+    window=show_studio(parent,config_directory,host="maya")
+    if fresh:window.open_graph()
+    return window

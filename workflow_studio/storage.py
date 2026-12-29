@@ -275,8 +275,11 @@ class WorkspaceStore:
         from zgy_ui.theme import THEME_IDS
         if not isinstance(state,dict) or set(state)!={"schema","theme","executables","workflow","raw_fields"} or type(state["schema"]) is not int or state["schema"]!=1:
             raise ValidationError("Invalid workspace schema")
-        if state["theme"] not in THEME_IDS:
-            raise ValidationError("Invalid workspace theme")
+        theme_id=state["theme"]
+        if not isinstance(theme_id,str):raise ValidationError("Invalid workspace theme")
+        if theme_id not in THEME_IDS:
+            theme_id={"daiqing-light":"daiqing-dark","liquid-light":"liquid-dark"}.get(theme_id)
+            if theme_id not in THEME_IDS:raise ValidationError("Invalid workspace theme")
         paths=state["executables"]
         if not isinstance(paths,dict) or set(paths)-set(host_specs()) or any(not isinstance(p,str) or "\x00" in p for p in paths.values()):
             raise ValidationError("Invalid workspace executable")
@@ -291,7 +294,7 @@ class WorkspaceStore:
             keys={p.key for p in spec.parameters if p.kind in {"strings","frames","options","integer","number"}}
             if not isinstance(values,dict) or set(values)-keys or any(not isinstance(v,str) or "\x00" in v for v in values.values()):
                 raise ValidationError("Invalid workspace field draft")
-        return dict(schema=1,theme=state["theme"],executables=dict(paths),workflow=wf.document(),raw_fields=copy.deepcopy(fields))
+        return dict(schema=1,theme=theme_id,executables=dict(paths),workflow=wf.document(),raw_fields=copy.deepcopy(fields))
 
     def _raw(self):
         if self.path.is_symlink() or self.directory.is_symlink():

@@ -2,7 +2,7 @@
 """Small, app-scoped optical feedback. Geometry and hit targets never move."""
 from .qt import QtCore as c,QtGui as g,QtWidgets as w
 from .motion import MotionValue
-from .theme import theme_for
+from .theme import theme_for,is_liquid
 
 
 def _clamp(value):
@@ -90,6 +90,11 @@ def paint_feedback(painter,rect,radius,feedback,primary=False,quiet=False,point=
     radius=max(1.,min(float(radius),r.width()/2,r.height()/2))
     point=feedback.point if point is None else point
     point=point if r.contains(point) else r.center()
+    if not is_liquid(feedback.widget):
+        # Flat themes retain responsive semantic feedback without optical glints.
+        painter.save();painter.setPen(c.Qt.NoPen)
+        shade=g.QColor(theme_for(feedback.widget)["accent"]);shade.setAlpha(int(13*hover+18*press))
+        painter.setBrush(shade);painter.drawRoundedRect(r,radius,radius);painter.restore();return
     # The light follows local pointer motion, not a captured frame or desktop.
     p=c.QPointF(max(r.left(),min(r.right(),point.x())),max(r.top(),min(r.bottom(),point.y())))
     path=g.QPainterPath();path.addRoundedRect(r,radius,radius)

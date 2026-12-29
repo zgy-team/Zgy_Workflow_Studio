@@ -4,6 +4,7 @@ from dataclasses import asdict
 import json
 from zgy_ui.qt import QtCore as c,QtGui as g,QtWidgets as w
 from zgy_ui.theme import apply_theme
+from workflow_studio.presentation import inherited_theme
 from .module_gallery import ModuleGallery,META_ROLE
 from .module_center import CatalogWorker
 from .registry import CatalogClient,prepare_graph_submission,relative_manifest,share_link
@@ -36,7 +37,7 @@ class GraphCatalog(w.QDialog):
         for b in (self.check,self.install,self.copy,self.finish):row.addWidget(b)
         self.check.clicked.connect(self.refresh);self.install.clicked.connect(self.install_selected);self.copy.clicked.connect(self.copy_selected);self.finish.clicked.connect(self.accept)
         self.gallery.currentItemChanged.connect(lambda *_:self.selection());self.gallery.itemDoubleClicked.connect(lambda _:self.install_selected())
-        apply_theme(self,"liquid-dark");self.buttons()
+        apply_theme(self, inherited_theme(self.parentWidget()));self.buttons()
     def selected(self):
         item=self.gallery.currentItem()
         return item.data(c.Qt.UserRole) if item else None

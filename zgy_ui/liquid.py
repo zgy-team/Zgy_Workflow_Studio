@@ -237,7 +237,9 @@ class LiquidButton(w.QAbstractButton):
         p.setRenderHint(g.QPainter.SmoothPixmapTransform,True)
         surface=surface_rect(r,self._interaction)
         p.setPen(c.Qt.NoPen)
-        shadow=g.QColor(0,5,12,45 if self.isEnabled() else 12);p.setBrush(shadow);p.drawRoundedRect(surface.translated(0,1.5),surface.height()/2,surface.height()/2)
+        from .theme import is_liquid
+        if is_liquid(self):
+            shadow=g.QColor(0,5,12,45 if self.isEnabled() else 12);p.setBrush(shadow);p.drawRoundedRect(surface.translated(0,1.5),surface.height()/2,surface.height()/2)
         if lens is not None:
             p.drawPixmap(surface,lens,c.QRectF(lens.rect()))
         else:
@@ -278,6 +280,20 @@ class LiquidSwitch(w.QCheckBox):
         p.setRenderHint(g.QPainter.Antialiasing,True);p.setRenderHint(g.QPainter.SmoothPixmapTransform,True)
         track=c.QRectF(2,(self.height()-26)/2,58,26)
         pos=max(0.,min(1.,self._position.value));enabled=self.isEnabled()
+        from .theme import is_liquid
+        if not is_liquid(self):
+            p.setPen(c.Qt.NoPen);p.setBrush(g.QColor(t["surface"] if not enabled else t["selected"] if pos>=.5 else t["input"]))
+            p.drawRoundedRect(track,13,13)
+            thumb=c.QRectF(track.x()+2+30*pos,track.y()+2,24,22)
+            p.setBrush(g.QColor(t["accent"] if enabled else t["disabled"]));p.drawRoundedRect(thumb,11,11)
+            paint_feedback(p,track,13,self._interaction,quiet=True)
+            if self.hasFocus() and enabled:
+                p.setBrush(c.Qt.NoBrush);p.setPen(g.QPen(g.QColor(t["accent"]),1,c.Qt.DotLine))
+                p.drawRoundedRect(track.adjusted(-1,-1,1,1),14,14)
+            p.setPen(g.QColor(t["text"] if enabled else t["disabled"]));p.setFont(self.font())
+            p.drawText(c.QRectF(70,0,max(1,self.width()-70),self.height()),c.Qt.AlignVCenter|c.Qt.AlignLeft,
+                       g.QFontMetrics(self.font()).elidedText(self.text(),c.Qt.ElideRight,max(0,self.width()-70)))
+            p.end();return
         light_theme=g.QColor(t["canvas"]).lightnessF()>.55
         # Inactive and active are semantic states, not merely thumb position.
         # The tint follows the presentation value (never jumps on toggled).
@@ -505,7 +521,8 @@ class _GlassPopupList(w.QListView):
         p.drawRoundedRect(r,12,12)
         if lens is not None:p.drawPixmap(r,lens,c.QRectF(lens.rect()))
         # Soft material highlight, independent of native popup platform opacity.
-        light=g.QColor(t["accent"]);light.setAlpha(int(25*(1-self._reveal.value)))
+        from .theme import is_liquid
+        light=g.QColor(t["accent"]);light.setAlpha(int(25*(1-self._reveal.value)) if is_liquid(self.combo) else 0)
         p.setBrush(light);p.drawRoundedRect(r,12,12)
         p.end()
         super().paintEvent(event)
@@ -675,7 +692,8 @@ class LiquidComboBox(w.QComboBox):
         super().hideEvent(event)
 
     def paintEvent(self,event):
-        if self.isEditable():
+        from .theme import is_liquid
+        if self.isEditable() or not is_liquid(self):
             super().paintEvent(event);return
         t=theme_for(self)
         p=g.QPainter(self);p.setRenderHint(g.QPainter.Antialiasing,True)

@@ -32,8 +32,10 @@ class DaiQingThemeTests(unittest.TestCase):
             self.assertIn(t["accent"],qss)
 
     def test_theme_index_is_stable_and_invalid_falls_back(self):
-        self.assertEqual(THEME_IDS,("daiqing-dark","daiqing-light","heritage","liquid-dark","liquid-light"))
-        self.assertIs(theme(1),THEMES["daiqing-light"])
+        self.assertEqual(THEME_IDS,("daiqing-dark","heritage","liquid-dark"))
+        self.assertIs(theme(1),THEMES["daiqing-dark"])
+        self.assertIs(theme("liquid-light"),THEMES["liquid-dark"])
+        self.assertIs(theme(2),THEMES["heritage"])
         self.assertIs(theme(99),THEMES["daiqing-dark"])
         self.assertIs(theme("unknown"),THEMES["daiqing-dark"])
 
