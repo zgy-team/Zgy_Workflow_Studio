@@ -1,5 +1,8 @@
 # Workflow Studio — isolated candidate
 
+> Historical validation / candidate record. The old standalone ABC UI, single-job Qt editor and old launch/installer files were later removed; see [current architecture](ARCHITECTURE.md) and [migration](STRUCTURE_MIGRATION.md). Historical commands refer to their original release, not the current tree.
+
+
 This branch is a local product experiment, not a new release. Existing published
 Zgy Export Workbench 1.10.0 and Maya installation remain unchanged. The product
 direction is a general animation production workflow, not an export-only tool.

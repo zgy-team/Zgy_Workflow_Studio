@@ -10,8 +10,7 @@ import unittest
 from unittest.mock import patch
 import test_exporter as fixture
 from test_exporter import exp
-from abc_hair_exporter import resume
-from abc_hair_exporter.batch_queue import Queue, Entry
+from export_workbench.adapters.maya_engine import resume
 
 class ResumeTests(unittest.TestCase):
     def setUp(self):
@@ -82,41 +81,6 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(self.run_worker(),1)
         self.assertIn('变更',exp._read_job_json(str(self.d/'result.json'))['error'])
         self.assertEqual(sum(e[0]=='abc' for e in self.f.events),1)
-    def test_cancel_monitor_preserves_snapshot_and_calls_once(self):
-        results=[]
-        class Process:
-            returncode=None
-            def poll(self): return self.returncode
-            def terminate(self): self.returncode=-15
-        job=exp._BackgroundJob(self.config,lambda *r:results.append(r))
-        job.directory=str(self.d);job.log_path=str(self.d/'export.log')
-        job.process=Process();job.timer=types.SimpleNamespace(stop=lambda:None)
-        job.resumable=True
-        self.assertTrue(job.cancel())
-        self.assertFalse(job.cancel())
-        job.poll();job.poll()
-        self.assertEqual(len(results),1)
-        self.assertIn('已取消',results[0][1])
-        self.assertTrue((self.d/'scene.mb').exists())
-        self.assertTrue((self.d/'job.json').exists())
-    def test_real_process_cancel_does_not_remove_snapshot(self):
-        results=[]
-        job=exp._BackgroundJob(self.config,lambda *a:results.append(a))
-        job.directory=str(self.d);job.log_path=str(self.d/'export.log')
-        job.timer=types.SimpleNamespace(stop=lambda:None)
-        job.resumable=True
-        proc=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)'])
-        try:
-            job.process=proc
-            self.assertTrue(job.cancel())
-            proc.wait(timeout=5)
-            job.poll()
-            self.assertIsNotNone(proc.returncode)
-            self.assertIn("已取消",results[0][1])
-            self.assertTrue((self.d/'scene.mb').exists())
-        finally:
-            if proc.poll() is None:
-                proc.kill();proc.wait(timeout=5)
 
     def test_fresh_abc_publish_one_standalone_full_hash(self):
         c=resume.Checkpoint(str(self.d),self.job,[])
@@ -217,52 +181,5 @@ class ResumeTests(unittest.TestCase):
         c.publish([str(path)],True)
         self.assertEqual(destination.read_bytes(),b"new")
 
-    def test_queue_cancel_retry_uses_original_job(self):
-        project=str(self.d/'project');q=Queue(project)
-        directory=q.new_directory()
-        j=dict(self.job,queued=True,snapshot=os.path.join(directory,"scene.mb"))
-        pathlib.Path(j['snapshot']).write_bytes(b'SCENE')
-        exp._write_job_json(os.path.join(directory,'job.json'),j)
-        item=Entry('shot','key',directory,self.config,j)
-        q.add(item);self.assertTrue(q.begin());self.assertIs(q.next(),item)
-        q.request_pause();q.finish(item,None,'cancelled',False,'',cancelled=True)
-        self.assertEqual(item.state,'中断')
-        q=Queue(project);self.assertTrue(q.retry(0))
-        self.assertEqual(q.entries[0].job['resume_id'],j['resume_id'])
-        self.assertEqual(q.entries[0].state,'等待')
-class ResumeUITests(unittest.TestCase):
-    def test_resume_uses_persisted_settings_not_current_scene(self):
-        from test_ui_workflow import UICommands
-        from abc_hair_exporter import ui
-        with tempfile.TemporaryDirectory() as project:
-            commands=UICommands(project)
-            commands.confirmDialog=lambda **kw:"继续"
-            directory=resume.new_directory(project)
-            snapshot=os.path.join(directory,"scene.mb")
-            pathlib.Path(snapshot).write_bytes(b"original")
-            saved=resume.assign({"snapshot":snapshot,"source_scene":"旧场景.ma",
-                               "config":{"output_dir":project,"custom_name":"旧名称"}})
-            exp._write_job_json(os.path.join(directory,"job.json"),saved)
-            jobs=[]
-            class Job:
-                def __init__(self,config,callback):
-                    self.config=config;self.callback=callback;self.process=object()
-                    self.log_path=os.path.join(directory,"export.log");self.cancel_requested=False
-                def start(self): jobs.append(self)
-                def cancel(self): self.cancel_requested=True;return True
-            with patch.object(ui.core,"cmds",commands),patch.object(ui.core.preferences,"_project_root",return_value=project),patch.object(ui.core,"_BackgroundJob",Job),patch.object(ui.core,"_BACKGROUND_JOB",None),patch.object(ui.core,"_EXPORT_RUNNING",False),patch.object(ui.core,"_PIPELINE_RUNNING",False):
-                view=ui.ABCExporterWindow();view._build()
-                self.assertTrue(commands.values[view.controls["resumeExport"]]["enable"])
-                view._resume_export()
-                self.assertTrue(view.running)
-                self.assertEqual(jobs[0].config["custom_name"],"旧名称")
-                self.assertEqual(jobs[0].directory,directory)
-                self.assertTrue(jobs[0].resuming)
-                view._cancel_export()
-                self.assertTrue(jobs[0].cancel_requested)
-                self.assertFalse(commands.values[view.controls["cancelExport"]]["enable"])
-                jobs[0].callback(None,"cancelled",jobs[0].log_path)
-                self.assertFalse(view.running)
-                self.assertTrue(commands.values[view.controls["resumeExport"]]["enable"])
 
 if __name__=='__main__': unittest.main()

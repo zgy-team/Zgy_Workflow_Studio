@@ -17,7 +17,7 @@ def main():
     maya.standalone.initialize(name="python")
     try:
         import maya.cmds as cmds
-        from abc_hair_exporter import core
+        from export_workbench.adapters.maya_engine import core
         import subprocess
         with tempfile.TemporaryDirectory(prefix="abcExtraCsvSmoke_") as temp:
             folder = Path(temp)
@@ -49,17 +49,15 @@ def main():
                 assert list(csv.reader(file)) == expected
             front = Path(result[4]).read_bytes()
             Path(result[4]).unlink()
+            if result[2]:Path(result[2]).unlink()
             work = folder / "job"
             work.mkdir()
-            job = core._prepare_background_job(config, str(work))
-            request = work / "job.json"
-            core._write_job_json(str(request), job)
-            completed = subprocess.run([sys.executable, str(ROOT / "abc_hair_exporter" / "worker.py"),
-                                        str(request)], cwd=str(folder), timeout=180)
-            assert completed.returncode == 0, completed.returncode
-            remote = core._read_job_json(str(work / "result.json"))["result"]
-            assert Path(remote[4]).name == "demo.csv"
-            assert Path(remote[4]).read_bytes() == front
+            from export_workbench.editor_model import new_draft, write_draft
+            draft=dict(new_draft("maya"),source=str(folder/"demo.ma"),output_dir=str(folder),name="demo",formats=["csv"],targets=[],frames=[1001,1003],options={"csv_node":"Rig:FRM_WMmultipliers","csv_step":1})
+            request=work/"job.json";write_draft(request,draft)
+            completed=subprocess.run([sys.executable,str(ROOT/"run_export_job.py"),"run",str(request)],cwd=str(work),timeout=180)
+            assert completed.returncode==0
+            assert (folder/"demo.csv").read_bytes()==front
             cmds.file(new=True, force=True)
         print("[OK] Maya CSV 前台/独立进程输出一致，1001–1003 共三帧。")
     finally:

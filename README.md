@@ -16,7 +16,7 @@
 - [x] 独立工作台：拖入模块、排序、参数、保存流程、预检和执行日志。
 - [x] Maya / Blender 独立的模块 ID 与能力声明，明确 DCC 标记。
 - [x] 把选定流程步骤封装为可复用模块，本地持久化。
-- [x] 原有 ABC / Hair Ctrl Exporter 完整界面保留。
+- [x] Maya ABC、Hair FBX、CSV 底层导出能力由新工作台调用，旧版独立界面不再随包分发。
 - [x] 公开官方模块目录：显式检查、固定版本下载、依赖校验、旧版本保留。
 - [x] Maya 内嵌窗口与 Blender 原生侧栏（执行已保存流程）。
 - [x] 自由节点画布、类型端口、独立分支与确定性顺序执行。
@@ -59,7 +59,7 @@ import maya_workflow_studio
 maya_workflow_studio.show()
 ```
 
-原 ABC/Hair 工具：拖入 `install_abc_hair_exporter_v1_13_0.py`，保留原有配置、队列和工具架行为。更新前备份项目内 `config/` 与 `.ui-kit-cache/`，不要覆盖自己的导出文件。
+也可将 `install_workflow_studio.py` 拖入 Maya，创建当前工作台工具架按钮。安装不复制工具到 Maya 用户脚本目录，不删除旧 ABC 工具架或旧配置。历史旧版独立工具仍可从其原发行包获取。
 
 ### Blender
 
@@ -77,7 +77,7 @@ python -m workflow_studio.registry_cli --dcc maya install zgy.maya.abc-delivery@
 python -m workflow_studio.registry_cli --dcc maya updates
 ```
 
-配置在项目目录 `config/workflow_studio/`；模块更新与 UI Kit 更新是两个独立通道。ABC 仍内置 UI Kit 1.5.4，支持原在线检查与升级。
+本地配置保存在项目目录的 `config/workflow_studio/`。模块、工作区、执行记录和 UI Kit 缓存独立保存；请勿覆盖个人配置。
 
 ## 版本更新
 
@@ -89,6 +89,10 @@ python -m workflow_studio.registry_cli --dcc maya updates
 [图式模块与分享](docs/GRAPH_COMPOSITES.md) · [节点画布指南](docs/WORKFLOW_GRAPH.md) · [详细更新日志](CHANGELOG.md) · [历史导出协议](docs/VALIDATION.md)
 
 当前节点画布支持真实导出分支，按稳定拓扑顺序执行；并行调度、场景修改、拍屏和任意产物处理尚未实现。宿主测试使用隔离环境与合成场景；真实制作场景及交互视觉仍需实际验收。输出发布要求同文件系统支持独占硬链接，不满足时安全失败，不覆盖已有文件。
+
+## 项目结构
+
+[架构与目录规范](docs/ARCHITECTURE.md) · [旧工具迁移清单](docs/STRUCTURE_MIGRATION.md)
 
 ## 开源许可
 

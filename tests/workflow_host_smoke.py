@@ -1,5 +1,5 @@
 """Isolated real Studio workflow -> QProcess -> Maya and Blender."""
-from editor_host_smoke import *
+from host_fixtures import *
 from workflow_studio import Registry, Workflow, ModuleInstance, compile_workflow
 from workflow_studio.process import WorkflowProcess
 from export_workbench.model import ValidationError

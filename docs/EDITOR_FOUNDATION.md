@@ -1,5 +1,8 @@
 # Workflow Studio 执行与属性编辑底座（本地候选，未发布）
 
+> Historical validation / candidate record. The old standalone ABC UI, single-job Qt editor and old launch/installer files were later removed; see [current architecture](ARCHITECTURE.md) and [migration](STRUCTURE_MIGRATION.md). Historical commands refer to their original release, not the current tree.
+
+
 此候选保留已验证的通用任务契约和原 Maya 工作台，新增能力元数据、可修改的独立任务草稿与 Qt/QProcess 执行底座。用户最终希望可组合的动画制作流程工作台，所以固定表单仅是模块属性与执行原型，**不作为最终产品发布**。仓库名仍保留 Zgy_Export_Workbench；后续视觉编排与模块中心按 MODULE_WORKFLOW_DESIGN 继续。
 
 ## 底座

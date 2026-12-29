@@ -3,7 +3,7 @@ from unittest.mock import patch
 maya=types.ModuleType('maya'); maya.cmds=types.ModuleType('maya.cmds'); maya.mel=types.ModuleType('maya.mel'); maya.mel.eval=lambda s:24
 sys.modules.update({'maya':maya,'maya.cmds':maya.cmds,'maya.mel':maya.mel})
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from abc_hair_exporter import core as exp
+from export_workbench.adapters.maya_engine import core as exp
 class Fake:
  def __init__(self):
   self.nodes={}; self.meta={};self.layers={};self.events=[];self.keys=[];self.t=7;self.min=1;self.max=120;self.ast=1;self.aet=120;self.fbx_start=1;self.fbx_end=120;self.i=0;self.fail_abc=False;self.fail_bake=False;self.fail_prepare=False;self.empty_abc=False;self.sel=[]
@@ -241,25 +241,12 @@ class BackgroundTests(unittest.TestCase):
         exp._SOURCE_SCENE_NAME = None
         exp._SOURCE_FPS = None
         exp._BACKGROUND_FBX_SETTINGS = None
-        exp._BACKGROUND_JOB = None
         self.tmp.cleanup()
 
-    def test_worker_shared_core(self):
-        from abc_hair_exporter import worker, core
-        import maya
-        standalone = types.ModuleType('maya.standalone')
-        calls = []
-        standalone.initialize = lambda **kw: calls.append('initialize')
-        standalone.uninitialize = lambda: calls.append('uninitialize')
-        with patch.dict(sys.modules, {'maya.standalone': standalone}), patch.object(maya, 'standalone', standalone, create=True), patch.object(core, '_background_worker', return_value=0) as run:
-            self.assertEqual(worker.main([str(self.d/'job.json')]), 0)
-            run.assert_called_once_with(str(self.d/'job.json'))
-        self.assertEqual(calls, ['initialize', 'uninitialize'])
-        self.assertFalse(hasattr(core, '_WORKER_SOURCE'))
 
     def test_fixed_abc_flags_front_and_worker(self):
         import shlex
-        from abc_hair_exporter.abc_config import ABC_JOB_FLAGS
+        from export_workbench.adapters.maya_engine.abc_config import ABC_JOB_FLAGS
         expected = {'-uvWrite', '-writeColorSets', '-writeFaceSets', '-worldSpace', '-writeUVSets'}
         self.assertEqual(set(ABC_JOB_FLAGS), expected)
         original = self.f.AbcExport
@@ -275,44 +262,8 @@ class BackgroundTests(unittest.TestCase):
                 flags = {v for v in shlex.split(call.kwargs['j']) if v.startswith('-')}
                 self.assertEqual(flags, expected | {'-frameRange','-root','-file'})
 
-    def test_ui_uses_shared_core(self):
-        from abc_hair_exporter import ui, core
-        self.assertIs(ui.core, core)
-        with patch.object(core, '_BACKGROUND_JOB', object()):
-            self.assertIsNone(ui.show_export_ui())
 
-    def test_background_start_uses_installed_worker(self):
-        class Timer:
-            def __init__(self):
-                self.timeout = types.SimpleNamespace(connect=lambda callback: None)
-            def setInterval(self, interval): self.interval = interval
-            def start(self): self.started = True
-            def stop(self): pass
-        qt = types.ModuleType('PySide2')
-        qt.QtCore = types.SimpleNamespace(QTimer=Timer)
-        fake_proc = types.SimpleNamespace(poll=lambda: None)
-        with patch.dict(sys.modules, {'PySide2': qt}), patch.object(exp, '_find_mayapy', return_value='/fake/mayapy'), patch.object(exp.subprocess, 'Popen', return_value=fake_proc) as popen:
-            job = exp._BackgroundJob(self.config, lambda *a: None)
-            try:
-                job.start()
-                args = popen.call_args.args[0]
-                self.assertEqual(args[:2], ['/fake/mayapy', '-u'])
-                self.assertEqual(pathlib.Path(args[2]), pathlib.Path(exp.__file__).with_name('worker.py'))
-                self.assertTrue(pathlib.Path(args[2]).is_file())
-                self.assertTrue(pathlib.Path(args[3]).is_file())
-                self.assertFalse((pathlib.Path(job.directory)/'worker.py').exists())
-                self.assertTrue(job.timer.started)
-            finally:
-                if job.directory:
-                    exp.shutil.rmtree(job.directory, ignore_errors=True)
 
-    def test_launcher_calls_package_ui(self):
-        import runpy
-        import abc_hair_exporter
-        launcher = pathlib.Path(exp.__file__).resolve().parents[1]/'launch.py'
-        with patch.object(abc_hair_exporter, 'show') as show:
-            runpy.run_path(str(launcher))
-            show.assert_called_once_with()
 
     def test_snapshot_and_auto_range(self):
         job = exp._prepare_background_job(self.config, str(self.d))
@@ -342,60 +293,10 @@ class BackgroundTests(unittest.TestCase):
         self.assertEqual(exp._background_worker(path), 1)
         self.assertIsNone(exp._read_job_json(str(self.d/'result.json'))['result'])
 
-    def test_poll_success_and_cleanup(self):
-        results = []
-        job = exp._BackgroundJob(self.config, lambda *a: results.append(a))
-        job.directory = str(self.d)
-        job.log_path = str(self.d/'export.log')
-        job.process = types.SimpleNamespace(poll=lambda: 0, returncode=0)
-        job.timer = types.SimpleNamespace(stop=lambda: None)
-        for name in ('scene.mb', 'worker.py', 'job.json', 'a.abc', 'export.log'):
-            (self.d/name).write_bytes(b'data')
-        exp._write_job_json(str(self.d/'result.json'), {'result': [None, str(self.d/'a.abc'), None, None], 'error': ''})
-        job.poll()
-        self.assertEqual(results[0][0][1], str(self.d/'a.abc'))
-        self.assertFalse((self.d/'scene.mb').exists())
-        self.assertTrue((self.d/'export.log').exists())
 
 
-    def test_poll_five_item_csv_result_and_missing_output(self):
-        results = []
-        job = exp._BackgroundJob(self.config, lambda *a: results.append(a))
-        job.directory = str(self.d)
-        job.log_path = str(self.d/'export.log')
-        job.process = types.SimpleNamespace(poll=lambda: 0, returncode=0)
-        job.timer = types.SimpleNamespace(stop=lambda: None)
-        names = ('a.abc','a_info.txt','a.fbx','a.csv')
-        for name in names:
-            (self.d/name).write_bytes(b'data')
-        payload = [None] + [str(self.d/name) for name in names]
-        exp._write_job_json(str(self.d/'result.json'), {'result':payload,'error':''})
-        job.poll()
-        self.assertEqual(results[-1][0],payload)
-        # Completed monitor callbacks must not fire twice. Validate a separate run.
-        job.poll()
-        self.assertEqual(len(results),1)
-        (self.d/'a.csv').unlink()
-        job.finished = False
-        job.poll()
-        self.assertIsNone(results[-1][0])
-        self.assertIn('a.csv',results[-1][1])
 
-    def test_poll_crash(self):
-        results = []
-        job = exp._BackgroundJob(self.config, lambda *a: results.append(a))
-        job.directory = str(self.d)
-        job.log_path = str(self.d/'export.log')
-        job.process = types.SimpleNamespace(poll=lambda: 9, returncode=9)
-        job.timer = types.SimpleNamespace(stop=lambda: None)
-        job.poll()
-        self.assertIsNone(results[0][0])
-        self.assertIn('9', results[0][1])
 
-    def test_running_job_blocks_foreground(self):
-        exp._BACKGROUND_JOB = object()
-        self.assertIsNone(exp.export_group_to_abc(**self.config))
-        self.assertFalse(any(e[0]=='abc' for e in self.f.events))
 
     def test_fbx_only_snapshot(self):
         config = dict(self.config, enable_abc=False, group_name='', enable_hair_ctrl=True, hair_target='FKHead_M', controllers=['ctrl'])

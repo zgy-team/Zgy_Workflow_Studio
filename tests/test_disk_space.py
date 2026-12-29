@@ -9,9 +9,7 @@ from collections import namedtuple
 from unittest.mock import patch
 
 from test_exporter import Fake, exp
-from abc_hair_exporter import disk_space as ds, resume
-from test_ui_workflow import UICommands
-from abc_hair_exporter import ui
+from export_workbench.adapters.maya_engine import disk_space as ds, resume
 
 Disk=namedtuple('Disk','total used free')
 
@@ -157,54 +155,7 @@ class SpaceTests(unittest.TestCase):
                 if proc.poll() is None: proc.kill()
                 proc.wait()
 
-    def test_background_monitor_space_stop_preserves_checkpoint_and_calls_once(self):
-        import types
-        config=dict(self.config,output_dir=self.temp.name)
-        job_data=resume.assign({'config':config,'snapshot':str(self.path/'scene.mb')})
-        (self.path/'scene.mb').write_bytes(b'scene')
-        cp=resume.Checkpoint(self.temp.name,job_data,[])
-        artifact=pathlib.Path(cp.stage)/'out.abc'
-        artifact.write_bytes(b'valid')
-        cp.record('ABC',str(artifact))
-        partial=pathlib.Path(cp.stage)/'.abcExp_partial.abc'
-        partial.write_bytes(b'incomplete')
-        results=[]
-        job=exp._BackgroundJob(config,lambda *r:results.append(r))
-        job.directory=self.temp.name
-        job.log_path=str(self.path/'export.log')
-        job.resumable=True
-        job.prepared_job=job_data
-        job.timer=types.SimpleNamespace(stop=lambda:None)
-        process=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)'])
-        job.process=process
-        try:
-            with patch.object(ds,'usage',return_value=disk(0)):
-                job.space_watchdog=ds.Watchdog(process,[self.temp.name],interval=.01)
-                job.space_watchdog.start()
-                job.space_watchdog.thread.join(5)
-            job.poll();job.poll()
-            self.assertEqual(len(results),1)
-            self.assertIn('空间不足',results[0][1])
-            self.assertIsNone(results[0][0])
-            self.assertFalse(partial.exists())
-            self.assertTrue(cp.reuse('ABC',str(artifact)))
-            self.assertTrue((self.path/'scene.mb').exists())
-        finally:
-            if process.poll() is None: process.kill()
-            process.wait()
 
-    def test_queue_always_requests_pause_on_disk_error(self):
-        from abc_hair_exporter.batch_ui import BatchMixin
-        from types import SimpleNamespace
-        calls=[]
-        job=SimpleNamespace(space_reason='空间不足',cancel_requested=False)
-        item=SimpleNamespace(config={},label='A')
-        batch=SimpleNamespace(active=item,request_pause=lambda:calls.append('pause'),
-                              finish=lambda *a,**k:calls.append('finish') or False)
-        owner=SimpleNamespace(batch=batch)
-        with patch.object(exp,'_BACKGROUND_JOB',job):
-            BatchMixin._queue_done(owner,item,job,None,'空间不足',None)
-        self.assertEqual(calls,['pause','finish'])
 
     def test_cleanup_incomplete_preserves_valid_files_and_neighbors(self):
         job=resume.assign({'config':{'output_dir':self.temp.name}})
@@ -220,16 +171,3 @@ class SpaceTests(unittest.TestCase):
         self.assertFalse((stage/'.abcExp_partial.abc').exists())
         self.assertFalse((stage/'.abcExp_publish_1.zip').exists())
         self.assertEqual((self.path/'outside.abc').read_bytes(),b'outside')
-
-    def test_ui_estimate_button_reads_current_settings_and_reports_peak(self):
-        commands=UICommands(self.temp.name)
-        with patch.object(ui.core,'cmds',commands),patch.object(ui.core.preferences,'_project_root',return_value=self.temp.name),patch.object(ui.core,'estimate_export_space',return_value={'parts':{'ABC':(40*ds.GiB,40*ds.GiB)},'final':(40*ds.GiB,40*ds.GiB),'peak':(80*ds.GiB,80*ds.GiB),'unknown':0,'shapes':1,'frames':120,'background':True}):
-            dialog=ui.ABCExporterWindow()
-            dialog._build()
-            dialog._set('outputDir',self.temp.name)
-            dialog._estimate_space()
-            label=commands.values[dialog.controls['spacePreview']]['label']
-            self.assertIn('40.00 GiB',label)
-            self.assertIn('80.00 GiB',label)
-            dialog._update_preview()
-            self.assertIn('尚未估算',commands.values[dialog.controls['spacePreview']]['label'])

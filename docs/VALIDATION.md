@@ -1,5 +1,8 @@
 # 验证记录 · v1.10.0
 
+> Historical validation / candidate record. The old standalone ABC UI, single-job Qt editor and old launch/installer files were later removed; see [current architecture](ARCHITECTURE.md) and [migration](STRUCTURE_MIGRATION.md). Historical commands refer to their original release, not the current tree.
+
+
 测试源为新建合成场景和临时目录，不访问实际项目资产、生产 Maya 主窗口或个人配置。
 
 ## 已验证

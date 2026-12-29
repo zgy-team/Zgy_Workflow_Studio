@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from export_workbench import ValidationError
-from export_workbench.editor_model import (EditorStore, new_draft, validate_draft, read_draft, write_draft,
+from export_workbench.editor_model import (new_draft, validate_draft, read_draft, write_draft,
                                           host_specs, preflight, command_text, prepare_run, arguments)
 from export_workbench.receipt import write_receipt, verified, validate_request
 
@@ -71,25 +71,7 @@ class EditorModelTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):prepare_run(self.raw,"")
         self.assertEqual(collision.read_bytes(),b"existing")
 
-    def test_config_isolated_persistence_and_concurrent_guard(self):
-        legacy=self.root/"config"/"abc_hair_exporter_preferences.json"
-        legacy.parent.mkdir();legacy.write_bytes(b"legacy-sentinel")
-        path=legacy.parent/"workbench_editor"
-        first=EditorStore(path);second=EditorStore(path)
-        first.load();second.load()
-        state=first.defaults();state["draft"]=self.raw;state["executables"]={"blender":"C:/apps/blender.exe"}
-        state["drafts"]={"maya":new_draft()};state["last_profile"]="foreign.json";state["theme"]="liquid-light"
-        first.save(state)
-        self.assertEqual(EditorStore(path).load(),state)
-        with self.assertRaises(RuntimeError):second.save(second.defaults())
-        self.assertEqual(legacy.read_bytes(),b"legacy-sentinel")
 
-    def test_bad_config_is_preserved(self):
-        store=EditorStore(self.root/"store")
-        store.directory.mkdir();store.path.write_bytes(b"bad-json")
-        with self.assertRaises(ValueError):store.load()
-        with self.assertRaises(RuntimeError):store.save(store.defaults())
-        self.assertEqual(store.path.read_bytes(),b"bad-json")
 
     def test_prepare_request_snapshot_and_argv_no_shell(self):
         with patch("export_workbench.editor_model.resolve_program",return_value="C:/test/blender.exe"):

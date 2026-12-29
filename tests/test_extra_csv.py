@@ -8,8 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from test_exporter import Fake, exp
-from abc_hair_exporter import extra_csv
-from abc_hair_exporter.ui import ABCExporterWindow
+from export_workbench.adapters.maya_engine import extra_csv
 
 
 class CsvMaya(Fake):
@@ -91,7 +90,7 @@ class CsvPipelineTests(unittest.TestCase):
         self.output = Path(self.temp.name)
         self.fake = CsvMaya()
         self.patch = patch.multiple(exp, cmds=self.fake, _SOURCE_SCENE_NAME=None, _SOURCE_FPS=None,
-                                    _BACKGROUND_JOB=None, _BACKGROUND_FBX_SETTINGS=None)
+                                    _BACKGROUND_FBX_SETTINGS=None)
         self.patch.start()
         self.addCleanup(self.patch.stop)
         self.addCleanup(self.temp.cleanup)
@@ -218,14 +217,6 @@ class CsvPipelineTests(unittest.TestCase):
         saved = exp._read_job_json(str(worker_dir / "result.json"))
         self.assertEqual(Path(saved["result"][4]).name, "发型动效.csv")
         self.assertEqual([row[0] for row in self.read(saved["result"][4])[1:]], ["1001", "1011", "1021"])
-
-    def test_result_panel_handles_legacy_tuple_success_and_partial(self):
-        cfg = {"enable_csv":True, "enable_abc":False, "enable_hair_ctrl":False, "enable_zip":False}
-        lines, partial = ABCExporterWindow._result_lines([None,None,"report",None,"a.csv"], cfg)
-        self.assertIn("[CSV] a.csv", lines)
-        self.assertFalse(partial)
-        self.assertTrue(ABCExporterWindow._result_lines([None,None,"report",None,None],cfg)[1])
-        self.assertFalse(ABCExporterWindow._result_lines([None,None,"report",None],dict(cfg,enable_csv=False))[1])
 
     def test_text_formula_protection_does_not_change_numeric_values(self):
         self.assertEqual(extra_csv._cell("  =1+1"), "'  =1+1")

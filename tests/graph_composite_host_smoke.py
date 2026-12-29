@@ -1,5 +1,5 @@
 """True DAG branches using isolated Maya and Blender fixture files."""
-from editor_host_smoke import *
+from host_fixtures import *
 from workflow_studio import Registry,compile_workflow
 from workflow_studio.model import ModuleInstance
 from workflow_studio.graph import GraphNode,GraphWorkflow

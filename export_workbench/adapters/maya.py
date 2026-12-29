@@ -62,7 +62,7 @@ class MayaAdapter(Adapter):
         import maya.cmds as cmds
         if not cmds.about(batch=True):
             raise RuntimeError("Run the portable job using mayapy, not an interactive Maya scene")
-        from abc_hair_exporter import core
+        from .maya_engine import core, progress
         cmds.file(str(job.source).replace("\\", "/"), open=True, force=True, prompt=False, executeScriptNodes=False)
         config = dict(job.options)
         config.update(output_dir=str(stage), custom_name=job.name, add_timestamp=False,
@@ -75,7 +75,9 @@ class MayaAdapter(Adapter):
         old_source = core._SOURCE_SCENE_NAME
         core._SOURCE_SCENE_NAME = str(job.source)
         try:
-            if not core.export_group_to_abc(**config):
+            with progress.listen(progress.log_event):
+                result=core.export_group_to_abc(**config)
+            if not result:
                 raise RuntimeError("Maya export failed; inspect host log")
         finally:
             core._SOURCE_SCENE_NAME = old_source

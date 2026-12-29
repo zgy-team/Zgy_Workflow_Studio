@@ -15,7 +15,7 @@ def main():
     maya.standalone.initialize(name="python")
     try:
         import maya.cmds as cmds
-        from abc_hair_exporter import core, abc_selection
+        from export_workbench.adapters.maya_engine import core, abc_selection
         for plugin in ("AbcExport", "AbcImport"):
             cmds.loadPlugin(plugin, quiet=True)
         with tempfile.TemporaryDirectory(prefix="abcExactSmoke_") as temp:

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from test_exporter import Fake
-from abc_hair_exporter import reference_swap as ref, core
+from export_workbench.adapters.maya_engine import reference_swap as ref, core
 
 class RefFake(Fake):
     def __init__(self, root):

@@ -1,5 +1,5 @@
 """True camera preview chain on isolated Maya+Blender synthetic sources."""
-from editor_host_smoke import *
+from host_fixtures import *
 from workflow_studio import Registry,Workflow,compile_workflow
 from workflow_studio.model import ModuleInstance
 from workflow_studio.graph import migrate_workflow

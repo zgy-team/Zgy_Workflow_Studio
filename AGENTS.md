@@ -1,14 +1,23 @@
-# Zgy Export Workbench 开发协作规范
+# Zgy Workflow Studio 开发协作规范
 
-## 基线
-- 面向多设备、多平台协作，不绑定个人磁盘。先读取 README、docs/ARCHITECTURE.md、docs/VALIDATION.md、CHANGELOG，确认 main 和当前提交；独立工作区，禁止 force-push 或覆盖协作者改动。
-- Maya 现有 UI 和 `abc_hair_exporter` 保持兼容：前后台、精确选择、预热、Hair FBX、CSV、参考替换、任务队列、断点、磁盘检查、ETA、配置 schema、旧安装器与工具架迁移安全均为回归门槛。
-- 通用任务契约不导入 DCC SDK 或 Qt。新格式、宿主、交互通过 capabilities/adapter 注册，不在共享入口硬编码业务流程；宿主能力要明确区分已实现与待实现。
-- UI Kit 独立维护，内置版本必须来自已核验的正式发布；保留 API1 清单、SHA、缓存、回退和手动激活，拒绝静默下载执行。不自行修改 vendored UI Kit 源码；向独立仓库修复并升级。
-- 不提交工作场景、渲染绑定、个人路径、用户配置、队列记录、恢复检查点、缓存、日志、凭据和未获授权的第三方资源。合成测试数据必须自行创建。公共仓库不代表自动授权第三方许可证。
-- 每个功能迭代同步版本号（兼容包、通用包、拖拽安装文件名、界面版本），测试、CHANGELOG、面向用户 README。只有真实入口/合成宿主验证通过后才发布。记录任一未测平台与失败项，不伪称 Maya/Blender 生产场景验收。
-
-## 运行
-- `python -m unittest discover -s tests -p 'test_workbench.py'` 验证无 DCC 契约。
-- 其余测试以隔离的 Maya/PySide 启动；设置空 MAYA_APP_DIR、QT_QPA_PLATFORM=offscreen，禁止接触用户打开的场景和项目。
-- 真 DCC 测试用 `mayapy` 或 `blender --background --factory-startup --disable-autoexec` 独立进程，只构造临时模型和动画；不发布任何生产数据。
+- 先读 README、docs/ARCHITECTURE.md、docs/VALIDATION.md、CHANGELOG 与
+  最新 main/提交，不绑定个人盘符，不覆盖其他协作者，不 force-push。
+- 产品是通用工作流，不是旧 ABC 独立插件。UI 与工作流领域位于
+  workflow_studio；可信任务与 DCC 适配位于 export_workbench；Maya
+  后台算法在 adapters/maya_engine。不要重新引入旧界面、旧安装器、
+  重复队列/worker 入口或旧 user preferences 读取。
+- 保持 schema 1/2、现有固定模块 ID/hash、公共 registry、Maya/Blender
+  宿主入口及明确的 DCC 限制。新增模块以新版本或新 ID 扩展；未验证
+  能力保持禁用，不将后台相机渲染称为真实交互 viewport 拍屏。
+- 保留精确选择、Hair FBX、CSV、预热、磁盘检查、引用替换的已验证
+  后台算法与真实宿主用例。未接入工作流的旧高级能力只标记为后台
+  基础/待模块化，不能假称当前产品支持。
+- UI Kit 单独维护与更新；禁止随意改 vendored 源和许可证，旧配置、
+  队列、生产场景、缓存、日志和凭据不入仓库。测试只用临时合成文件。
+- 每轮有功能版本号、CHANGELOG、用户 README、真实通过/失败/未验
+  证记录及提交；只在集成复验通过后发布。
+- 纯 Python 合同：运行 tests/test_workbench.py、test_workflow.py、
+  test_module_registry.py、test_graph.py、test_graph_composite.py 与
+  test_capture.py。完整单测用 unittest discover。
+- 真实 DCC 测试用隔离 MAYA_APP_DIR、BLENDER_USER_CONFIG、
+  QT_QPA_PLATFORM=offscreen；不接触正式用户场景/配置。

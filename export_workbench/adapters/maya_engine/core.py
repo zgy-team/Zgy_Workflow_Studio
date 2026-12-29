@@ -1,10 +1,7 @@
 # -*- coding: utf-8 -*-
-"""
-Maya 导出指定组 Alembic (.abc) 脚本 + Hair Ctrl 流程
-V1.13.0 - 前后台共享核心（Maya 2024 / Python 3）
-由 UI 或独立 worker 导入；不要单独执行本文件。
-切线类型：自动 (auto)
-CSV 先采样原动画；其余 ABC、Hair、TXT、ZIP 顺序不变。
+"""Maya export algorithms and private checkpoint primitives; no interactive UI.
+Portable adapter invokes explicit export_group_to_abc on an isolated scene.
+Snapshot/checkpoint helpers are internal migration building blocks, not a second public launcher.
 """
 
 import os
@@ -15,8 +12,6 @@ import datetime
 import time
 import tempfile
 import shutil
-import subprocess
-import sys
 import traceback
 import math
 from contextlib import contextmanager
@@ -25,19 +20,16 @@ import maya.cmds as cmds
 import maya.mel as mel
 
 from .abc_config import ABC_JOB_FLAGS, ABC_VERBOSE
-from . import extra_csv, preferences, progress, reference_swap, batch_queue, resume, disk_space, abc_selection
+from . import extra_csv, progress, reference_swap, checkpoint_lock, resume, disk_space, abc_selection
 
 
-_EXPORT_RUNNING = False
 _PIPELINE_RUNNING = False
-_SELECTED_CONTROLLERS = []
 _SOURCE_SCENE_NAME = None
 _SOURCE_FPS = None
 _BACKGROUND_FBX_SETTINGS = None
 _BACKGROUND_REFERENCE_REPLACE = None
 _QUEUE_NO_OVERWRITE = False
 _RESUME_STATE = None
-_BACKGROUND_JOB = globals().get("_BACKGROUND_JOB")
 TEMP_LAYER_NAME = "_PreRoll_Temp"
 _OWNER_PREFIX = "abcExporter.v1:"
 _OWNER_KEY_PREFIX = "abcExpOwner_"
@@ -46,16 +38,10 @@ _OWNER_KEY_PREFIX = "abcExpOwner_"
 # ============================================================
 # 设置持久化
 # ============================================================
-def _opt_save_many(values):
-    return preferences.save(cmds, values)
 
 
-def _opt_save(key, value):
-    return _opt_save_many({key: value})
 
 
-def _opt_load(key, default):
-    return preferences.load(cmds, key, default)
 
 
 # ============================================================
@@ -1191,7 +1177,7 @@ def export_group_to_abc(
         abc_models=None,
 ):
     global _PIPELINE_RUNNING
-    if _PIPELINE_RUNNING or _BACKGROUND_JOB is not None:
+    if _PIPELINE_RUNNING:
         cmds.warning("导出正在进行，请勿重复执行。")
         return None
     config = locals().copy()
@@ -1234,7 +1220,7 @@ def _export_pipeline(
     progress.report("检查", detail="检查导出参数与场景")
     # 未显式传入目录时使用持久化配置；任何导出入口均不弹出目录选择框。
     if output_dir is None:
-        output_dir = _opt_load("outputDir", "")
+        output_dir = ""  # Explicit output directory required; no historical preference lookup.
     output_dir = _normalize_output_dir(output_dir)
     error = _output_dir_error(output_dir)
     if error:
@@ -1701,14 +1687,14 @@ def _background_worker(job_path):
     try:
         if job.get("resume_version") == resume.SCHEMA:
             try:
-                resume_lock = batch_queue.acquire_file_lock(os.path.join(os.path.dirname(job_path), "resume.lock"))
+                resume_lock = checkpoint_lock.acquire_file_lock(os.path.join(os.path.dirname(job_path), "resume.lock"))
             except OSError:
                 # 未持有此任务锁不能覆盖另一工作进程的结果文件。
                 print("[BG] 原任务仍在运行，拒绝并行续传。", flush=True)
                 return 1
         if job.get("queue_worker_lock"):
             try:
-                worker_lock = batch_queue.acquire_file_lock(job["queue_worker_lock"])
+                worker_lock = checkpoint_lock.acquire_file_lock(job["queue_worker_lock"])
             except OSError as exc:
                 raise RuntimeError("另一个后台队列仍在运行，未开始导出") from exc
         with progress.listen(progress.log_event):
@@ -1794,16 +1780,6 @@ def _background_worker(job_path):
         if resume_lock is not None:
             resume_lock.close()
 
-def _find_mayapy():
-    executable = "mayapy.exe" if os.name == "nt" else "mayapy"
-    candidates = [os.path.join(os.path.dirname(sys.executable), executable)]
-    location = os.environ.get("MAYA_LOCATION")
-    if location:
-        candidates.append(os.path.join(location, "bin", executable))
-    for candidate in candidates:
-        if os.path.isfile(candidate):
-            return candidate
-    raise RuntimeError("未找到当前 Maya 安装目录下的 mayapy。")
 
 
 def _validate_replacement_targets(config):
@@ -1877,183 +1853,3 @@ def _prepare_background_job(config, directory):
             "workspace": workspace, "timeline": timeline, "current_time": current_time,
             "reference_replace": replacement,
             "evaluation_mode": modes[0] if modes else None, "fbx_settings": fbx_settings, "fps": fps}
-
-
-class _BackgroundJob:
-    def __init__(self, config, on_done):
-        self.on_done = on_done
-        self.directory = None
-        self.process = None
-        self.timer = None
-        self.log_path = None
-        self.started = time.monotonic()
-        self.config = config
-        self.on_progress = None
-        self.progress_reader = progress.LogProgress()
-        self.prepared_job = None
-        self.cancel_requested = False
-        self.cancel_started = None
-        self.finished = False
-        self.resumable = False
-        self.resuming = False
-        self.space_watchdog = None
-        self.space_reason = ""
-        self.space_update_at = 0.0
-        self.space_display = ""
-
-    def cancel(self):
-        if self.finished or self.cancel_requested or self.process is None or self.process.poll() is not None:
-            return False
-        self.cancel_requested = True
-        self.cancel_started = time.monotonic()
-        try:
-            self.process.terminate()
-        except OSError:
-            pass
-        return True
-
-    def start(self):
-        try:
-            from PySide2 import QtCore
-        except ImportError:
-            from PySide6 import QtCore
-        executable = _find_mayapy()
-        if self.prepared_job is None:
-            self.directory = resume.new_directory(preferences._project_root())
-        elif not self.directory or not os.path.isdir(self.directory):
-            raise RuntimeError("队列临时目录已失效，请重新添加任务")
-        self.log_path = os.path.join(self.directory, "export.log")
-        try:
-            job_path = os.path.join(self.directory, "job.json")
-            if self.resuming:
-                probe = batch_queue.acquire_file_lock(os.path.join(self.directory, "resume.lock"))
-                probe.close()
-                job = _read_job_json(job_path)
-                job["resume_attempt"] = True
-            else:
-                job = self.prepared_job if self.prepared_job is not None else _prepare_background_job(self.config, self.directory)
-                resume.assign(job)
-            self.resumable = True
-            self.prepared_job = job
-            for filename in ("result.json",):
-                path = os.path.join(self.directory, filename)
-                if os.path.isfile(path):
-                    os.replace(path, path + ".previous")
-            if os.path.isfile(self.log_path):
-                os.replace(self.log_path, self.log_path + ".previous")
-            # 使用安装目录中的明文 worker，前后台导入同一个 core.py。
-            worker_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "worker.py")
-            if not os.path.isfile(worker_path):
-                raise RuntimeError("后台 worker.py 不存在，请完整解压工具包。")
-            _write_job_json(job_path, job)
-            env = os.environ.copy()
-            env["PYTHONUNBUFFERED"] = "1"
-            env["PYTHONIOENCODING"] = "utf-8"
-            self.timer = QtCore.QTimer()
-            self.timer.setInterval(200)
-            self.timer.timeout.connect(self.poll)
-            with open(self.log_path, "wb") as log:
-                self.process = subprocess.Popen(
-                    [executable, "-u", worker_path, job_path],
-                    cwd=job["workspace"], env=env, stdout=log, stderr=subprocess.STDOUT,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            output=job["config"]["output_dir"]
-            stage=os.path.join(output,".abcExp_resume",job["resume_id"])
-            self.space_watchdog = disk_space.Watchdog(self.process,(output,self.directory),stage=stage)
-            self.space_watchdog.start()
-            self.timer.start()
-        except Exception:
-            if self.timer:
-                self.timer.stop()
-            if self.process is None and self.prepared_job is None:
-                shutil.rmtree(self.directory, ignore_errors=True)
-            raise
-
-    def poll(self):
-        if self.process is None or self.finished:
-            return
-        if self.cancel_requested and self.process.poll() is None and time.monotonic()-self.cancel_started>3:
-            try:
-                self.process.kill()
-            except OSError:
-                pass
-        watchdog = self.space_watchdog
-        if watchdog and watchdog.reason:
-            self.space_reason = watchdog.reason
-        if self.on_progress:
-            event = self.progress_reader.read(self.log_path)
-            now = time.monotonic()
-            if now-self.space_update_at >= 1:
-                self.space_update_at = now
-                # Disk / network-share probes run only on the watchdog thread.
-                # Avoid blocking the Maya UI on disk_usage/scandir.
-                if watchdog and watchdog.status:
-                    free,staged=watchdog.status
-                    self.space_display="磁盘可用 "+disk_space.human(free)
-                    if staged is not None:
-                        self.space_display+=" · 暂存 "+disk_space.human(staged)
-                elif watchdog and watchdog.reason:
-                    self.space_display="磁盘状态不可用"
-            try:
-                display = {"stage":"空间保护","detail":self.space_reason} if self.space_reason else ({"stage":"正在取消","detail":"等待后台进程退出；保留已完成断点"} if self.cancel_requested else (event or {"stage": "启动 Maya", "detail": "等待后台场景加载"}))
-                self.on_progress(dict(display, space=self.space_display))
-            except Exception:
-                pass
-        if self.process.poll() is None:
-            return
-        self.timer.stop()
-        if watchdog:
-            watchdog.stop()
-            self.space_reason = watchdog.reason or self.space_reason
-        self.finished = True
-        result = None
-        error = ""
-        complete = False
-        try:
-            data = _read_job_json(os.path.join(self.directory, "result.json"))
-            result = data.get("result")
-            error = data.get("error", "")
-            complete = bool(data.get("complete", result))
-            if self.process.returncode != 0:
-                complete = False
-                result = None
-                error = error or "后台进程退出码 {}".format(self.process.returncode)
-            if result:
-                if not isinstance(result, (list, tuple)) or len(result) not in (4, 5):
-                    raise ValueError("后台返回数据格式错误")
-                for path in result:
-                    if path:
-                        _require_nonempty_file(path)
-        except Exception as exc:
-            complete = False
-            result = None
-            error = "后台结果读取失败: {} (退出码 {})".format(exc, self.process.returncode)
-        if self.space_reason and not complete:
-            result = None
-            error = self.space_reason + " 已停止后台导出，保留已完成断点。"
-            try:
-                # Another Maya instance might have resumed immediately after
-                # this worker exited. Acquire the original job lock first.
-                cleanup_lock=batch_queue.acquire_file_lock(os.path.join(self.directory,"resume.lock"))
-                try:
-                    resume.cleanup_incomplete(self.prepared_job)
-                finally:
-                    cleanup_lock.close()
-            except (OSError, ValueError, KeyError, TypeError):
-                pass
-        elif self.cancel_requested and not complete:
-            error = "已取消；保留场景与已完成断点，可继续导出。"
-        # 只有全部成功后清理快照和任务私有暂存；失败/取消保留恢复所需材料。
-        if complete or not self.resumable:
-            if complete and self.resumable:
-                try:
-                    job = _read_job_json(os.path.join(self.directory,"job.json"))
-                    resume.cleanup_stage(job)
-                except (OSError, ValueError, KeyError):
-                    pass
-            for filename in ("scene.mb", "job.json"):
-                try:
-                    os.remove(os.path.join(self.directory, filename))
-                except OSError:
-                    pass
-        self.on_done(result, error, self.log_path)

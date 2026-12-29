@@ -18,8 +18,7 @@ The entry obtains Maya's actual main window from MQtUtil and wraps it with the
 matching shiboken binding. It uses the host's existing QApplication/event loop,
 opens one modeless child window, and closes/reopens without replacing Maya's
 application. Embedded workflows may execute only Maya modules. The standalone
-window is the cross-DCC entry. The prior ABC/Hair Ctrl Exporter GUI remains
-unchanged. Interactive main-window behavior is still pending real Maya GUI
+window is the cross-DCC entry. The previous standalone ABC/Hair Ctrl Exporter remains available only in its historical releases. The current package uses the Studio UI and the relocated headless Maya engine. Interactive main-window behavior is still pending real Maya GUI
 verification; Qt5 Maya2024 and Qt6 Maya2025 offscreen existing-app, modeless
 parent, singleton, reopen and cross-host rejection are tested.
 
@@ -66,6 +65,4 @@ Changes to the trusted core location require restart; a previously loaded
 different core is rejected rather than imported over it. No arbitrary downloaded
 script is executed. The Blender add-on runs pure model/compiler + trusted
 native executor. Run ledgers and background logs stay under the local
-Studio configuration `config/workflow_studio/native_runs/`. The native
-runner records its own ledger and does not modify the original Maya exporter
-configuration. No network/startup check is triggered by the host entry. The native catalog controls use a background thread and accept only Blender/Common entries.
+Studio configuration `config/workflow_studio/native_runs/`. The native runner records its own ledger and does not read or modify the original Maya exporter configuration. No network/startup check is triggered by the host entry. The native catalog controls use a background thread and accept only Blender/Common entries.
