@@ -9,7 +9,7 @@ from collections import namedtuple
 from unittest.mock import patch
 
 from test_exporter import Fake, exp
-from export_workbench.adapters.maya_engine import disk_space as ds, resume
+from workflow_studio.runtime.adapters.maya.engine import disk_space as ds, resume
 
 Disk=namedtuple('Disk','total used free')
 

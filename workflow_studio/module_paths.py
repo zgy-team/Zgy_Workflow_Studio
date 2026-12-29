@@ -4,7 +4,7 @@ import json
 import os
 import re
 import stat
-from export_workbench.model import ValidationError, _pairs
+from workflow_studio.runtime.model import ValidationError, _pairs
 
 MODULE_REF=re.compile(r"[a-z][a-z0-9.-]{0,90}@(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
 SHA256=re.compile(r"[0-9a-f]{64}\Z")

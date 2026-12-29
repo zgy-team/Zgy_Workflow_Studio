@@ -1,3 +1,14 @@
+# 当前框架验证记录
+
+## Unreleased · 运行时目录规范化
+
+- Windows Maya 2024 / Maya 2025：各 212 项单测通过。Qt5 / Qt6 隔离宿主窗口、模块中心、精确选择、队列拖放和持久化验证通过。
+- Maya 2024 + Blender 5.2、Maya 2025 + Blender 5.0：实际 Qt 队列各六项导出，暂停、回执恢复、取消、源文件摘要保护通过；Blender 原生批处理各四项实际任务。
+- 两版 Maya：合成 MA/MB 场景引用替换、精确 ABC 回读和帧时间验证通过。
+- 两套 DCC 组合：后台相机预览 ZIP、移动帧回读、帧率与 MP4 验证通过；不是交互式真实视口拍屏。
+- 内置 36 项模块清单及索引摘要不变；旧开发快照产生的队列、流程和模块数据在隔离副本中验证未被改写。开发阶段不承诺旧 CLI 或 Add-on 兼容。
+- 当前 Add-on ZIP 构建与完整性检查通过。生产主窗口、真实绑定、生产网络盘及超大文件负载仍待实测。
+
 # 验证记录 · v1.10.0
 
 > Historical validation / candidate record. The old standalone ABC UI, single-job Qt editor and old launch/installer files were later removed; see [current architecture](ARCHITECTURE.md) and [migration](STRUCTURE_MIGRATION.md). Historical commands refer to their original release, not the current tree.
@@ -24,7 +35,7 @@ Blender FBX 导入器默认带 1 帧偏移。测试显式 `anim_offset=0.0` 回�
 
 ## 复现
 
-普通 Python：`python -m unittest discover -s tests -p test_workbench.py`。
+普通 Python：`python -m unittest discover -s tests -p test_runtime.py`。
 
 使用独立 mayapy，设置隔离的 MAYA_APP_DIR 与 QT_QPA_PLATFORM=offscreen，在项目目录运行：
 
@@ -39,13 +50,13 @@ mayapy tests/kit_update_qt_smoke.py
 mayapy tests/maya_abc_selection_smoke.py
 mayapy tests/maya_csv_smoke.py
 mayapy tests/maya_reference_swap_smoke.py
-mayapy tests/maya_workbench_smoke.py
+mayapy tests/maya_runtime_smoke.py
 ```
 
 另设置 `ABC_TEST_FALLBACK=1` 重跑 kit_update_qt_smoke，验证备用清单路径。
 
 ```bash
-blender --background --factory-startup --disable-autoexec --python-exit-code 17 --python tests/blender_workbench_smoke.py
+blender --background --factory-startup --disable-autoexec --python-exit-code 17 --python tests/blender_runtime_smoke.py
 ```
 
 ## 尚未验证

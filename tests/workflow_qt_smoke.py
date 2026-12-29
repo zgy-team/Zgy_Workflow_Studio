@@ -9,7 +9,7 @@ from workflow_studio.model import ModuleInstance
 from workflow_studio.storage import save_workflow
 from workflow_studio.process import WorkflowProcess
 from workflow_studio.compiler import compile_workflow
-from export_workbench import editor_model
+from workflow_studio.runtime import task_profile
 
 APP=w.QApplication.instance() or w.QApplication([])
 if os.name=="nt":
@@ -91,7 +91,7 @@ def main():
         previous=(mod.resolve_program,mod.prepare_run)
         mod.resolve_program=lambda host,value:"fake"
         def prepare(draft):return None
-        mod.prepare_run=lambda draft,exe:Request(editor_model.preflight(draft).outputs)
+        mod.prepare_run=lambda draft,exe:Request(task_profile.preflight(draft).outputs)
         try:
             child=FakeChild();proc=WorkflowProcess(directory=temp/"runs",child=child)
             proc.start(wf,{});assert spin(lambda:child.busy)

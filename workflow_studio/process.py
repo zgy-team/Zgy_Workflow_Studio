@@ -4,8 +4,9 @@ import copy
 import os
 import uuid
 from zgy_ui.qt import QtCore as c
-from export_workbench.editor_model import prepare_run, resolve_program, _replace, _bytes, ROOT
-from export_workbench.process import TaskProcess
+from .paths import PROJECT_ROOT as ROOT
+from .runtime.task_profile import prepare_run, resolve_program, _replace, _bytes
+from .qt_task_process import TaskProcess
 from .compiler import compile_workflow
 from .model import Workflow
 from .graph import parse_document

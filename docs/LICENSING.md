@@ -3,7 +3,7 @@
 | Scope | SPDX license | License text |
 | --- | --- | --- |
 | Project-owned core, UI, workflow compiler, Maya adapter, original project-owned legacy exporter, tests and official templates | AGPL-3.0-only | [LICENSE](../LICENSE) |
-| workflow_studio_blender/ and export_workbench/adapters/blender.py | GPL-3.0-or-later | [GPL v3](../LICENSES/GPL-3.0-or-later.txt) |
+| workflow_studio_blender/ and workflow_studio/runtime/adapters/blender/ (all Blender-specific adapter files) | GPL-3.0-or-later | [GPL v3](../LICENSES/GPL-3.0-or-later.txt) |
 | zgy_ui/ vendored Zgy UI Kit (v1.6.0) | Apache-2.0 | [LICENSE](../zgy_ui/LICENSE.txt), [NOTICE](../zgy_ui/NOTICE.txt) |
 
 Copyright (c) 2026 ZGY Team (zgy-team) and contributors, as applicable to project-owned code. Third-party rights, names and runtimes are not relicensed. Apply the stated SPDX scope to future contributions; preserve the licensing and attribution notices in distributions. The root license applies except for expressly scoped components and independent third-party material.

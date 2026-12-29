@@ -10,45 +10,52 @@ Zgy_Workflow_Studio/
 ├── launch_workflow_studio.py       # 独立顺序工作台
 ├── launch_workflow_graph.py        # 独立节点画布
 ├── maya_workflow_studio.py         # Maya 原生入口
-├── install_workflow_studio.py      # Maya 拖拽工具架入口
-├── run_export_job.py               # 可信后台执行 CLI
-├── workflow_studio/                # 工作流/模块领域、画布与 Qt 视图
-│   ├── model.py, graph.py          # schema 1/2 与版本化实例
-│   ├── graph_composite.py          # 类型端口、子图封装和展开
-│   ├── compiler.py, graph_compiler.py  # typed branch-local contexts; reference transform
-│   ├── process.py, native_run.py   # 工作流顺序调度与实际回执
-│   ├── batch/                     # 独立持久队列、编排、Qt 窗口；复用可信后台任务
-│   ├── modules/                   # 信任索引及按 DCC/ID/版本独立的声明
+├── install_workflow_studio.py      # Maya 工具架安装入口
+├── run_workflow_task.py            # 标准 DCC 后台任务入口
+├── workflow_studio/                # 唯一生产工作台 Python 包
+│   ├── version.py, paths.py        # 统一版本与项目根路径
+│   ├── modules/                    # 内置模块：DCC / ID / 版本 / manifest.json
+│   ├── runtime/                    # 可信任务运行时，不依赖 Qt
+│   │   ├── cli.py                  # 命令行协议
+│   │   ├── model.py, runner.py     # 任务契约、执行及独占输出发布
+│   │   ├── task_profile.py         # 任务草稿、预检和宿主 argv
+│   │   ├── receipt.py, durable.py  # 普通/持久回执、完整性校验
+│   │   ├── capture.py, capture_video.py, png_verify.py
+│   │   ├── reference.py
+│   │   └── adapters/               # DCC 专属可信执行实现
+│   │       ├── maya/               # Maya 专属执行器
+│   │       │   ├── export.py, capture.py, timeline.py
+│   │       │   └── engine/         # ABC/Hair FBX/CSV 基础算法
+│   │       └── blender/            # Blender 专属执行器
+│   │           └── export.py, capture.py
+│   ├── batch/                      # 持久队列、调度、Qt 队列窗口
+│   ├── model.py, graph.py, graph_composite.py
+│   ├── compiler.py, graph_compiler.py
+│   ├── process.py, native_run.py   # 工作流顺序调度
+│   ├── qt_task_process.py          # Qt 子进程桥接（不进入纯 runtime）
 │   ├── module_paths.py, storage.py, graph_storage.py
-│   ├── editor.py, graph_editor.py  # 顺序与节点工作台
-│   ├── module_gallery.py, registry.py, graph_catalog.py
+│   ├── editor.py, graph_editor.py, module_gallery.py
+│   ├── registry.py, graph_catalog.py
 │   └── kit_bootstrap.py, kit_manager.py, resources/
-├── export_workbench/               # 不依赖 Qt 的任务契约与执行
-│   ├── model.py, runner.py, receipt.py
-│   ├── editor_model.py             # 可移植任务草稿、预检、启动参数
-│   ├── capture.py, png_verify.py, capture_video.py
-│   └── adapters/
-│       ├── maya.py, blender.py
-│       ├── capture_maya.py, capture_blender.py
-│       └── maya_engine/            # Maya 后台算法，非独立插件
-│           ├── core.py            # ABC/Hair FBX/CSV 组合管线
-│           ├── abc_config.py, abc_selection.py
-│           ├── extra_csv.py, reference_swap.py
-│           ├── disk_space.py, progress.py
-│           └── resume.py, checkpoint_lock.py
-├── workflow_studio_blender/        # Blender bpy 原生面板
-├── registry/                       # 审核发布的版本化数据模块
-├── zgy_ui/                         # 独立维护的 vendored UI Kit
-├── tests/                          # 纯契约、Qt、真实宿主合成验收
-├── docs/                           # 用户使用、协议与历史验证证据
-└── config/workflow_studio/          # 运行时本地配置，不进入 Git
-    ├── module_library/             # DCC/模块/版本与原子索引、历史备份
-    ├── graph/                      # 独立宿主图草稿
+├── workflow_studio_blender/        # Blender bpy 原生 Add-on
+├── registry/                       # 已审核的公共数据模块
+├── zgy_ui/                         # 独立维护的 UI Kit
+├── tools/                          # 开发、检查、发布打包与模板提交工具
+├── tests/                          # 单元、Qt、真实 DCC 合成验收
+├── docs/                           # 用户指南、模块标准与迁移记录
+└── config/workflow_studio/         # 本地配置，不进入 Git
+    ├── module_library/             # DCC / 模块 / 版本 / manifest.json
+    ├── graph/                      # 草稿
+    ├── batch_queue/                # 各宿主持久任务、日志、回执
     ├── runs/                       # 执行记录
-    └── ui_kit_cache/               # 独立 Kit 缓存
+    └── ui_kit_cache/               # UI Kit 独立更新
 ```
 
 ## 分层边界
+
+内置模块是版本化的 JSON 声明，不是任意 Python 文件。可信执行器只由 runtime 中的已审核代码提供，不扫描用户模块库执行脚本。
+
+框架打磨期只维护 workflow_studio.runtime 及标准入口 run_workflow_task.py，不保留旧导入别名或旧任务入口。产品固定开发基线 0.1.0-dev，变更累积于 Unreleased；模块声明和执行器分别管理。
 
 - UI 不直接加载 DCC SDK 或执行任意模块脚本。模型和编译器仅解释既有
   类型端口、模块版本、依赖锁与参数；不在预检时打开源场景。

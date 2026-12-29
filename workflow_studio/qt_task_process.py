@@ -2,7 +2,7 @@
 import codecs
 import os
 from zgy_ui.qt import QtCore as c
-from .receipt import verified
+from .runtime.receipt import verified
 
 
 class TaskProcess(c.QObject):

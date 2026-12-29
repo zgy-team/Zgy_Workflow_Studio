@@ -3,8 +3,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import copy
 import os
-from export_workbench.model import ValidationError
-from export_workbench.editor_model import host_specs, new_draft, preflight
+from workflow_studio.runtime.model import ValidationError
+from workflow_studio.runtime.task_profile import host_specs, new_draft, preflight
 from .model import Registry, Workflow, expand
 
 
@@ -114,7 +114,7 @@ def compile_workflow(workflow):
                 if spec.executor=="context.reference":
                     if ctx.host!="maya" or ctx.reference is not None:
                         raise ValidationError("One Maya reference replacement per scene branch is supported")
-                    from export_workbench.reference import prepare
+                    from workflow_studio.runtime.reference import prepare
                     ctx.reference=prepare(p,ctx.source.path)
                     # Context from the old geometry branch must not leak into the new one.
                     ctx.targets=ctx.frames=ctx.output_dir=None;ctx.name=""

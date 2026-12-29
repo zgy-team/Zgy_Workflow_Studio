@@ -5,7 +5,7 @@ import importlib.machinery
 import importlib.util
 import sys
 
-ROOT=Path(__file__).resolve().parents[1]
+from .paths import PROJECT_ROOT as ROOT
 BUNDLED=ROOT/"zgy_ui"
 def cache_directory(config=None):
     base=Path(config) if config is not None else ROOT/"config"/"workflow_studio"

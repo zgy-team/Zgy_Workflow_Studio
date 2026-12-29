@@ -6,7 +6,8 @@ from zgy_ui.qt import QtCore as c, QtGui as g, QtWidgets as w
 from zgy_ui.widgets import GlassCard, label, button as kit_button
 from zgy_ui.theme import apply_theme
 from zgy_ui.liquid import LiquidComboBox
-from export_workbench.editor_model import host_specs, ROOT
+from .paths import PROJECT_ROOT as ROOT
+from .runtime.task_profile import host_specs
 from .model import Registry, ModuleInstance, Workflow, compose, load_workflow
 from .compiler import compile_workflow
 from .storage import ModuleLibrary, WorkspaceStore, save_workflow
@@ -288,7 +289,7 @@ class StudioWindow(w.QWidget):
                     field=w.QCheckBox();field.setChecked(val)
                     field.toggled.connect(lambda v,i=ident,k=p.key:self.change(i,k,v))
                 elif isinstance(spec,ModuleSpec) and spec.executor=="capture.cli" and p.key in ("width","height","fps"):
-                    from export_workbench.capture import OPTIONS
+                    from workflow_studio.runtime.capture import OPTIONS
                     option=next(o for o in OPTIONS if o.key=="capture_"+p.key)
                     field=w.QSpinBox();field.setRange(int(option.minimum),int(option.maximum))
                     if p.key=="fps":field.setSpecialValueText("跟随场景")
@@ -344,7 +345,7 @@ class StudioWindow(w.QWidget):
         self.raw_fields.setdefault(ident,{})[key]=raw
         self._queue_save()
         try:
-            from export_workbench.model import _pairs
+            from workflow_studio.runtime.model import _pairs
             value=json.loads(raw,object_pairs_hook=_pairs,parse_constant=lambda v: (_ for _ in ()).throw(ValueError("Invalid JSON constant: "+v)))
             self.change(ident,key,value)
         except (ValueError,TypeError) as exc:

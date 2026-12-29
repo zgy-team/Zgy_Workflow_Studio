@@ -6,7 +6,7 @@ from workflow_studio import Registry,Workflow
 from workflow_studio.model import ModuleInstance
 from workflow_studio.batch.store import QueueStore
 from workflow_studio.batch.runner import BatchRunner
-from export_workbench.durable import verify_full
+from workflow_studio.runtime.durable import verify_full
 
 BINARY=r"""
 import maya.standalone,sys

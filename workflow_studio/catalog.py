@@ -7,7 +7,7 @@ import json
 import math
 from pathlib import Path
 import re
-from export_workbench.model import ValidationError
+from workflow_studio.runtime.model import ValidationError
 from .module_paths import BUILTIN_DCCS,SHA256,ref_parts,manifest_path,read_bytes,decode_json
 
 VERSION = "1.0.0"

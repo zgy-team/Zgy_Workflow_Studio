@@ -75,9 +75,9 @@ class CaptureAdapter(Adapter):
         source_hash=file_sha(job.source)
         directory=stage/"frames";directory.mkdir()
         if job.host=="maya":
-            from .adapters.capture_maya import render_frames
+            from .adapters.maya.capture import render_frames
         elif job.host=="blender":
-            from .adapters.capture_blender import render_frames
+            from .adapters.blender.capture import render_frames
         else:raise ValidationError("Unsupported camera preview host")
         renderer=render_frames(job,stage,camera,width,height)
         frames=[]

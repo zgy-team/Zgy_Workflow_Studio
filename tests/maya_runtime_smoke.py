@@ -39,7 +39,7 @@ def main():
                      targets=["|RequiredBody"],formats=["abc","csv","hair-fbx","zip"],frames=[1001,1003],
                      options={"csv_node":"AttributeFixture","csv_step":1,"hair_target":"HairHeadFixture","hair_ctrl_name":"HairBakeFixture","controllers":["HairPoseFixture"]})
             profile=root/"job.json";profile.write_text(json.dumps(raw),encoding="utf8")
-            result=subprocess.run([sys.executable,str(ROOT/"run_export_job.py"),"run",str(profile)],
+            result=subprocess.run([sys.executable,str(ROOT/"run_workflow_task.py"),"run",str(profile)],
                                   cwd=str(root),timeout=180)
             assert result.returncode==0,result.returncode
             assert hashlib.sha256(source.read_bytes()).hexdigest()==original

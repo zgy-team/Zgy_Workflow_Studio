@@ -15,7 +15,8 @@ from .storage import ModuleLibrary
 from .graph_storage import GraphStore
 from .host_context import require_host
 from .process import WorkflowProcess
-from export_workbench.editor_model import ROOT,host_specs
+from .paths import PROJECT_ROOT as ROOT
+from .runtime.task_profile import host_specs
 
 COLORS={"Scene":"#78b7dd","Selection":"#b8cc89","FrameRange":"#e4be73","OutputLocation":"#be9fdf","GeometryCache":"#7ec9bd","FBX":"#dc9387","CSV":"#a7c3ec","FileSet":"#c7c7c7","Video":"#d6c5ff","Report":"#edc7a2"}
 
@@ -501,7 +502,7 @@ class GraphWindow(w.QWidget):
             elif kind in ("integer","number"):
                 field=w.QDoubleSpinBox() if kind=="number" else w.QSpinBox()
                 if isinstance(spec,ModuleSpec) and spec.executor=="capture.cli" and key in ("width","height","fps"):
-                    from export_workbench.capture import OPTIONS
+                    from workflow_studio.runtime.capture import OPTIONS
                     option=next(o for o in OPTIONS if o.key=="capture_"+key)
                     field.setRange(int(option.minimum),int(option.maximum))
                     if key=="fps":field.setSpecialValueText("跟随场景")
@@ -526,7 +527,7 @@ class GraphWindow(w.QWidget):
         try:
             from .reference_pick import pick_current
             values=pick_current()
-            from export_workbench.model import _pairs
+            from workflow_studio.runtime.model import _pairs
             params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
             if not isinstance(params,dict):raise ValueError("Invalid parameter JSON")
             params.update(values)
@@ -536,7 +537,7 @@ class GraphWindow(w.QWidget):
     def pick_models(self,append):
         try:
             from .reference_pick import pick_models
-            from export_workbench.model import _pairs
+            from workflow_studio.runtime.model import _pairs
             params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
             if not isinstance(params,dict) or not isinstance(params.get("targets"),list):raise ValueError("Invalid model list")
             picked=pick_models()
@@ -545,7 +546,7 @@ class GraphWindow(w.QWidget):
         except (ValueError,RuntimeError,ImportError,TypeError) as exc:self.error(exc)
     def edit_field(self,key,value):
         try:
-            from export_workbench.model import _pairs
+            from workflow_studio.runtime.model import _pairs
             params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
             if not isinstance(params,dict):raise ValueError("JSON must be an object")
             params[key]=value
@@ -556,7 +557,7 @@ class GraphWindow(w.QWidget):
     def apply(self):
         if not self.current:return
         try:
-            from export_workbench.model import _pairs
+            from workflow_studio.runtime.model import _pairs
             params=json.loads(self.props.toPlainText(),object_pairs_hook=_pairs,parse_constant=lambda v:(_ for _ in ()).throw(ValueError("Invalid JSON constant")))
             row=self.nodes[self.current]
             instance=self.registry().normalize(ModuleInstance(row["id"],row["ref"],params))

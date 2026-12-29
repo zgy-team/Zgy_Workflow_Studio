@@ -1,6 +1,6 @@
 """Bridge to the tested Maya 1.9.x export engine, without duplicating it."""
-from ..runner import Adapter, Capabilities, OptionSpec
-from ..model import ValidationError
+from ...runner import Adapter, Capabilities, OptionSpec
+from ...model import ValidationError
 
 
 class MayaAdapter(Adapter):
@@ -38,7 +38,7 @@ class MayaAdapter(Adapter):
         if set(opts) - self._allowed:
             raise ValidationError("Unsupported Maya options: " + ", ".join(sorted(set(opts) - self._allowed)))
         if "reference_swap" in opts:
-            from ..reference import validate
+            from ...reference import validate
             validate(opts["reference_swap"],job.source)
         for k, v in opts.items():
             if ((k in self._strings and (not isinstance(v, str) or not v.strip())) or
@@ -65,7 +65,7 @@ class MayaAdapter(Adapter):
         import maya.cmds as cmds
         if not cmds.about(batch=True):
             raise RuntimeError("Run the portable job using mayapy, not an interactive Maya scene")
-        from .maya_engine import core, progress
+        from .engine import core, progress
         cmds.file(str(job.source).replace("\\", "/"), open=True, force=True, prompt=False, executeScriptNodes=False)
         config = dict(job.options)
         replacement=config.pop("reference_swap",None)
@@ -74,7 +74,7 @@ class MayaAdapter(Adapter):
         if effective_frames is None:
             # executeScriptNodes=False protects the source scene but may leave
             # the host's default playback range. Read only saved, owned data.
-            from .maya_timeline import saved_timeline
+            from .timeline import saved_timeline
             source_timeline=saved_timeline(cmds)
             lo,hi=source_timeline["minTime"],source_timeline["maxTime"]
             if int(lo)!=lo or int(hi)!=hi or lo>hi:
@@ -93,8 +93,8 @@ class MayaAdapter(Adapter):
         try:
             with progress.listen(progress.log_event):
                 if replacement:
-                    from ..reference import validate
-                    from .maya_engine import reference_swap
+                    from ...reference import validate
+                    from .engine import reference_swap
                     replacement=validate(replacement,job.source)
                     # Capture the animation scene timeline before loading the render Rig.
                     # A referenced Rig must never become the source of export frame metadata.

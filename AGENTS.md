@@ -3,8 +3,8 @@
 - 先读 README、docs/ARCHITECTURE.md、docs/VALIDATION.md、CHANGELOG 与
   最新 main/提交，不绑定个人盘符，不覆盖其他协作者，不 force-push。
 - 产品是通用工作流，不是旧 ABC 独立插件。UI 与工作流领域位于
-  workflow_studio；可信任务与 DCC 适配位于 export_workbench；Maya
-  后台算法在 adapters/maya_engine。不要重新引入旧界面、旧安装器、
+  workflow_studio；可信任务与 DCC 适配统一位于 workflow_studio/runtime/；Maya
+  后台算法在 runtime/adapters/maya/engine/。内置模块声明仅在 modules/，开发辅助命令在 tools/；Maya 与 Blender 执行器分别位于 runtime/adapters/maya/ 和 runtime/adapters/blender/。不要重新引入旧界面、旧安装器、
   重复队列/worker 入口或旧 user preferences 读取。
 - 保持 schema 1/2、现有固定模块 ID/hash、公共 registry、Maya/Blender
   宿主入口及明确的 DCC 限制。新增模块以新版本或新 ID 扩展；未验证
@@ -14,9 +14,11 @@
   基础/待模块化，不能假称当前产品支持。
 - UI Kit 单独维护与更新；禁止随意改 vendored 源和许可证，旧配置、
   队列、生产场景、缓存、日志和凭据不入仓库。测试只用临时合成文件。
-- 每轮有功能版本号、CHANGELOG、用户 README、真实通过/失败/未验
-  证记录及提交；只在集成复验通过后发布。
-- 纯 Python 合同：运行 tests/test_workbench.py、test_workflow.py、
+- 框架打磨期固定开发版本 0.1.0-dev；每步独立提交、正常推送，
+  变更记录累积到 CHANGELOG 的 Unreleased，更新 README 与真实验证记录。
+  不为每轮迭代涨版本、打 tag 或创建 Release；正式发布仅在维护者明确确认后进行。
+  暂无历史代码兼容承诺，删除过时入口与重复实现；保留用户配置、队列与输出。
+- 纯 Python 合同：运行 tests/test_runtime.py、test_workflow.py、
   test_module_registry.py、test_graph.py、test_graph_composite.py 与
   test_capture.py。完整单测用 unittest discover。
 - 真实 DCC 测试用隔离 MAYA_APP_DIR、BLENDER_USER_CONFIG、

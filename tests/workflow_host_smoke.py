@@ -2,8 +2,8 @@
 from host_fixtures import *
 from workflow_studio import Registry, Workflow, ModuleInstance, compile_workflow
 from workflow_studio.process import WorkflowProcess
-from export_workbench.model import ValidationError
-from export_workbench.model import read_document
+from workflow_studio.runtime.model import ValidationError
+from workflow_studio.runtime.model import read_document
 
 def main():
     parser=argparse.ArgumentParser()

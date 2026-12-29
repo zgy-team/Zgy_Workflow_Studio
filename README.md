@@ -4,14 +4,16 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-[![Release](https://img.shields.io/github/v/release/zgy-team/Zgy_Workflow_Studio)](https://github.com/zgy-team/Zgy_Workflow_Studio/releases/latest)
+![Status](https://img.shields.io/badge/status-0.1.0--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
 
-[下载最新版](https://github.com/zgy-team/Zgy_Workflow_Studio/releases/latest) · [安装指南](docs/WORKFLOW_HOSTS.md) · [模块标准](docs/MODULE_STANDARD.md) · [更新日志](CHANGELOG.md)
+[获取开发源码](https://github.com/zgy-team/Zgy_Workflow_Studio/archive/refs/heads/main.zip) · [安装指南](docs/WORKFLOW_HOSTS.md) · [模块标准](docs/MODULE_STANDARD.md) · [更新日志](CHANGELOG.md)
 
 ![节点画布实际界面](docs/graph-preview.png)
+
+> 当前为框架打磨阶段，尚未正式发布。开发基线固定为 `0.1.0-dev`，持续提交源码与测试，历史高版本标签仅为开发测试快照。
 
 ## 核心功能
 
@@ -36,11 +38,11 @@
 
 ## 快速开始
 
-1. 在 [Releases](https://github.com/zgy-team/Zgy_Workflow_Studio/releases/latest) 下载完整 ZIP，解压到自己的工具目录。
+1. 获取 [main 开发源码](https://github.com/zgy-team/Zgy_Workflow_Studio/archive/refs/heads/main.zip)，解压到自己的工作目录，或使用 Git 克隆仓库。
 2. 根据使用环境选择入口：
    - **独立运行**：Python 3.8+，安装兼容的 PySide2 或 PySide6，运行 `python launch_workflow_studio.py`。
    - **Maya**：将 `install_workflow_studio.py` 拖入 Maya，安装工具架快捷入口。无需复制整个项目到 Maya 用户目录。
-   - **Blender**：同时下载 Blender Add-on ZIP，安装后在插件偏好选择完整 Studio 的解压目录。在 3D View → N 侧栏 → Zgy Workflow 预检与执行已保存流程；图形编排在独立工作台完成。
+   - **Blender**：使用 `python tools/build_blender_addon.py Zgy_Workflow_Studio_Blender_Addon.zip` 构建当前 Blender Add-on ZIP，安装后在插件偏好选择完整 Studio 的解压目录。在 3D View → N 侧栏 → Zgy Workflow 预检与执行已保存流程；图形编排在独立工作台完成。
 3. 打开「节点画布」。添加场景、精确选择、帧范围、输出路径及业务模块，连接端口后预检，再执行。
 
 [宿主安装与运行](docs/WORKFLOW_HOSTS.md) · [节点画布指南](docs/WORKFLOW_GRAPH.md) · [镜头预览](docs/CAMERA_PREVIEW.md) · [Maya 引用替换](docs/MAYA_REFERENCE_SWAP.md) · [批量队列指南](docs/BATCH_QUEUE.md)
@@ -71,6 +73,9 @@
 
 ## 最近更新
 
+- **Unreleased**：统一后台运行时与项目命名，按 DCC 划分执行器；移除旧入口与重复包。
+
+以下为历史开发测试快照，并非正式发布：
 - **2.2.0**：跨 DCC 批量队列、持久化回执、取消/暂停/任务级续跑、历史耗时 ETA。
 - **2.1.0**：Maya 引用替换模块，支持精确引用身份与渲染 Rig 导出，保持源场景和其他分支不变。
 - **2.0.2**：修复 Maya 模块中心关闭时误触发列表刷新、窗口无法关闭的问题。

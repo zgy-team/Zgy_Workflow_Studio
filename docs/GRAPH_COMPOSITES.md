@@ -69,7 +69,7 @@ produce an installable public link until reviewed.
 Use **发布准备** in the card library to choose a public ID, author, description and explicit template license, then save a sanitized PR candidate. Developers can also prepare a public PR candidate locally with:
 
 ```sh
-python prepare_graph_module_submission.py --library <Studio-config> \
+python tools/prepare_graph_module_submission.py --library <Studio-config> \
  --local-ref <local.graph.id@version> --public-ref <namespace.module@version> \
  --author "<author>" --name "<display name>" --license CC-BY-4.0 --output <new-folder>
 ```

@@ -5,8 +5,9 @@ import json
 import stat
 import copy
 import tempfile
-from export_workbench.model import ValidationError, read_document, _pairs
-from export_workbench.editor_model import _bytes, _replace, ROOT
+from workflow_studio.runtime.model import ValidationError, read_document, _pairs
+from .paths import PROJECT_ROOT as ROOT
+from .runtime.task_profile import _bytes, _replace
 from .model import Registry, Workflow, Composite, MAX_COMPOSITES
 from .module_paths import DCCS,SHA256,ref_parts,manifest_path,read_bytes,decode_json,dcc_scope,safe_path as _safe_path
 import hashlib
@@ -270,7 +271,7 @@ class WorkspaceStore:
 
     @staticmethod
     def validate(state):
-        from export_workbench.editor_model import host_specs
+        from workflow_studio.runtime.task_profile import host_specs
         from zgy_ui.theme import THEME_IDS
         if not isinstance(state,dict) or set(state)!={"schema","theme","executables","workflow","raw_fields"} or type(state["schema"]) is not int or state["schema"]!=1:
             raise ValidationError("Invalid workspace schema")

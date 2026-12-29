@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from test_exporter import Fake, exp
 from test_reference_swap import RefFake
-from export_workbench.adapters.maya_engine import abc_selection as select, disk_space, resume
+from workflow_studio.runtime.adapters.maya.engine import abc_selection as select, disk_space, resume
 
 A = "|asset|anim:body"
 ASH = A + "|anim:bodyShape"

@@ -12,7 +12,7 @@ from pathlib import Path
 maya.standalone.initialize(name='python')
 try:
  import maya.cmds as c
- from export_workbench.adapters.maya_engine import reference_swap
+ from workflow_studio.runtime.adapters.maya.engine import reference_swap
  d=Path(sys.argv[1]);anim=d/'anim rig.ma';render=d/'render rig.ma';bad=d/'bad rig.ma';shot=d/'shot.ma'
  def rig(path,full=False,compatible=True):
   c.file(new=True,force=True)

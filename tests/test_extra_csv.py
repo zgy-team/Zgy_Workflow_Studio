@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from test_exporter import Fake, exp
-from export_workbench.adapters.maya_engine import extra_csv
+from workflow_studio.runtime.adapters.maya.engine import extra_csv
 
 
 class CsvMaya(Fake):

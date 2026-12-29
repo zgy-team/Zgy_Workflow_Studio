@@ -7,7 +7,7 @@ TAG="zgy/workflow-studio"
 
 def verify_root(root=ROOT):
     root=Path(root).resolve()
-    for file in ("maya_workflow_studio.py","workflow_studio/qt_host.py","run_export_job.py"):
+    for file in ("maya_workflow_studio.py","workflow_studio/qt_host.py","workflow_studio/runtime/cli.py","run_workflow_task.py"):
         if not (root/file).is_file():raise RuntimeError("Extract the complete Workflow Studio package first")
     return root
 

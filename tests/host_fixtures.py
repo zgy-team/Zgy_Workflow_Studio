@@ -18,7 +18,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 from zgy_ui.qt import QtWidgets as w,QtGui as g
-from export_workbench.editor_model import new_draft
+from workflow_studio.runtime.task_profile import new_draft
 APP=w.QApplication.instance() or w.QApplication([])
 if os.name=="nt":
     font_id=g.QFontDatabase.addApplicationFont("C:/Windows/Fonts/msyh.ttc")

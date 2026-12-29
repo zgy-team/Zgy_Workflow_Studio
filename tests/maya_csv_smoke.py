@@ -17,7 +17,7 @@ def main():
     maya.standalone.initialize(name="python")
     try:
         import maya.cmds as cmds
-        from export_workbench.adapters.maya_engine import core
+        from workflow_studio.runtime.adapters.maya.engine import core
         import subprocess
         with tempfile.TemporaryDirectory(prefix="abcExtraCsvSmoke_") as temp:
             folder = Path(temp)
@@ -52,10 +52,10 @@ def main():
             if result[2]:Path(result[2]).unlink()
             work = folder / "job"
             work.mkdir()
-            from export_workbench.editor_model import new_draft, write_draft
+            from workflow_studio.runtime.task_profile import new_draft, write_draft
             draft=dict(new_draft("maya"),source=str(folder/"demo.ma"),output_dir=str(folder),name="demo",formats=["csv"],targets=[],frames=[1001,1003],options={"csv_node":"Rig:FRM_WMmultipliers","csv_step":1})
             request=work/"job.json";write_draft(request,draft)
-            completed=subprocess.run([sys.executable,str(ROOT/"run_export_job.py"),"run",str(request)],cwd=str(work),timeout=180)
+            completed=subprocess.run([sys.executable,str(ROOT/"run_workflow_task.py"),"run",str(request)],cwd=str(work),timeout=180)
             assert completed.returncode==0
             assert (folder/"demo.csv").read_bytes()==front
             cmds.file(new=True, force=True)

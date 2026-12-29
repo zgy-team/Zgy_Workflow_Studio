@@ -5,7 +5,7 @@ from workflow_studio import Registry,Workflow
 from workflow_studio.model import ModuleInstance,ValidationError
 from workflow_studio.batch.store import QueueStore,scene_folder
 from workflow_studio.batch.runner import Lease,BatchRunner,recover,estimate
-from export_workbench.durable import digest_file,write_receipt,read_proof,verify_full
+from workflow_studio.runtime.durable import digest_file,write_receipt,read_proof,verify_full
 
 class BatchTests(unittest.TestCase):
     def setUp(self):
@@ -99,7 +99,7 @@ class BatchTests(unittest.TestCase):
         self.assertIsNone(estimate([done,r,other])["seconds"])
     def test_owned_stage_cleanup_never_touches_foreign_files(self):
         import json,uuid
-        from export_workbench.durable import cleanup_owned_stage,stage_directory
+        from workflow_studio.runtime.durable import cleanup_owned_stage,stage_directory
         foreign=self.out/"foreign.abc";foreign.write_bytes(b"user file")
         token=uuid.uuid4().hex
         with stage_directory(self.out,token) as stage:

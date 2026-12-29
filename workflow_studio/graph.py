@@ -4,8 +4,8 @@ import hashlib
 import math
 from .model import Registry, Workflow, ModuleInstance, Composite, expand, MAX_STEPS
 from .catalog import ModuleSpec,PortSpec
-from export_workbench.model import ValidationError,read_document
-from export_workbench.editor_model import _bytes
+from workflow_studio.runtime.model import ValidationError,read_document
+from workflow_studio.runtime.task_profile import _bytes
 
 @dataclass(frozen=True)
 class GraphNode:
@@ -123,7 +123,7 @@ def load_document(path):
 
 def save_graph(path,graph,replace=False):
     from pathlib import Path
-    from export_workbench.editor_model import _replace
+    from workflow_studio.runtime.task_profile import _replace
     import os
     target=Path(path)
     if target.suffix.lower()!=".json":raise ValidationError("Graph requires JSON")

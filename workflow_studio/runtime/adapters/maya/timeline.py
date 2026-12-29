@@ -1,7 +1,7 @@
 """Read the saved scene playback range without executing any Maya script node."""
 import math
 import re
-from ..model import ValidationError
+from ...model import ValidationError
 
 FLAGS={"-min":"minTime","-max":"maxTime","-ast":"animationStartTime","-aet":"animationEndTime",
        "-minTime":"minTime","-maxTime":"maxTime","-animationStartTime":"animationStartTime","-animationEndTime":"animationEndTime"}

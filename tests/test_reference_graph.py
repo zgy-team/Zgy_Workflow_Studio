@@ -3,8 +3,8 @@ from pathlib import Path
 from workflow_studio.model import Registry,ModuleInstance,Workflow,ValidationError
 from workflow_studio.graph import GraphNode,GraphWorkflow,migrate_workflow
 from workflow_studio.compiler import compile_workflow,PlanError
-from export_workbench.editor_model import preflight
-from export_workbench.reference import prepare,validate
+from workflow_studio.runtime.task_profile import preflight
+from workflow_studio.runtime.reference import prepare,validate
 
 SWAP="builtin.maya.scene.reference-swap@1.1.0"
 
@@ -67,7 +67,7 @@ class ReferenceGraphTests(unittest.TestCase):
         d=self.doc();d["nodes"][-1]["params"]["options"]={"reference_swap":{}}
         with self.assertRaisesRegex(PlanError,"dedicated reference"):compile_workflow(d)
     def test_saved_timeline_never_reads_referenced_rig_or_executes_script(self):
-        from export_workbench.adapters.maya_timeline import saved_timeline,parse_playback
+        from workflow_studio.runtime.adapters.maya.timeline import saved_timeline,parse_playback
         class Fake:
             data={
               "sceneConfigurationScriptNode":(True,6,0,"playbackOptions -min -80 -max 70 -ast -80 -aet 70"),

@@ -37,7 +37,7 @@ workflow_studio/modules/
 
 - 端口：`{"name":"scene","artifact":"Scene","required":true}`，artifact 必须属于当前类型系统，端口名唯一。
 - 参数：`{"key":"frames","kind":"frames","label":"帧范围","default":null,"description":"","parameterize":true}`；kind、default 和是否透传均有校验。
-- executor 必须是代码中已审核的固定标识，例如 `context.selection`、`export.cli`、`capture.cli`。业务执行器仍位于可信的工作台/适配层（`export_workbench/adapters/` 等），不是文件路径、URL 或可导入的外部代码；planned 声明不允许执行。
+- executor 必须是代码中已审核的固定标识，例如 `context.selection`、`export.cli`、`capture.cli`。业务执行器仍位于可信的工作台/适配层（`workflow_studio/runtime/adapters/` 等），不是文件路径、URL 或可导入的外部代码；planned 声明不允许执行。
 - capabilities 是受控能力集合，例如 scene.read、selection.read、artifact.write；不接受任意自定义命令或权限字符串。
 
 完整例子直接查看该 ABC 内置 manifest。所有字段为严格数据，不得添加 Python、Shell、插件 DLL、动态 import、脚本 URL 或不受控 executor。

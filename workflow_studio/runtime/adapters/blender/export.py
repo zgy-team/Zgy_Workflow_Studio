@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Blender background export adapter (ABC and animated selected FBX)."""
 import zipfile
-from ..runner import Adapter, Capabilities, OptionSpec
-from ..model import ValidationError
+from ...runner import Adapter, Capabilities, OptionSpec
+from ...model import ValidationError
 
 
 class BlenderAdapter(Adapter):

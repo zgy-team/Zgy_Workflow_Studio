@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Native Blender sidebar companion; no PySide in Blender."""
-bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(2,2,0),
+bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(0,1,0),
          "blender":(4,0,0),"location":"View3D > Sidebar > Zgy Workflow",
          "description":"Preflight and run trusted local workflows in isolated host processes","category":"Pipeline"}
 
@@ -31,12 +31,12 @@ _CATALOG_RESULTS=queue.Queue()
 def _core(root):
     global _ROOT
     p=Path(bpy.path.abspath(root)).resolve()
-    if not (p/"workflow_studio"/"native_run.py").is_file() or not (p/"run_export_job.py").is_file():
+    if not all(file.is_file() for file in (p/"workflow_studio"/"native_run.py",p/"workflow_studio"/"runtime"/"cli.py",p/"run_workflow_task.py")):
         raise ValueError("Choose the extracted trusted Workflow Studio root")
     if _ROOT is not None and p!=_ROOT:raise ValueError("Restart Blender to change the Studio core location")
-    for name in ("workflow_studio","export_workbench"):
+    for name,location in (("workflow_studio",p/"workflow_studio"),("workflow_studio.runtime",p/"workflow_studio"/"runtime")):
         loaded=sys.modules.get(name)
-        if loaded and Path(loaded.__file__).resolve().parent!=p/name:
+        if loaded and Path(loaded.__file__).resolve().parent!=location:
             raise ValueError("Another Studio core is loaded; restart Blender")
     if str(p) not in sys.path:sys.path.insert(0,str(p))
     native=importlib.import_module("workflow_studio.native_run")

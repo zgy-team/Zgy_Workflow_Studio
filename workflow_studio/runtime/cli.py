@@ -1,16 +1,14 @@
 """Portable command interface: Python for plan; a DCC runtime for execution."""
 import argparse
 import json
-from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from export_workbench import capabilities, load_job, plan, run
-from export_workbench.receipt import validate_request, write_receipt
+from . import capabilities, load_job, plan, run
+from .receipt import validate_request, write_receipt
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Zgy Export Workbench")
+    parser = argparse.ArgumentParser(description="Zgy Workflow Studio Task Runtime")
     commands = parser.add_subparsers(dest="command", required=True)
     caps = commands.add_parser("capabilities")
     caps.add_argument("--host")
@@ -38,7 +36,7 @@ def main(argv=None):
         parser.error("Durable receipt requires run id, receipt and start marker")
     proofs=[] if args.durable_receipt else None
     if args.durable_receipt:
-        from export_workbench import durable
+        from . import durable
         durable.write_started(args.run_id,args.receipt,args.started)
     if job.host == "maya":
         import maya.standalone

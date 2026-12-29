@@ -1,4 +1,4 @@
-"""Launch local Workflow Studio candidate; no network access on startup."""
+"""Launch the standalone Workflow Studio; no network access on startup."""
 import sys
 def main():
     from workflow_studio.kit_bootstrap import prepare_kit

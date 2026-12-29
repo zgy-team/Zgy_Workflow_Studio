@@ -1,9 +1,9 @@
 import hashlib,json,struct,tempfile,unittest,zlib,zipfile
 from pathlib import Path
 from unittest.mock import patch
-from export_workbench.model import Job,ValidationError
-from export_workbench.runner import plan,run
-from export_workbench.png_verify import decode_png
+from workflow_studio.runtime.model import Job,ValidationError
+from workflow_studio.runtime.runner import plan,run
+from workflow_studio.runtime.png_verify import decode_png
 from workflow_studio import Registry,Workflow,compile_workflow
 from workflow_studio.model import ModuleInstance
 from workflow_studio.graph import migrate_workflow
@@ -31,13 +31,13 @@ class CaptureTests(unittest.TestCase):
             with self.subTest(change=change),self.assertRaises((ValidationError,OSError)):plan(Job.parse(dict(self.raw,**change)))
     def test_space_preflight(self):
         from types import SimpleNamespace
-        with patch("export_workbench.capture.shutil.disk_usage",return_value=SimpleNamespace(free=1)):
+        with patch("workflow_studio.runtime.capture.shutil.disk_usage",return_value=SimpleNamespace(free=1)):
             with self.assertRaises(OSError):plan(Job.parse(self.raw))
     def test_archive_and_source_guard(self):
         def fake(job,stage,camera,width,height):
             def renderer(frame,path):path.write_bytes(png(width,height,[frame+2,3,4]))
             renderer.source_fps=30;renderer.camera_identity=camera;return renderer
-        with patch("export_workbench.adapters.capture_blender.render_frames",fake):
+        with patch("workflow_studio.runtime.adapters.blender.capture.render_frames",fake):
             outputs=run(Job.parse(self.raw))
             with zipfile.ZipFile(outputs[0]) as z:
                 m=json.loads(z.read("manifest.json"));self.assertEqual([(r["frame"],r["ordinal"]) for r in m["frames"]],[(-1,1),(0,2),(1,3)])
@@ -46,13 +46,13 @@ class CaptureTests(unittest.TestCase):
         def bad(job,stage,camera,width,height):
             def renderer(frame,path):path.write_bytes(b"not png")
             renderer.source_fps=30;renderer.camera_identity=camera;return renderer
-        with patch("export_workbench.adapters.capture_blender.render_frames",bad):
+        with patch("workflow_studio.runtime.adapters.blender.capture.render_frames",bad):
             with self.assertRaises(ValueError):run(Job.parse(dict(self.raw,name="bad")))
         self.assertFalse((self.root/"bad_preview.zip").exists())
         def changed(job,stage,camera,width,height):
             def renderer(frame,path):path.write_bytes(png(width,height,[1,2,3]));job.source.write_bytes(b"changed")
             renderer.source_fps=30;renderer.camera_identity=camera;return renderer
-        with patch("export_workbench.adapters.capture_blender.render_frames",changed):
+        with patch("workflow_studio.runtime.adapters.blender.capture.render_frames",changed):
             with self.assertRaises(RuntimeError):run(Job.parse(dict(self.raw,name="changed")))
         self.assertFalse((self.root/"changed_preview.zip").exists())
     def test_source_rate_and_video_preflight(self):
@@ -60,7 +60,7 @@ class CaptureTests(unittest.TestCase):
             def renderer(frame,path):path.write_bytes(png(width,height,[frame+2,3,4]))
             renderer.source_fps=30000/1001;renderer.camera_identity=camera;return renderer
         opts=dict(self.raw["options"],capture_fps=0)
-        with patch("export_workbench.adapters.capture_blender.render_frames",fake):
+        with patch("workflow_studio.runtime.adapters.blender.capture.render_frames",fake):
             output=run(Job.parse(dict(self.raw,options=opts,name="source_rate")))
             with zipfile.ZipFile(output[0]) as z:
                 m=json.loads(z.read("manifest.json"));self.assertEqual(m["fps"],"30000/1001");self.assertEqual(m["fps_policy"],"scene-rate")
@@ -68,7 +68,7 @@ class CaptureTests(unittest.TestCase):
             plan(Job.parse(dict(self.raw,options=dict(opts,capture_mp4=True,capture_ffmpeg="relative.exe"))))
         with self.assertRaises(ValidationError):
             plan(Job.parse(dict(self.raw,options=dict(opts,capture_mp4=True,capture_width=65))))
-        with patch("export_workbench.capture.resolve_tools",return_value=("test","test")),patch("export_workbench.adapters.capture_blender.render_frames",fake),patch("export_workbench.capture.encode_frames",side_effect=ValidationError("Encoding failed")):
+        with patch("workflow_studio.runtime.capture.resolve_tools",return_value=("test","test")),patch("workflow_studio.runtime.adapters.blender.capture.render_frames",fake),patch("workflow_studio.runtime.capture.encode_frames",side_effect=ValidationError("Encoding failed")):
             invalid=Job.parse(dict(self.raw,name="failed_video",options=dict(opts,capture_mp4=True)))
             self.assertEqual(plan(invalid)[1],("failed_video_preview.zip","failed_video_preview.mp4"))
             with self.assertRaises(ValidationError):run(invalid)

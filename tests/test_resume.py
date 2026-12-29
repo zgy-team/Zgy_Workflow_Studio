@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 import test_exporter as fixture
 from test_exporter import exp
-from export_workbench.adapters.maya_engine import resume
+from workflow_studio.runtime.adapters.maya.engine import resume
 
 class ResumeTests(unittest.TestCase):
     def setUp(self):

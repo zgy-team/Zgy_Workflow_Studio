@@ -1,8 +1,8 @@
 import hashlib,struct,tempfile,unittest,zlib
 from fractions import Fraction
 from pathlib import Path
-from export_workbench.capture_video import SIGNATURE,sanitize_png,frame_rate,resolve_tools,encode_frames
-from export_workbench.model import ValidationError
+from workflow_studio.runtime.capture_video import SIGNATURE,sanitize_png,frame_rate,resolve_tools,encode_frames
+from workflow_studio.runtime.model import ValidationError
 
 def chunk(kind,data):
     return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)

@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import maya.standalone
 maya.standalone.initialize(name="python")
 from maya import cmds
-from export_workbench.adapters.maya_engine import reference_swap
+from workflow_studio.runtime.adapters.maya.engine import reference_swap
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()

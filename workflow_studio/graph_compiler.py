@@ -5,7 +5,7 @@ from pathlib import Path
 from .graph import GraphWorkflow, ports
 from .model import Registry, Workflow, Composite
 from .compiler import compile_workflow, WorkflowPlan, PlannedNode, PlanError, SourceIdentity
-from export_workbench.editor_model import host_specs
+from workflow_studio.runtime.task_profile import host_specs
 
 def compile_graph(graph):
     g=GraphWorkflow.parse(graph.document() if isinstance(graph,GraphWorkflow) else graph)
@@ -57,7 +57,7 @@ def compile_graph(graph):
             if any(other!=origin for other,_ in connected.values()):raise PlanError("Inputs originate from different scene branches")
             if spec.executor=="context.reference":
                 if host!="maya" or transform_steps:raise PlanError("One Maya reference replacement per scene branch is supported")
-                from export_workbench.reference import prepare
+                from workflow_studio.runtime.reference import prepare
                 prepare(inst.params,scene.params["source"])
                 branches[ident]=(scene,[inst]);transforms.add(ident)
                 values[(ident,spec.outputs[0].name)]=(ident,inst)

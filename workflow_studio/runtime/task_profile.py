@@ -14,8 +14,9 @@ import uuid
 from .model import FIELDS, Job, ValidationError, read_document
 from .runner import capabilities, plan
 
+from ..paths import PROJECT_ROOT as ROOT
+
 MAX_DOCUMENT = 1024 * 1024
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def host_specs():
@@ -145,7 +146,7 @@ def resolve_program(host, value):
 
 
 def arguments(host, profile, token=None, receipt=None):
-    runner = str(ROOT / "run_export_job.py")
+    runner = str(ROOT / "run_workflow_task.py")
     tail = ["run", str(profile)]
     if token is not None:
         tail += ["--run-id", token, "--receipt", str(receipt)]

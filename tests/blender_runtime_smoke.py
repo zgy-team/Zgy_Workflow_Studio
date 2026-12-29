@@ -10,7 +10,7 @@ import zipfile
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import bpy
-from export_workbench import Job, run
+from workflow_studio.runtime import Job, run
 
 
 def locations():
@@ -43,7 +43,7 @@ def main():
         profile=root/"job.json";profile.write_text(json.dumps(raw),encoding="utf8")
         # Real script entry point with explicit background process flags.
         result=subprocess.run([bpy.app.binary_path,"--background","--factory-startup","--disable-autoexec",
-                               "--python-exit-code","17","--python",str(ROOT/"run_export_job.py"),"--","run",str(profile)],
+                               "--python-exit-code","17","--python",str(ROOT/"run_workflow_task.py"),"--","run",str(profile)],
                               cwd=str(root),timeout=180)
         assert result.returncode==0,result.returncode
         assert hashlib.sha256(source.read_bytes()).hexdigest()==original

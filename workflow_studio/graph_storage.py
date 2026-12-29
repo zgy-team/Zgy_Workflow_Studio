@@ -1,8 +1,8 @@
 """Workspace-local graph draft including incomplete parameter text."""
 from pathlib import Path
 import hashlib,json
-from export_workbench.model import ValidationError,_pairs
-from export_workbench.editor_model import _bytes,_replace
+from workflow_studio.runtime.model import ValidationError,_pairs
+from workflow_studio.runtime.task_profile import _bytes,_replace
 from .storage import _safe_path,_module_lock
 from .graph import GraphWorkflow
 

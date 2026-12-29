@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from export_workbench.adapters.maya_engine import progress
+from workflow_studio.runtime.adapters.maya.engine import progress
 
 class ProgressTests(unittest.TestCase):
     def test_incremental_worker_log_negative_start_and_chunk_boundary(self):

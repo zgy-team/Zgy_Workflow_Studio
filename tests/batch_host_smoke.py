@@ -6,8 +6,8 @@ from workflow_studio.model import ModuleInstance
 from workflow_studio.editor import StudioWindow
 from workflow_studio.batch.runner import BatchRunner
 from workflow_studio.batch.store import QueueStore
-from export_workbench.editor_model import prepare_run
-from export_workbench.durable import read_proof,verify_full
+from workflow_studio.runtime.task_profile import prepare_run
+from workflow_studio.runtime.durable import read_proof,verify_full
 from zgy_ui.qt import QtCore as c,QtGui as g
 
 def main():

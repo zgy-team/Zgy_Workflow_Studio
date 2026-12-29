@@ -4,8 +4,9 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from export_workbench.editor_model import ROOT, prepare_run, resolve_program, _replace, _bytes
-from export_workbench.receipt import verified
+from .paths import PROJECT_ROOT as ROOT
+from .runtime.task_profile import prepare_run, resolve_program, _replace, _bytes
+from workflow_studio.runtime.receipt import verified
 from .compiler import compile_workflow
 from .model import Workflow
 from .graph import parse_document

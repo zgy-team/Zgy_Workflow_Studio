@@ -27,7 +27,7 @@ Blender uses its native bpy UI, not PySide. Build the small addon ZIP from the
 extracted Studio tree:
 
 ```sh
-python build_blender_addon.py Zgy_Workflow_Studio_Blender_Addon.zip
+python tools/build_blender_addon.py Zgy_Workflow_Studio_Blender_Addon.zip
 ```
 
 Install this ZIP from Blender's add-on preferences (install from disk),

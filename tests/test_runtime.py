@@ -5,8 +5,8 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from export_workbench import Job, ValidationError, capabilities, load_job, plan, run
-from export_workbench.runner import Adapter, Capabilities
+from workflow_studio.runtime import Job, ValidationError, capabilities, load_job, plan, run
+from workflow_studio.runtime.runner import Adapter, Capabilities
 
 
 class Fake(Adapter):
@@ -85,14 +85,14 @@ class ContractTests(unittest.TestCase):
                 dst.write_bytes(b"other worker")
                 raise FileExistsError("race")
             return real_link(src,dst)
-        with patch("export_workbench.runner.os.link",side_effect=race):
+        with patch("workflow_studio.runtime.runner.os.link",side_effect=race):
             with self.assertRaises(FileExistsError):
                 run(Job.parse(self.raw), {"fake":Fake()})
         self.assertFalse((self.output/"result.custom").exists())
         self.assertEqual((self.output/"result.zip").read_bytes(),b"other worker")
 
     def test_unsupported_filesystem_is_fail_closed(self):
-        with patch("export_workbench.runner.os.link", side_effect=OSError("unsupported")):
+        with patch("workflow_studio.runtime.runner.os.link", side_effect=OSError("unsupported")):
             with self.assertRaisesRegex(RuntimeError,"exclusive hard links"):
                 run(Job.parse(self.raw), {"fake":Fake()})
         self.assertEqual(list(self.output.iterdir()), [])

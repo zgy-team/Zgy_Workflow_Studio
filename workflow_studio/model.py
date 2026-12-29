@@ -4,8 +4,8 @@ import copy
 import math
 import re
 import uuid
-from export_workbench.model import ValidationError, read_document
-from export_workbench.editor_model import host_specs
+from workflow_studio.runtime.model import ValidationError, read_document
+from workflow_studio.runtime.task_profile import host_specs
 from .catalog import MODULE_KINDS, ParameterSpec, ModuleSpec, builtins, digest, COMMON_IDS, legacy_spec
 
 MAX_STEPS=128

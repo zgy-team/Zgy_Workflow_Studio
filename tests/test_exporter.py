@@ -3,7 +3,7 @@ from unittest.mock import patch
 maya=types.ModuleType('maya'); maya.cmds=types.ModuleType('maya.cmds'); maya.mel=types.ModuleType('maya.mel'); maya.mel.eval=lambda s:24
 sys.modules.update({'maya':maya,'maya.cmds':maya.cmds,'maya.mel':maya.mel})
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from export_workbench.adapters.maya_engine import core as exp
+from workflow_studio.runtime.adapters.maya.engine import core as exp
 class Fake:
  def __init__(self):
   self.nodes={}; self.meta={};self.layers={};self.events=[];self.keys=[];self.t=7;self.min=1;self.max=120;self.ast=1;self.aet=120;self.fbx_start=1;self.fbx_end=120;self.i=0;self.fail_abc=False;self.fail_bake=False;self.fail_prepare=False;self.empty_abc=False;self.sel=[]
@@ -246,7 +246,7 @@ class BackgroundTests(unittest.TestCase):
 
     def test_fixed_abc_flags_front_and_worker(self):
         import shlex
-        from export_workbench.adapters.maya_engine.abc_config import ABC_JOB_FLAGS
+        from workflow_studio.runtime.adapters.maya.engine.abc_config import ABC_JOB_FLAGS
         expected = {'-uvWrite', '-writeColorSets', '-writeFaceSets', '-worldSpace', '-writeUVSets'}
         self.assertEqual(set(ABC_JOB_FLAGS), expected)
         original = self.f.AbcExport

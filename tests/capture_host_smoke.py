@@ -4,7 +4,7 @@ from workflow_studio import Registry,Workflow,compile_workflow
 from workflow_studio.model import ModuleInstance
 from workflow_studio.graph import migrate_workflow
 from workflow_studio.process import WorkflowProcess
-from export_workbench.png_verify import decode_png
+from workflow_studio.runtime.png_verify import decode_png
 import json
 
 MAYA_CAMERA=r"""
@@ -71,7 +71,7 @@ def main():
                     pixel,png=decode_png(path,320,180);assert (pixel,png)==(r["pixel_sha256"],r["png_sha256"]);pixels.add(pixel)
                 assert len(pixels)==3,(host,pixels)
                 if args.mp4:
-                    from export_workbench.capture_video import resolve_tools,verify_video,frame_rate
+                    from workflow_studio.runtime.capture_video import resolve_tools,verify_video,frame_rate
                     video=out/(host+"_preview.mp4");_,probe=resolve_tools()
                     assert hashlib.sha256(video.read_bytes()).hexdigest()==manifest["video"]["sha256"]
                     assert verify_video(video,probe,320,180,frame_rate(expected),3)["frames"]==3

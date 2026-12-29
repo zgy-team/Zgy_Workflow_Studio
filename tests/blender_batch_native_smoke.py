@@ -9,7 +9,7 @@ from workflow_studio import Registry,Workflow
 from workflow_studio.model import ModuleInstance
 from workflow_studio.storage import save_workflow
 from workflow_studio.graph import migrate_workflow,save_graph
-from export_workbench.durable import verify_full
+from workflow_studio.runtime.durable import verify_full
 def main():
     with tempfile.TemporaryDirectory(prefix="zgy_blender_batch_") as td:
         d=Path(td);scene=d/"a.blend";scene2=d/"b.blend";out=d/"out";out.mkdir()

@@ -9,8 +9,9 @@ import re
 import sqlite3
 import time
 import uuid
-from export_workbench.editor_model import ROOT, preflight
-from export_workbench.model import ValidationError
+from ..paths import PROJECT_ROOT as ROOT
+from ..runtime.task_profile import preflight
+from workflow_studio.runtime.model import ValidationError
 from ..compiler import compile_workflow
 from ..module_paths import safe_path
 

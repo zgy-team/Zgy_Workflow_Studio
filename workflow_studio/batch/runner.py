@@ -9,9 +9,9 @@ import statistics
 import subprocess
 import threading
 import time
-from export_workbench.editor_model import prepare_run, preflight
-from export_workbench.model import read_document, ValidationError
-from export_workbench.durable import read_proof,verify_full,cleanup_owned_stage
+from workflow_studio.runtime.task_profile import prepare_run, preflight
+from workflow_studio.runtime.model import read_document, ValidationError
+from workflow_studio.runtime.durable import read_proof,verify_full,cleanup_owned_stage
 from .store import source_identity
 from ..module_paths import safe_path
 

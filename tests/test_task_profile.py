@@ -5,10 +5,10 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from export_workbench import ValidationError
-from export_workbench.editor_model import (new_draft, validate_draft, read_draft, write_draft,
+from workflow_studio.runtime import ValidationError
+from workflow_studio.runtime.task_profile import (new_draft, validate_draft, read_draft, write_draft,
                                           host_specs, preflight, command_text, prepare_run, arguments)
-from export_workbench.receipt import write_receipt, verified, validate_request
+from workflow_studio.runtime.receipt import write_receipt, verified, validate_request
 
 
 class EditorModelTests(unittest.TestCase):
@@ -74,7 +74,7 @@ class EditorModelTests(unittest.TestCase):
 
 
     def test_prepare_request_snapshot_and_argv_no_shell(self):
-        with patch("export_workbench.editor_model.resolve_program",return_value="C:/test/blender.exe"):
+        with patch("workflow_studio.runtime.task_profile.resolve_program",return_value="C:/test/blender.exe"):
             request=prepare_run(self.raw,"C:/test/blender.exe")
         try:
             self.assertEqual(request.program,"C:/test/blender.exe")
@@ -109,4 +109,4 @@ class EditorModelTests(unittest.TestCase):
         cmd=command_text("maya","D:/demo path/job's.json","C:/host path/mayapy.exe",True)
         self.assertTrue(cmd.startswith("& 'C:/host path/mayapy.exe' "))
         self.assertIn("'D:/demo path/job''s.json'",cmd)
-        self.assertIn("run_export_job.py",cmd)
+        self.assertIn("run_workflow_task.py",cmd)
