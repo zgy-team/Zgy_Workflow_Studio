@@ -7,11 +7,11 @@ import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 const root=fileURLToPath(new URL('../../../',import.meta.url))
 const temp=await mkdtemp(join(tmpdir(),'studio-authoring-web-'))
-const drafts=join(temp,'drafts'), scene=join(temp,'fixture.ma'), output=join(temp,'output')
+const modules=join(temp,'modules'), drafts=join(temp,'drafts'), scene=join(temp,'fixture.ma'), output=join(temp,'output')
 await writeFile(scene,'//Maya ASCII fixture\n');await mkdir(output)
-const fixture=spawnSync(process.env.STUDIO_PYTHON||'python',['-B','tests/web_composite_fixture.py',drafts],{cwd:root,encoding:'utf8'})
+const fixture=spawnSync(process.env.STUDIO_PYTHON||'python',['-B','tests/web_composite_fixture.py',drafts,modules],{cwd:root,encoding:'utf8'})
 assert.equal(fixture.status,0,fixture.stderr)
-const server=spawn(process.env.STUDIO_PYTHON||'python',['-B','launch_web_studio.py','--no-browser','--authoring','--draft-directory',drafts],{cwd:root,stdio:['ignore','pipe','pipe']})
+const server=spawn(process.env.STUDIO_PYTHON||'python',['-B','launch_web_studio.py','--no-browser','--authoring','--draft-directory',drafts,'--module-directory',modules],{cwd:root,stdio:['ignore','pipe','pipe']})
 let browser,page
 try{
  const url=await new Promise((res,rej)=>{
@@ -122,8 +122,29 @@ try{
  await page.getByRole('button',{name:'返回上一级',exact:true}).click()
  await outerNode.waitFor()
  assert.equal(await readFile(join(drafts,'maya-abc','workspace.json'),'utf8'),nestedBefore)
+ await page.getByRole('button',{name:/空白工作流/}).click()
+ const addLocal=page.getByRole('button',{name:'添加已安装 Installed maya 1.0.0',exact:true})
+ await addLocal.waitFor()
+ assert.equal(await page.getByRole('button',{name:'添加已安装 Installed blender 1.0.0',exact:true}).count(),0)
+ const indexPath=join(modules,'module_library','index.json')
+ const libraryBefore=await readFile(indexPath,'utf8')
+ await addLocal.click()
+ await page.getByText('草稿已保存',{exact:true}).waitFor()
+ const withInstalled=JSON.parse(await readFile(join(drafts,'maya-blank','workspace.json'),'utf8')).graph
+ const local=withInstalled.nodes.find(n=>n.ref==='zgy.test.maya.delivery@1.0.0')
+ assert.ok(local)
+ assert.equal(withInstalled.composites.filter(m=>m.module_id==='zgy.test.maya.delivery').length,1)
+ assert.equal(await readFile(indexPath,'utf8'),libraryBefore)
+ await writeFile(indexPath,'{}')
+ await page.getByRole('button',{name:'刷新模块库',exact:true}).click()
+ await page.getByText(/已安装模块库不可用/).waitFor()
+ assert.equal(await addLocal.count(),0)
+ await page.locator('.zgy-gnode').filter({hasText:'Installed maya'}).locator('.zgy-gnode__header').dblclick()
+ await page.getByText(/复合节点内部 · 第 1 层 · 只读/).waitFor()
+ await page.getByRole('button',{name:'返回上一级',exact:true}).click()
+ assert.equal(JSON.parse(await readFile(join(drafts,'maya-blank','workspace.json'),'utf8')).graph.nodes.find(n=>n.id===local.id).ref,local.ref)
  assert.deepEqual(errors,[])
- console.log('Web authoring: actual Python draft read/write, parameter changes, preflight, restart, blank graph, add/connect, undo/redo, composite drilldown and isolated drafts passed')
+ console.log('Web authoring: actual Python draft read/write, parameter changes, preflight, restart, blank graph, add/connect, undo/redo, composite drilldown, installed-module catalog/pinned add, corrupt-index isolation and isolated drafts passed')
 }catch(error){
  if(page)console.error('Authoring failure state:',await page.locator('.canvas-footer').innerText().catch(()=>'<unavailable>'))
  throw error

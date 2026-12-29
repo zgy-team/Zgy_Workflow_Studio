@@ -7,6 +7,8 @@ import UpdateManager from './UpdateManager.vue'
 const host=ref('maya'), theme=ref('liquid-dark'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
 const nativeHost=Boolean(window.__TAURI__?.core?.invoke)
 const catalog=new Map(data.modules.map(m=>[m.ref,m]))
+const installedModules=ref([]), installedNotice=ref('')
+const filteredInstalled=computed(()=>installedModules.value.filter(m=>[m.label,m.ref,m.category,m.dcc].join(' ').toLowerCase().includes(search.value.toLowerCase())))
 const choices=computed(()=>[...data.templates.filter(t=>t.host===host.value),...(canAuthor?[{id:host.value+'-blank',name:'空白工作流',nodes:0}]:[])])
 const filtered=computed(()=>data.modules.filter(m=>m.visible&&m.enabled&&(m.hosts.length===0||m.hosts.includes(host.value))&&[m.label,m.ref,m.category].join(' ').toLowerCase().includes(search.value.toLowerCase())))
 const current=computed(()=>graph.value?.nodes.find(n=>n.id===selected.value))
@@ -52,6 +54,18 @@ function historyShortcut(event){
  const key=event.key.toLowerCase()
  if(key==='z'||key==='y'){event.preventDefault();applyHistory(key==='y'||event.shiftKey?'redo':'undo')}
 }
+async function readInstalled(){
+ installedModules.value=[];installedNotice.value=''
+ try{
+   const result=await requestAuthoring('catalog',active.value,{revision:revision.value})
+   installedModules.value=result.available?result.modules:[]
+   installedNotice.value=result.available?'':result.message
+ }catch(e){installedNotice.value=e.message}
+}
+async function refreshInstalled(){
+ if(!canAuthor||busy.value||browsing.value||!active.value)return
+ busy.value=true;try{await readInstalled()}finally{busy.value=false}
+}
 async function reloadDraft(){if(canAuthor&&active.value)await load(active.value)}
 async function enterComposite(n,event){
  if(!canAuthor||busy.value||!isComposite(n)||event?.target?.closest?.('button'))return
@@ -75,7 +89,9 @@ function newModule(m){
  const id='n_'+crypto.randomUUID().replaceAll('-','')
  const x=graph.value.nodes.length?Math.max(...graph.value.nodes.map(n=>n.x))+width+64:0
  const y=graph.value.nodes.length?Math.min(...graph.value.nodes.map(n=>n.y)):0
- saveOps([{kind:'add',id,ref:m.ref,params:{},x,y}]).then(()=>{if(graph.value?.nodes.some(n=>n.id===id)){selected.value=id;fit()}})
+ const op={kind:m.sha256?'add-installed':'add',id,ref:m.ref,params:{},x,y}
+ if(m.sha256)op.sha256=m.sha256
+ saveOps([op]).then(()=>{if(graph.value?.nodes.some(n=>n.id===id)){selected.value=id;fit()}})
 }
 function finishMove(id){
  if(!canAuthor||!graph.value||browsing.value)return
@@ -128,7 +144,7 @@ async function load(id){
   pendingPort.value=null;plan.value=null;notice.value=''
   if(canAuthor){
     busy.value=true
-    try{stateToGraph(await requestAuthoring('load',id),id,true)}
+    try{stateToGraph(await requestAuthoring('load',id),id,true);await readInstalled()}
     catch(e){notice.value=e.message}
     finally{busy.value=false}
     return
@@ -194,9 +210,16 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);obser
   <div v-show="page==='graph'" class="workbench">
     <aside class="library pane"><div class="pane-heading"><small>WORKSPACE</small><h2>工作流</h2></div>
       <div class="templates"><button v-for="t in choices" :key="t.id" :class="{active:active===t.id}" :disabled="busy" @click="load(t.id)"><span>{{t.name}}</span><small>{{t.nodes}} 节点</small></button></div>
-      <div class="pane-heading"><small>MODULES</small><h2>基础节点 <ZBadge>{{filtered.length}}</ZBadge></h2></div>
       <ZSearchField v-model="search" placeholder="搜索节点"/>
+      <template v-if="canAuthor">
+        <div class="pane-heading"><small>INSTALLED</small><h2>已安装模块 <ZBadge>{{filteredInstalled.length}}</ZBadge></h2><ZButton :disabled="busy||browsing" @click="refreshInstalled">刷新模块库</ZButton></div>
+        <p v-if="installedNotice" class="warning installed-status">{{installedNotice}}</p>
+        <p v-else-if="!filteredInstalled.length" class="muted installed-status">{{search?'没有匹配的已安装模块':'当前 DCC 没有已安装模块'}}</p>
+        <div class="module-list installed-list"><div v-for="m in filteredInstalled" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small></div><button class="module-add" :disabled="busy||browsing" :aria-label="'添加已安装 '+m.label+' '+m.ref.split('@').at(-1)" @click="newModule(m)">+</button></div></div>
+      </template>
+      <div class="pane-heading"><small>MODULES</small><h2>基础节点 <ZBadge>{{filtered.length}}</ZBadge></h2></div>
       <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><button v-if="canAuthor" class="module-add" :disabled="busy||browsing" :aria-label="'添加 '+m.label" @click="newModule(m)">+</button></div></div>
+
     </aside>
     <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><ZButton v-if="browsing" :disabled="busy" @click="leaveComposite">返回上一级</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||!canUndo" title="Ctrl+Z" @click="applyHistory('undo')">撤销</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</ZButton><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy||browsing" @click="exportGraph">导出 JSON</ZButton></div>
     <div ref="viewport" class="viewport" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan">

@@ -4,7 +4,7 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.32--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.33--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -15,7 +15,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.32-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.33-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -110,6 +110,7 @@
 
 ## 最近更新
 
+- **0.1.33-dev**：Web 模块库读取真实已安装版本，按 DCC 分类，固定摘要添加及独立草稿恢复。[使用指南](docs/WEB_AUTHORING.md)。
 - **0.1.32-dev**: Nested Web composite drilldown, actual instance parameters and lossless return to the parent graph. [Web authoring](docs/WEB_AUTHORING.md).
 - **0.1.31-dev**: Persistent Web undo/redo, atomic bounded history and stale revision protection. [Web authoring](docs/WEB_AUTHORING.md).
 - **0.1.30-dev**: Web graph authoring, typed edits, automatic draft persistence and compiler preflight. [Web authoring](docs/WEB_AUTHORING.md).

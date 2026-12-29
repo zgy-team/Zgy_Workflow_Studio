@@ -12,7 +12,7 @@ DIST = Path(__file__).resolve().parent / "desktop" / "web" / "dist"
 MAX_REQUEST = 1024 * 1024
 
 
-def server_for(folder=DIST, authoring_directory=None):
+def server_for(folder=DIST, authoring_directory=None, *, module_directory=None):
     folder = Path(folder).resolve()
     if not (folder / "index.html").is_file():
         raise FileNotFoundError("Web preview build missing. Run tools/build_web_studio.py.")
@@ -24,7 +24,7 @@ def server_for(folder=DIST, authoring_directory=None):
     token = None
     if authoring_directory is not None:
         from workflow_studio.authoring import GraphAuthoring
-        service = GraphAuthoring(authoring_directory)
+        service = GraphAuthoring(authoring_directory, module_directory=module_directory)
         token = secrets.token_hex(32)
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -124,11 +124,13 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--authoring", action="store_true", help="Enable local validated graph editing; no execution")
     parser.add_argument("--draft-directory", type=Path, help="Override authoring draft directory")
+    parser.add_argument("--module-directory", type=Path, help="Override installed module configuration directory")
     args = parser.parse_args()
-    if args.draft_directory is not None and not args.authoring:
-        parser.error("--draft-directory requires --authoring")
+    if (args.draft_directory is not None or args.module_directory is not None) and not args.authoring:
+        parser.error("Directory overrides require --authoring")
     directory = args.draft_directory or (DIST.parents[2] / "config/workflow_studio/web_graph")
-    with server_for(authoring_directory=directory if args.authoring else None) as server:
+    module_directory = args.module_directory if args.module_directory is not None else (DIST.parents[2] / "config/workflow_studio" if args.draft_directory is None else None)
+    with server_for(authoring_directory=directory if args.authoring else None, module_directory=module_directory) as server:
         url = "http://127.0.0.1:" + str(server.server_port) + "/"
         print("Web Studio " + ("authoring" if args.authoring else "preview") + ": " + url, flush=True)
         if not args.no_browser:

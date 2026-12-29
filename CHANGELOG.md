@@ -1,6 +1,8 @@
 ## Unreleased
 
-当前开发版：0.1.32-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
+当前开发版：0.1.33-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
+
+- Web 真实已安装模块目录：DCC 隔离、固定 ref/SHA 添加、仅嵌入所用依赖，损坏目录不影响已保存草稿；可手动刷新，不写模块库。
 
 - Web composite drilldown with real pinned instance parameters, interface mappings, nested read-only canvas and lossless parent navigation; preserve uncommitted inspector text across canvas redraws.
 

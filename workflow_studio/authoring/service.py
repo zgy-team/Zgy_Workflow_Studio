@@ -16,6 +16,7 @@ from workflow_studio.graph import GraphWorkflow
 from workflow_studio.graph_compiler import compile_graph
 from .store import AuthoringStore
 from .inspection import inspect_composite, graph_module_specs
+from .installed import installed_registry, catalog_entries, pinned_manifests
 from workflow_studio.host_context import require_host
 from workflow_studio.model import ModuleInstance, ValidationError, MAX_STEPS
 from workflow_studio.runtime.task_profile import _bytes
@@ -43,7 +44,7 @@ def _node(raw, ident):
     return node
 
 
-def edit_graph(graph, operations, host):
+def edit_graph(graph, operations, host, *, installed=None):
     """Validate all edits as one transaction; input graph remains untouched."""
     if host not in ("maya", "blender"):
         raise ValidationError("Unknown authoring DCC")
@@ -67,9 +68,15 @@ def edit_graph(graph, operations, host):
             if not isinstance(op["values"], dict):
                 raise ValidationError("Parameters must be an object")
             _node(raw, op["id"])["params"].update(copy.deepcopy(op["values"]))
-        elif kind == "add":
-            _shape(op, ("kind", "id", "ref", "params", "x", "y"))
-            reg = authoring_registry(raw["composites"])
+        elif kind in ("add", "add-installed"):
+            keys = ("kind", "id", "ref", "params", "x", "y")
+            _shape(op, keys + ("sha256",) if kind == "add-installed" else keys)
+            extra = []
+            if kind == "add-installed":
+                if installed is None:
+                    raise ValidationError("Installed catalog unavailable")
+                extra = pinned_manifests(installed, op, host)
+            reg = authoring_registry(raw["composites"] + extra)
             instance = reg.normalize(ModuleInstance.parse({k: op[k] for k in ("id", "ref", "params")}))
             if not reg.visible(instance.ref) or not reg.enabled(instance.ref) or not reg.dcc_tags(instance.ref) <= {host, "common"}:
                 raise ValidationError("Module is not available for this DCC")
@@ -130,8 +137,9 @@ def _revision(store, doc):
 
 
 class GraphAuthoring:
-    def __init__(self, directory):
+    def __init__(self, directory, *, module_directory=None):
         self.directory = Path(directory)
+        self.module_directory = Path(module_directory) if module_directory is not None else None
 
     def _load(self, workspace):
         host, graph = _initial(workspace)
@@ -156,6 +164,7 @@ class GraphAuthoring:
         variants = {
             "load": ("api", "action", "workspace"),
             "inspect": ("api", "action", "workspace", "revision", "path"),
+            "catalog": ("api", "action", "workspace", "revision"),
             "edit": ("api", "action", "workspace", "revision", "operations"),
             "preflight": ("api", "action", "workspace", "revision"),
             "undo": ("api", "action", "workspace", "revision"),
@@ -170,6 +179,12 @@ class GraphAuthoring:
             return self._state(host, store, doc, graph)
         if request["revision"] != _revision(store, doc):
             raise RevisionConflict("工作流已在另一个窗口修改，请重新读取")
+        if action == "catalog":
+            try:
+                entries = catalog_entries(installed_registry(self.module_directory, graph.composites), host)
+                return dict(api=API, revision=request["revision"], available=True, modules=entries, message="")
+            except ValidationError as exc:
+                return dict(api=API, revision=request["revision"], available=False, modules=[], message=str(exc))
         if action == "inspect":
             return dict(api=API, revision=request["revision"], **inspect_composite(graph, request["path"]))
         if action == "choices":
@@ -191,7 +206,11 @@ class GraphAuthoring:
                         outputs=[dict(type=a.type, path=str(a.path)) for a in plan.outputs],
                         conflicts=[str(c) for c in plan.conflicts])
         if action == "edit":
-            updated = edit_graph(graph, request["operations"], host)
+            ops = request["operations"]
+            installed = None
+            if isinstance(ops, list) and 1 <= len(ops) <= MAX_OPERATIONS and any(isinstance(op,dict) and op.get("kind")=="add-installed" for op in ops):
+                installed = installed_registry(self.module_directory, graph.composites)
+            updated = edit_graph(graph, ops, host, installed=installed)
             candidate = store.transition(doc, host, edited=updated.document())
         else:
             candidate = store.transition(doc, host, action=action)
