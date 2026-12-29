@@ -10,6 +10,7 @@ import shlex
 import shutil
 import tempfile
 import uuid
+import sys
 
 from .model import FIELDS, Job, ValidationError, read_document
 from .runner import capabilities, plan
@@ -135,9 +136,25 @@ def preflight(draft):
 
 
 
+def default_host_executable(host):
+    expected={"maya":"mayapy","blender":"blender"}[host]
+    suffix=".exe" if os.name=="nt" else ""
+    candidates=[]
+    if host=="maya":
+        current=Path(sys.executable)
+        if current.stem.lower() in ("maya","mayapy","mayabatch"):
+            candidates.append(current.parent/(expected+suffix))
+        location=os.environ.get("MAYA_LOCATION")
+        if location:candidates.append(Path(location)/"bin"/(expected+suffix))
+    found=shutil.which(expected)
+    if found:candidates.append(Path(found))
+    for path in candidates:
+        if path.is_file() and path.name.lower() in {expected,expected+".exe"}:return str(path.resolve())
+    return ""
+
 def resolve_program(host, value):
     expected = {"maya": "mayapy", "blender": "blender"}[host]
-    value = value.strip() or expected
+    value = value.strip() or default_host_executable(host) or expected
     discovered = shutil.which(value)
     path = Path(discovered) if discovered else Path(value)
     if not path.is_file() or path.name.lower() not in {expected, expected+".exe"}:

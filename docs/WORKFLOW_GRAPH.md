@@ -107,4 +107,8 @@ not a production-scene or interactive native-window acceptance claim.
 
 ## 工作流库
 
-「工作流编排」左侧切换工作流库，快速运行也直接展示内置/已保存分类。按宿主过滤 3 个内置工作流（独立工作台可选 6 个）；打开替换草稿前执行保护，追加重映射节点 ID、保留子图内部连线并保持旧节点位置，已保存快照不变。内置资源目录为 workflow_studio/workflows/<DCC>/<ID>/<版本>/manifest.json 与 workflow.json，index.json 固定摘要，不含本机路径。内置配置后保存为自己的快照才允许快速运行。实际使用前核对源场景、输出目录、帧范围、模型/相机；未完成的草稿预检失败。Maya 场景 FBX 全量导出，使用源文件保存的时间范围或指定整数帧范围；不支持混用 Hair 或引用替换参数。拍屏为后台 OGS / Workbench 镜头预览，非交互式 playblast。
+「工作流编排」左侧切换工作流库，快速运行也直接展示内置/已保存分类。按宿主过滤 3 个内置工作流（独立工作台可选 6 个）；打开替换草稿前执行保护，追加重映射节点 ID、保留子图内部连线并保持旧节点位置，已保存快照不变。内置资源目录为 workflow_studio/workflows/<DCC>/<ID>/<版本>/manifest.json 与 workflow.json，index.json 固定摘要，不含本机路径。快速运行直接选择内置或已保存工作流，填写本次输入参数；内置无需先保存，已保存工作流的本次覆盖只进入执行副本，不写回原快照。实际使用前核对源场景、输出目录、帧范围、模型/相机；未完成的草稿预检失败。Maya 场景 FBX 全量导出，使用源文件保存的时间范围或指定整数帧范围；不支持混用 Hair 或引用替换参数。拍屏为后台 OGS / Workbench 镜头预览，非交互式 playblast。
+
+### 画布工作空间
+
+参考 [ComfyUI 官方工作流操作](https://docs.comfy.org/get_started/first_generation) 的画布优先交互而不是复制界面：双击空白可选节点、双击节点展开属性，资源和属性支持折叠；顶部集中运行按钮，宿主设置与日志按需展开，节点状态跟随真实执行。

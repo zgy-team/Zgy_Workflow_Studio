@@ -4,7 +4,7 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.8--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.9--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -15,11 +15,11 @@
 
 [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.8-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.9-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
-- **三个清晰入口**：模块封装（命令 → 可复用模块）、工作流编排（模块 → 工作流）、快速运行（本地保存的工作流 → 执行）。一个主窗口、统一主题。
+- **三个清晰入口**：模块封装（命令 → 可复用模块）、工作流编排（模块 → 工作流）、快速运行（内置或已保存工作流 → 配置本次参数 → 执行）。一个主窗口、统一主题。
 
 - **可视化流程**：自由连接节点，设置参数，预检、执行并查看日志。子图可以封装为独立模块。
 - **跨 DCC**：Maya 与 Blender 使用独立模块和执行适配器；通用模块明确标记 Common。
@@ -47,7 +47,7 @@
    - **独立运行**：Python 3.8+，安装兼容的 PySide2 或 PySide6，运行 `python launch_workflow_studio.py`。
    - **Maya**：将 `install_workflow_studio.py` 拖入 Maya，安装工具架快捷入口。无需复制整个项目到 Maya 用户目录。同一目录、UI Kit 未变的代码迭代可拖入 `reload_workflow_studio.py` 安全重载；切换安装或 Kit 仍需重启。窗口异常超高时使用「工具 → 恢复窗口大小」；也可复制窗口诊断。
    - **Blender**：使用 `python tools/build_blender_addon.py Zgy_Workflow_Studio_Blender_Addon.zip` 构建当前 Blender Add-on ZIP，安装后在插件偏好选择完整 Studio 的解压目录。在 3D View → N 侧栏 → Zgy Workflow 预检与执行已保存流程；图形编排在独立工作台完成。
-3. 打开「工作流编排」。添加场景、精确选择、帧范围、输出路径及业务模块，连接端口后预检，再执行。
+3. 打开「工作流编排」，双击画布空白搜索节点，双击节点展开属性；连接端口后使用顶部「运行」。也可从「快速运行」选择内置/已保存工作流，填写本次输入、预检、运行。
 
 [宿主安装与运行](docs/WORKFLOW_HOSTS.md) · [节点画布指南](docs/WORKFLOW_GRAPH.md) · [镜头预览](docs/CAMERA_PREVIEW.md) · [Maya 引用替换](docs/MAYA_REFERENCE_SWAP.md) · [批量队列指南](docs/BATCH_QUEUE.md)
 
@@ -55,7 +55,7 @@
 
 ![工作流库](docs/workflow-examples-preview.png)
 
-工作流编排左侧「工作流库」与快速运行中都有内置和已保存分类。内置工作流按 DCC / 版本存放，选择 FBX、ABC 或镜头拍屏。打开会替换草稿（有修改时确认）；追加复制节点与连线，不修改原有快照。内置只读，配置后保存为自己的工作流即可运行。Maya 的 FBX 是完整场景后台动画导出，与 Hair Ctrl FBX 分离；Blender FBX 需要明确对象清单。拍屏为后台指定镜头 PNG ZIP，选配 MP4（需要 FFmpeg）；需填写相机和 1–500 帧范围。当前 Maya 场景已保存且无修改时会自动绑定文件与目录，切换场景后不会悄悄改写已保存工作流。
+工作流编排左侧「工作流库」与快速运行中都有内置和已保存分类。内置工作流按 DCC / 版本存放，选择 FBX、ABC 或镜头拍屏。打开会替换草稿（有修改时确认）；追加复制节点与连线，不修改原有快照。内置只读，快速运行允许填写本次参数直接执行，不必保存；也可以保存自己的工作流反复使用。Maya 的 FBX 是完整场景后台动画导出，与 Hair Ctrl FBX 分离；Blender FBX 需要明确对象清单。拍屏为后台指定镜头 PNG ZIP，选配 MP4（需要 FFmpeg）；需填写相机和 1–500 帧范围。当前 Maya 场景已保存且无修改时会自动绑定文件与目录，切换场景后不会悄悄改写已保存工作流。
 
 ## 模块分享与管理
 
@@ -83,6 +83,7 @@
 
 ## 最近更新
 
+- **0.1.9-dev**：画布为主，顶部运行、双击节点搜索、可折叠资源/属性/日志；快速运行直接配置内置和已保存工作流，本次参数隔离。
 - **0.1.8-dev**：标准内置工作流资源和本地工作流库、打开与追加、统一主题确认弹窗、节点拖动性能优化。
 - **0.1.7-dev**：顶部版本号，统一菜单箭头，六套内置示例，Maya 完整场景 FBX。
 - **0.1.6-dev**：画布中键平移、滚轮缩放、拖线反馈与失败自动取消。

@@ -57,6 +57,7 @@ with tempfile.TemporaryDirectory() as td:
     win.resize(800,580);events();assert win.pages.currentWidget() is graph and graph.view.viewport().width()>180
     graph.log_toggle.setChecked(True);events();assert graph.log.isVisible()
     graph.log_toggle.setChecked(False);events();assert not graph.log.isVisible()
+    graph.inspect_toggle.setChecked(True);events();assert graph.right_card.isVisible()
     graph.advanced_toggle.setChecked(True);events();assert graph.props.isVisible()
     graph.advanced_toggle.setChecked(False);events();assert not graph.props.isVisible()
     visible=[x for x in app.topLevelWidgets() if x.isVisible() and x is not host]

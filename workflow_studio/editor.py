@@ -13,7 +13,7 @@ from zgy_ui.widgets import GlassCard, label, button as kit_button
 from zgy_ui.theme import apply_theme
 from zgy_ui.liquid import LiquidComboBox
 from .paths import PROJECT_ROOT as ROOT
-from .runtime.task_profile import host_specs
+from .runtime.task_profile import host_specs,default_host_executable
 from .model import Registry, ModuleInstance, Workflow, compose, load_workflow
 from .compiler import compile_workflow
 from .storage import ModuleLibrary, WorkspaceStore, save_workflow
@@ -202,6 +202,9 @@ class StudioWindow(w.QWidget):
             self.show_properties(self.flow.currentItem())
         except (OSError,ValueError,RuntimeError,KeyError,TypeError) as exc:self.error("Workspace retained: "+str(exc))
         finally:self._restoring=False
+        if self.host_filter and not self.executables[self.host_filter].text():
+            auto=default_host_executable(self.host_filter)
+            if auto:self.executables[self.host_filter].setText(auto)
 
     def _theme_changed(self,*_):
         apply_theme(self,self.theme_box.currentData())

@@ -68,7 +68,7 @@ class NodeItem(w.QGraphicsRectItem):
         ins=sorted(ins,key=key);outs=sorted(outs,key=key)
         height=83+25*max(1,len(ins),len(outs))
         super().__init__(0,0,self.WIDTH,height)
-        self.ident=node.id;self.canvas=scene;self.ins={};self.outs={}
+        self.ident=node.id;self.canvas=scene;self.ins={};self.outs={};self.runtime_state=""
         self.accent=g.QColor("#75b9d9" if dcc_label.startswith("Maya") else "#d3a36f" if dcc_label.startswith("Blender") else "#a8bf9f")
         self.setPen(g.QPen(g.QColor("#617486"),1.2))
         self.setFlag(w.QGraphicsItem.ItemIsMovable,True);self.setFlag(w.QGraphicsItem.ItemIsSelectable,True)
@@ -89,6 +89,8 @@ class NodeItem(w.QGraphicsRectItem):
         for i,port in enumerate(outs):self.outs[port.name]=PortItem(self,port,True,i,sum(p.artifact==port.artifact for p in outs)>1)
         self.setPos(node.x,node.y);self.refresh_theme()
 
+    def set_execution_state(self,state):
+        if self.runtime_state!=state:self.runtime_state=state;self.update()
     def refresh_theme(self):
         t=theme_for(self.canvas.window)
         self.title.setBrush(g.QColor(t["text"]));self.badge.setBrush(self.accent)
@@ -110,6 +112,10 @@ class NodeItem(w.QGraphicsRectItem):
         line=g.QColor(t["border"]);line.setAlpha(120)
         painter.setPen(g.QPen(line,1));painter.drawLine(c.QPointF(14,30),c.QPointF(self.WIDTH-14,30))
         painter.drawLine(c.QPointF(14,rect.bottom()-29),c.QPointF(self.WIDTH-14,rect.bottom()-29))
+        state_colors={"validated":t["subtle"],"starting":t["accent"],"running":t["accent"],"succeeded":t["good"],"failed":t["danger"],"unknown":t["warn"],"cancelled":t["warn"]}
+        if self.runtime_state in state_colors:
+            painter.setPen(c.Qt.NoPen);painter.setBrush(g.QColor(state_colors[self.runtime_state]))
+            painter.drawEllipse(c.QPointF(self.WIDTH-15,rect.bottom()-14),4.3,4.3)
         painter.restore()
 
     def itemChange(self,change,value):
@@ -409,6 +415,17 @@ class GraphView(w.QGraphicsView):
             self.viewport().unsetCursor();event.accept();return
         super().mouseReleaseEvent(event)
         if event.button()==c.Qt.LeftButton:self._end_node_drag()
+
+    def mouseDoubleClickEvent(self,event):
+        if event.button()==c.Qt.LeftButton and self.scene() is not None:
+            pos=self._pos(event);item=self.itemAt(pos)
+            if item is None:
+                self._cancel_gesture();self.scene().window.search_node_at(self.mapToScene(pos));event.accept();return
+            if not isinstance(item,PortItem):
+                while item is not None and not isinstance(item,NodeItem):item=item.parentItem()
+                if item is not None:
+                    self.scene().window.show_inspector();event.accept();return
+        super().mouseDoubleClickEvent(event)
 
     def leaveEvent(self,event):
         if self._wire_source is None:self.scene().set_hover(None)

@@ -64,7 +64,8 @@ try:
         win.open_quick();app.processEvents()
         qc=win._quick_window;assert qc.list.count()==1
         qc.shelf.switch("builtin");qc.shelf.builtin_list.setCurrentRow(0);app.processEvents()
-        assert qc.builtin_id and qc.edit_button.isEnabled() and not qc.run_button.isEnabled()
+        assert qc.builtin_id and qc.edit_button.isEnabled() and qc.run_button.isEnabled()
+        click(qc.run_button);assert not qc.process.busy and "请选择有效" in qc.status.text()
         qc.shelf.switch("saved");app.processEvents()
         assert qc.selected_id==entry.ident and qc.run_button.isEnabled()
         choose_dialog(True);click(qc.edit_button)
