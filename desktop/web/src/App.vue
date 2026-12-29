@@ -12,11 +12,11 @@ const filtered=computed(()=>data.modules.filter(m=>m.visible&&m.enabled&&(m.host
 const current=computed(()=>graph.value?.nodes.find(n=>n.id===selected.value))
 const selectedSpec=computed(()=>current.value?catalog.get(current.value.ref):null)
 import {canAuthor,requestAuthoring} from './authoringClient.js'
-const busy=ref(false), revision=ref(''), notice=ref(''), pendingPort=ref(null), plan=ref(null)
+const busy=ref(false), revision=ref(''), notice=ref(''), pendingPort=ref(null), plan=ref(null), canUndo=ref(false), canRedo=ref(false)
 let lastSaved=null
 const copyGraph=value=>JSON.parse(JSON.stringify(value))
 function stateToGraph(state,id,reset=false){
-  graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;host.value=state.host;active.value=id
+  graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
   if(!graph.value.nodes.some(n=>n.id===selected.value))selected.value=graph.value.nodes[0]?.id||''
   if(reset){zoom.value=1;pan.value={x:36,y:40};nextTick(fit)}else nextTick(scheduleEdges)
 }
@@ -31,6 +31,21 @@ async function saveOps(operations){
    if(lastSaved)graph.value=copyGraph(lastSaved)
    notice.value=e.message;nextTick(scheduleEdges)
  }finally{busy.value=false}
+}
+async function applyHistory(action){
+ if(!canAuthor||busy.value||!active.value||drag||!(action==='undo'?canUndo.value:canRedo.value))return
+ busy.value=true;notice.value='';plan.value=null;pendingPort.value=null
+ try{
+   stateToGraph(await requestAuthoring(action,active.value,{revision:revision.value}),active.value)
+   notice.value=action==='undo'?'已撤销':'已重做'
+ }catch(e){notice.value=e.message}
+ finally{busy.value=false}
+}
+function historyShortcut(event){
+ if(!canAuthor||page.value!=='graph'||event.defaultPrevented||event.altKey||!(event.ctrlKey||event.metaKey))return
+ if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox]'))return
+ const key=event.key.toLowerCase()
+ if(key==='z'||key==='y'){event.preventDefault();applyHistory(key==='y'||event.shiftKey?'redo':'undo')}
 }
 async function reloadDraft(){if(canAuthor&&active.value)await load(active.value)}
 function newModule(m){
@@ -135,8 +150,8 @@ function exportGraph(){
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 function connected(id,port,dir){return graph.value.edges.some(e=>dir==='input'?e.target===id&&e.input===port:e.source===id&&e.output===port)}
-onMounted(()=>{observer=new ResizeObserver(scheduleEdges);observer.observe(viewport.value);load(choices.value[0].id);if(nativeHost)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
-onBeforeUnmount(()=>{observer?.disconnect();cancelAnimationFrame(frame)})
+onMounted(()=>{window.addEventListener('keydown',historyShortcut);observer=new ResizeObserver(scheduleEdges);observer.observe(viewport.value);load(choices.value[0].id);if(nativeHost)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
+onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
 <ZThemeProvider :theme="theme">
@@ -152,7 +167,7 @@ onBeforeUnmount(()=>{observer?.disconnect();cancelAnimationFrame(frame)})
       <ZSearchField v-model="search" placeholder="搜索节点"/>
       <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><button v-if="canAuthor" class="module-add" :disabled="busy" :aria-label="'添加 '+m.label" @click="newModule(m)">+</button></div></div>
     </aside>
-    <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong></div><div class="spacer"/><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy" @click="exportGraph">导出 JSON</ZButton></div>
+    <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong></div><div class="spacer"/><ZButton v-if="canAuthor" :disabled="busy||!canUndo" title="Ctrl+Z" @click="applyHistory('undo')">撤销</ZButton><ZButton v-if="canAuthor" :disabled="busy||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</ZButton><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy" @click="exportGraph">导出 JSON</ZButton></div>
     <div ref="viewport" class="viewport" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan">
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <svg class="wires"><ZGraphEdge v-for="e in edges" :key="e.id" v-bind="e"/></svg>

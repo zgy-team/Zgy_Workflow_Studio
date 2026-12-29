@@ -98,6 +98,85 @@ class AuthoringTests(unittest.TestCase):
         self.assertEqual(len(list(output.iterdir())),0)
         self.assertIn(".fbx",result["outputs"][0]["path"].lower())
 
+    def history(self, state, action, workspace="maya-fbx"):
+        return self.service.dispatch(dict(api=1, action=action, workspace=workspace, revision=state["revision"]))
+
+    def test_history_survives_restart_and_rejects_aba(self):
+        start=self.load()
+        saved=self.edit(start,[dict(kind="move",id="source",x=20,y=40)])
+        undone=self.history(saved,"undo")
+        self.assertEqual(undone["graph"],start["graph"])
+        self.assertNotEqual(undone["revision"],start["revision"])
+        self.assertTrue(undone["canRedo"])
+        self.service=GraphAuthoring(self.root/"drafts")
+        self.assertEqual(self.load(),undone)
+        with self.assertRaises(RevisionConflict):
+            self.history(saved,"redo")
+        redone=self.history(undone,"redo")
+        self.assertEqual(redone["graph"],saved["graph"])
+        self.assertNotEqual(redone["revision"],saved["revision"])
+        self.assertTrue(redone["canUndo"])
+
+    def test_history_atomic_and_noop_preserves_redo(self):
+        start=self.load()
+        saved=self.edit(start,[dict(kind="remove",id="source")])
+        undone=self.history(saved,"undo")
+        self.assertEqual(undone["graph"],start["graph"])
+        no_op=self.edit(undone,[dict(kind="rename",name=start["graph"]["name"])])
+        self.assertEqual(no_op,undone)
+        with self.assertRaises(ValidationError):
+            self.edit(undone,[dict(kind="move",id="source",x=5,y=7),dict(kind="remove",id="missing")])
+        self.assertEqual(self.load(),undone)
+        branch=self.edit(undone,[dict(kind="move",id="source",x=40,y=80)])
+        self.assertFalse(branch["canRedo"])
+        with self.assertRaises(ValidationError):
+            self.history(branch,"redo")
+        self.assertEqual(self.load(),branch)
+
+    def test_legacy_workspace_and_bounded_history(self):
+        import json
+        from workflow_studio.graph_storage import GraphStore
+        start=self.load()
+        store=GraphStore(self.root/"drafts/maya-fbx")
+        store.load()
+        store.save(dict(schema=1,graph=start["graph"],executables={},pending=None))
+        state=self.load()
+        self.assertFalse(state["canUndo"])
+        for i in range(45):
+            state=self.edit(state,[dict(kind="move",id="source",x=i+200,y=80)])
+        raw=json.loads(store.path.read_text(encoding="utf8"))
+        self.assertLessEqual(len(raw["undo"]),40)
+        self.assertLessEqual(store.path.stat().st_size,1024*1024)
+        self.assertEqual(self.load(),state)
+        for i in range(len(raw["undo"])):
+            state=self.history(state,"undo")
+        self.assertFalse(state["canUndo"])
+        self.assertTrue(state["canRedo"])
+
+    def test_history_byte_budget_and_failed_save(self):
+        from unittest.mock import patch
+        import json
+        state=self.load("maya-blank")
+        ops=[dict(kind="add",id="n"+str(i),ref="builtin.maya.scene.source@1.0.0",
+                  params={"source":"C:/"+("a"*1000)+str(i)+".ma"},x=i*10,y=20) for i in range(48)]
+        state=self.edit(state,ops,"maya-blank")
+        for i in range(24):
+            state=self.edit(state,[dict(kind="move",id="n0",x=10+i,y=100)],"maya-blank")
+        path=self.root/"drafts/maya-blank/workspace.json"
+        raw=path.read_bytes()
+        doc=json.loads(raw)
+        self.assertLess(len(doc["undo"]),25)
+        self.assertGreater(len(doc["undo"]),0)
+        self.assertLessEqual(len(raw),1024*1024)
+        with patch("workflow_studio.graph_storage._replace",side_effect=OSError("write failed")):
+            with self.assertRaises(OSError):
+                self.history(state,"undo","maya-blank")
+        self.assertEqual(path.read_bytes(),raw)
+        self.assertEqual(self.load("maya-blank"),state)
+        undone=self.history(state,"undo","maya-blank")
+        self.assertEqual(undone["graph"]["nodes"][0]["x"],32)
+        self.assertTrue(undone["canRedo"])
+
     def test_unsupported_calls_and_workspace_traversal(self):
         for req in (dict(api=1,action="execute",workspace="maya-fbx"),
                     dict(api=1,action="load",workspace="../other"),

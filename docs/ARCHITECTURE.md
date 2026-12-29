@@ -38,6 +38,7 @@ Zgy_Workflow_Studio/
 │   │           ├── bridge.py       # Blender 原生只读桥接/timer 回调
 │   │           └── export.py, capture.py
 │   ├── batch/                      # 持久队列、调度、Qt 队列窗口
+│   ├── authoring/                 # Web 无宿主图编辑、原子历史与预检
 │   ├── model.py, graph.py, graph_composite.py
 │   ├── compiler.py, graph_compiler.py
 │   ├── process.py, native_run.py   # 工作流顺序调度

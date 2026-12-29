@@ -14,7 +14,7 @@ from workflow_studio.compiler import PlanError
 from workflow_studio.connection_choices import compatible_connections
 from workflow_studio.graph import GraphWorkflow
 from workflow_studio.graph_compiler import compile_graph
-from workflow_studio.graph_storage import GraphStore
+from .store import AuthoringStore
 from workflow_studio.host_context import require_host
 from workflow_studio.model import ModuleInstance, ValidationError, MAX_STEPS
 from workflow_studio.runtime.task_profile import _bytes
@@ -135,7 +135,7 @@ class GraphAuthoring:
     def _load(self, workspace):
         host, graph = _initial(workspace)
         # Only known template IDs determine the path; never caller paths.
-        store = GraphStore(self.directory / workspace)
+        store = AuthoringStore(self.directory / workspace)
         doc = store.load()
         if doc is None:
             doc = dict(schema=1, graph=graph.document(), executables={}, pending=None)
@@ -144,7 +144,8 @@ class GraphAuthoring:
 
     @staticmethod
     def _state(host, store, doc, graph):
-        return dict(api=API, host=host, revision=_revision(store, doc), graph=graph.document())
+        return dict(api=API, host=host, revision=_revision(store, doc), graph=graph.document(),
+                    canUndo=bool(doc.get("undo")), canRedo=bool(doc.get("redo")))
 
     def dispatch(self, request):
         if not isinstance(request, dict) or type(request.get("api")) is not int or request.get("api") != API:
@@ -154,6 +155,8 @@ class GraphAuthoring:
             "load": ("api", "action", "workspace"),
             "edit": ("api", "action", "workspace", "revision", "operations"),
             "preflight": ("api", "action", "workspace", "revision"),
+            "undo": ("api", "action", "workspace", "revision"),
+            "redo": ("api", "action", "workspace", "revision"),
             "choices": ("api", "action", "workspace", "revision", "id", "port", "output"),
         }
         if not isinstance(action, str) or action not in variants:
@@ -182,12 +185,16 @@ class GraphAuthoring:
                         tasks=[dict(path=list(t.path), ref=t.ref, label=t.label) for t in plan.tasks],
                         outputs=[dict(type=a.type, path=str(a.path)) for a in plan.outputs],
                         conflicts=[str(c) for c in plan.conflicts])
-        updated = edit_graph(graph, request["operations"], host)
-        doc["graph"] = updated.document()
-        if doc["pending"] is not None:
-            doc["pending"] = None
+        if action == "edit":
+            updated = edit_graph(graph, request["operations"], host)
+            candidate = store.transition(doc, host, edited=updated.document())
+        else:
+            candidate = store.transition(doc, host, action=action)
+            updated = require_host(GraphWorkflow.parse(candidate["graph"]), host)
+        if candidate is doc:
+            return self._state(host, store, doc, graph)
         try:
-            store.save(doc)
+            store.save(candidate)
         except RuntimeError as exc:
-            raise RevisionConflict("工作流保存冲突，请重新读取") from exc
-        return self._state(host, store, doc, updated)
+            raise RevisionConflict("草稿提交冲突，请重新读取") from exc
+        return self._state(host, store, candidate, updated)
