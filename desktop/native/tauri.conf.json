@@ -2,7 +2,7 @@
   "productName": "Zgy Workflow Studio",
   "version": "0.1.28-dev",
   "identifier": "com.zgy.workflowstudio",
-  "build": {"frontendDist": "../web/dist"},
+  "build": {"frontendDist": "embedded"},
   "app": {
     "withGlobalTauri": true,
     "windows": [{

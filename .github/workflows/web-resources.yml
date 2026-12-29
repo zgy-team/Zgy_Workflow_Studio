@@ -1,0 +1,37 @@
+name: Studio Web resource package
+on:
+  push:
+    paths:
+      - 'desktop/web/dist/**'
+      - 'desktop/web/kit-lock.json'
+      - 'workflow_studio/version.py'
+      - 'workflow_studio/runtime/web_release.py'
+      - 'tools/build_web_release.py'
+      - 'tests/test_web_release.py'
+      - '.github/workflows/web-resources.yml'
+  pull_request:
+    paths:
+      - 'desktop/web/dist/**'
+      - 'desktop/web/kit-lock.json'
+      - 'workflow_studio/version.py'
+      - 'workflow_studio/runtime/web_release.py'
+      - 'tools/build_web_release.py'
+      - 'tests/test_web_release.py'
+      - '.github/workflows/web-resources.yml'
+  workflow_dispatch:
+jobs:
+  web-resource-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_web_release.py
+      - run: python tools/build_web_release.py --output web-artifact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Web-Resource-Package
+          path: web-artifact/
+          if-no-files-found: error
+          retention-days: 14

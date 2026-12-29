@@ -1,6 +1,8 @@
 ## Unreleased
 
-当前开发版：0.1.28-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
+当前开发版：0.1.29-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
+
+- Deterministic complete Web resources archive and manifest, compatibility and integrity regression tests; native dependency lock and Windows launcher test path identity.
 
 - Tauri native desktop host, embedded frontend and native WebView smoke gate.
 

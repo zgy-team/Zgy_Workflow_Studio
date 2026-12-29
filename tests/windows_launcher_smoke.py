@@ -40,7 +40,7 @@ def main():
             shutil.copy2(ROOT / name, target)
         exe = root / "launchers/windows/ZgyWorkflowStudio.exe"
         info = run(exe, "--check", "--python", sys.executable)
-        assert Path(info["root"]) == root
+        assert Path(info["root"]).samefile(root), (info["root"], str(root))
         assert Path(info["python"]).samefile(sys.executable)
         assert json.loads(info["probe"])["qt"]
         assert run(exe, "--smoke-test", "--python", sys.executable)["smoke"]

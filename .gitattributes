@@ -16,3 +16,6 @@ desktop/web/dist/** text eol=lf
 *.rs text eol=lf
 *.toml text eol=lf
 *.ico binary
+
+*.exe binary
+desktop/native/embedded/** text eol=lf

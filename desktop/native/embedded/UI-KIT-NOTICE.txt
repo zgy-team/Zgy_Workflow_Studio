@@ -1,0 +1,9 @@
+Zgy UI Kit
+Copyright (c) 2026 ZGY Team (zgy-team) and contributors.
+
+The original toolkit source and project-owned resources are licensed under
+Apache-2.0. The notice and license must accompany redistribution. This grant
+also covers project-owned UI Kit source in previously released snapshots,
+including v1.5.4 and v1.6.0, without changing the associated Git tags or
+release assets. Third-party materials retain their own terms; no rights to
+Maya, Blender, Qt, PySide, other runtimes, or third-party artwork are granted.

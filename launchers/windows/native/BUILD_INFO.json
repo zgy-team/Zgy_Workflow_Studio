@@ -1,0 +1,11 @@
+{
+  "shell_version": "0.1.28-dev",
+  "embedded_web_version": "0.1.28-dev",
+  "ui_kit": "1.13.5",
+  "native_api": 1,
+  "commit": "fc841ca975141d412ebe4ea50f4c0fcbcdc4992e",
+  "sha256": "1d124b4329367ec63106ae995ab2fa7e077ba662a16b6d08688173cc86158ea5",
+  "size": 7215616,
+  "actions_run": 52560774923,
+  "artifact_id": 18162900309
+}

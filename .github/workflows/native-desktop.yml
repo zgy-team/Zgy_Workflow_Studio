@@ -3,12 +3,10 @@ on:
   push:
     paths:
       - 'desktop/native/**'
-      - 'desktop/web/dist/**'
       - '.github/workflows/native-desktop.yml'
   pull_request:
     paths:
       - 'desktop/native/**'
-      - 'desktop/web/dist/**'
       - '.github/workflows/native-desktop.yml'
   workflow_dispatch:
 jobs:
@@ -22,12 +20,14 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
           rustc --version
-      - name: Generate or verify dependency lock
-        working-directory: desktop/native
-        shell: pwsh
-        run: |
-          if (!(Test-Path Cargo.lock)) { cargo generate-lockfile }
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            desktop/native/target
+          key: native-windows-${{ hashFiles('desktop/native/Cargo.lock') }}
+          restore-keys: native-windows-
       - name: Build single native EXE
         working-directory: desktop/native
         run: cargo build --release --locked --features custom-protocol
