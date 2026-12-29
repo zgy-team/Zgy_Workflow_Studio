@@ -13,6 +13,7 @@ import re
 import urllib.error
 import urllib.request
 from .catalog import ModuleSpec
+from .module_paths import ref_parts,dcc_scope
 from .model import Composite, Registry, Workflow, ModuleInstance, REF, HASH, ValidationError, MAX_COMPOSITES
 
 OFFICIAL_ROOT="https://raw.githubusercontent.com/zgy-team/Zgy_Export_Workbench/main/registry/"
@@ -42,11 +43,7 @@ def decode_document(raw,limit):
 
 
 def _ref(ref):
-    if not isinstance(ref,str) or len(ref)>128 or not REF.fullmatch(ref) or ref.startswith(("builtin.","local.")):
-        raise ValidationError("Invalid public module reference")
-    ident,version=ref.rsplit("@",1)
-    if any(len(part)>6 for part in version.split(".")):
-        raise ValidationError("Invalid module version")
+    ident,version=ref_parts(ref,public=True)
     return ident,tuple(int(part) for part in version.split("."))
 
 
@@ -121,11 +118,7 @@ def fetch_official(relative,limit):
 
 
 def _scope(registry,ref):
-    tags=registry.dcc_tags(ref)
-    if tags=={"common"}:return "common"
-    if tags=={"maya"}:return "maya"
-    if tags=={"blender"}:return "blender"
-    return "multi"
+    return dcc_scope(registry,ref)
 
 
 def validate_public_template(registry,ref,entry):

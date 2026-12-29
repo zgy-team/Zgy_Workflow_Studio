@@ -1,0 +1,49 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "deead7dd443b86a862e5c5802bfbb9c3fcdd65858d518f47bc9b609fca9625ca",
+  "spec": {
+    "capabilities": [
+      "scene.read"
+    ],
+    "category": "上下文",
+    "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
+    "executor": "context.scene",
+    "format_id": "",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [],
+    "label": "打开源场景",
+    "module_id": "builtin.blender.scene.source",
+    "outputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "blender",
+        "description": "",
+        "key": "host",
+        "kind": "host",
+        "label": "宿主",
+        "parameterize": false
+      },
+      {
+        "default": "",
+        "description": "",
+        "key": "source",
+        "kind": "source",
+        "label": "源场景",
+        "parameterize": true
+      }
+    ],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "799b39a56813c448e73159e3675cb0e298131b97cf0ab21867e7e89ac6136c66",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "artifact.write"
+    ],
+    "category": "媒体",
+    "description": "独立后台指定相机逐帧渲染，可选 MP4；非交互视口拍屏。",
+    "executor": "capture.cli",
+    "format_id": "camera-preview",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": true
+      }
+    ],
+    "label": "镜头预览 / PNG · MP4",
+    "module_id": "builtin.blender.capture.camera-preview",
+    "outputs": [
+      {
+        "artifact": "FileSet",
+        "name": "sequence",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "",
+        "key": "name",
+        "kind": "string",
+        "label": "输出名称",
+        "parameterize": true
+      },
+      {
+        "default": "",
+        "description": "",
+        "key": "camera",
+        "kind": "string",
+        "label": "相机名称",
+        "parameterize": true
+      },
+      {
+        "default": 1280,
+        "description": "",
+        "key": "width",
+        "kind": "integer",
+        "label": "宽度",
+        "parameterize": false
+      },
+      {
+        "default": 720,
+        "description": "",
+        "key": "height",
+        "kind": "integer",
+        "label": "高度",
+        "parameterize": false
+      },
+      {
+        "default": 0,
+        "description": "0 跟随源场景；指定其他整数为播放速率。",
+        "key": "fps",
+        "kind": "integer",
+        "label": "播放 FPS",
+        "parameterize": false
+      },
+      {
+        "default": false,
+        "description": "",
+        "key": "mp4",
+        "kind": "boolean",
+        "label": "同时生成 MP4",
+        "parameterize": false
+      },
+      {
+        "default": "",
+        "description": "留空使用系统 PATH。",
+        "key": "ffmpeg",
+        "kind": "string",
+        "label": "FFmpeg 路径",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_camera",
+    "version": "1.0.0"
+  }
+}

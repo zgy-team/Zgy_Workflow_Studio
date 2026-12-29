@@ -1,0 +1,47 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "b8be3746dd2bdacb94d757b1b0dcdeed0e7fa03905dd102ab7aedbcbec37e2b6",
+  "spec": {
+    "capabilities": [
+      "selection.read"
+    ],
+    "category": "上下文",
+    "description": "精确名单，每行一个对象；不自动导出全场景。",
+    "executor": "context.selection",
+    "format_id": "",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "label": "选取对象",
+    "module_id": "builtin.blender.context.selection",
+    "outputs": [
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": [],
+        "description": "",
+        "key": "targets",
+        "kind": "strings",
+        "label": "对象名单",
+        "parameterize": true
+      }
+    ],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

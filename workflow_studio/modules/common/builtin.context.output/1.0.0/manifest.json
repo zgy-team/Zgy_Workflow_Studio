@@ -1,0 +1,56 @@
+{
+  "availability": "implemented",
+  "dcc": "common",
+  "schema": 1,
+  "sha256": "d43a10a8e6d035bfb27d6e83cb4d939c84d87bde2177e67a9384c145692b1607",
+  "spec": {
+    "capabilities": [
+      "artifact.write"
+    ],
+    "category": "上下文",
+    "description": "配置已有目录与输出基名。",
+    "executor": "context.output",
+    "format_id": "",
+    "hosts": [
+      "maya",
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "label": "输出位置",
+    "module_id": "builtin.context.output",
+    "outputs": [
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "",
+        "key": "directory",
+        "kind": "directory",
+        "label": "输出目录",
+        "parameterize": true
+      },
+      {
+        "default": "",
+        "description": "",
+        "key": "name",
+        "kind": "string",
+        "label": "基名",
+        "parameterize": true
+      }
+    ],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

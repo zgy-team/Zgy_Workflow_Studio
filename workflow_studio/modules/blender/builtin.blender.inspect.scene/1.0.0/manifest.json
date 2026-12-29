@@ -1,0 +1,39 @@
+{
+  "availability": "planned",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "bf62a6acc8c2ab9b19dd082d9a0e8beff253155dad6d2e5c9500babf1356c007",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "report.write"
+    ],
+    "category": "制作",
+    "description": "规划：节点、绑定与时间轴检查报告。",
+    "executor": "inspect.host",
+    "format_id": "",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": false,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "label": "场景检查",
+    "module_id": "builtin.blender.inspect.scene",
+    "outputs": [
+      {
+        "artifact": "Report",
+        "name": "report",
+        "required": true
+      }
+    ],
+    "parameters": [],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

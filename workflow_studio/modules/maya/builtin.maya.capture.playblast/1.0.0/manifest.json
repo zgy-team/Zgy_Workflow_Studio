@@ -1,0 +1,50 @@
+{
+  "availability": "planned",
+  "dcc": "maya",
+  "schema": 1,
+  "sha256": "821893728ca54f84edcc0f90048f05526a5c25f9110cf2380e58ff86422c0948",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "artifact.write"
+    ],
+    "category": "制作",
+    "description": "规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。",
+    "executor": "capture.host",
+    "format_id": "",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": false,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": false
+      }
+    ],
+    "label": "拍屏 / Playblast",
+    "module_id": "builtin.maya.capture.playblast",
+    "outputs": [
+      {
+        "artifact": "Video",
+        "name": "video",
+        "required": true
+      }
+    ],
+    "parameters": [],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

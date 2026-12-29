@@ -1,0 +1,39 @@
+{
+  "availability": "planned",
+  "dcc": "legacy",
+  "schema": 1,
+  "sha256": "024fb87920254dd1c5ee64199b3b29859e12afc61c4d4808e2489a6153304c20",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "scene.transform"
+    ],
+    "category": "制作",
+    "description": "规划：需同宿主 worker 或私有场景快照，当前请使用原 Maya 界面。",
+    "executor": "scene.transform",
+    "format_id": "",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": false,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "label": "替换引用",
+    "module_id": "builtin.scene.reference-swap",
+    "outputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "parameters": [],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

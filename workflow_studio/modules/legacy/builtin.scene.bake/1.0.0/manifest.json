@@ -1,0 +1,45 @@
+{
+  "availability": "planned",
+  "dcc": "legacy",
+  "schema": 1,
+  "sha256": "6fc2551d9d746123c957e37c16d08af406a8ef1d91fac0b13e5cb9242cf50b2d",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "scene.transform"
+    ],
+    "category": "制作",
+    "description": "规划：独立场景快照和控制器处理能力。",
+    "executor": "scene.transform",
+    "format_id": "",
+    "hosts": [
+      "maya",
+      "blender"
+    ],
+    "implemented": false,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": false
+      }
+    ],
+    "label": "烘焙 / 预处理",
+    "module_id": "builtin.scene.bake",
+    "outputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "parameters": [],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "availability": "planned",
+  "dcc": "maya",
+  "schema": 1,
+  "sha256": "dfd29aeef4a13aea5851c68ae6e3d76b44ee99f5e8b86e054db99672a84501c0",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "scene.transform"
+    ],
+    "category": "制作",
+    "description": "规划：独立场景快照和控制器处理能力。",
+    "executor": "scene.transform",
+    "format_id": "",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": false,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": false
+      }
+    ],
+    "label": "烘焙 / 预处理",
+    "module_id": "builtin.maya.scene.bake",
+    "outputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "parameters": [],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

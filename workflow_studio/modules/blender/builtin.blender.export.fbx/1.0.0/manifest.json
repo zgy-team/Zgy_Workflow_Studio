@@ -1,0 +1,85 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "4802e592069a2ebbab8f1be3866366134c9fcd77e1f73d8ee67f0b8250e851ef",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "artifact.write"
+    ],
+    "category": "导出",
+    "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
+    "executor": "export.cli",
+    "format_id": "fbx",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": false
+      }
+    ],
+    "label": "动画 FBX",
+    "module_id": "builtin.blender.export.fbx",
+    "outputs": [
+      {
+        "artifact": "FBX",
+        "name": "file",
+        "required": true
+      },
+      {
+        "artifact": "FileSet",
+        "name": "attached",
+        "required": false
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": false,
+        "description": "",
+        "key": "zip",
+        "kind": "boolean",
+        "label": "同时打包本节点",
+        "parameterize": false
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_fbx",
+    "version": "1.0.0"
+  }
+}

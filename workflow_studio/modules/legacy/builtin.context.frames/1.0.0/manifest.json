@@ -1,0 +1,48 @@
+{
+  "availability": "implemented",
+  "dcc": "legacy",
+  "schema": 1,
+  "sha256": "6f921cc00291aa40cfb6e744bbe50cd6ad7a879ef53958c12679d8f7df6830e0",
+  "spec": {
+    "capabilities": [
+      "timeline.read"
+    ],
+    "category": "上下文",
+    "description": "手动闭区间；空值表示源场景时间轴。",
+    "executor": "context.frames",
+    "format_id": "",
+    "hosts": [
+      "maya",
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "label": "时间范围",
+    "module_id": "builtin.context.frames",
+    "outputs": [
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": null,
+        "description": "",
+        "key": "frames",
+        "kind": "frames",
+        "label": "帧范围",
+        "parameterize": true
+      }
+    ],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

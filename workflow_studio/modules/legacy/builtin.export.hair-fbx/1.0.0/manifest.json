@@ -1,0 +1,85 @@
+{
+  "availability": "implemented",
+  "dcc": "legacy",
+  "schema": 1,
+  "sha256": "0948880736a606710d71492858984804aeed06a09d9b01bcef2948fd007b4f16",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "artifact.write"
+    ],
+    "category": "导出",
+    "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
+    "executor": "export.cli",
+    "format_id": "hair-fbx",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": false
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": false
+      }
+    ],
+    "label": "Hair Ctrl / FBX",
+    "module_id": "builtin.export.hair-fbx",
+    "outputs": [
+      {
+        "artifact": "FBX",
+        "name": "file",
+        "required": true
+      },
+      {
+        "artifact": "FileSet",
+        "name": "attached",
+        "required": false
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": false,
+        "description": "",
+        "key": "zip",
+        "kind": "boolean",
+        "label": "同时打包本节点",
+        "parameterize": false
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_hair",
+    "version": "1.0.0"
+  }
+}

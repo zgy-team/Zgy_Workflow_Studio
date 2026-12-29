@@ -1,0 +1,50 @@
+{
+  "availability": "implemented",
+  "dcc": "legacy",
+  "schema": 1,
+  "sha256": "ece507cbfc10c138667c9b9a57b8969028d182b14380ada56d194d0fbdd96e74",
+  "spec": {
+    "capabilities": [
+      "scene.read"
+    ],
+    "category": "上下文",
+    "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
+    "executor": "context.scene",
+    "format_id": "",
+    "hosts": [
+      "maya",
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [],
+    "label": "打开源场景",
+    "module_id": "builtin.scene.source",
+    "outputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "maya",
+        "description": "",
+        "key": "host",
+        "kind": "host",
+        "label": "宿主",
+        "parameterize": false
+      },
+      {
+        "default": "",
+        "description": "",
+        "key": "source",
+        "kind": "source",
+        "label": "源场景",
+        "parameterize": true
+      }
+    ],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

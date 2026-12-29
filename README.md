@@ -3,11 +3,11 @@
 面向动画制作流程的模块化工作台。把不同的工具组成可复用流程，按指定 DCC 执行，而不是把所有功能固定在一个导出窗口里。
 
 [![License](https://img.shields.io/badge/core-AGPL--3.0--only-blue)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.13.0-2E5A6F)
+![Version](https://img.shields.io/badge/version-2.0.0-2E5A6F)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
 
-[下载版本](https://github.com/zgy-team/Zgy_Export_Workbench/releases) · [宿主安装](docs/WORKFLOW_HOSTS.md) · [模块协议](docs/MODULE_REGISTRY.md)
+[下载版本](https://github.com/zgy-team/Zgy_Export_Workbench/releases) · [宿主安装](docs/WORKFLOW_HOSTS.md) · [模块标准](docs/MODULE_STANDARD.md) · [模块协议](docs/MODULE_REGISTRY.md)
 
 ![节点画布实际界面（合成示例）](docs/graph-preview.png)
 
@@ -24,7 +24,10 @@
 - [x] 卡片模块库、分类导航、模块版本与 DCC 标签。
 - [x] GitHub 静态模块中心：审核目录、分享链接安装、公开审核草稿（无需自建服务器）。
 - [ ] 并行任务与更多跨节点产物处理。
-- [ ] 拍屏、视频处理、场景检查等独立业务模块。
+- [x] Maya OGS / Blender Workbench 独立后台镜头预览，PNG 序列与可选 MP4。
+- [x] 内置模块独立标准清单、项目本地模块安装目录、版本锁与旧数据安全迁移。
+- [x] 新工作台独立 UI Kit 更新通道。
+- [ ] 交互视口拍屏、场景检查、跨节点视频处理等独立业务模块。
 - [ ] 自动提交社区模块审核、在线收藏与社区搜索。
 
 ## 模块与 DCC
@@ -36,7 +39,8 @@
 | FBX | Maya Hair Ctrl FBX | Blender 动画 FBX |
 | CSV | Maya 控制器属性 | 暂不支持 |
 | ZIP | 支持随现有导出打包 | 支持随现有导出打包 |
-| 拍屏、文件整理等 | 待实现 | 待实现 |
+| 镜头预览 | Maya OGS | Blender Workbench |
+| 交互视口拍屏、文件整理等 | 待实现 | 待实现 |
 
 真正独立于宿主的模块才标为 Common。组合模块从依赖自动推导 DCC；混合 DCC 流程仅在独立工作台运行。旧模块 ID 仍可解析，模块库不再展示旧版通用别名。
 
@@ -77,18 +81,26 @@ python -m workflow_studio.registry_cli --dcc maya install zgy.maya.abc-delivery@
 python -m workflow_studio.registry_cli --dcc maya updates
 ```
 
-本地配置保存在项目目录的 `config/workflow_studio/`。模块、工作区、执行记录和 UI Kit 缓存独立保存；请勿覆盖个人配置。
+本地数据全部保存在项目目录的 config/workflow_studio/，不同用途物理隔离：
+
+- 内置：workflow_studio/modules/{maya,blender,common,legacy}/模块ID/版本/manifest.json。
+- 已安装：config/workflow_studio/module_library/{maya,blender,common,multi}/模块ID/版本/manifest.json，由 module_library/index.json 原子提交。
+- 旧 modules.json 原样保留，首次显式保存安全迁移并额外保存原字节备份；旧版本不被覆盖。
+- UI Kit：config/workflow_studio/ui_kit_cache/ 独立更新，当前内置 1.6.0。点击 UI Kit 手动校验、启用、回滚，重启生效。
+
+[完整目录、字段与版本规则](docs/MODULE_STANDARD.md) · [UI Kit 更新](docs/UI_KIT_UPDATES.md)
 
 ## 版本更新
 
+- **2.0.0**：结构重构、独立 DCC 内置清单与本地安装库、旧插件退役、镜头预览及可选 MP4、独立 UI Kit 更新通道。
 - **1.13.0**：卡片式模块库、可复用类型子图、官方图式模板及分享链接安装、发布准备。
 - **1.12.0**：类型节点画布、独立分支执行、旧流程迁移、图草稿持久化、原生执行兼容。
 - **1.11.0**：模块化流程底座，独立 DCC 协议，组合模块、官方版本目录和原生宿主入口。
 - **1.10.0**：通用后台导出协议、Maya/Blender 导出适配，保留原 ABC Hair 工作台。
 
-[图式模块与分享](docs/GRAPH_COMPOSITES.md) · [节点画布指南](docs/WORKFLOW_GRAPH.md) · [详细更新日志](CHANGELOG.md) · [历史导出协议](docs/VALIDATION.md)
+[镜头预览使用](docs/CAMERA_PREVIEW.md) · [图式模块与分享](docs/GRAPH_COMPOSITES.md) · [节点画布指南](docs/WORKFLOW_GRAPH.md) · [详细更新日志](CHANGELOG.md) · [历史导出协议](docs/VALIDATION.md)
 
-当前节点画布支持真实导出分支，按稳定拓扑顺序执行；并行调度、场景修改、拍屏和任意产物处理尚未实现。宿主测试使用隔离环境与合成场景；真实制作场景及交互视觉仍需实际验收。输出发布要求同文件系统支持独占硬链接，不满足时安全失败，不覆盖已有文件。
+当前节点画布支持真实导出和镜头预览分支，按稳定拓扑顺序执行；后台相机预览不是交互视口拍屏。原旧工具高级队列、断点续传界面、ETA 等尚未全部迁移为图模块，历史发行版仍可独立使用。并行调度、场景修改及任意产物处理待实现。宿主测试使用隔离环境与合成场景；真实制作场景及交互视觉仍需实际验收。输出发布要求同文件系统支持独占硬链接，不满足时安全失败，不覆盖已有文件。
 
 ## 项目结构
 

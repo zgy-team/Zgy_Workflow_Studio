@@ -1,0 +1,180 @@
+{
+  "entries": [
+    {
+      "dcc": "legacy",
+      "ref": "builtin.scene.source@1.0.0",
+      "sha256": "ece507cbfc10c138667c9b9a57b8969028d182b14380ada56d194d0fbdd96e74"
+    },
+    {
+      "dcc": "common",
+      "ref": "builtin.context.output@1.0.0",
+      "sha256": "d43a10a8e6d035bfb27d6e83cb4d939c84d87bde2177e67a9384c145692b1607"
+    },
+    {
+      "dcc": "legacy",
+      "ref": "builtin.context.selection@1.0.0",
+      "sha256": "ce5931d3ad26d8e6744aec230dee9bb3911cc731b2712459f3d0243055dce46f"
+    },
+    {
+      "dcc": "legacy",
+      "ref": "builtin.context.frames@1.0.0",
+      "sha256": "6f921cc00291aa40cfb6e744bbe50cd6ad7a879ef53958c12679d8f7df6830e0"
+    },
+    {
+      "dcc": "legacy",
+      "ref": "builtin.export.abc@1.0.0",
+      "sha256": "02a41ea4d340e3f4650289ccc91689c62df71e1c30012b65074223aa9d6f5c05"
+    },
+    {
+      "dcc": "legacy",
+      "ref": "builtin.export.fbx@1.0.0",
+      "sha256": "99349abd25085be3935476323b3e9eb5e83634221ecd5a5afd50d3a62ff3f451"
+    },
+    {
+      "dcc": "legacy",
+      "ref": "builtin.export.hair-fbx@1.0.0",
+      "sha256": "0948880736a606710d71492858984804aeed06a09d9b01bcef2948fd007b4f16"
+    },
+    {
+      "dcc": "legacy",
+      "ref": "builtin.export.csv@1.0.0",
+      "sha256": "c73c13d5d69335a1ae89cb221339a2d5a3617ee0e061f4e3109d9f9c19b955dc"
+    },
+    {
+      "dcc": "legacy",
+      "ref": "builtin.scene.reference-swap@1.0.0",
+      "sha256": "024fb87920254dd1c5ee64199b3b29859e12afc61c4d4808e2489a6153304c20"
+    },
+    {
+      "dcc": "legacy",
+      "ref": "builtin.scene.bake@1.0.0",
+      "sha256": "6fc2551d9d746123c957e37c16d08af406a8ef1d91fac0b13e5cb9242cf50b2d"
+    },
+    {
+      "dcc": "legacy",
+      "ref": "builtin.capture.playblast@1.0.0",
+      "sha256": "670dcbd7e3b2d533470c2a45537e15a9402931a9e1d9409ca1432f8dab4f371f"
+    },
+    {
+      "dcc": "legacy",
+      "ref": "builtin.inspect.scene@1.0.0",
+      "sha256": "4d22e26b6d36ce5f2c956d3e6bee322872a8e1e40afa535b2c5d27fceb113766"
+    },
+    {
+      "dcc": "common",
+      "ref": "builtin.media.transcode@1.0.0",
+      "sha256": "e1fe12b40f3288b6230c2e46533c6c4abd102bdf916fc45c4c8ed85e378936da"
+    },
+    {
+      "dcc": "common",
+      "ref": "builtin.files.organize@1.0.0",
+      "sha256": "2f5b96862a3673c0cecd6f89c61e63252c58968f23324bda8efb63e074fab6c0"
+    },
+    {
+      "dcc": "common",
+      "ref": "builtin.archive.zip@1.0.0",
+      "sha256": "8b1e01f443f95c528c081810b4813c5d1e78668b682a6f8a2eccabaff4757ef7"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.scene.source@1.0.0",
+      "sha256": "f38cf142ed296d906a22843ffe937c55a37a9b5c1fef2911499336385fe06404"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.scene.source@1.0.0",
+      "sha256": "deead7dd443b86a862e5c5802bfbb9c3fcdd65858d518f47bc9b609fca9625ca"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.context.selection@1.0.0",
+      "sha256": "b2536e5e3e517039fad6daf81c1b04fddcefe5e86c3cab297142cc300dad290f"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.context.selection@1.0.0",
+      "sha256": "b8be3746dd2bdacb94d757b1b0dcdeed0e7fa03905dd102ab7aedbcbec37e2b6"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.context.frames@1.0.0",
+      "sha256": "2d9766bfacfa10e14eea4135d0ef3db7376d2407852f6a97f3121b93a1717985"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.context.frames@1.0.0",
+      "sha256": "2eb619f487b30e1e03fae414068819ddc2ff15c648f467f07923816076af363c"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.export.abc@1.0.0",
+      "sha256": "95083ea9e68dbe81119ac97a349e29f0db5b46caaed459b9c6a58d96fba69650"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.export.abc@1.0.0",
+      "sha256": "bf441202e4af11d453986f1d12f37448b545a4e2d9dc0646798e8278d5c680d9"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.export.fbx@1.0.0",
+      "sha256": "4802e592069a2ebbab8f1be3866366134c9fcd77e1f73d8ee67f0b8250e851ef"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.export.hair-fbx@1.0.0",
+      "sha256": "45200ef83c4294f53fcdd07e1cf2252bfa3f6f26f129d43eff46941f49df0907"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.export.csv@1.0.0",
+      "sha256": "9bac02f588d46e848acf839ce3ddf93e185e973e951adf37ebd342f3278f7363"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.scene.reference-swap@1.0.0",
+      "sha256": "a53a264d5f11f51f0747f87b5ea64cf4904215b02b3687796daae5ec9d143a0a"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.scene.bake@1.0.0",
+      "sha256": "dfd29aeef4a13aea5851c68ae6e3d76b44ee99f5e8b86e054db99672a84501c0"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.scene.bake@1.0.0",
+      "sha256": "87a82573de1ed43fc35018bff64f810524219e3f89cf1b7b8021bdce8360bb32"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.capture.playblast@1.0.0",
+      "sha256": "821893728ca54f84edcc0f90048f05526a5c25f9110cf2380e58ff86422c0948"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.capture.playblast@1.0.0",
+      "sha256": "428b60cbcc633f8a29885ded376c4d18afb6badc27583dad2a09f34d4bdfc49c"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.inspect.scene@1.0.0",
+      "sha256": "61464ccb9b7d14231ff589df9783e0d6c69494fc7d03b7724477210b66a1058b"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.inspect.scene@1.0.0",
+      "sha256": "bf62a6acc8c2ab9b19dd082d9a0e8beff253155dad6d2e5c9500babf1356c007"
+    },
+    {
+      "dcc": "maya",
+      "ref": "builtin.maya.capture.camera-preview@1.0.0",
+      "sha256": "f3a9b10ab0c90a49a72855a422ce5737baa4aece46f63a424db0d24b2252f6c1"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.capture.camera-preview@1.0.0",
+      "sha256": "799b39a56813c448e73159e3675cb0e298131b97cf0ab21867e7e89ac6136c66"
+    }
+  ],
+  "schema": 1
+}

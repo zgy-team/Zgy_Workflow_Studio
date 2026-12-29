@@ -1,0 +1,40 @@
+{
+  "availability": "planned",
+  "dcc": "common",
+  "schema": 1,
+  "sha256": "e1fe12b40f3288b6230c2e46533c6c4abd102bdf916fc45c4c8ed85e378936da",
+  "spec": {
+    "capabilities": [
+      "artifact.read",
+      "artifact.write"
+    ],
+    "category": "后处理",
+    "description": "规划：对流程生成的视频进行独立媒体处理。",
+    "executor": "media.worker",
+    "format_id": "",
+    "hosts": [
+      "maya",
+      "blender"
+    ],
+    "implemented": false,
+    "inputs": [
+      {
+        "artifact": "Video",
+        "name": "video",
+        "required": true
+      }
+    ],
+    "label": "视频转码",
+    "module_id": "builtin.media.transcode",
+    "outputs": [
+      {
+        "artifact": "Video",
+        "name": "video",
+        "required": true
+      }
+    ],
+    "parameters": [],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

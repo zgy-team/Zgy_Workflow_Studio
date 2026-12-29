@@ -1,0 +1,51 @@
+{
+  "availability": "planned",
+  "dcc": "legacy",
+  "schema": 1,
+  "sha256": "670dcbd7e3b2d533470c2a45537e15a9402931a9e1d9409ca1432f8dab4f371f",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "artifact.write"
+    ],
+    "category": "制作",
+    "description": "规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。",
+    "executor": "capture.host",
+    "format_id": "",
+    "hosts": [
+      "maya",
+      "blender"
+    ],
+    "implemented": false,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": false
+      }
+    ],
+    "label": "拍屏 / Playblast",
+    "module_id": "builtin.capture.playblast",
+    "outputs": [
+      {
+        "artifact": "Video",
+        "name": "video",
+        "required": true
+      }
+    ],
+    "parameters": [],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

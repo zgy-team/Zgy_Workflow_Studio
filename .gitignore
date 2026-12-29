@@ -23,3 +23,6 @@ _blenderConfig/
 .env*
 .idea/
 .vscode/
+
+# Dotted trusted builtin module IDs are directories, not exported assets.
+!workflow_studio/modules/*/builtin.*/

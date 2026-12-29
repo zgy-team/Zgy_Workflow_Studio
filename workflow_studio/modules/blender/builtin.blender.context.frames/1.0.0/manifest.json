@@ -1,0 +1,47 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "2eb619f487b30e1e03fae414068819ddc2ff15c648f467f07923816076af363c",
+  "spec": {
+    "capabilities": [
+      "timeline.read"
+    ],
+    "category": "上下文",
+    "description": "手动闭区间；空值表示源场景时间轴。",
+    "executor": "context.frames",
+    "format_id": "",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "label": "时间范围",
+    "module_id": "builtin.blender.context.frames",
+    "outputs": [
+      {
+        "artifact": "FrameRange",
+        "name": "timeline",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": null,
+        "description": "",
+        "key": "frames",
+        "kind": "frames",
+        "label": "帧范围",
+        "parameterize": true
+      }
+    ],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

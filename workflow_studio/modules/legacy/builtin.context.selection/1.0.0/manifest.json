@@ -1,0 +1,48 @@
+{
+  "availability": "implemented",
+  "dcc": "legacy",
+  "schema": 1,
+  "sha256": "ce5931d3ad26d8e6744aec230dee9bb3911cc731b2712459f3d0243055dce46f",
+  "spec": {
+    "capabilities": [
+      "selection.read"
+    ],
+    "category": "上下文",
+    "description": "精确名单，每行一个对象；不自动导出全场景。",
+    "executor": "context.selection",
+    "format_id": "",
+    "hosts": [
+      "maya",
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "label": "选取对象",
+    "module_id": "builtin.context.selection",
+    "outputs": [
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": [],
+        "description": "",
+        "key": "targets",
+        "kind": "strings",
+        "label": "对象名单",
+        "parameterize": true
+      }
+    ],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

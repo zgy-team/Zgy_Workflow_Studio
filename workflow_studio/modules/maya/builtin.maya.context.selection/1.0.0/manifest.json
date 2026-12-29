@@ -1,0 +1,47 @@
+{
+  "availability": "implemented",
+  "dcc": "maya",
+  "schema": 1,
+  "sha256": "b2536e5e3e517039fad6daf81c1b04fddcefe5e86c3cab297142cc300dad290f",
+  "spec": {
+    "capabilities": [
+      "selection.read"
+    ],
+    "category": "上下文",
+    "description": "精确名单，每行一个对象；不自动导出全场景。",
+    "executor": "context.selection",
+    "format_id": "",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "label": "选取对象",
+    "module_id": "builtin.maya.context.selection",
+    "outputs": [
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": [],
+        "description": "",
+        "key": "targets",
+        "kind": "strings",
+        "label": "对象名单",
+        "parameterize": true
+      }
+    ],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

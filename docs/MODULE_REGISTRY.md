@@ -20,3 +20,5 @@ python -m workflow_studio.registry_cli upgrade original.json INSTANCE_ID zgy.ble
 ```
 
 A generated demo catalog can be checked with `python tools/generate_catalog.py`. An existing version may not be edited; publish a new version and update the index. Community authentication, moderation, signing and public submissions are future work. The hash binds content to the trusted official HTTPS index, not to an independent publisher signature.
+
+The built-in declaration contract, exact project-local installation paths, legacy backup migration, and immutable index are documented in [Module standard](MODULE_STANDARD.md).

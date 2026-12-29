@@ -1,0 +1,40 @@
+{
+  "availability": "planned",
+  "dcc": "common",
+  "schema": 1,
+  "sha256": "8b1e01f443f95c528c081810b4813c5d1e78668b682a6f8a2eccabaff4757ef7",
+  "spec": {
+    "capabilities": [
+      "artifact.read",
+      "artifact.write"
+    ],
+    "category": "后处理",
+    "description": "规划：打包已生成产物，不重复执行导出。",
+    "executor": "archive.worker",
+    "format_id": "",
+    "hosts": [
+      "maya",
+      "blender"
+    ],
+    "implemented": false,
+    "inputs": [
+      {
+        "artifact": "FileSet",
+        "name": "artifacts",
+        "required": true
+      }
+    ],
+    "label": "组合 ZIP",
+    "module_id": "builtin.archive.zip",
+    "outputs": [
+      {
+        "artifact": "FileSet",
+        "name": "archive",
+        "required": true
+      }
+    ],
+    "parameters": [],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

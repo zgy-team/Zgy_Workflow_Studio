@@ -1,0 +1,40 @@
+{
+  "availability": "planned",
+  "dcc": "common",
+  "schema": 1,
+  "sha256": "2f5b96862a3673c0cecd6f89c61e63252c58968f23324bda8efb63e074fab6c0",
+  "spec": {
+    "capabilities": [
+      "artifact.read",
+      "artifact.write"
+    ],
+    "category": "后处理",
+    "description": "规划：基于前序产物的受控命名与组织。",
+    "executor": "files.worker",
+    "format_id": "",
+    "hosts": [
+      "maya",
+      "blender"
+    ],
+    "implemented": false,
+    "inputs": [
+      {
+        "artifact": "FileSet",
+        "name": "artifacts",
+        "required": true
+      }
+    ],
+    "label": "文件整理",
+    "module_id": "builtin.files.organize",
+    "outputs": [
+      {
+        "artifact": "FileSet",
+        "name": "artifacts",
+        "required": true
+      }
+    ],
+    "parameters": [],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

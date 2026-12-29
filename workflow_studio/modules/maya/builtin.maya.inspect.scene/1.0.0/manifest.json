@@ -1,0 +1,39 @@
+{
+  "availability": "planned",
+  "dcc": "maya",
+  "schema": 1,
+  "sha256": "61464ccb9b7d14231ff589df9783e0d6c69494fc7d03b7724477210b66a1058b",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "report.write"
+    ],
+    "category": "制作",
+    "description": "规划：节点、绑定与时间轴检查报告。",
+    "executor": "inspect.host",
+    "format_id": "",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": false,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "label": "场景检查",
+    "module_id": "builtin.maya.inspect.scene",
+    "outputs": [
+      {
+        "artifact": "Report",
+        "name": "report",
+        "required": true
+      }
+    ],
+    "parameters": [],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

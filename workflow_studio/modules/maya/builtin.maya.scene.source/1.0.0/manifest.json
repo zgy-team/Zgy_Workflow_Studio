@@ -1,0 +1,49 @@
+{
+  "availability": "implemented",
+  "dcc": "maya",
+  "schema": 1,
+  "sha256": "f38cf142ed296d906a22843ffe937c55a37a9b5c1fef2911499336385fe06404",
+  "spec": {
+    "capabilities": [
+      "scene.read"
+    ],
+    "category": "上下文",
+    "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
+    "executor": "context.scene",
+    "format_id": "",
+    "hosts": [
+      "maya"
+    ],
+    "implemented": true,
+    "inputs": [],
+    "label": "打开源场景",
+    "module_id": "builtin.maya.scene.source",
+    "outputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "maya",
+        "description": "",
+        "key": "host",
+        "kind": "host",
+        "label": "宿主",
+        "parameterize": false
+      },
+      {
+        "default": "",
+        "description": "",
+        "key": "source",
+        "kind": "source",
+        "label": "源场景",
+        "parameterize": true
+      }
+    ],
+    "suffix": "",
+    "version": "1.0.0"
+  }
+}

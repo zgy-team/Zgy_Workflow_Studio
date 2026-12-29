@@ -1,9 +1,14 @@
-"""Trusted built-in modules and typed ports; no host SDK imports."""
-from dataclasses import asdict, dataclass, replace
+"""Validated, immutable built-in data declarations; no host SDK imports."""
+from dataclasses import asdict, dataclass, fields, replace
+from functools import lru_cache
 import copy
 import hashlib
 import json
-from export_workbench.editor_model import host_specs
+import math
+from pathlib import Path
+import re
+from export_workbench.model import ValidationError
+from .module_paths import BUILTIN_DCCS,SHA256,ref_parts,manifest_path,read_bytes,decode_json
 
 VERSION = "1.0.0"
 MODULE_KINDS = ("host","source","directory","string","strings","frames","boolean","options","integer","number")
@@ -75,70 +80,161 @@ def legacy_spec(spec):
             and spec.module_id not in COMMON_IDS)
 
 
+BUILTIN_ROOT=Path(__file__).resolve().parent/"modules"
+# Trust root: reviewed builtin index is shipped together with trusted code.
+# SHA256 is of canonical JSON, so formatting/line endings cannot alter identity.
+BUILTIN_INDEX_SHA256="caaadbe5996deeef46f58f282ff38daab49a501baafa65396bfa5299844c0dbb"
+MAX_INDEX=256*1024
+MAX_MANIFEST=128*1024
+MAX_MODULES=512
+HOSTS=frozenset(("maya","blender"))
+EXECUTORS=frozenset((
+    "context.scene","context.output","context.selection","context.frames",
+    "export.cli","capture.cli","scene.transform","capture.host","inspect.host",
+    "media.worker","files.worker","archive.worker",
+))
+IMPLEMENTED_EXECUTORS=frozenset((
+    "context.scene","context.output","context.selection","context.frames","export.cli","capture.cli",
+))
+CAPABILITIES=frozenset((
+    "scene.read","scene.transform","selection.read","timeline.read","host.process",
+    "artifact.read","artifact.write","report.write",
+))
+_KEY=re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
+
+
+def _text(value,limit,blank=False):
+    if not isinstance(value,str) or len(value)>limit or "\x00" in value or (not blank and not value.strip()):
+        raise ValidationError("Invalid builtin text field")
+    return value
+
+
+def _names(value,allowed,*,empty=False):
+    if (not isinstance(value,list) or (not value and not empty) or
+            any(not isinstance(v,str) or v not in allowed for v in value) or len(value)!=len(set(value))):
+        raise ValidationError("Invalid builtin enumeration")
+    return tuple(value)
+
+
+def _default(kind,value):
+    if kind=="host":return isinstance(value,str) and value in HOSTS
+    if kind in ("source","directory","string"):return isinstance(value,str) and not any(c in value for c in ("\x00","\n","\r"))
+    if kind=="strings":return isinstance(value,list) and all(isinstance(v,str) and v.strip() and not any(c in v for c in ("\x00","\n","\r")) for v in value)
+    if kind=="frames":return value is None or (isinstance(value,list) and len(value)==2 and all(type(v) is int and abs(v)<=1000000 for v in value))
+    if kind=="boolean":return type(value) is bool
+    if kind=="options":return isinstance(value,dict) and all(isinstance(k,str) for k in value)
+    if kind=="integer":return type(value) is int and abs(value)<=1000000
+    if kind=="number":return type(value) in (int,float) and abs(value)<=1000000 and math.isfinite(value)
+    return False
+
+
+def _ports(value):
+    if not isinstance(value,list) or len(value)>128:raise ValidationError("Invalid builtin ports")
+    result=[]
+    for raw in value:
+        if (not isinstance(raw,dict) or set(raw)!={f.name for f in fields(PortSpec)} or
+                not isinstance(raw["name"],str) or not _KEY.fullmatch(raw["name"]) or
+                not isinstance(raw["artifact"],str) or raw["artifact"] not in ARTIFACT_TYPES or
+                type(raw["required"]) is not bool):
+            raise ValidationError("Invalid builtin typed port")
+        result.append(PortSpec(**raw))
+    if len({p.name for p in result})!=len(result):raise ValidationError("Duplicate builtin port")
+    return tuple(result)
+
+
+def _parameters(value):
+    if not isinstance(value,list) or len(value)>128:raise ValidationError("Invalid builtin parameters")
+    result=[]
+    for raw in value:
+        if (not isinstance(raw,dict) or set(raw)!={f.name for f in fields(ParameterSpec)} or
+                not isinstance(raw["key"],str) or not _KEY.fullmatch(raw["key"]) or
+                not isinstance(raw["kind"],str) or raw["kind"] not in MODULE_KINDS or
+                type(raw["parameterize"]) is not bool or not _default(raw["kind"],raw["default"])):
+            raise ValidationError("Invalid builtin typed parameter")
+        _text(raw["label"],150);_text(raw["description"],500,True)
+        result.append(ParameterSpec(**copy.deepcopy(raw)))
+    if len({p.key for p in result})!=len(result):raise ValidationError("Duplicate builtin parameter")
+    return tuple(result)
+
+
+def parse_manifest(document,entry):
+    """Validate schema and map exactly back to the preexisting ModuleSpec ABI."""
+    if (not isinstance(document,dict) or set(document)!={"schema","dcc","availability","sha256","spec"} or
+            type(document["schema"]) is not int or document["schema"]!=1):
+        raise ValidationError("Invalid builtin manifest schema")
+    raw=document["spec"]
+    if not isinstance(raw,dict) or set(raw)!={f.name for f in fields(ModuleSpec)}:
+        raise ValidationError("Invalid builtin ModuleSpec schema")
+    if (not isinstance(raw["module_id"],str) or not isinstance(raw["version"],str) or
+            raw["module_id"]+"@"+raw["version"]!=entry["ref"]):
+        raise ValidationError("Builtin manifest reference mismatch")
+    if document["dcc"]!=entry["dcc"] or document["sha256"]!=entry["sha256"]:
+        raise ValidationError("Builtin manifest index mismatch")
+    if not isinstance(document["sha256"],str) or not SHA256.fullmatch(document["sha256"]) or digest(raw)!=document["sha256"]:
+        raise ValidationError("Builtin manifest digest mismatch")
+    if (not isinstance(raw["executor"],str) or raw["executor"] not in EXECUTORS or
+            type(raw["implemented"]) is not bool or
+            (raw["implemented"] and raw["executor"] not in IMPLEMENTED_EXECUTORS) or
+            document["availability"]!=("implemented" if raw["implemented"] else "planned")):
+        raise ValidationError("Invalid builtin executor availability")
+    for name,limit,blank in (("label",150,False),("description",1000,True),("category",80,False),
+                            ("format_id",64,True),("suffix",64,True)):
+        _text(raw[name],limit,blank)
+    if not re.fullmatch(r"[a-z0-9-]*",raw["format_id"]) or not re.fullmatch(r"[a-z0-9_-]*",raw["suffix"]):
+        raise ValidationError("Invalid builtin format/suffix")
+    hosts=_names(raw["hosts"],HOSTS)
+    dcc=document["dcc"]
+    module_id=raw["module_id"]
+    expected=("common" if module_id in COMMON_IDS else
+              "maya" if module_id.startswith("builtin.maya.") else
+              "blender" if module_id.startswith("builtin.blender.") else "legacy")
+    if dcc!=expected or (dcc in HOSTS and hosts!=(dcc,)) or (dcc=="common" and set(hosts)!=HOSTS):
+        raise ValidationError("Builtin DCC does not match its immutable identity/hosts")
+    spec=ModuleSpec(**dict(raw,hosts=hosts,inputs=_ports(raw["inputs"]),outputs=_ports(raw["outputs"]),
+                           parameters=_parameters(raw["parameters"]),capabilities=_names(raw["capabilities"],CAPABILITIES,empty=True)))
+    if spec.sha256!=entry["sha256"]:raise ValidationError("Builtin ModuleSpec hash changed during decoding")
+    return spec
+
+
+def read_builtin_index(root,*,expected_sha=BUILTIN_INDEX_SHA256):
+    raw=decode_json(read_bytes(Path(root)/"index.json",MAX_INDEX))
+    if (not isinstance(raw,dict) or set(raw)!={"schema","entries"} or type(raw["schema"]) is not int or
+            raw["schema"]!=1 or not isinstance(raw["entries"],list) or not 0<len(raw["entries"])<=MAX_MODULES):
+        raise ValidationError("Invalid builtin index schema")
+    if digest(raw)!=expected_sha:raise ValidationError("Builtin index trust-root mismatch")
+    seen=set()
+    for entry in raw["entries"]:
+        if not isinstance(entry,dict) or set(entry)!={"ref","dcc","sha256"}:
+            raise ValidationError("Invalid builtin index entry")
+        module_id,_=ref_parts(entry["ref"])
+        if (not module_id.startswith("builtin.") or entry["ref"] in seen or
+                not isinstance(entry["dcc"],str) or entry["dcc"] not in BUILTIN_DCCS or
+                not isinstance(entry["sha256"],str) or not SHA256.fullmatch(entry["sha256"])):
+            raise ValidationError("Invalid/duplicate builtin index identity")
+        seen.add(entry["ref"])
+    return raw
+
+
+def load_builtin_catalog(root=BUILTIN_ROOT,*,expected_sha=BUILTIN_INDEX_SHA256):
+    """Only read explicitly indexed data manifests; never discover or run code."""
+    index=read_builtin_index(root,expected_sha=expected_sha)
+    result={}
+    for entry in index["entries"]:
+        path=manifest_path(root,entry["dcc"],entry["ref"],builtin=True)
+        result[entry["ref"]]=parse_manifest(decode_json(read_bytes(path,MAX_MANIFEST)),entry)
+    return result
+
+
+@lru_cache(maxsize=1)
+def _builtin_snapshot():
+    # One checked snapshot per process, never silently reload edited code/data.
+    return load_builtin_catalog()
+
+
 def builtins():
-    P=ParameterSpec;I=PortSpec;M=ModuleSpec
-    caps=host_specs()
-    hosts=tuple(caps)
-    scene=I("scene","Scene")
-    output=I("destination","OutputLocation")
-    selection=I("selection","Selection")
-    frames=I("timeline","FrameRange",False)
-    specs=[
-        M("builtin.scene.source",VERSION,"打开源场景","明确指定宿主与可信场景文件；预检不会打开场景。","上下文",hosts,(),(scene,),
-          (P("host","host","宿主","maya"),P("source","source","源场景","",parameterize=True)),
-          "context.scene",("scene.read",)),
-        M("builtin.context.output",VERSION,"输出位置","配置已有目录与输出基名。","上下文",hosts,(scene,),(output,),
-          (P("directory","directory","输出目录","",parameterize=True),P("name","string","基名","",parameterize=True)),
-          "context.output",("artifact.write",)),
-        M("builtin.context.selection",VERSION,"选取对象","精确名单，每行一个对象；不自动导出全场景。","上下文",hosts,(scene,),(selection,),
-          (P("targets","strings","对象名单",[],parameterize=True),),"context.selection",("selection.read",)),
-        M("builtin.context.frames",VERSION,"时间范围","手动闭区间；空值表示源场景时间轴。","上下文",hosts,(scene,),(I("timeline","FrameRange"),),
-          (P("frames","frames","帧范围",None,parameterize=True),),"context.frames",("timeline.read",)),
-    ]
-    format_types={"abc":("Alembic / ABC","GeometryCache","_abc"),
-                  "fbx":("动画 FBX","FBX","_fbx"),
-                  "hair-fbx":("Hair Ctrl / FBX","FBX","_hair"),
-                  "csv":("逐帧 CSV","CSV","_csv")}
-    for fmt,(label,artifact,suffix) in format_types.items():
-        supported=tuple(host for host,cap in caps.items() if fmt in cap["formats"])
-        requires_selection=all(fmt in caps[host]["target_formats"] for host in supported)
-        inputs=(scene,output,PortSpec("selection","Selection",requires_selection),frames)
-        specs.append(M("builtin.export."+fmt,VERSION,label,
-                       "独立后台导出任务，不共享前一宿主进程的内存场景。","导出",supported,inputs,
-                       (I("file",artifact),I("attached","FileSet",False)),
-                       (P("name","string","独立输出基名","", "留空使用上下文基名加模块后缀",True),
-                        P("zip","boolean","同时打包本节点",False),
-                        P("options","options","宿主参数",{},"仅接受宿主能力声明的参数",True)),
-                       "export.cli",("scene.read","host.process","artifact.write"),True,fmt,suffix))
-    specs.extend((
-        M("builtin.scene.reference-swap",VERSION,"替换引用","规划：需同宿主 worker 或私有场景快照，当前请使用原 Maya 界面。","制作",("maya",),(scene,),(scene,),(),"scene.transform",("scene.read","scene.transform"),False),
-        M("builtin.scene.bake",VERSION,"烘焙 / 预处理","规划：独立场景快照和控制器处理能力。","制作",hosts,(scene,frames),(scene,),(),"scene.transform",("scene.read","scene.transform"),False),
-        M("builtin.capture.playblast",VERSION,"拍屏 / Playblast","规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。","制作",hosts,(scene,output,frames),(I("video","Video"),),(),"capture.host",("scene.read","host.process","artifact.write"),False),
-        M("builtin.inspect.scene",VERSION,"场景检查","规划：节点、绑定与时间轴检查报告。","制作",hosts,(scene,),(I("report","Report"),),(),"inspect.host",("scene.read","report.write"),False),
-        M("builtin.media.transcode",VERSION,"视频转码","规划：对流程生成的视频进行独立媒体处理。","后处理",hosts,(I("video","Video"),),(I("video","Video"),),(),"media.worker",("artifact.read","artifact.write"),False),
-        M("builtin.files.organize",VERSION,"文件整理","规划：基于前序产物的受控命名与组织。","后处理",hosts,(I("artifacts","FileSet"),),(I("artifacts","FileSet"),),(),"files.worker",("artifact.read","artifact.write"),False),
-        M("builtin.archive.zip",VERSION,"组合 ZIP","规划：打包已生成产物，不重复执行导出。","后处理",hosts,(I("artifacts","FileSet"),),(I("archive","FileSet"),),(),"archive.worker",("artifact.read","artifact.write"),False),
-    ))
-    # Existing preview IDs/digests are left intact. New DCC-specific modules
-    # have their own stable identity, parameters and explicitly single host.
-    separate=[]
-    for original in specs:
-        if original.module_id in COMMON_IDS:continue
-        for host in original.hosts:
-            params=tuple(replace(param,default=host) if param.kind=="host" else param
-                         for param in original.parameters)
-            separate.append(replace(original,module_id="builtin."+host+"."+original.module_id[len("builtin."):],
-                                    hosts=(host,),parameters=params))
-    capture=[]
-    for host in hosts:
-        capture.append(M("builtin."+host+".capture.camera-preview",VERSION,"镜头预览 / PNG · MP4",
-                         "独立后台指定相机逐帧渲染，可选 MP4；非交互视口拍屏。",
-                         "媒体",(host,),(scene,output,I("timeline","FrameRange")), (I("sequence","FileSet"),),
-                         (P("name","string","输出名称","",parameterize=True),
-                          P("camera","string","相机名称","",parameterize=True),
-                          P("width","integer","宽度",1280),P("height","integer","高度",720),
-                          P("fps","integer","播放 FPS",0,"0 跟随源场景；指定其他整数为播放速率。"),
-                          P("mp4","boolean","同时生成 MP4",False),
-                          P("ffmpeg","string","FFmpeg 路径","","留空使用系统 PATH。",True)),
-                         "capture.cli",("scene.read","host.process","artifact.write"),True,"camera-preview","_camera"))
-    return {spec.ref:spec for spec in specs+separate+capture}
+    # PortSpec and scalar ParameterSpec are frozen. Clone the spec and only
+    # nested mutable defaults, avoiding a full deepcopy of every immutable
+    # field on frequent canvas Registry construction.
+    return {ref:replace(spec,parameters=tuple(
+        replace(p,default=copy.deepcopy(p.default)) if isinstance(p.default,(dict,list)) else p
+        for p in spec.parameters)) for ref,spec in _builtin_snapshot().items()}
