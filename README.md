@@ -4,7 +4,7 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.13--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.14--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -15,7 +15,7 @@
 
 [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.13-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.14-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -25,6 +25,7 @@
 - **跨 DCC**：Maya 与 Blender 使用独立模块和执行适配器；通用模块明确标记 Common。
 - **模块中心**：分类卡片、版本管理、官方目录及链接安装。已安装模块、配置和流程本地保存。
 - **安全执行**：固定版本与摘要校验，保护源场景及已有输出；模块分享不下载执行任意脚本。
+- **双执行模式**：默认后台；Maya 画布/快速运行和 Blender 原生侧栏可直接运行当前内存场景（未保存亦可），支持基础检查、OBJ 与 FBX。[当前场景运行指南](docs/CURRENT_SCENE.md)
 - **批量队列**：多场景拖入、任务快照、独立输出目录、实际进度和基于历史耗时的 ETA；中断后复核回执并仅续跑未完成任务。
 - **AI / MCP 接入**：查询基础命令、搭建工作流、静态验证连接与参数，并可选择暂存草稿。[接入指南](docs/MCP.md)
 - **界面更新**：独立 Zgy UI Kit 更新管理，可检查、验证、启用与回滚。
@@ -81,6 +82,7 @@
 - [x] 批量队列、任务级断点续跑与实际耗时 ETA
 - [x] MCP 本地只读设计辅助与可选草稿导入
 - [x] 指定帧 OBJ、动画范围检查、工作流搜索
+- [x] 当前场景与后台双执行模式（基础导出、检查）
 - [ ] 更多场景处理、产物后处理与 AI 开发诊断
 - [ ] 单个 Alembic 文件内的分帧/分块恢复
 - [ ] 交互式视口拍屏与更多场景处理模块
@@ -89,6 +91,7 @@
 
 ## 最近更新
 
+- **0.1.14-dev**：新增 Maya / Blender 当前场景运行，无需保存或重开场景，支持 OBJ、FBX 与检查报告，和后台队列独立。
 - **0.1.13-dev**：双 DCC 指定帧 OBJ、动画范围检查，13 套内置工作流与搜索，MCP 单帧诊断。
 - **0.1.12-dev**：Windows 长短路径模拟测试修正，跨平台回归加固。
 - **0.1.11-dev**：新增 Maya 选中对象 FBX、Maya/Blender 场景检查报告，提供 MCP 工作流设计与草稿接入。

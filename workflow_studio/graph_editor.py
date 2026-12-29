@@ -17,6 +17,7 @@ from .catalog import ModuleSpec,legacy_spec
 from .graph import GraphWorkflow,GraphNode,Edge,ports,load_document,migrate_workflow,save_graph
 from .model import Registry,ModuleInstance,Workflow,Composite
 from .compiler import compile_workflow
+from . import live_ui
 from .storage import ModuleLibrary
 from .graph_storage import GraphStore
 from .host_context import require_host
@@ -58,6 +59,8 @@ class GraphWindow(w.QWidget):
         if workspace_mode=="workflow":menu.addAction("导入 AI 草稿",self.open_ai_draft)
         if not embedded:menu.addAction("批量队列",self.open_batch)
         top.addWidget(more)
+        self.live_toggle=live_ui.mode_toggle(host_filter,self,self._live_mode_changed);top.addWidget(self.live_toggle)
+        if workspace_mode=="module":self.live_toggle.hide()
         self.preview_button=button("预检",self.preview);self.run_button=button("运行",self.run,"primary");self.cancel_button=button("停止",self.cancel)
         for b in (self.preview_button,self.run_button,self.cancel_button):
             top.addWidget(b)
@@ -738,10 +741,18 @@ class GraphWindow(w.QWidget):
             self.view.setTransformationAnchor(w.QGraphicsView.AnchorUnderMouse)
             self.view.zoomChanged.emit(zoom)
         else:self.view.set_zoom(1.0);self.view.centerOn(350,200)
+    def _live_mode_changed(self,on):
+        self.run_button.setText("运行当前场景" if on else "运行")
+        self.status.setText("当前场景模式：忽略源文件路径；空选择/单帧使用当前场景值" if on else "后台模式：读取已保存场景")
+
     def preview(self):
         try:
             graph=self.document()
             if self.host_filter:require_host(graph,self.host_filter)
+            if live_ui.enabled(self.live_toggle):
+                plan=live_ui.compile_live(graph,self.host_filter);self.log.setPlainText(live_ui.plan_text(plan));self.log_toggle.setChecked(True)
+                self.status.setText("当前场景预检：输出冲突" if plan.conflicts else "当前场景预检通过")
+                return plan
             plan=compile_workflow(graph)
             self.log.setPlainText("\n".join(str(a.path) for a in plan.outputs))
             self.status.setText("Output conflict" if plan.conflicts else "Preflight passed")
@@ -757,11 +768,25 @@ class GraphWindow(w.QWidget):
             graph=self.document()
             if self.host_filter:require_host(graph,self.host_filter)
             for item in self.scene.items_by_id.values():item.set_execution_state("")
+            if live_ui.enabled(self.live_toggle):
+                plan=live_ui.compile_live(graph,self.host_filter)
+                if plan.conflicts:raise FileExistsError("输出已存在，请更换基名")
+                if not live_ui.confirm_plan(self,plan):return
+                self.busy(True);self.cancel_button.setEnabled(False);self.live_toggle.setEnabled(False)
+                try:
+                    outputs=live_ui.execute(self,graph,plan)
+                    for task in plan.tasks:
+                        item=self.scene.items_by_id.get(task.node_id)
+                        if item:item.set_execution_state("succeeded")
+                    self.log.setPlainText("\n".join(str(p) for p in outputs));self.log_toggle.setChecked(True);self.status.setText("当前场景执行完成 · %d 个文件"%len(outputs))
+                finally:self.busy(False);self.live_toggle.setEnabled(True)
+                return
             self.process.start(graph,{k:v.text() for k,v in self.executables.items()})
         except (ValueError,OSError,RuntimeError) as exc:self.error("无法运行："+str(exc));self._log(str(exc)+"\n");self.log_toggle.setChecked(True)
     def cancel(self):self.process.cancel()
     def busy(self,busy):
         self.split.setEnabled(not busy);self.name.setEnabled(not busy);self.preview_button.setEnabled(not busy);self.run_button.setEnabled(not busy);self.cancel_button.setEnabled(busy)
+        self.live_toggle.setEnabled(not busy)
         for field in self.executables.values():field.setEnabled(not busy)
     def closeEvent(self,event):
         from .batch.qt_window import busy

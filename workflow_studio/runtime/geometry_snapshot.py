@@ -22,13 +22,16 @@ class GeometrySnapshotAdapter(Adapter):
         else:raise ValidationError("Unsupported OBJ host")
         path=stage/self.files(job)[0]
         export(job,path)
-        # Refuse an empty file or material dependencies. Native exporters must produce geometry.
-        if not path.is_file() or path.is_symlink():raise RuntimeError("OBJ snapshot missing")
-        with path.open("rb") as stream:
-            vertex=face=False
-            for line in stream:
-                if line.startswith(b"v "):vertex=True
-                elif line.startswith(b"f "):face=True
-                elif line.startswith(b"mtllib "):raise RuntimeError("Unexpected OBJ material dependency")
-                if vertex and face:break
-            if not vertex or not face:raise RuntimeError("OBJ snapshot contains no polygon geometry")
+        verify_obj(path)
+
+def verify_obj(path):
+    # Refuse an empty file or material dependencies. Native exporters must produce geometry.
+    if not path.is_file() or path.is_symlink():raise RuntimeError("OBJ snapshot missing")
+    with path.open("rb") as stream:
+        vertex=face=False
+        for line in stream:
+            if line.startswith(b"v "):vertex=True
+            elif line.startswith(b"f "):face=True
+            elif line.startswith(b"mtllib "):raise RuntimeError("Unexpected OBJ material dependency")
+            if vertex and face:break
+        if not vertex or not face:raise RuntimeError("OBJ snapshot contains no polygon geometry")

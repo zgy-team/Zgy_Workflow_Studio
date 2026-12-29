@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Native Blender sidebar companion; no PySide in Blender."""
-bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(0,1,13),
+bl_info={"name":"Zgy Workflow Studio","author":"zgy-team","version":(0,1,14),
          "blender":(4,0,0),"location":"View3D > Sidebar > Zgy Workflow",
          "description":"Preflight and run trusted local workflows in isolated host processes","category":"Pipeline"}
 
@@ -117,6 +117,47 @@ class ZGWS_OT_run(bpy.types.Operator):
         except (ValueError,OSError,RuntimeError,ImportError,TypeError) as exc:
             _STATUS=str(exc);self.report({"ERROR"},_STATUS);return {"CANCELLED"}
 
+
+class ZGWS_OT_live_preflight(bpy.types.Operator):
+    bl_idname="zgws.live_preflight";bl_label="Preflight current scene"
+    def execute(self,context):
+        global _PREVIEW,_STATUS
+        if (_RUN and _RUN.busy) or (_BATCH and _BATCH.busy):return {"CANCELLED"}
+        try:
+            _,wf=_wf(context)
+            from workflow_studio.live import compile_live
+            plan=compile_live(wf,"blender")
+            _PREVIEW="Current scene: "+plan.binding.scene_label+" / "+str(len(plan.outputs))+" outputs"
+            _STATUS="Output conflict" if plan.conflicts else "Current scene preflight passed"
+            self.report({"WARNING" if plan.conflicts else "INFO"},_STATUS)
+            return {"FINISHED"}
+        except (ValueError,OSError,RuntimeError,ImportError,TypeError) as exc:
+            _STATUS=str(exc);self.report({"ERROR"},_STATUS);return {"CANCELLED"}
+
+class ZGWS_OT_live_run(bpy.types.Operator):
+    bl_idname="zgws.live_run";bl_label="Run current scene"
+    def invoke(self,context,event):
+        if (_RUN and _RUN.busy) or (_BATCH and _BATCH.busy):return {"CANCELLED"}
+        try:
+            _,wf=_wf(context)
+            from workflow_studio.live import compile_live
+            self._expected=compile_live(wf,"blender")
+            if self._expected.conflicts:raise FileExistsError("Output exists")
+            return context.window_manager.invoke_confirm(self,event)
+        except (ValueError,OSError,RuntimeError,ImportError,TypeError) as exc:
+            self.report({"ERROR"},str(exc));return {"CANCELLED"}
+    def execute(self,context):
+        global _PREVIEW,_STATUS
+        if (_RUN and _RUN.busy) or (_BATCH and _BATCH.busy):return {"CANCELLED"}
+        try:
+            _,wf=_wf(context)
+            from workflow_studio.live import run_live
+            outputs=run_live(wf,"blender",expected=getattr(self,"_expected",None))
+            _PREVIEW="Current scene output: "+", ".join(p.name for p in outputs)
+            _STATUS="Current scene completed; no scene saved or opened"
+            self.report({"INFO"},_STATUS);return {"FINISHED"}
+        except (ValueError,OSError,RuntimeError,ImportError,TypeError) as exc:
+            _STATUS=str(exc);self.report({"ERROR"},_STATUS);return {"CANCELLED"}
 
 class ZGWS_OT_cancel(bpy.types.Operator):
     bl_idname="zgws.cancel";bl_label="Cancel workflow"
@@ -275,12 +316,13 @@ class ZGWS_PT_panel(bpy.types.Panel):
     bl_idname="ZGWS_PT_panel";bl_label="Zgy Workflow Studio";bl_space_type="VIEW_3D";bl_region_type="UI";bl_category="Zgy Workflow"
     def draw(self,context):
         layout=self.layout;wm=context.window_manager
-        layout.label(text="Saved workflow / isolated background hosts")
+        layout.label(text="Workflow / choose execution mode")
         if context.preferences.addons.get(_PACKAGE) is None:layout.prop(wm,"zgws_root")
         else:layout.prop(_settings(context),"core_root")
         controls=layout.column();controls.enabled=not ((_RUN and _RUN.busy) or (_BATCH and _BATCH.busy))
         controls.prop(_settings(context),"zgws_workflow")
-        controls.operator("zgws.preflight");controls.operator("zgws.run")
+        offline=controls.box();offline.label(text="Background / saved file");offline.operator("zgws.preflight");offline.operator("zgws.run")
+        live=controls.box();live.label(text="Current scene / unsaved accepted");live.label(text="Ignores saved source path");live.operator("zgws.live_preflight");live.operator("zgws.live_run")
         layout.operator("zgws.cancel")
         if _PREVIEW:layout.label(text=_PREVIEW)
         layout.label(text=_STATUS[:100])
@@ -313,7 +355,7 @@ class ZGWS_PT_panel(bpy.types.Panel):
         layout.label(text="Compose/edit workflows in standalone Studio")
 
 
-_CLASSES=(ZGWS_Preferences,ZGWS_OT_preflight,ZGWS_OT_run,ZGWS_OT_cancel,
+_CLASSES=(ZGWS_Preferences,ZGWS_OT_preflight,ZGWS_OT_run,ZGWS_OT_live_preflight,ZGWS_OT_live_run,ZGWS_OT_cancel,
           ZGWS_OT_batch_add,ZGWS_OT_batch_files,ZGWS_OT_batch_refresh,ZGWS_OT_batch_run,ZGWS_OT_batch_pause,
           ZGWS_OT_batch_cancel,ZGWS_OT_batch_remove,ZGWS_OT_batch_archive,ZGWS_OT_catalog,ZGWS_OT_install_module,ZGWS_PT_panel)
 def register():

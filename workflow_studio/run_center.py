@@ -9,6 +9,7 @@ from .templates import build,current_maya_context
 from .process import WorkflowProcess
 from .status_text import workflow_status
 from .compiler import compile_workflow
+from . import live_ui
 from .runtime.task_profile import host_specs,resolve_program,default_host_executable
 
 class RunCenter(w.QWidget):
@@ -25,6 +26,7 @@ class RunCenter(w.QWidget):
         right=GlassCard("");right.content.itemAt(0).widget().hide();split.addWidget(right)
         heading=w.QHBoxLayout();right.content.addLayout(heading)
         self.title=label("选择一份工作流","heading");self.title.setSizePolicy(w.QSizePolicy.Ignored,w.QSizePolicy.Preferred);heading.addWidget(self.title,1)
+        self.live_toggle=live_ui.mode_toggle(self.host_filter,self,self._live_mode_changed);heading.addWidget(self.live_toggle)
         self.edit_button=button("打开画布",self.edit);self.preview_button=button("预检",self.preview)
         self.run_button=button("运行",self.run,"primary");self.cancel_button=button("停止",self.cancel);self.batch_button=button("批量队列",self.open_batch)
         for b in (self.edit_button,self.preview_button,self.run_button,self.cancel_button):heading.addWidget(b)
@@ -119,15 +121,25 @@ class RunCenter(w.QWidget):
         selected=self.params.base is not None
         for widget in (self.edit_button,self.preview_button,self.run_button,self.batch_button):widget.setEnabled(selected and not busy)
         for field in self.executables.values():field.setEnabled(not busy)
+        self.live_toggle.setEnabled(not busy);self.batch_button.setEnabled(selected and not busy and not live_ui.enabled(self.live_toggle))
         self.cancel_button.setEnabled(busy)
         if busy:
-            self.progress.setRange(0,max(1,len(self.process.ledger["nodes"])));self.progress.setValue(0);self.progress.show();self.progress_text.setText("节点 0/%d"%len(self.process.ledger["nodes"]));self.progress_text.show()
+            if live_ui.enabled(self.live_toggle):
+                self.progress.setRange(0,0);self.progress.show();self.progress_text.setText("当前场景原生执行中");self.progress_text.show()
+            elif self.process.ledger:
+                self.progress.setRange(0,max(1,len(self.process.ledger["nodes"])));self.progress.setValue(0);self.progress.show();self.progress_text.setText("节点 0/%d"%len(self.process.ledger["nodes"]));self.progress_text.show()
+        elif live_ui.enabled(self.live_toggle):
+            self.progress.hide();self.progress_text.hide()
 
     def document(self):
         if self.selected_id:
             entry=self.library.load(self.selected_id);saved=self.items.get(self.selected_id)
             if saved is None or saved.digest!=entry.digest:raise RuntimeError("工作流已在另一窗口更新；请刷新并核对")
         return self.params.graph()
+
+    def _live_mode_changed(self,on):
+        self.params.set_live_mode(on);self.run_button.setText("运行当前场景" if on else "运行");self.batch_button.setEnabled(not on and self.params.base is not None and not self.process.busy)
+        self.status.setText("当前场景模式：空选择/单帧使用当前场景值" if on else "后台模式读取已保存文件")
 
     def _plan(self,require_program=True):
         graph=self.document();self.params.check_required(graph);plan=compile_workflow(graph)
@@ -143,6 +155,9 @@ class RunCenter(w.QWidget):
 
     def preview(self):
         try:
+            if live_ui.enabled(self.live_toggle):
+                plan=live_ui.compile_live(self.document(),self.host_filter);self.log.setPlainText(live_ui.plan_text(plan));self.log_toggle.setChecked(True)
+                self.status.setText("当前场景预检：输出冲突" if plan.conflicts else "当前场景预检通过");return plan
             _,plan,missing=self._plan(require_program=False)
             self.log.setPlainText("\n".join(str(x.path) for x in plan.outputs));self.log_toggle.setChecked(True)
             if plan.conflicts:self.status.setText("存在输出冲突，不能运行")
@@ -157,6 +172,15 @@ class RunCenter(w.QWidget):
             if busy(self.config,self.host_filter):raise RuntimeError("批量队列正在执行；请先暂停")
             active=getattr(self.window(),"_active_run",None)
             if callable(active) and active() not in (None,self):raise RuntimeError("已有工作流正在执行")
+            if live_ui.enabled(self.live_toggle):
+                graph=self.document();plan=live_ui.compile_live(graph,self.host_filter)
+                if plan.conflicts:raise FileExistsError("输出已存在，请更换基名")
+                if not live_ui.confirm_plan(self,plan):return
+                self.set_busy(True);self.cancel_button.setEnabled(False)
+                try:
+                    outputs=live_ui.execute(self,graph,plan);self.log.setPlainText("\n".join(str(p) for p in outputs));self.log_toggle.setChecked(True);self.status.setText("当前场景执行完成 · %d 个文件"%len(outputs))
+                finally:self.set_busy(False)
+                return
             graph,plan,_=self._plan()
             if plan.conflicts:raise FileExistsError("输出已存在，请更换输出目录或基名")
             self.log.clear();self.process.start(graph,{k:f.text() for k,f in self.executables.items()})

@@ -27,20 +27,38 @@ class SceneFbxAdapter(Adapter):
             lo,hi=timeline["minTime"],timeline["maxTime"]
             if int(lo)!=lo or int(hi)!=hi or lo>hi:raise ValidationError("Specify integer FBX frame range")
             frames=(int(lo),int(hi))
-        start,end=frames
-        if not cmds.pluginInfo("fbxmaya",query=True,loaded=True):cmds.loadPlugin("fbxmaya",quiet=True)
-        selected="selection-fbx" in job.formats
-        if selected:
-            resolved=[]
-            for target in job.targets:
-                if not target.startswith("|"):raise ValidationError("Maya Selection FBX requires full DAG paths")
-                matches=cmds.ls(target,long=True) or []
-                if len(matches)!=1 or matches[0]!=target or not cmds.objectType(target,isAType="transform"):
-                    raise ValidationError("FBX target missing, ambiguous or not a transform: "+target)
-                resolved.append(target)
-            cmds.select(resolved,replace=True,noExpand=True)
-            if set(cmds.ls(selection=True,long=True) or [])!=set(resolved):raise ValidationError("Maya selection did not match the explicit targets")
+        export_current(job.targets,frames,"selection-fbx" in job.formats,stage/(job.name+".fbx"))
         path=stage/(job.name+".fbx")
+        if "zip" in job.formats:
+            with zipfile.ZipFile(stage/(job.name+".zip"),"w",zipfile.ZIP_DEFLATED,allowZip64=True) as archive:
+                archive.write(path,path.name)
+
+def resolve_targets(targets):
+    import maya.cmds as cmds
+    resolved=[]
+    for target in targets:
+        if not target.startswith("|"):raise ValidationError("Maya Selection FBX requires full DAG paths")
+        matches=cmds.ls(target,long=True) or []
+        if matches!=[target] or not cmds.objectType(target,isAType="transform"):
+            raise ValidationError("FBX target missing, ambiguous or not a transform: "+target)
+        resolved.append(target)
+    return resolved
+
+def export_current(targets,frames,selected,path,live=False):
+    import maya.cmds as cmds
+    import maya.mel as mel
+    import maya.api.OpenMaya as om
+    if not cmds.pluginInfo("fbxmaya",query=True,loaded=True):cmds.loadPlugin("fbxmaya",quiet=True)
+    if selected:
+        wanted=resolve_targets(targets)
+        selection=om.MSelectionList()
+        for target in wanted:selection.add(target)
+        om.MGlobal.setActiveSelectionList(selection,om.MGlobal.kReplaceList)
+        if set(cmds.ls(selection=True,long=True) or [])!=set(wanted):
+            raise ValidationError("Maya selection did not match the explicit targets")
+    if live:mel.eval("FBXPushSettings")
+    try:
+        start,end=frames
         mel.eval("FBXResetExport")
         mel.eval("FBXExportAnimationOnly -v false")
         mel.eval("FBXExportBakeComplexAnimation -v true")
@@ -49,11 +67,9 @@ class SceneFbxAdapter(Adapter):
         mel.eval("FBXExportBakeComplexStep -v 1")
         mel.eval("FBXExportBakeResampleAnimation -v true")
         mel.eval("FBXExportEmbeddedTextures -v false")
-        # Paths are quoted/escaped; -s only when exact selection was validated.
         escaped=str(path).replace("\\","/").replace('"','\\"')
         print("[FBX] %s %s..%s"%("selection" if selected else "full scene",start,end),flush=True)
         mel.eval('FBXExport -f "'+escaped+'"'+(' -s' if selected else ''))
-        if not path.is_file() or path.is_symlink() or path.stat().st_size<=0:raise RuntimeError("FBX export missing")
-        if "zip" in job.formats:
-            with zipfile.ZipFile(stage/(job.name+".zip"),"w",zipfile.ZIP_DEFLATED,allowZip64=True) as archive:
-                archive.write(path,path.name)
+    finally:
+        if live:mel.eval("FBXPopSettings")
+    if not path.is_file() or path.is_symlink() or path.stat().st_size<=0:raise RuntimeError("FBX export missing")

@@ -37,7 +37,7 @@ class Toolset:
           descriptor("studio_list_workflows","查询按 DCC 分类的标准内置工作流。",{"host":HOST}),
           descriptor("studio_get_workflow","读取指定内置工作流为独立 JSON；参数值可由调用者显式提供，不读取磁盘场景。",{"id":TEXT,"context":{"type":"object","properties":{"source":TEXT,"directory":TEXT,"frames":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":2},"targets":{"type":"array","items":TEXT},"camera":TEXT},"additionalProperties":False}},("id",)),
           descriptor("studio_build_workflow","使用真实内置命令 ref、参数和类型端口组合可导入的工作流；未指定坐标时自动排列。不会执行或写入场景。",{"host":HOST,"name":TEXT,"nodes":{"type":"array","maxItems":128,"items":{"type":"object","properties":{"id":TEXT,"ref":TEXT,"params":{"type":"object"},"x":{"type":"number"},"y":{"type":"number"}},"required":["id","ref"],"additionalProperties":False}},"edges":{"type":"array","maxItems":1024,"items":{"type":"object","properties":{"source":TEXT,"output":TEXT,"target":TEXT,"input":TEXT},"required":["source","output","target","input"],"additionalProperties":False}}},("host","name","nodes","edges")),
-          descriptor("studio_validate_workflow","静态验证 Schema、类型、DCC、循环和必填输入，列出配置缺口；不检查任意本地文件、不运行宿主。",{"workflow":GRAPH,"host":HOST},("workflow",)),
+          descriptor("studio_validate_workflow","静态验证 Schema、类型、DCC、循环和必填输入，列出配置缺口；不检查任意本地文件、不运行宿主。",{"workflow":GRAPH,"host":HOST,"execution_mode":{"type":"string","enum":["background","current_scene"]}},("workflow",)),
           descriptor("studio_development_contract","模块开发规范、内置执行器限制与工作流接口说明。",{})
         ]
         self.handlers={row["name"]:getattr(self,row["name"][7:]) for row in rows}
@@ -100,22 +100,27 @@ class Toolset:
         value=require_host(GraphWorkflow.parse(dict(schema=2,name=args["name"],nodes=nodes,edges=edges,composites=[])),h)
         return {"workflow":value.document(),"validation":self._check(value)}
 
-    def _check(self,graph):
+    def _check(self,graph,live=False):
+        from ..live import LIVE_FORMATS
         reg=Registry(graph.composites);bindings={(e.target,e.input) for e in graph.edges};issues=[]
+        if live and sum(getattr(reg.get(n.instance.ref),"executor","")=="context.scene" for n in graph.nodes)!=1:
+            issues.append(dict(kind="scene_source",message="Current scene mode requires exactly one scene source"))
         for node in graph.nodes:
             instance=node.instance;spec=reg.get(instance.ref);executor=getattr(spec,"executor","composite")
+            if live and (executor not in {"context.scene","context.output","context.selection","context.frames","export.cli"} or (executor=="export.cli" and (getattr(spec,"format_id","") not in LIVE_FORMATS or instance.params.get("zip") or instance.params.get("options")))):
+                issues.append(dict(node=node.id,kind="unsupported_current_scene",message="Node requires background execution or unsupported options"))
             if not reg.enabled(instance.ref):issues.append(dict(node=node.id,kind="unavailable",message="命令未实现"))
             for p in ports(spec)[0]:
                 if p.required and (node.id,p.name) not in bindings:issues.append(dict(node=node.id,kind="port",port=p.name,message="必填输入尚未连接"))
             for key in ("source","directory"):
-                if key in instance.params and not instance.params[key]:issues.append(dict(node=node.id,kind="parameter",parameter=key,message="需要用户填写路径"))
-            if executor=="context.selection" and not instance.params.get("targets"):
+                if key in instance.params and not instance.params[key] and not (live and key=="source"):issues.append(dict(node=node.id,kind="parameter",parameter=key,message="需要用户填写路径"))
+            if executor=="context.selection" and not instance.params.get("targets") and not live:
                 issues.append(dict(node=node.id,kind="parameter",parameter="targets",message="需要用户填写对象清单"))
             if getattr(spec,"format_id","")=="obj-snapshot":
                 edge=next((e for e in graph.edges if e.target==node.id and e.input=="timeline"),None)
                 parent=next((n for n in graph.nodes if edge and n.id==edge.source),None)
                 frames=parent.instance.params.get("frames") if parent else None
-                if frames is None or frames[0]!=frames[1]:issues.append(dict(node=parent.id if parent else node.id,kind="parameter",parameter="frames",message="OBJ 需要明确同一个起止帧"))
+                if (frames is None and not live) or (frames is not None and frames[0]!=frames[1]):issues.append(dict(node=parent.id if parent else node.id,kind="parameter",parameter="frames",message="OBJ 需要明确同一个起止帧"))
             if executor=="capture.cli":
                 if not instance.params.get("camera"):issues.append(dict(node=node.id,kind="parameter",parameter="camera",message="需要明确相机"))
                 edge=next((e for e in graph.edges if e.target==node.id and e.input=="timeline"),None)
@@ -128,18 +133,22 @@ class Toolset:
         if not any(reg.get(row.instance.ref).executor in {"export.cli","capture.cli"} for row in expand(tuple(n.instance for n in graph.nodes),reg)):
             issues.append(dict(kind="no_executor",message="No executable export, capture or report command"))
         return dict(structure_valid=True,ready_for_local_preflight=not issues,issues=issues,
-                    nodes=len(graph.nodes),edges=len(graph.edges),requires_studio_preflight=True,
+                    nodes=len(graph.nodes),edges=len(graph.edges),requires_studio_preflight=True,execution_mode="current_scene" if live else "background",requires_current_scene_preflight=live,
                     note="静态检查不读源文件、不检查实际 DCC、磁盘空间或输出重名；请在 Studio 预检。")
 
     def validate_workflow(self,args):
-        require_args(args,("workflow",),("host",));value=GraphWorkflow.parse(args["workflow"])
-        h=host(args.get("host"))
+        require_args(args,("workflow",),("host","execution_mode"));value=GraphWorkflow.parse(args["workflow"])
+        h=host(args.get("host"));mode=args.get("execution_mode","background")
+        if mode not in ("background","current_scene"):raise ValueError("Unknown execution mode")
+        if mode=="current_scene" and h is None:raise ValueError("Current scene design validation requires DCC")
         if h:require_host(value,h)
-        return self._check(value)
+        return self._check(value,live=mode=="current_scene")
 
     def development_contract(self,args):
         require_args(args)
+        from ..live import LIVE_FORMATS
         return {"workflow_schema":2,"module_schema":1,"artifact_types":list(ARTIFACT_TYPES),
+                "execution_modes":["background","current_scene"],"current_scene_formats":sorted(LIVE_FORMATS),
                 "executors":sorted(EXECUTORS),"implemented_executors":sorted(IMPLEMENTED_EXECUTORS),
                 "module_standard":"docs/MODULE_STANDARD.md","graph_guide":"docs/WORKFLOW_GRAPH.md","mcp_guide":"docs/MCP.md",
                 "note":"新增执行器必须由项目维护者在 DCC adapter 实现并测试；MCP 不执行任意 Python 或 Shell。内置已有版本摘要不可改。"}

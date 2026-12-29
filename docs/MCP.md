@@ -53,3 +53,5 @@ AI 只能操作标准工作流数据，不能读取任意场景文件、执行�
 开发新节点应遵循 [模块标准](MODULE_STANDARD.md)、使用独立 DCC 适配器并完成实际宿主测试，再经代码审核加入目录。后续优先丰富场景检查、时间轴与对象处理命令，完善工作流构建诊断。
 
 协议使用 [MCP stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning) 和 [工具规范](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)，兼容 2025-11-25 / 2025-06-18 / 2024-11-05 初始化方式。
+
+当前场景工作流可向 studio_validate_workflow 传入 `execution_mode: current_scene` 和明确的 DCC。静态检查允许场景路径、对象清单与帧留空，由实际宿主运行时绑定。不会访问正在运行的 DCC，仍须在工作台进行当前场景预检。

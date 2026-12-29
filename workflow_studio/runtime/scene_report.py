@@ -25,26 +25,33 @@ class SceneReportAdapter(Adapter):
         print("[REPORT] scene metadata verified",flush=True)
     def _maya(self,job):
         import maya.cmds as cmds
-        import maya.api.OpenMaya as om
-        from .adapters.maya.timeline import saved_timeline
         if not cmds.about(batch=True):raise RuntimeError("Scene report requires mayapy")
         cmds.file(str(job.source).replace("\\","/"),open=True,force=True,prompt=False,executeScriptNodes=False)
-        try:timeline={"status":"verified","saved":saved_timeline(cmds)}
-        except ValidationError:timeline={"status":"ambiguous","saved":None}
-        shapes=[]
-        for shape in cmds.ls(type="mesh",long=True) or []:
-            if not cmds.getAttr(shape+".intermediateObject"):
-                shapes.extend(cmds.listRelatives(shape,parent=True,fullPath=True) or [])
-        cameras=[]
-        for shape in cmds.ls(type="camera",long=True) or []:cameras.extend(cmds.listRelatives(shape,parent=True,fullPath=True) or [])
-        return dict(fps=om.MTime(1,om.MTime.kSeconds).asUnits(om.MTime.uiUnit()),timeline=timeline,
-                    meshes=_names(shapes),cameras=_names(cameras),joints=len(cmds.ls(type="joint",long=True) or []),
-                    references=len(cmds.file(query=True,reference=True) or []))
+        return inspect_maya_current(False)
     def _blender(self,job):
         import bpy
         if not bpy.app.background:raise RuntimeError("Scene report requires background Blender")
         bpy.ops.wm.open_mainfile(filepath=str(job.source),load_ui=False,use_scripts=False)
-        scene=bpy.context.scene;objects=list(scene.objects)
-        return dict(fps=scene.render.fps/scene.render.fps_base,timeline={"status":"verified","saved":{"minTime":scene.frame_start,"maxTime":scene.frame_end}},
-                    meshes=_names(o.name for o in objects if o.type=="MESH"),cameras=_names(o.name for o in objects if o.type=="CAMERA"),
-                    armatures=sum(o.type=="ARMATURE" for o in objects),libraries=len(bpy.data.libraries))
+        return inspect_blender_current(False)
+
+def inspect_maya_current(live=True):
+    import maya.cmds as cmds
+    import maya.api.OpenMaya as om
+    from .adapters.maya.timeline import saved_timeline
+    try:timeline={"status":"live","current":{"minTime":cmds.playbackOptions(q=True,minTime=True),"maxTime":cmds.playbackOptions(q=True,maxTime=True)}} if live else {"status":"verified","saved":saved_timeline(cmds)}
+    except ValidationError:timeline={"status":"ambiguous","saved":None}
+    shapes=[]
+    for shape in cmds.ls(type="mesh",long=True) or []:
+        if not cmds.getAttr(shape+".intermediateObject"):
+            shapes.extend(cmds.listRelatives(shape,parent=True,fullPath=True) or [])
+    cameras=[]
+    for shape in cmds.ls(type="camera",long=True) or []:cameras.extend(cmds.listRelatives(shape,parent=True,fullPath=True) or [])
+    return dict(fps=om.MTime(1,om.MTime.kSeconds).asUnits(om.MTime.uiUnit()),timeline=timeline,
+                meshes=_names(shapes),cameras=_names(cameras),joints=len(cmds.ls(type="joint",long=True) or []),
+                references=len(cmds.file(query=True,reference=True) or []))
+def inspect_blender_current(live=True):
+    import bpy
+    scene=bpy.context.scene;objects=list(scene.objects)
+    return dict(fps=scene.render.fps/scene.render.fps_base,timeline={"status":"live" if live else "verified","current" if live else "saved":{"minTime":scene.frame_start,"maxTime":scene.frame_end}},
+                meshes=_names(o.name for o in objects if o.type=="MESH"),cameras=_names(o.name for o in objects if o.type=="CAMERA"),
+                armatures=sum(o.type=="ARMATURE" for o in objects),libraries=len(bpy.data.libraries))

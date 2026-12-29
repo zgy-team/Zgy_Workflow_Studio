@@ -10,11 +10,12 @@ from .templates import current_maya_context
 
 class QuickParameters(w.QWidget):
     def __init__(self,host,on_status,parent=None):
-        super().__init__(parent);self.host=host;self.on_status=on_status;self.base=None;self.fields={};self._basic={}
+        super().__init__(parent);self.host=host;self.on_status=on_status;self.base=None;self.fields={};self._basic={};self.live_mode=False
         outer=w.QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(5)
         top=w.QHBoxLayout();outer.addLayout(top)
         top.addWidget(label("本次运行参数","heading"),1)
-        if host=="maya":top.addWidget(button("绑定当前场景",self.pick_current))
+        self.bind_button=button("绑定已保存场景",self.pick_current) if host=="maya" else None
+        if self.bind_button:top.addWidget(self.bind_button)
         self.more=button("全部参数",lambda:None);self.more.setCheckable(True);top.addWidget(self.more)
         self.more.toggled.connect(self._toggle)
         self.scroll=BoundedScrollArea(preferred=(450,300),minimum=(60,70));outer.addWidget(self.scroll,1)
@@ -47,7 +48,14 @@ class QuickParameters(w.QWidget):
                 else:visible_count+=1
             if not visible_count:self._advanced_sections.append(section)
             # Each node remains visually identifiable without nested cards.
-        self._toggle(self.more.isChecked())
+        self._toggle(self.more.isChecked());self.set_live_mode(self.live_mode)
+
+    def set_live_mode(self,on):
+        self.live_mode=on
+        if self.bind_button:self.bind_button.setEnabled(not on)
+        for (ident,key),(_,field) in self.fields.items():
+            if key=="source":
+                field.setEnabled(not on);field.setToolTip("当前场景模式忽略此路径" if on else "后台模式读取此路径")
 
     def _field(self,param,value,ident):
         k=param.key;kind=param.kind;key=(ident,k)
