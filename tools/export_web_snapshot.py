@@ -24,6 +24,7 @@ def snapshot():
             ref=ref, label=getattr(spec, "label", raw.get("name", ref)),
             description=getattr(spec, "description", raw.get("description", "")),
             category=getattr(spec, "category", "复合节点"),
+            visible=registry.visible(ref), enabled=registry.enabled(ref),
             hosts=list(getattr(spec, "hosts", ())) or ([dcc_scope(registry, ref)] if dcc_scope(registry, ref) in ("maya", "blender") else ["maya", "blender"]),
             inputs=[asdict(p) for p in inputs], outputs=[asdict(p) for p in outputs],
             parameters=[asdict(p) for p in spec.parameters],

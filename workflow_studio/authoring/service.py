@@ -1,0 +1,193 @@
+"""Versioned graph edits, per-template draft persistence and read-only preflight.
+
+The graph parser/registry/compiler stay the sole semantic authority. No
+arbitrary filesystem paths, subprocesses, scripts or execution commands are
+accepted by this service.
+"""
+import copy
+import hashlib
+from pathlib import Path
+from dataclasses import asdict
+
+from workflow_studio import templates
+from workflow_studio.compiler import PlanError
+from workflow_studio.connection_choices import compatible_connections
+from workflow_studio.graph import GraphWorkflow
+from workflow_studio.graph_compiler import compile_graph
+from workflow_studio.graph_storage import GraphStore
+from workflow_studio.host_context import require_host
+from workflow_studio.model import ModuleInstance, ValidationError, MAX_STEPS
+from workflow_studio.runtime.task_profile import _bytes
+from workflow_studio.sample_composites import authoring_registry
+
+API = 1
+MAX_OPERATIONS = 64
+
+
+class RevisionConflict(RuntimeError):
+    pass
+
+
+def _shape(value, keys):
+    if not isinstance(value, dict) or set(value) != set(keys):
+        raise ValidationError("Invalid authoring request fields")
+
+
+def _node(raw, ident):
+    if not isinstance(ident, str):
+        raise ValidationError("Invalid node identity")
+    node = next((n for n in raw["nodes"] if n["id"] == ident), None)
+    if node is None:
+        raise ValidationError("Unknown graph node")
+    return node
+
+
+def edit_graph(graph, operations, host):
+    """Validate all edits as one transaction; input graph remains untouched."""
+    if host not in ("maya", "blender"):
+        raise ValidationError("Unknown authoring DCC")
+    if not isinstance(operations, list) or not 1 <= len(operations) <= MAX_OPERATIONS:
+        raise ValidationError("Invalid edit batch")
+    checked = require_host(GraphWorkflow.parse(graph.document() if isinstance(graph, GraphWorkflow) else graph), host)
+    raw = copy.deepcopy(checked.document())
+    for op in operations:
+        if not isinstance(op, dict) or not isinstance(op.get("kind"), str):
+            raise ValidationError("Invalid operation")
+        kind = op["kind"]
+        if kind == "rename":
+            _shape(op, ("kind", "name"))
+            raw["name"] = op["name"]
+        elif kind == "move":
+            _shape(op, ("kind", "id", "x", "y"))
+            row = _node(raw, op["id"])
+            row.update(x=op["x"], y=op["y"])
+        elif kind == "params":
+            _shape(op, ("kind", "id", "values"))
+            if not isinstance(op["values"], dict):
+                raise ValidationError("Parameters must be an object")
+            _node(raw, op["id"])["params"].update(copy.deepcopy(op["values"]))
+        elif kind == "add":
+            _shape(op, ("kind", "id", "ref", "params", "x", "y"))
+            reg = authoring_registry(raw["composites"])
+            instance = reg.normalize(ModuleInstance.parse({k: op[k] for k in ("id", "ref", "params")}))
+            if not reg.visible(instance.ref) or not reg.enabled(instance.ref) or not reg.dcc_tags(instance.ref) <= {host, "common"}:
+                raise ValidationError("Module is not available for this DCC")
+            if len(raw["nodes"]) >= MAX_STEPS:
+                raise ValidationError("Graph node limit")
+            raw["nodes"].append(dict(instance.document(), x=op["x"], y=op["y"]))
+            known = {m["module_id"] + "@" + m["version"] for m in raw["composites"]}
+            for manifest in reg.manifests_for([instance]):
+                ref = manifest["module_id"] + "@" + manifest["version"]
+                if ref not in known:
+                    raw["composites"].append(manifest)
+                    known.add(ref)
+        elif kind == "remove":
+            _shape(op, ("kind", "id"))
+            row = _node(raw, op["id"])
+            raw["nodes"].remove(row)
+            raw["edges"] = [e for e in raw["edges"] if op["id"] not in (e["source"], e["target"])]
+        elif kind == "connect":
+            _shape(op, ("kind", "source", "output", "target", "input", "replace"))
+            if type(op["replace"]) is not bool or not all(isinstance(op[k], str) for k in ("source", "output", "target", "input")):
+                raise ValidationError("Invalid connection fields")
+            _node(raw, op["source"])
+            _node(raw, op["target"])
+            edge = {k: op[k] for k in ("source", "output", "target", "input")}
+            previous = next((e for e in raw["edges"] if (e["target"], e["input"]) == (edge["target"], edge["input"])), None)
+            if previous == edge:
+                continue
+            if previous is not None:
+                if not op["replace"]:
+                    raise ValidationError("Input already connected; explicit replacement required")
+                raw["edges"].remove(previous)
+            raw["edges"].append(edge)
+        elif kind == "disconnect":
+            _shape(op, ("kind", "source", "output", "target", "input"))
+            edge = {k: op[k] for k in ("source", "output", "target", "input")}
+            if edge not in raw["edges"]:
+                raise ValidationError("Connection no longer exists")
+            raw["edges"].remove(edge)
+        else:
+            raise ValidationError("Unknown authoring operation")
+    # Validate the whole candidate after every requested change is applied.
+    # No persisted state changes on any parse, host or cycle failure.
+    return require_host(GraphWorkflow.parse(raw), host)
+
+
+def _initial(workspace):
+    if workspace in ("maya-blank", "blender-blank"):
+        host = workspace.split("-")[0]
+        return host, GraphWorkflow.parse(dict(schema=2, name="空白工作流", nodes=[], edges=[], composites=[]))
+    for spec in templates.available():
+        if spec.id == workspace:
+            return spec.host, templates.build(workspace)
+    raise ValidationError("Unknown authoring workspace")
+
+
+def _revision(store, doc):
+    return "stored:" + store.signature.hex() if store.signature is not None else "new:" + hashlib.sha256(_bytes(doc)).hexdigest()
+
+
+class GraphAuthoring:
+    def __init__(self, directory):
+        self.directory = Path(directory)
+
+    def _load(self, workspace):
+        host, graph = _initial(workspace)
+        # Only known template IDs determine the path; never caller paths.
+        store = GraphStore(self.directory / workspace)
+        doc = store.load()
+        if doc is None:
+            doc = dict(schema=1, graph=graph.document(), executables={}, pending=None)
+        graph = require_host(GraphWorkflow.parse(doc["graph"]), host)
+        return host, store, doc, graph
+
+    @staticmethod
+    def _state(host, store, doc, graph):
+        return dict(api=API, host=host, revision=_revision(store, doc), graph=graph.document())
+
+    def dispatch(self, request):
+        if not isinstance(request, dict) or type(request.get("api")) is not int or request.get("api") != API:
+            raise ValidationError("Unsupported authoring API")
+        action = request.get("action")
+        variants = {
+            "load": ("api", "action", "workspace"),
+            "edit": ("api", "action", "workspace", "revision", "operations"),
+            "preflight": ("api", "action", "workspace", "revision"),
+            "choices": ("api", "action", "workspace", "revision", "id", "port", "output"),
+        }
+        if not isinstance(action, str) or action not in variants:
+            raise ValidationError("Unsupported authoring action")
+        _shape(request, variants[action])
+        host, store, doc, graph = self._load(request["workspace"])
+        if action == "load":
+            return self._state(host, store, doc, graph)
+        if request["revision"] != _revision(store, doc):
+            raise RevisionConflict("工作流已在另一个窗口修改，请重新读取")
+        if action == "choices":
+            if type(request["output"]) is not bool or not isinstance(request["port"], str):
+                raise ValidationError("Invalid port selector")
+            row = _node(graph.document(), request["id"])
+            reg = authoring_registry(graph.composites)
+            return {"api": API, "revision": request["revision"], "choices": [
+                asdict(choice) for choice in compatible_connections(reg, row["ref"], request["port"], request["output"], host)
+            ]}
+        if action == "preflight":
+            try:
+                plan = compile_graph(graph)
+            except (PlanError, ValidationError, OSError) as exc:
+                return dict(api=API, revision=request["revision"], ready=False, message=str(exc), tasks=[], outputs=[], conflicts=[])
+            return dict(api=API, revision=request["revision"], ready=not bool(plan.conflicts),
+                        message="预检通过" if not plan.conflicts else "存在输出冲突",
+                        tasks=[dict(path=list(t.path), ref=t.ref, label=t.label) for t in plan.tasks],
+                        outputs=[dict(type=a.type, path=str(a.path)) for a in plan.outputs],
+                        conflicts=[str(c) for c in plan.conflicts])
+        updated = edit_graph(graph, request["operations"], host)
+        doc["graph"] = updated.document()
+        if doc["pending"] is not None:
+            doc["pending"] = None
+        try:
+            store.save(doc)
+        except RuntimeError as exc:
+            raise RevisionConflict("工作流保存冲突，请重新读取") from exc
+        return self._state(host, store, doc, updated)

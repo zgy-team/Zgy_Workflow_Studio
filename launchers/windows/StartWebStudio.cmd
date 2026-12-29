@@ -6,5 +6,5 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-python.exe -B launch_web_studio.py
+python.exe -B launch_web_studio.py --authoring
 if errorlevel 1 pause

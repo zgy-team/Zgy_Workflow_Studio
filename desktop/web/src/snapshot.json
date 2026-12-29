@@ -1,12 +1,14 @@
 {
   "schema": 1,
-  "productVersion": "0.1.29-dev",
+  "productVersion": "0.1.30-dev",
   "modules": [
     {
       "ref": "builtin.scene.source@1.0.0",
       "label": "打开源场景",
       "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
       "category": "上下文",
+      "visible": false,
+      "enabled": true,
       "hosts": [
         "maya",
         "blender"
@@ -43,6 +45,8 @@
       "label": "输出位置",
       "description": "配置已有目录与输出基名。",
       "category": "上下文",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya",
         "blender"
@@ -85,6 +89,8 @@
       "label": "选取对象",
       "description": "精确名单，每行一个对象；不自动导出全场景。",
       "category": "上下文",
+      "visible": false,
+      "enabled": true,
       "hosts": [
         "maya",
         "blender"
@@ -119,6 +125,8 @@
       "label": "时间范围",
       "description": "手动闭区间；空值表示源场景时间轴。",
       "category": "上下文",
+      "visible": false,
+      "enabled": true,
       "hosts": [
         "maya",
         "blender"
@@ -153,6 +161,8 @@
       "label": "Alembic / ABC",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
+      "visible": false,
+      "enabled": true,
       "hosts": [
         "maya",
         "blender"
@@ -223,6 +233,8 @@
       "label": "动画 FBX",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
+      "visible": false,
+      "enabled": true,
       "hosts": [
         "blender"
       ],
@@ -292,6 +304,8 @@
       "label": "Hair Ctrl / FBX",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
+      "visible": false,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -361,6 +375,8 @@
       "label": "逐帧 CSV",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
+      "visible": false,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -430,6 +446,8 @@
       "label": "替换引用",
       "description": "规划：需同宿主 worker 或私有场景快照，当前请使用原 Maya 界面。",
       "category": "制作",
+      "visible": false,
+      "enabled": false,
       "hosts": [
         "maya"
       ],
@@ -454,6 +472,8 @@
       "label": "烘焙 / 预处理",
       "description": "规划：独立场景快照和控制器处理能力。",
       "category": "制作",
+      "visible": false,
+      "enabled": false,
       "hosts": [
         "maya",
         "blender"
@@ -484,6 +504,8 @@
       "label": "拍屏 / Playblast",
       "description": "规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。",
       "category": "制作",
+      "visible": false,
+      "enabled": false,
       "hosts": [
         "maya",
         "blender"
@@ -519,6 +541,8 @@
       "label": "场景检查",
       "description": "规划：节点、绑定与时间轴检查报告。",
       "category": "制作",
+      "visible": false,
+      "enabled": false,
       "hosts": [
         "maya",
         "blender"
@@ -544,6 +568,8 @@
       "label": "视频转码",
       "description": "规划：对流程生成的视频进行独立媒体处理。",
       "category": "后处理",
+      "visible": true,
+      "enabled": false,
       "hosts": [
         "maya",
         "blender"
@@ -569,6 +595,8 @@
       "label": "文件整理",
       "description": "规划：基于前序产物的受控命名与组织。",
       "category": "后处理",
+      "visible": true,
+      "enabled": false,
       "hosts": [
         "maya",
         "blender"
@@ -594,6 +622,8 @@
       "label": "组合 ZIP",
       "description": "规划：打包已生成产物，不重复执行导出。",
       "category": "后处理",
+      "visible": true,
+      "enabled": false,
       "hosts": [
         "maya",
         "blender"
@@ -619,6 +649,8 @@
       "label": "打开源场景",
       "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
       "category": "上下文",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -654,6 +686,8 @@
       "label": "打开源场景",
       "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
       "category": "上下文",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "blender"
       ],
@@ -689,6 +723,8 @@
       "label": "选取对象",
       "description": "精确名单，每行一个对象；不自动导出全场景。",
       "category": "上下文",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -722,6 +758,8 @@
       "label": "选取对象",
       "description": "精确名单，每行一个对象；不自动导出全场景。",
       "category": "上下文",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "blender"
       ],
@@ -755,6 +793,8 @@
       "label": "时间范围",
       "description": "手动闭区间；空值表示源场景时间轴。",
       "category": "上下文",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -788,6 +828,8 @@
       "label": "时间范围",
       "description": "手动闭区间；空值表示源场景时间轴。",
       "category": "上下文",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "blender"
       ],
@@ -821,6 +863,8 @@
       "label": "Alembic / ABC",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -890,6 +934,8 @@
       "label": "Alembic / ABC",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "blender"
       ],
@@ -959,6 +1005,8 @@
       "label": "动画 FBX",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "blender"
       ],
@@ -1028,6 +1076,8 @@
       "label": "Hair Ctrl / FBX",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -1097,6 +1147,8 @@
       "label": "逐帧 CSV",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -1166,6 +1218,8 @@
       "label": "替换引用",
       "description": "规划：需同宿主 worker 或私有场景快照，当前请使用原 Maya 界面。",
       "category": "制作",
+      "visible": false,
+      "enabled": false,
       "hosts": [
         "maya"
       ],
@@ -1190,6 +1244,8 @@
       "label": "烘焙 / 预处理",
       "description": "规划：独立场景快照和控制器处理能力。",
       "category": "制作",
+      "visible": true,
+      "enabled": false,
       "hosts": [
         "maya"
       ],
@@ -1219,6 +1275,8 @@
       "label": "烘焙 / 预处理",
       "description": "规划：独立场景快照和控制器处理能力。",
       "category": "制作",
+      "visible": true,
+      "enabled": false,
       "hosts": [
         "blender"
       ],
@@ -1248,6 +1306,8 @@
       "label": "拍屏 / Playblast",
       "description": "规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。",
       "category": "制作",
+      "visible": true,
+      "enabled": false,
       "hosts": [
         "maya"
       ],
@@ -1282,6 +1342,8 @@
       "label": "拍屏 / Playblast",
       "description": "规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。",
       "category": "制作",
+      "visible": true,
+      "enabled": false,
       "hosts": [
         "blender"
       ],
@@ -1316,6 +1378,8 @@
       "label": "场景检查",
       "description": "规划：节点、绑定与时间轴检查报告。",
       "category": "制作",
+      "visible": false,
+      "enabled": false,
       "hosts": [
         "maya"
       ],
@@ -1340,6 +1404,8 @@
       "label": "场景检查",
       "description": "规划：节点、绑定与时间轴检查报告。",
       "category": "制作",
+      "visible": false,
+      "enabled": false,
       "hosts": [
         "blender"
       ],
@@ -1364,6 +1430,8 @@
       "label": "镜头预览 / PNG · MP4",
       "description": "独立后台指定相机逐帧渲染，可选 MP4；非交互视口拍屏。",
       "category": "媒体",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -1455,6 +1523,8 @@
       "label": "镜头预览 / PNG · MP4",
       "description": "独立后台指定相机逐帧渲染，可选 MP4；非交互视口拍屏。",
       "category": "媒体",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "blender"
       ],
@@ -1546,6 +1616,8 @@
       "label": "替换引用 · Rig",
       "description": "仅在独立后台 Maya 内存场景中替换指定顶层引用；保留命名空间及动画编辑，后续只能导出。精确校验源 Rig 和渲染 Rig。",
       "category": "制作",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -1603,6 +1675,8 @@
       "label": "场景 FBX",
       "description": "后台完整场景 FBX，使用源场景时间范围或显式帧范围；不烘焙 Hair 控制器，不修改源文件。",
       "category": "导出",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -1667,6 +1741,8 @@
       "label": "选中对象 FBX",
       "description": "后台选中对象 FBX，严格核对完整 DAG 名称；FBX 可能保留必要子层级和依赖。原场景不修改。",
       "category": "导出",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -1736,6 +1812,8 @@
       "label": "场景检查报告",
       "description": "独立后台读取已保存场景，输出 FPS、时间范围、对象/相机与绑定概要 JSON；不修改或保存源场景。",
       "category": "制作",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -1782,6 +1860,8 @@
       "label": "场景检查报告",
       "description": "独立后台读取已保存场景，输出 FPS、时间范围、对象/相机与绑定概要 JSON；不修改或保存源场景。",
       "category": "制作",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "blender"
       ],
@@ -1828,6 +1908,8 @@
       "label": "指定帧 OBJ",
       "description": "精确网格对象，在明确的一帧导出已求值的 OBJ（仅网格、UV、法线，无材质文件）。不修改源场景。",
       "category": "导出",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -1884,6 +1966,8 @@
       "label": "动画范围检查",
       "description": "报告已保存播放范围、FPS、可选目标区间与动画数据范围。Maya 时间驱动动画曲线（含引用），不等于实际求值动画。",
       "category": "制作",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -1935,6 +2019,8 @@
       "label": "指定帧 OBJ",
       "description": "精确网格对象，在明确的一帧导出已求值的 OBJ（仅网格、UV、法线，无材质文件）。不修改源场景。",
       "category": "导出",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "blender"
       ],
@@ -1991,6 +2077,8 @@
       "label": "动画范围检查",
       "description": "报告已保存播放范围、FPS、可选目标区间与动画数据范围。Blender Action 局部关键帧范围，不等于 NLA 重映射后的场景时间。",
       "category": "制作",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "blender"
       ],
@@ -2042,6 +2130,8 @@
       "label": "对象变换采样",
       "description": "按帧读取指定对象的变换通道及求值世界矩阵，输出 JSON，不修改场景。最多 20000 对象帧。",
       "category": "制作",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -2098,6 +2188,8 @@
       "label": "对象变换采样",
       "description": "按帧读取指定对象的变换通道及求值世界矩阵，输出 JSON，不修改场景。最多 20000 对象帧。",
       "category": "制作",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "blender"
       ],
@@ -2154,6 +2246,8 @@
       "label": "动画交付 · FBX + 动画范围报告",
       "description": "完整场景 FBX 和动画范围检查共享时间及输出位置；适用于动画交付前核对。",
       "category": "组合",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -2253,6 +2347,8 @@
       "label": "精确缓存 · ABC + 场景报告",
       "description": "只导出清单中的精确几何模型，并同时输出场景信息报告。不会自动递归选入其他模型。",
       "category": "组合",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -2360,6 +2456,8 @@
       "label": "Hair 数据交付 · FBX + CSV",
       "description": "生成 Hair 控制器 FBX 与逐帧属性 CSV；分别设置约束目标、控制器清单和 CSV 源节点。仅后台执行。",
       "category": "组合",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "maya"
       ],
@@ -2464,6 +2562,8 @@
       "label": "选中对象交付 · ABC + FBX",
       "description": "同一精确对象清单与动画范围，同时导出 Alembic 缓存和动画 FBX。",
       "category": "组合",
+      "visible": true,
+      "enabled": true,
       "hosts": [
         "blender"
       ],

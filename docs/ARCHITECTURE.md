@@ -125,3 +125,5 @@ export，禁止用用户输入动态导入执行器。新增模块不得改变�
 ## Web desktop preview
 
 `desktop/web/` owns the Vue renderer, locked dependencies and checked static assets. `tools/export_web_snapshot.py` projects only trusted built-in catalog data; `launch_web_studio.py` serves only those assets from a loopback port. The Python runtime is unchanged and must remain the sole execution/validation authority. See [migration](WEB_DESKTOP_MIGRATION.md).
+
+`workflow_studio/authoring/` is the host-neutral transactional graph authoring boundary. Browser transport imports it; native transport will use the same versioned commands. See [Web authoring](WEB_AUTHORING.md).

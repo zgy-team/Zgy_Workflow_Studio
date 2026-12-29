@@ -7,18 +7,91 @@ import UpdateManager from './UpdateManager.vue'
 const host=ref('maya'), theme=ref('liquid-dark'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
 const nativeHost=Boolean(window.__TAURI__?.core?.invoke)
 const catalog=new Map(data.modules.map(m=>[m.ref,m]))
-const choices=computed(()=>data.templates.filter(t=>t.host===host.value))
-const filtered=computed(()=>data.modules.filter(m=>(m.hosts.length===0||m.hosts.includes(host.value))&&[m.label,m.ref,m.category].join(' ').toLowerCase().includes(search.value.toLowerCase())))
+const choices=computed(()=>[...data.templates.filter(t=>t.host===host.value),...(canAuthor?[{id:host.value+'-blank',name:'空白工作流',nodes:0}]:[])])
+const filtered=computed(()=>data.modules.filter(m=>m.visible&&m.enabled&&(m.hosts.length===0||m.hosts.includes(host.value))&&[m.label,m.ref,m.category].join(' ').toLowerCase().includes(search.value.toLowerCase())))
 const current=computed(()=>graph.value?.nodes.find(n=>n.id===selected.value))
 const selectedSpec=computed(()=>current.value?catalog.get(current.value.ref):null)
+import {canAuthor,requestAuthoring} from './authoringClient.js'
+const busy=ref(false), revision=ref(''), notice=ref(''), pendingPort=ref(null), plan=ref(null)
+let lastSaved=null
+const copyGraph=value=>JSON.parse(JSON.stringify(value))
+function stateToGraph(state,id,reset=false){
+  graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;host.value=state.host;active.value=id
+  if(!graph.value.nodes.some(n=>n.id===selected.value))selected.value=graph.value.nodes[0]?.id||''
+  if(reset){zoom.value=1;pan.value={x:36,y:40};nextTick(fit)}else nextTick(scheduleEdges)
+}
+async function saveOps(operations){
+ if(!canAuthor||busy.value||!active.value)return
+ busy.value=true;notice.value='';plan.value=null
+ try{
+   const state=await requestAuthoring('edit',active.value,{revision:revision.value,operations})
+   stateToGraph(state,active.value)
+   notice.value='草稿已保存'
+ }catch(e){
+   if(lastSaved)graph.value=copyGraph(lastSaved)
+   notice.value=e.message;nextTick(scheduleEdges)
+ }finally{busy.value=false}
+}
+async function reloadDraft(){if(canAuthor&&active.value)await load(active.value)}
+function newModule(m){
+ if(!canAuthor||busy.value||!graph.value)return
+ const id='n_'+crypto.randomUUID().replaceAll('-','')
+ const x=graph.value.nodes.length?Math.max(...graph.value.nodes.map(n=>n.x))+width+64:0
+ const y=graph.value.nodes.length?Math.min(...graph.value.nodes.map(n=>n.y)):0
+ saveOps([{kind:'add',id,ref:m.ref,params:{},x,y}]).then(()=>{if(graph.value?.nodes.some(n=>n.id===id)){selected.value=id;fit()}})
+}
+function finishMove(id){
+ if(!canAuthor||!graph.value)return
+ const n=graph.value.nodes.find(n=>n.id===id), before=lastSaved?.nodes.find(n=>n.id===id)
+ if(n&&before&&(n.x!==before.x||n.y!==before.y))saveOps([{kind:'move',id,x:n.x,y:n.y}])
+}
+function socketPress(node,port,direction){
+ if(!canAuthor||busy.value)return
+ const item={id:node.id,port:port.name,direction}
+ const before=pendingPort.value
+ if(!before||before.direction===direction){pendingPort.value=item;notice.value='请选择另一方向的端口';return}
+ pendingPort.value=null
+ const out=direction==='output'?item:before, inp=direction==='input'?item:before
+ saveOps([{kind:'connect',source:out.id,output:out.port,target:inp.id,input:inp.port,replace:false}])
+}
+function disconnect(e){saveOps([{kind:'disconnect',...e}])}
+function editParameter(spec,event){
+ const input=event.target
+ try{
+   let value
+   if(spec.kind==='boolean')value=input.checked
+   else if(['integer','number'].includes(spec.kind)){value=Number(input.value);if(input.value===''||!Number.isFinite(value))throw new Error('请输入有效数字')}
+   else if(['frames','options','strings'].includes(spec.kind))value=input.value.trim()===''&&spec.kind==='frames'?null:JSON.parse(input.value)
+   else value=input.value
+   saveOps([{kind:'params',id:current.value.id,values:{[spec.key]:value}}])
+ }catch(e){notice.value=e.message}
+}
+function fieldValue(p){const value=current.value?.params[p.key];return ['frames','options','strings'].includes(p.kind)?JSON.stringify(value??null):String(value??'')}
+async function runPreflight(){
+ if(!canAuthor||busy.value||!active.value)return
+ busy.value=true;notice.value='';plan.value=null
+ try{plan.value=await requestAuthoring('preflight',active.value,{revision:revision.value});notice.value=plan.value.message}
+ catch(e){notice.value=e.message}
+ finally{busy.value=false}
+}
+
 const width=248
 const edges=ref([])
 let observer, frame=0, drag=null, nativeReady=false
-function load(id){
+async function load(id){
+  if(busy.value||!id)return
+  pendingPort.value=null;plan.value=null;notice.value=''
+  if(canAuthor){
+    busy.value=true
+    try{stateToGraph(await requestAuthoring('load',id),id,true)}
+    catch(e){notice.value=e.message}
+    finally{busy.value=false}
+    return
+  }
   const t=data.templates.find(x=>x.id===id);if(!t)return
-  graph.value=JSON.parse(JSON.stringify(t.graph));active.value=id;selected.value=graph.value.nodes[0]?.id||'';zoom.value=1;pan.value={x:36,y:40};nextTick(fit)
+  host.value=t.host;graph.value=copyGraph(t.graph);active.value=id;selected.value=graph.value.nodes[0]?.id||'';zoom.value=1;pan.value={x:36,y:40};nextTick(fit)
 }
-function switchHost(value){host.value=value;load(data.templates.find(t=>t.host===value)?.id)}
+function switchHost(value){load(data.templates.find(t=>t.host===value)?.id)}
 function move(id,delta){const n=graph.value.nodes.find(n=>n.id===id);if(n){n.x+=delta.dx;n.y+=delta.dy;scheduleEdges()}}
 function scheduleEdges(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;measureEdges()})}
 function measureEdges(){
@@ -45,6 +118,7 @@ function measureEdges(){
 }
 function fit(){
  if(!viewport.value||!graph.value)return
+ if(!graph.value.nodes.length){zoom.value=1;pan.value={x:36,y:40};edges.value=[];return}
  const x=Math.max(...graph.value.nodes.map(n=>n.x+width)),y=Math.max(...graph.value.nodes.map(n=>n.y+210))
  const minX=Math.min(0,...graph.value.nodes.map(n=>n.x)),minY=Math.min(0,...graph.value.nodes.map(n=>n.y))
  const rect=viewport.value.getBoundingClientRect()
@@ -54,7 +128,7 @@ function fit(){
 function wheel(e){const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
  const z=Math.max(.25,Math.min(2.5,old*Math.exp(-e.deltaY*.0015)))
  pan.value={x:px-(px-pan.value.x)*z/old,y:py-(py-pan.value.y)*z/old};zoom.value=z;nextTick(scheduleEdges)}
-function startPan(e){if(e.button!==1&&!(e.button===0&&e.target===viewport.value))return;e.preventDefault();drag={x:e.clientX,y:e.clientY,px:pan.value.x,py:pan.value.y};viewport.value.setPointerCapture(e.pointerId)}
+function startPan(e){if(e.target===viewport.value&&e.button===0)pendingPort.value=null;if(e.button!==1&&!(e.button===0&&e.target===viewport.value))return;e.preventDefault();drag={x:e.clientX,y:e.clientY,px:pan.value.x,py:pan.value.y};viewport.value.setPointerCapture(e.pointerId)}
 function movePan(e){if(drag)pan.value={x:drag.px+e.clientX-drag.x,y:drag.py+e.clientY-drag.y}}
 function endPan(){drag=null}
 function exportGraph(){
@@ -67,37 +141,38 @@ onBeforeUnmount(()=>{observer?.disconnect();cancelAnimationFrame(frame)})
 <template>
 <ZThemeProvider :theme="theme">
 <div class="studio-shell">
-  <header class="topbar"><div class="brand-mark">Z</div><div class="brand"><strong>Workflow Studio</strong><small>{{data.productVersion}} · {{nativeHost?'原生桌面':'Web 预览'}}</small></div><div class="spacer"/>
-  <ZSelect :model-value="host" :options="[{value:'maya',label:'Maya'},{value:'blender',label:'Blender'}]" @update:model-value="switchHost"/>
+  <header class="topbar"><div class="brand-mark">Z</div><div class="brand"><strong>Workflow Studio</strong><small>{{data.productVersion}} · {{nativeHost?'原生桌面':canAuthor?'Web 工作流编辑':'Web 预览'}}</small></div><div class="spacer"/>
+  <ZSelect :disabled="busy" :model-value="host" :options="[{value:'maya',label:'Maya'},{value:'blender',label:'Blender'}]" @update:model-value="switchHost"/>
   <ZSelect v-model="theme" :options="[{value:'liquid-dark',label:'液态玻璃'},{value:'daiqing-dark',label:'黛青 · 扁平'},{value:'heritage',label:'国风 · 扁平'}]"/>
   <ZButton @click="page=page==='updates'?'graph':'updates'">更新管理</ZButton></header>
   <div v-show="page==='graph'" class="workbench">
     <aside class="library pane"><div class="pane-heading"><small>WORKSPACE</small><h2>工作流</h2></div>
-      <div class="templates"><button v-for="t in choices" :key="t.id" :class="{active:active===t.id}" @click="load(t.id)"><span>{{t.name}}</span><small>{{t.nodes}} 节点</small></button></div>
+      <div class="templates"><button v-for="t in choices" :key="t.id" :class="{active:active===t.id}" :disabled="busy" @click="load(t.id)"><span>{{t.name}}</span><small>{{t.nodes}} 节点</small></button></div>
       <div class="pane-heading"><small>MODULES</small><h2>基础节点 <ZBadge>{{filtered.length}}</ZBadge></h2></div>
       <ZSearchField v-model="search" placeholder="搜索节点"/>
-      <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div></div></div>
+      <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><button v-if="canAuthor" class="module-add" :disabled="busy" :aria-label="'添加 '+m.label" @click="newModule(m)">+</button></div></div>
     </aside>
-    <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong></div><div class="spacer"/><ZButton @click="fit">适应画布</ZButton><ZButton @click="exportGraph">导出布局 JSON</ZButton></div>
+    <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong></div><div class="spacer"/><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy" @click="exportGraph">导出 JSON</ZButton></div>
     <div ref="viewport" class="viewport" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan">
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <svg class="wires"><ZGraphEdge v-for="e in edges" :key="e.id" v-bind="e"/></svg>
         <div v-for="n in graph.nodes" :key="n.id" :data-node-id="n.id" class="node-anchor">
-          <ZGraphNode :id="n.id" :title="catalog.get(n.ref)?.label||n.ref" :subtitle="catalog.get(n.ref)?.category" :x="n.x" :y="n.y" :width="width" :scale="zoom" :selected="selected===n.id" @select="selected=n.id" @drag-start="selected=n.id" @drag="move">
-            <div class="ports"><div class="port-side"><ZGraphPort v-for="p in catalog.get(n.ref)?.inputs||[]" :key="p.name" :id="p.name" direction="input" :label="p.name" :type-label="p.artifact" :connected="connected(n.id,p.name,'input')"/></div>
-            <div class="port-side"><ZGraphPort v-for="p in catalog.get(n.ref)?.outputs||[]" :key="p.name" :id="p.name" direction="output" :label="p.name" :type-label="p.artifact" :connected="connected(n.id,p.name,'output')"/></div></div>
+          <ZGraphNode :id="n.id" :title="catalog.get(n.ref)?.label||n.ref" :subtitle="catalog.get(n.ref)?.category" :x="n.x" :y="n.y" :width="width" :scale="zoom" :selected="selected===n.id" :draggable="!busy" @select="selected=n.id" @drag-start="selected=n.id" @drag="move" @drag-end="finishMove">
+            <div class="ports"><div class="port-side"><ZGraphPort v-for="p in catalog.get(n.ref)?.inputs||[]" :key="p.name" :id="p.name" direction="input" :label="p.name" :type-label="p.artifact" :connected="connected(n.id,p.name,'input')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='input'" @connect-start="socketPress(n,p,'input')"/></div>
+            <div class="port-side"><ZGraphPort v-for="p in catalog.get(n.ref)?.outputs||[]" :key="p.name" :id="p.name" direction="output" :label="p.name" :type-label="p.artifact" :connected="connected(n.id,p.name,'output')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='output'" @connect-start="socketPress(n,p,'output')"/></div></div>
           </ZGraphNode>
         </div>
       </div>
-    </div><footer class="canvas-footer">中键平移 · 滚轮缩放 · 拖动节点调整布局 <span>{{Math.round(zoom*100)}}%</span></footer></main>
+    </div><footer class="canvas-footer"><span>{{notice||(canAuthor?"中键平移 · 点击两个端口连线 · 拖动自动保存":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <template v-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
-      <div class="property" v-for="p in selectedSpec.parameters" :key="p.key"><label>{{p.label||p.key}}</label><code>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
-      <p class="muted">迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。</p></template>
+      <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><template v-if="canAuthor&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="busy" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="busy" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
+      <template v-if="canAuthor"><ZButton :disabled="busy" @click="saveOps([{kind:'remove',id:current.id}])">删除节点</ZButton><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label>{{edge.input}} · 已连接</label><ZButton :disabled="busy" @click="disconnect(edge)">断开 {{edge.input}}</ZButton></div></template>
+      <p class="muted">{{canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
     </aside>
   </div>
   <UpdateManager v-if="page==='updates'" @close="page='graph'"/>
-  <footer class="statusbar"><span class="status-dot"/>Web UI Kit {{kit.version}} <span>·</span> Python 核心目录 <strong>{{data.modules.length}} 节点 / {{data.templates.length}} 模板</strong><div class="spacer"/>独立渲染预览 · 未连接 DCC</footer>
+  <footer class="statusbar"><span class="status-dot"/>Web UI Kit {{kit.version}} <span>·</span> Python 核心目录 <strong>{{data.modules.filter(m=>m.visible&&m.enabled).length}} 节点 / {{data.templates.length}} 模板</strong><div class="spacer"/>{{canAuthor?"本机工作流基座已连接 · 未连接 DCC":"独立渲染预览 · 未连接 DCC"}}</footer>
 </div>
 </ZThemeProvider>
 </template>
