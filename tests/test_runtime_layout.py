@@ -21,6 +21,14 @@ class RuntimeLayoutTests(unittest.TestCase):
         self.assertEqual(BlenderAdapter.__module__,"workflow_studio.runtime.adapters.blender.export")
         self.assertTrue((ROOT/"tools"/"build_blender_addon.py").is_file())
         self.assertFalse((ROOT/"build_blender_addon.py").exists())
+    def test_development_revision_is_consistent(self):
+        version=workflow_studio.__version__
+        self.assertRegex(version,r"^0\.1\.\d+-dev$")
+        addon=ast.parse((ROOT/"workflow_studio_blender"/"__init__.py").read_text(encoding="utf-8"))
+        info=next(ast.literal_eval(n.value) for n in addon.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="bl_info" for t in n.targets))
+        self.assertEqual(info["version"],tuple(map(int,version.split("-")[0].split("."))))
+        self.assertIn(version,(ROOT/"README.md").read_text(encoding="utf-8"))
+        self.assertIn(version,(ROOT/"CHANGELOG.md").read_text(encoding="utf-8"))
     def test_canonical_script_and_module_cli_equivalent(self):
         def call(args):
             env=dict(os.environ,PYTHONIOENCODING="cp1252",PYTHONUTF8="0")

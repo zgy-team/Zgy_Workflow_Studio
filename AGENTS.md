@@ -14,9 +14,10 @@
   基础/待模块化，不能假称当前产品支持。
 - UI Kit 单独维护与更新；禁止随意改 vendored 源和许可证，旧配置、
   队列、生产场景、缓存、日志和凭据不入仓库。测试只用临时合成文件。
-- 框架打磨期固定开发版本 0.1.0-dev；每步独立提交、正常推送，
-  变更记录累积到 CHANGELOG 的 Unreleased，更新 README 与真实验证记录。
-  不为每轮迭代涨版本、打 tag 或创建 Release；正式发布仅在维护者明确确认后进行。
+- 框架打磨期固定主/次版本 0.1，每次提交推送将修订号加 1，保留 -dev 后缀
+  （例如 0.1.1-dev → 0.1.2-dev）。先同步 main，更新 workflow_studio/version.py，
+  同步 Blender bl_info、README 当前版本和 CHANGELOG Unreleased，测试后正常推送。
+  不自动升主/次版本、打 tag 或创建 Release；正式发布仅在维护者明确确认后进行。
   暂无历史代码兼容承诺，删除过时入口与重复实现；保留用户配置、队列与输出。
 - 纯 Python 合同：运行 tests/test_runtime.py、test_workflow.py、
   test_module_registry.py、test_graph.py、test_graph_composite.py 与

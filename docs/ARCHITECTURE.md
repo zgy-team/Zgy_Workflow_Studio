@@ -55,7 +55,7 @@ Zgy_Workflow_Studio/
 
 内置模块是版本化的 JSON 声明，不是任意 Python 文件。可信执行器只由 runtime 中的已审核代码提供，不扫描用户模块库执行脚本。
 
-框架打磨期只维护 workflow_studio.runtime 及标准入口 run_workflow_task.py，不保留旧导入别名或旧任务入口。产品固定开发基线 0.1.0-dev，变更累积于 Unreleased；模块声明和执行器分别管理。
+框架打磨期只维护 workflow_studio.runtime 及标准入口 run_workflow_task.py，不保留旧导入别名或旧任务入口。产品采用 0.1.x-dev，每次提交推送仅递增修订号，变更累积于 Unreleased；模块声明和执行器分别管理。
 
 - UI 不直接加载 DCC SDK 或执行任意模块脚本。模型和编译器仅解释既有
   类型端口、模块版本、依赖锁与参数；不在预检时打开源场景。

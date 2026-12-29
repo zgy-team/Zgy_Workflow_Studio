@@ -4,7 +4,7 @@
 
 将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.0--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.1--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -13,7 +13,7 @@
 
 ![节点画布实际界面](docs/graph-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。开发基线固定为 `0.1.0-dev`，持续提交源码与测试，历史高版本标签仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.1-dev`，每次提交推送仅递增修订号；历史高版本记录仅为开发测试快照。
 
 ## 核心功能
 
