@@ -14,12 +14,13 @@
 - 预检复用现有编译器，读取用户输入的源路径、输出目录和参数，生成任务/输出列表。不会执行 DCC 或创建输出。
 - 编辑草稿位于项目 `config/workflow_studio/web_graph/<模板ID>/workspace.json`，独立于原 Qt 草稿，防止过渡期覆盖。页面重开恢复既有内容。
 - 复合节点可双击进入，查看逐层真实子节点、实例参数、内部连线、外部端口及参数绑定，返回上一级保留选择与视图。子画布只读，不修改父图、模块清单、草稿/撤销历史；可在父节点修改映射参数。
+- 点击「封装节点」，在画布勾选节点、输入名称并点击「确认封装」。系统自动映射出入端口，保留外部连接和私有实例参数，并作为一次事务自动保存。草稿内模块列表可直接添加同一固定版本的新实例（默认参数不复制私有场景路径）；复合节点可以继续参与封装。取消、校验失败和旧修订请求均不改变草稿；封装不自动安装或发布。
 - 已安装模块与内置节点分开显示，按当前 DCC 过滤；显示精确版本、摘要和接口。刷新模块库会读取已验证目录，添加时再次检查精确 ref 与 SHA，并嵌入完整依赖清单。损坏目录不影响已有草稿的查看、编排和预检。无需复制文件或自动升级。
 - 暂未接上 Web 自身安装/更新模块、子图结构编辑、原生侧边进程或 DCC 运行。导出 JSON 可与原图模型互通。
 
 ## 边界与契约
 
-`workflow_studio/authoring/service.py` 是无 Qt、无 DCC 的应用接口。API 1 支持 load/edit/choices/preflight/undo/redo/inspect/catalog。编辑批次严格校验最终完整图，复用 Registry、GraphWorkflow、GraphStore 和 compile_graph。AuthoringStore 在同一个原子文件内存储当前图、撤销/重做栈和唯一事务代号；读取旧 schema 1 草稿，下一次有效修改时升级为 Web 专用 schema 2。旧 Qt 草稿结构不变。每个请求绑定工作区与修订标识；双客户端冲突返回 409，旧写入不能覆盖新稿，包括撤销回相同内容后的旧请求。路径只从已知模板标识确定，未知动作拒绝。
+`workflow_studio/authoring/service.py` 是无 Qt、无 DCC 的应用接口。API 1 支持 load/edit/compose/choices/preflight/undo/redo/inspect/catalog。`compose` 只接受当前修订的节点 ID 列表和名称，调用既有 `compose_graph` 校验并以 CAS 提交一次；收缩造成循环、超限或无效选择时全量拒绝。草稿的 `embedded` 目录只使用已固定且允许当前 DCC 的复合模块，复用走普通 add，不依赖外部模块库。编辑批次严格校验最终完整图，复用 Registry、GraphWorkflow、GraphStore 和 compile_graph。AuthoringStore 在同一个原子文件内存储当前图、撤销/重做栈和唯一事务代号；读取旧 schema 1 草稿，下一次有效修改时升级为 Web 专用 schema 2。旧 Qt 草稿结构不变。每个请求绑定工作区与修订标识；双客户端冲突返回 409，旧写入不能覆盖新稿，包括撤销回相同内容后的旧请求。路径只从已知模板标识确定，未知动作拒绝。
 
 Web 模式使用随机环回端口、同源 Origin、短生命周期随机会话和限长 JSON 请求；不开放局域网、不提供文件浏览、Shell、任意命令或运行 DCC 的接口。默认 `python launch_web_studio.py` 仍是只读预览；`--authoring` 显式启用本机编辑模式。正式 Tauri 程序后续使用同一 API 语义，经经过验证的类型化原生传输接入，不继承浏览器权限。
 

@@ -14,11 +14,12 @@ from workflow_studio.compiler import PlanError
 from workflow_studio.connection_choices import compatible_connections
 from workflow_studio.graph import GraphWorkflow
 from workflow_studio.graph_compiler import compile_graph
+from workflow_studio.graph_composite import compose_graph
 from .store import AuthoringStore
 from .inspection import inspect_composite, graph_module_specs
 from .installed import installed_registry, catalog_entries, pinned_manifests
 from workflow_studio.host_context import require_host
-from workflow_studio.model import ModuleInstance, ValidationError, MAX_STEPS
+from workflow_studio.model import ModuleInstance, Registry, ValidationError, MAX_STEPS
 from workflow_studio.runtime.task_profile import _bytes
 from workflow_studio.sample_composites import authoring_registry
 
@@ -153,9 +154,11 @@ class GraphAuthoring:
 
     @staticmethod
     def _state(host, store, doc, graph):
+        registry = Registry(graph.composites)
         return dict(api=API, host=host, revision=_revision(store, doc), graph=graph.document(),
                     canUndo=bool(doc.get("undo")), canRedo=bool(doc.get("redo")),
-                    modules=graph_module_specs(graph))
+                    modules=graph_module_specs(graph, registry),
+                    embedded=[entry for entry in catalog_entries(registry, host) if registry.composites[entry["ref"]].graph])
 
     def dispatch(self, request):
         if not isinstance(request, dict) or type(request.get("api")) is not int or request.get("api") != API:
@@ -166,6 +169,7 @@ class GraphAuthoring:
             "inspect": ("api", "action", "workspace", "revision", "path"),
             "catalog": ("api", "action", "workspace", "revision"),
             "edit": ("api", "action", "workspace", "revision", "operations"),
+            "compose": ("api", "action", "workspace", "revision", "ids", "name"),
             "preflight": ("api", "action", "workspace", "revision"),
             "undo": ("api", "action", "workspace", "revision"),
             "redo": ("api", "action", "workspace", "revision"),
@@ -205,7 +209,20 @@ class GraphAuthoring:
                         tasks=[dict(path=list(t.path), ref=t.ref, label=t.label) for t in plan.tasks],
                         outputs=[dict(type=a.type, path=str(a.path)) for a in plan.outputs],
                         conflicts=[str(c) for c in plan.conflicts])
-        if action == "edit":
+        if action == "compose":
+            ids, name = request["ids"], request["name"]
+            if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_STEPS
+                    or not all(isinstance(ident, str) and 0 < len(ident) <= 128 for ident in ids)
+                    or len(ids) != len(set(ids))):
+                raise ValidationError("请选择有效且不重复的节点")
+            if not isinstance(name, str) or not name.strip() or len(name) > 100:
+                raise ValidationError("请输入 1 至 100 字的复合节点名称")
+            # Reuse the graph contract and persist exactly one history step.
+            # No installation or publication side effects.
+            _, updated = compose_graph(graph, ids, name.strip())
+            updated = require_host(updated, host)
+            candidate = store.transition(doc, host, edited=updated.document())
+        elif action == "edit":
             ops = request["operations"]
             installed = None
             if isinstance(ops, list) and 1 <= len(ops) <= MAX_OPERATIONS and any(isinstance(op,dict) and op.get("kind")=="add-installed" for op in ops):

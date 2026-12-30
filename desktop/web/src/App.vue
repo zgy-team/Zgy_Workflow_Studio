@@ -7,7 +7,8 @@ import UpdateManager from './UpdateManager.vue'
 const host=ref('maya'), theme=ref('liquid-dark'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
 const nativeHost=Boolean(window.__TAURI__?.core?.invoke)
 const catalog=new Map(data.modules.map(m=>[m.ref,m]))
-const installedModules=ref([]), installedNotice=ref('')
+const installedModules=ref([]), installedNotice=ref(''), embeddedModules=ref([])
+const filteredEmbedded=computed(()=>embeddedModules.value.filter(m=>[m.label,m.ref,m.category,m.dcc].join(' ').toLowerCase().includes(search.value.toLowerCase())))
 const filteredInstalled=computed(()=>installedModules.value.filter(m=>[m.label,m.ref,m.category,m.dcc].join(' ').toLowerCase().includes(search.value.toLowerCase())))
 const choices=computed(()=>[...data.templates.filter(t=>t.host===host.value),...(canAuthor?[{id:host.value+'-blank',name:'空白工作流',nodes:0}]:[])])
 const filtered=computed(()=>data.modules.filter(m=>m.visible&&m.enabled&&(m.hosts.length===0||m.hosts.includes(host.value))&&[m.label,m.ref,m.category].join(' ').toLowerCase().includes(search.value.toLowerCase())))
@@ -19,15 +20,30 @@ const selectedSpec=computed(()=>current.value?specFor(current.value.ref):null)
 function isComposite(n){return Boolean(n&&(detail.value?specFor(n.ref)?.composite:graph.value?.composites?.some(m=>m.schema===2&&m.module_id+'@'+m.version===n.ref)))}
 import {canAuthor,requestAuthoring} from './authoringClient.js'
 const busy=ref(false), revision=ref(''), notice=ref(''), pendingPort=ref(null), plan=ref(null), canUndo=ref(false), canRedo=ref(false)
+const composing=ref(false), composeIds=ref([]), composeName=ref('')
+function cancelCompose(){composing.value=false;composeIds.value=[];composeName.value=''}
+function startCompose(){if(!canAuthor||busy.value||browsing.value||!graph.value?.nodes.length)return;pendingPort.value=null;notice.value='';composeIds.value=[];composeName.value='';composing.value=true}
+function toggleCompose(id){if(!composing.value||busy.value)return;composeIds.value=composeIds.value.includes(id)?composeIds.value.filter(x=>x!==id):[...composeIds.value,id]}
+async function commitCompose(){
+ if(!composing.value||busy.value||browsing.value||!composeIds.value.length||!composeName.value.trim())return
+ busy.value=true;notice.value='';plan.value=null
+ const oldIds=new Set(graph.value.nodes.map(n=>n.id))
+ try{
+   const state=await requestAuthoring('compose',active.value,{revision:revision.value,ids:composeIds.value,name:composeName.value})
+   const created=state.graph.nodes.find(n=>!oldIds.has(n.id))
+   stateToGraph(state,active.value);if(created)selected.value=created.id
+   notice.value='复合节点已封装并保存';nextTick(fit)
+ }catch(e){notice.value=e.message}finally{busy.value=false}
+}
 let lastSaved=null
 const copyGraph=value=>JSON.parse(JSON.stringify(value))
 function stateToGraph(state,id,reset=false){
-  detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
+  cancelCompose();detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
   if(!graph.value.nodes.some(n=>n.id===selected.value))selected.value=graph.value.nodes[0]?.id||''
   if(reset){zoom.value=1;pan.value={x:36,y:40};nextTick(fit)}else nextTick(scheduleEdges)
 }
 async function saveOps(operations){
- if(!canAuthor||busy.value||!active.value||browsing.value)return
+ if(!canAuthor||busy.value||!active.value||browsing.value||composing.value)return
  busy.value=true;notice.value='';plan.value=null
  try{
    const state=await requestAuthoring('edit',active.value,{revision:revision.value,operations})
@@ -40,7 +56,7 @@ async function saveOps(operations){
  }finally{busy.value=false}
 }
 async function applyHistory(action){
- if(!canAuthor||busy.value||!active.value||browsing.value||drag||!(action==='undo'?canUndo.value:canRedo.value))return
+ if(!canAuthor||busy.value||!active.value||browsing.value||composing.value||drag||!(action==='undo'?canUndo.value:canRedo.value))return
  busy.value=true;notice.value='';plan.value=null;pendingPort.value=null
  try{
    stateToGraph(await requestAuthoring(action,active.value,{revision:revision.value}),active.value)
@@ -68,7 +84,7 @@ async function refreshInstalled(){
 }
 async function reloadDraft(){if(canAuthor&&active.value)await load(active.value)}
 async function enterComposite(n,event){
- if(!canAuthor||busy.value||!isComposite(n)||event?.target?.closest?.('button'))return
+ if(!canAuthor||busy.value||composing.value||!isComposite(n)||event?.target?.closest?.('button'))return
  busy.value=true;notice.value='';pendingPort.value=null
  try{
    const result=await requestAuthoring('inspect',active.value,{revision:revision.value,path:[...(detail.value?.path||[]),n.id]})
@@ -84,13 +100,13 @@ function leaveComposite(){
  zoom.value=parent.zoom;pan.value=parent.pan;plan.value=parent.plan;notice.value='';pendingPort.value=null
  nextTick(scheduleEdges)
 }
-function newModule(m){
- if(!canAuthor||busy.value||!graph.value||browsing.value)return
+function newModule(m,embedded=false){
+ if(!canAuthor||busy.value||!graph.value||browsing.value||composing.value)return
  const id='n_'+crypto.randomUUID().replaceAll('-','')
  const x=graph.value.nodes.length?Math.max(...graph.value.nodes.map(n=>n.x))+width+64:0
  const y=graph.value.nodes.length?Math.min(...graph.value.nodes.map(n=>n.y)):0
- const op={kind:m.sha256?'add-installed':'add',id,ref:m.ref,params:{},x,y}
- if(m.sha256)op.sha256=m.sha256
+ const op={kind:!embedded&&m.sha256?'add-installed':'add',id,ref:m.ref,params:{},x,y}
+ if(op.kind==='add-installed')op.sha256=m.sha256
  saveOps([op]).then(()=>{if(graph.value?.nodes.some(n=>n.id===id)){selected.value=id;fit()}})
 }
 function finishMove(id){
@@ -99,7 +115,7 @@ function finishMove(id){
  if(n&&before&&(n.x!==before.x||n.y!==before.y))saveOps([{kind:'move',id,x:n.x,y:n.y}])
 }
 function socketPress(node,port,direction){
- if(!canAuthor||busy.value||browsing.value)return
+ if(!canAuthor||busy.value||browsing.value||composing.value)return
  const item={id:node.id,port:port.name,direction}
  const before=pendingPort.value
  if(!before||before.direction===direction){pendingPort.value=item;notice.value='请选择另一方向的端口';return}
@@ -153,7 +169,7 @@ async function load(id){
   host.value=t.host;graph.value=copyGraph(t.graph);active.value=id;selected.value=graph.value.nodes[0]?.id||'';zoom.value=1;pan.value={x:36,y:40};nextTick(fit)
 }
 function switchHost(value){load(data.templates.find(t=>t.host===value)?.id)}
-function move(id,delta){if(browsing.value)return;const n=graph.value.nodes.find(n=>n.id===id);if(n){n.x+=delta.dx;n.y+=delta.dy;scheduleEdges()}}
+function move(id,delta){if(browsing.value||composing.value)return;const n=graph.value.nodes.find(n=>n.id===id);if(n){n.x+=delta.dx;n.y+=delta.dy;scheduleEdges()}}
 function scheduleEdges(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;measureEdges()})}
 function measureEdges(){
  if(!workspace.value||!graph.value)return
@@ -212,29 +228,33 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);obser
       <div class="templates"><button v-for="t in choices" :key="t.id" :class="{active:active===t.id}" :disabled="busy" @click="load(t.id)"><span>{{t.name}}</span><small>{{t.nodes}} 节点</small></button></div>
       <ZSearchField v-model="search" placeholder="搜索节点"/>
       <template v-if="canAuthor">
+        <template v-if="filteredEmbedded.length"><div class="pane-heading"><small>WORKFLOW MODULES</small><h2>草稿内模块 <ZBadge>{{filteredEmbedded.length}}</ZBadge></h2><p class="muted">已固定在当前工作流，可重复使用。</p></div>
+        <div class="module-list embedded-list"><div v-for="m in filteredEmbedded" :key="m.ref" class="module-row" @dblclick="newModule(m,true)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small></div><button class="module-add" :disabled="busy||browsing||composing" :aria-label="'复用 '+m.label" @click="newModule(m,true)">+</button></div></div></template>
         <div class="pane-heading"><small>INSTALLED</small><h2>已安装模块 <ZBadge>{{filteredInstalled.length}}</ZBadge></h2><ZButton :disabled="busy||browsing" @click="refreshInstalled">刷新模块库</ZButton></div>
         <p v-if="installedNotice" class="warning installed-status">{{installedNotice}}</p>
         <p v-else-if="!filteredInstalled.length" class="muted installed-status">{{search?'没有匹配的已安装模块':'当前 DCC 没有已安装模块'}}</p>
-        <div class="module-list installed-list"><div v-for="m in filteredInstalled" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small></div><button class="module-add" :disabled="busy||browsing" :aria-label="'添加已安装 '+m.label+' '+m.ref.split('@').at(-1)" @click="newModule(m)">+</button></div></div>
+        <div class="module-list installed-list"><div v-for="m in filteredInstalled" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small></div><button class="module-add" :disabled="busy||browsing||composing" :aria-label="'添加已安装 '+m.label+' '+m.ref.split('@').at(-1)" @click="newModule(m)">+</button></div></div>
       </template>
       <div class="pane-heading"><small>MODULES</small><h2>基础节点 <ZBadge>{{filtered.length}}</ZBadge></h2></div>
-      <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><button v-if="canAuthor" class="module-add" :disabled="busy||browsing" :aria-label="'添加 '+m.label" @click="newModule(m)">+</button></div></div>
+      <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><button v-if="canAuthor" class="module-add" :disabled="busy||browsing||composing" :aria-label="'添加 '+m.label" @click="newModule(m)">+</button></div></div>
 
     </aside>
-    <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><ZButton v-if="browsing" :disabled="busy" @click="leaveComposite">返回上一级</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||!canUndo" title="Ctrl+Z" @click="applyHistory('undo')">撤销</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</ZButton><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy||browsing" @click="exportGraph">导出 JSON</ZButton></div>
+    <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><ZButton v-if="browsing" :disabled="busy" @click="leaveComposite">返回上一级</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canUndo" title="Ctrl+Z" @click="applyHistory('undo')">撤销</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</ZButton><ZButton v-if="canAuthor&&!browsing&&!composing" :disabled="busy||!graph?.nodes.length" @click="startCompose">封装节点</ZButton><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy||browsing||composing" @click="exportGraph">导出 JSON</ZButton></div>
+    <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><ZButton :disabled="busy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</ZButton><ZButton :disabled="busy" @click="cancelCompose">取消</ZButton></div>
     <div ref="viewport" class="viewport" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan">
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <svg class="wires"><ZGraphEdge v-for="e in edges" :key="e.id" v-bind="e"/></svg>
         <div v-for="n in graph.nodes" :key="n.id" :data-node-id="n.id" class="node-anchor" @dblclick="enterComposite(n,$event)">
-          <ZGraphNode :id="n.id" :title="specFor(n.ref)?.label||n.ref" :subtitle="specFor(n.ref)?.category" :x="n.x" :y="n.y" :width="width" :scale="zoom" :selected="selected===n.id" :draggable="!busy&&!browsing" @select="selected=n.id" @drag-start="selected=n.id" @drag="move" @drag-end="finishMove">
-            <div class="ports"><div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.inputs||[]" :key="p.name" :id="p.name" direction="input" :label="p.name" :type-label="p.artifact" :disabled="browsing" :connected="connected(n.id,p.name,'input')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='input'" @connect-start="socketPress(n,p,'input')"/></div>
-            <div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.outputs||[]" :key="p.name" :id="p.name" direction="output" :label="p.name" :type-label="p.artifact" :disabled="browsing" :connected="connected(n.id,p.name,'output')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='output'" @connect-start="socketPress(n,p,'output')"/></div></div>
+          <ZGraphNode :id="n.id" :title="specFor(n.ref)?.label||n.ref" :subtitle="specFor(n.ref)?.category" :x="n.x" :y="n.y" :width="width" :scale="zoom" :selected="composing?composeIds.includes(n.id):selected===n.id" :draggable="!busy&&!browsing&&!composing" @select="selected=n.id" @drag-start="selected=n.id" @drag="move" @drag-end="finishMove">
+            <label v-if="composing" class="compose-choice" @pointerdown.stop @click.stop><input type="checkbox" :checked="composeIds.includes(n.id)" :disabled="busy" :aria-label="'选择 '+(specFor(n.ref)?.label||n.ref)" @change="toggleCompose(n.id)"/> 加入复合节点</label>
+            <div class="ports"><div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.inputs||[]" :key="p.name" :id="p.name" direction="input" :label="p.name" :type-label="p.artifact" :disabled="browsing||composing" :connected="connected(n.id,p.name,'input')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='input'" @connect-start="socketPress(n,p,'input')"/></div>
+            <div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.outputs||[]" :key="p.name" :id="p.name" direction="output" :label="p.name" :type-label="p.artifact" :disabled="browsing||composing" :connected="connected(n.id,p.name,'output')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='output'" @connect-start="socketPress(n,p,'output')"/></div></div>
           </ZGraphNode>
         </div>
       </div>
     </div><footer class="canvas-footer"><span>{{notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"中键平移 · 点击两个端口连线 · 拖动自动保存":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
-      <template v-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
+      <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
       <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><template v-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="busy" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="busy" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
       <ZButton v-if="canAuthor&&isComposite(current)" :disabled="busy" @click="enterComposite(current)">进入复合节点</ZButton><template v-if="canAuthor&&!browsing"><ZButton :disabled="busy" @click="saveOps([{kind:'remove',id:current.id}])">删除节点</ZButton><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label>{{edge.input}} · 已连接</label><ZButton :disabled="busy" @click="disconnect(edge)">断开 {{edge.input}}</ZButton></div></template>
       <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><div class="property" v-for="b in detail.bindings" :key="b.step_id+'.'+b.field"><label>{{b.parameter}}</label><small>{{b.step_id}}.{{b.field}}</small></div><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>

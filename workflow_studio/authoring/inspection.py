@@ -15,10 +15,10 @@ def describe_module(module):
         composite=isinstance(module,Composite) and module.graph)
 
 
-def graph_module_specs(graph):
+def graph_module_specs(graph, registry=None):
     # The saved graph is authoritative even if its original module library has
     # changed. Project only used refs, no unrelated user library disclosure.
-    registry = Registry(graph.composites)
+    registry = registry if registry is not None else Registry(graph.composites)
     return [describe_module(registry.get(ref)) for ref in
             dict.fromkeys(node.instance.ref for node in graph.nodes)]
 
