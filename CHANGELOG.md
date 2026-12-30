@@ -1,8 +1,9 @@
 ## Unreleased
 
-当前开发版：0.1.70-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
+当前开发版：0.1.71-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
 
 - P0 隔离真实页面手势队列排空、私有 P4 checkpoint/封存状态/取消与解冻；仍保持窗口、不启用生产关窗，Windows实际CI待验证。
+- 修正0.1.70真实Windows CI发现的隔离窗口销毁后监听退役判定、合成静态host空闲连接EOF收尾、Qt分类及DCC节点卡片精确测试。既有production P3/固定EXE/真实模块不变，Windows复验待CI。
 - P2 Blender 基础网格规模检查：有界精确对象、base 数据/共享去重/材质槽与修改器数，实际 current/background、Web 受限执行与只读摘要，强回读/防覆盖；非最终导出预算。
 - P0 独立真实 WebView2 宿主视图试验与实际同机 synthetic owner；严格typed输出和窗/文档/session绑定、过期清屏、无私有数据或普通控制入口。实际 Windows CI 待验。
 - P0 独立真实关闭验收，仅 fresh checkpoint、两次独立sealed和一次性permit允许同一测试窗单次close，未知保窗，自有child正常清退。实际 Windows CI 待验。

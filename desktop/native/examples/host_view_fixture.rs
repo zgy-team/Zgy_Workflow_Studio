@@ -1,6 +1,6 @@
 //! Disposable native WebView2 proof of the private local read owner.
 //! Not linked to the normal Studio launcher and no renderer command handler.
-use std::{sync::{Arc,Mutex,mpsc,atomic::{AtomicBool,Ordering}},thread,time::{Duration,Instant}};
+use std::{io::Write,net::{SocketAddr,TcpStream},sync::{Arc,Mutex,mpsc,atomic::{AtomicBool,Ordering}},thread,time::{Duration,Instant}};
 use serde_json::json;
 use tauri::{AppHandle,Manager,WebviewUrl,WebviewWindow,WebviewWindowBuilder};
 #[path="host_view_owner/transport.rs"] mod owner_transport;
@@ -98,11 +98,11 @@ fn trial(app:&AppHandle)->Trial<()>{
     let exe=std::env::current_exe().and_then(std::fs::canonicalize).map_err(|_|"missing fixture root")?;
     let root=exe.ancestors().nth(4).ok_or("missing fixture root")?;
     if std::fs::read_to_string(root.join(".host-view-native-fixture")).ok().as_deref()!=Some("isolated-synthetic"){return Err("fixture archive not authorized")}
-    let mut host=Peer::spawn(root,"bridge_native_owner_synthetic_host.py")?;
+    let mut host=Peer::spawn(root,PeerRole::SyntheticHost)?;
     let ready:SyntheticReady=host.recv()?;
     if ready.kind!="host-view-synthetic-ready"||ready.port==0||!ready.pairing_code.starts_with("ZGY1-"){return Err("synthetic host handshake invalid")}
     let home=format!("http://127.0.0.1:{}/",ready.port);
-    let mut a=Owner::new(root)?;
+    let mut a=Owner::new(root,PeerRole::OwnerA)?;
     let view_a=OutputWindow::new(app,&home,"isolated-host-view-a",&a)?;
     view_a.show(&a.pair(&ready.pairing_code)?,1,&["Blender","已配对 · 只读"])?;
     let old=a.call("read",json!({}),None)?;
@@ -112,7 +112,7 @@ fn trial(app:&AppHandle)->Trial<()>{
     view_a.show(&report,3,&["Blender","网格：4","相机：1","骨架：0","文件外部库：0"])?;
     let checks=a.call("check",json!({"receipt":receipt,"checks":[{"format":"obj-snapshot","name":"PrivateMesh"},{"format":"obj-snapshot","name":"PrivateCamera"}]}),None)?;
     view_a.show(&checks,4,&["Blender","目标 1 · OBJ：当前资格通过","目标 2 · OBJ：不是网格"])?;
-    let mut b=Owner::new(root)?;
+    let mut b=Owner::new(root,PeerRole::OwnerB)?;
     let view_b=OutputWindow::new(app,&home,"isolated-host-view-b",&b)?;
     let wrong=a.call("report",json!({"receipt":receipt}),Some(&b.window))?;wrong.expect_error("scope")?;view_a.clear(&wrong,5)?;
     if view_b.show(&report,5,&["Blender","网格：4","相机：1","骨架：0","文件外部库：0"]).is_ok()||view_a.show(&report,6,&["Blender","网格：4","相机：1","骨架：0","文件外部库：0"]).is_ok(){return Err("wrong window or old owner reply accepted")}
@@ -130,7 +130,18 @@ fn trial(app:&AppHandle)->Trial<()>{
     let disconnected=b.call("report",json!({"receipt":fresh.receipt()?}),None)?;disconnected.expect_error("unpaired")?;view_b.clear(&disconnected,6)?;
     view_b.retire(true)?;
     if view_b.show(&fresh,7,&["Blender","当前帧：112.5","播放范围：111 – 115","FPS：30","选择对象：1","已保存场景","有未保存修改"]).is_ok(){return Err("foreign navigation accepted view")}
-    a.peer.finish()?;b.peer.finish()?;host.finish()?;
+    a.peer.finish()?;b.peer.finish()?;
+    // A native browser may keep a preconnection or a partially written
+    // request. Reproduce that old fixture-server failure deterministically
+    // against this fixed private loopback page, keeping the two sockets live
+    // during actual EOF cleanup (including Windows redirector wait).
+    let address=SocketAddr::from(([127,0,0,1],ready.port));
+    let idle=TcpStream::connect_timeout(&address,Duration::from_secs(2)).map_err(|_|"fixture idle connection failed")?;
+    let mut partial=TcpStream::connect_timeout(&address,Duration::from_secs(2)).map_err(|_|"fixture partial connection failed")?;
+    partial.write_all(b"GET / HTTP/1.0\r\n").map_err(|_|"fixture partial request failed")?;
+    thread::sleep(Duration::from_millis(50));
+    host.finish()?;
+    drop(partial);drop(idle);
     // Keep both disposable fixtures until after child exits, then app.exit.
     Ok(())
 }

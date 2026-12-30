@@ -74,3 +74,10 @@
 另设 `host-view-fixture` Cargo example（必须显式启用同名 feature），使用独立 `host_view_fixture/tauri.conf.json`，无普通 main 窗口、全局 Tauri 对象或 renderer invoke handler；不改嵌入 Web dist、正常 launcher/P3 或固定 EXE。独立 Windows CI 从一次性归档启动、有专用 marker 与 venv，真实原生 Window / WebView2 的页面仅由同机 synthetic host 提供固定 GET / 静态验证页，其余路径拒绝，没有动态 HTTP 方法、凭据、场景数据或 RPC；CSP 禁网络、新窗口/非白名单导航拒绝。Windows synthetic host 是真实认证环回协议与固定合成数据，不是实际 Blender/Maya SDK；另有前阶段 Linux 真 Blender + Chromium 试验供区分。
 
 Rust parent 持有同一 archive 下固定 host child 和两个独立 Python 私有 owner child 的 stdin/stdout，显式配对数据不出私有 Pipe/memory。严格有界回执、nonce/window/request id、操作→view类型、receipt存在性和错误形状、固定投影字段及目标顺序核对；WebView 调用仅序列化已验证 view，绝不交付原始 reply、配对码、receipt、身份或本机路径/对象名称。窗口仅接受当前 owner 最新回执一次并有绝对有效期，重配时旧会话不再读取；真实 WebView2 DOM 通过 Tauri WebView `eval_with_callback` 检查固定输出文字，仅用于测试观测，不用其申请宿主权限或执行。错窗、旧回执、场景过期及断开明确拒绝；错误回执清空旧 DOM，刷新后必须重新读取。初始精确文档就绪后，后续 reload / 非白名单同源路径导航尝试均令输出窗口退役，不能继续投影。实际三子进程全都从 EOF 正常退出才标记成功（异常只清理自有 child）。这是隔离原生试验，不代表正式 EXE 已具备 host-view 功能；无真正 DCC 执行、路径操作或正式发布。
+
+
+### 原生 host-view 隔离试验清退回归
+
+0.1.70 的真实 Windows WebView2 隔离例程已编译且类型合同通过，实际运行在子进程 EOF 回收门禁失败；当时通用错误没有指出具体子进程，因此**尚不能认定 Windows 根因**。本机独立复现旧隔离静态页的确定性缺陷：半 HTTP 头连接保持打开，送私有 stdin EOF 后单线程 HTTPServer 阻塞在请求读取，8 秒内 synthetic host 未退出；只关闭该测试连接后退出 0。该现象与 Windows 浏览器预连接下的失败相符。
+
+修复仅限隔离测试页服务：限定并行客户端数量，每连接 1 秒读超时，接受线程退出后显式 shutdown 当前已接受客户端并 join 非 daemon 请求线程；正常 EOF 还核对读 stdin 线程完成。空连接与半请求回归保持 TCP 客户端在整个 8 秒清退门禁内打开，并验证另一静态请求仍可响应、原 synthetic host 实际 exit 0（非强制终止）。真实 Windows CI 的 native fixture 在两个实际 view 保留期间主动加空连接/半请求，保持到 owned host 退出；三种 child 仍分别在原固定 8 秒内正常 EOF 退出。Rust 角色化收尾日志只报告固定角色 owner A / owner B / synthetic host、进程退出和 stdout EOF 状态，不输出任何凭据或回执内容。每个 child 必须既 exit 0、又实际 stdout 干净 EOF、无额外帧且读取线程 join；强制清理仅允许失败路径，不作为通过依据。既有 Python 解释器/venv 启动方式保持，未假定 Windows redirector 是根因。真实 Windows 修复效果待 CI 核验，正常 launcher/P3/固定 EXE/生产 HTTP 无变化。

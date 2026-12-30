@@ -6,7 +6,7 @@ mod project;
 use std::{
     sync::{
         atomic::{AtomicUsize, Ordering},
-        mpsc::{sync_channel, RecvTimeoutError},
+        mpsc::{sync_channel, Receiver, RecvTimeoutError},
         Arc, Mutex,
     },
     thread,
@@ -22,6 +22,105 @@ fn wait_for(test: impl Fn() -> bool, deadline: Instant) -> Result<(), &'static s
         thread::sleep(Duration::from_millis(10));
     }
     Err("fixture deadline elapsed")
+}
+
+// A successful Destroyed event removes its runtime listener table, which
+// owns our one-shot notification sender. After Destroyed + window-map absence,
+// both timeout (listener still retiring) and disconnection (already retired)
+// mean no second notification; an actual queued notification is never allowed.
+// The retention cases below keep their stricter timeout-only condition.
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+enum CloseChannel {
+    NoMessageWhileConnected,
+    ListenerDisconnected,
+    UnexpectedMessage,
+}
+fn observe_close_channel(receive:&Receiver<Instant>,timeout:Duration)->CloseChannel {
+    match receive.recv_timeout(timeout) {
+        Err(RecvTimeoutError::Timeout)=>CloseChannel::NoMessageWhileConnected,
+        Err(RecvTimeoutError::Disconnected)=>CloseChannel::ListenerDisconnected,
+        Ok(_)=>CloseChannel::UnexpectedMessage,
+    }
+}
+
+#[derive(Debug,Clone,Copy)]
+struct SuccessfulCloseEvidence {
+    observed_in_time:bool,
+    requests:usize,
+    permits:usize,
+    consumed:bool,
+    same_document:bool,
+    destroyed:bool,
+    window_absent:bool,
+    child_live:bool,
+    before_deadline:bool,
+    notifications:CloseChannel,
+}
+impl SuccessfulCloseEvidence {
+    fn exact(&self)->bool{
+        self.observed_in_time && self.requests==4 && self.permits==1
+            && self.consumed && self.same_document && self.destroyed && self.window_absent
+            && self.child_live && self.before_deadline
+            && self.notifications!=CloseChannel::UnexpectedMessage
+    }
+}
+
+#[cfg(test)]
+mod close_lifecycle_tests {
+    use super::*;
+    fn exact(channel:CloseChannel)->SuccessfulCloseEvidence{
+        SuccessfulCloseEvidence{observed_in_time:true,requests:4,permits:1,consumed:true,
+            same_document:true,destroyed:true,window_absent:true,child_live:true,before_deadline:true,
+            notifications:channel}
+    }
+    #[test]
+    fn listener_can_disconnect_after_destroyed_without_duplicate_notification(){
+        let (tx,rx)=sync_channel(1);
+        tx.send(Instant::now()).unwrap();
+        assert!(rx.try_recv().is_ok());
+        drop(tx);
+        let observed=observe_close_channel(&rx,Duration::ZERO);
+        assert_eq!(observed,CloseChannel::ListenerDisconnected);
+        assert!(exact(observed).exact());
+        // Listener disconnection is never a substitute for actual Destroyed
+        // or window removal.
+        assert!(!SuccessfulCloseEvidence{destroyed:false,..exact(observed)}.exact());
+        assert!(!SuccessfulCloseEvidence{window_absent:false,..exact(observed)}.exact());
+    }
+    #[test]
+    fn listener_still_retiring_with_no_notification_is_not_a_duplicate(){
+        let (_tx,rx)=sync_channel(1);
+        let observed=observe_close_channel(&rx,Duration::ZERO);
+        assert_eq!(observed,CloseChannel::NoMessageWhileConnected);
+        assert!(exact(observed).exact());
+    }
+    #[test]
+    fn duplicate_notification_is_rejected_even_if_sender_has_disconnected(){
+        let (tx,rx)=sync_channel(1);
+        tx.send(Instant::now()).unwrap();
+        drop(tx);
+        let observed=observe_close_channel(&rx,Duration::ZERO);
+        assert_eq!(observed,CloseChannel::UnexpectedMessage);
+        assert!(!exact(observed).exact());
+    }
+    #[test]
+    fn channel_retirement_does_not_relax_other_independent_close_evidence(){
+        for observed in [CloseChannel::NoMessageWhileConnected,CloseChannel::ListenerDisconnected] {
+            let base=exact(observed);
+            for e in [
+                SuccessfulCloseEvidence{observed_in_time:false,..base},
+                SuccessfulCloseEvidence{requests:5,..base},
+                SuccessfulCloseEvidence{permits:0,..base},
+                SuccessfulCloseEvidence{permits:2,..base},
+                SuccessfulCloseEvidence{consumed:false,..base},
+                SuccessfulCloseEvidence{same_document:false,..base},
+                SuccessfulCloseEvidence{destroyed:false,..base},
+                SuccessfulCloseEvidence{window_absent:false,..base},
+                SuccessfulCloseEvidence{child_live:false,..base},
+                SuccessfulCloseEvidence{before_deadline:false,..base},
+            ] {assert!(!e.exact());}
+        }
+    }
 }
 
 fn probe(app: &AppHandle) -> Result<&'static str, &'static str> {
@@ -170,15 +269,27 @@ fn probe(app: &AppHandle) -> Result<&'static str, &'static str> {
             // This is a normal native close request; the one-shot listener
             // decides synchronously whether to prevent or allow it.
             window.close().map_err(|_|"authorized fixture close request failed")?;
-            wait_for(|| permitted.load(Ordering::Acquire)==1
+            let observed_in_time=wait_for(|| permitted.load(Ordering::Acquire)==1
                 && attempt.destroyed.load(Ordering::Acquire)
-                && app.get_webview_window(attempt.label).is_none(),deadline)?;
-            if requests.load(Ordering::SeqCst)!=4
-                ||!matches!(receive.recv_timeout(Duration::from_millis(50)),Err(RecvTimeoutError::Timeout))
-                ||!attempt.checkpoint.lock().ok().is_some_and(|c|c.as_ref().is_some_and(|c|c.consumed()&&c.same_document()))
-                || !owner.running_fixture_now() || Instant::now()>=deadline {
-                return Err("successful native close proof not exact")
-            }
+                && app.get_webview_window(attempt.label).is_none(),deadline).is_ok();
+            // The Destroyed handler runs before the runtime discards this
+            // window's callbacks. The sender may disappear during that
+            // interval; distinguish disconnection from a queued duplicate.
+            let notifications=observe_close_channel(&receive,
+                if observed_in_time {Duration::from_millis(50)} else {Duration::ZERO});
+            let (consumed,same_document)=attempt.checkpoint.lock().ok().and_then(|c|
+                c.as_ref().map(|c|(c.consumed(),c.same_document()))).unwrap_or((false,false));
+            let evidence=SuccessfulCloseEvidence {
+                observed_in_time,requests:requests.load(Ordering::SeqCst),permits:permitted.load(Ordering::Acquire),
+                consumed,same_document,destroyed:attempt.destroyed.load(Ordering::Acquire),
+                window_absent:app.get_webview_window(attempt.label).is_none(),
+                child_live:owner.running_fixture_now(),before_deadline:Instant::now()<deadline,
+                notifications,
+            };
+            // Only booleans/counts/channel lifecycle; no path, origin, token,
+            // nonce, close id, revision, sidecar packet or graph contents.
+            eprintln!("P4 successful native close evidence: {evidence:?}");
+            if !evidence.exact(){return Err("successful native close proof not exact")}
             // No implicit auto-exit from the Destroyed observer. Require
             // our owned sidecar to terminate normally on the private EOF.
             let child=owner.0.lock().map_err(|_|"fixture session poisoned")?.take();
@@ -247,8 +358,12 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("isolated owner-window context");
     app.run(|app, event| {
+        if let tauri::RunEvent::ExitRequested { code, .. } = &event {
+            eprintln!("P4 fixture exit requested: explicit={}",code.is_some());
+        }
         if matches!(event, tauri::RunEvent::Exit) {
             let child = app.state::<project::Session>().0.lock().ok().and_then(|mut s| s.take());
+            eprintln!("P4 fixture exit cleanup: owned_child_remaining={}",child.is_some());
             if let Some(mut child) = child {
                 let _ = child.shutdown(); // fixture teardown only
             }

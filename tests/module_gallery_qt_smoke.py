@@ -24,7 +24,14 @@ with tempfile.TemporaryDirectory() as td:
         if reg.visible(ref):gallery.addItem(item_for(reg,ref))
     events();assert gallery._columns>=2 and len(gallery._groups)>=4
     QtTest.QTest.mouseClick(gallery._chips["导出"],c.Qt.LeftButton);events()
-    assert len(gallery._cards)==9
+    assert set(gallery._cards)=={
+        "builtin.maya.export.abc@1.0.0","builtin.blender.export.abc@1.0.0",
+        "builtin.blender.export.fbx@1.0.0","builtin.maya.export.hair-fbx@1.0.0",
+        "builtin.maya.export.csv@1.0.0","builtin.maya.export.fbx@1.0.0",
+        "builtin.maya.export.selection-fbx@1.0.0","builtin.maya.export.obj-snapshot@1.0.0",
+        "builtin.blender.export.obj-snapshot@1.0.0",
+    }
+    assert all(card.isEnabled() for card in gallery._cards.values())
     # Gallery cards use the shared scope motion policy; zero motion settles immediately.
     for tile in gallery._cards.values():tile._animate(1.)
     assert active_motion_count(gallery)<=6
@@ -50,12 +57,36 @@ with tempfile.TemporaryDirectory() as td:
     gallery.resize(420,560);events();assert gallery._columns>=2
     for theme in ("liquid-dark","heritage","daiqing-dark"):
         apply_theme(gallery,theme);events();assert not gallery.grab().isNull()
-    gallery.set_category("制作");events();assert {ref for ref,card in gallery._cards.items() if card.isEnabled()}=={"builtin.maya.capture.camera-preview@1.0.0","builtin.blender.capture.camera-preview@1.0.0","builtin.maya.scene.reference-swap@1.1.0","builtin.maya.inspect.scene@1.1.0","builtin.blender.inspect.scene@1.1.0","builtin.maya.inspect.timing@1.0.0","builtin.blender.inspect.timing@1.0.0","builtin.maya.inspect.transform@1.0.0","builtin.blender.inspect.transform@1.0.0"}
+    gallery.set_category("制作");events()
+    assert {key for key,card in gallery._cards.items() if card.isEnabled()}=={
+        "builtin.maya.capture.camera-preview@1.0.0","builtin.blender.capture.camera-preview@1.0.0",
+        "builtin.maya.scene.reference-swap@1.1.0","builtin.maya.inspect.scene@1.1.0",
+        "builtin.blender.inspect.scene@1.1.0","builtin.maya.inspect.timing@1.0.0",
+        "builtin.blender.inspect.timing@1.0.0","builtin.maya.inspect.transform@1.0.0",
+        "builtin.blender.inspect.transform@1.0.0","builtin.blender.inspect.mesh-budget@1.0.0",
+    }
+    assert {key for key,card in gallery._cards.items() if not card.isEnabled()}=={
+        "builtin.maya.scene.bake@1.0.0","builtin.blender.scene.bake@1.0.0",
+        "builtin.maya.capture.playblast@1.0.0","builtin.blender.capture.playblast@1.0.0",
+    }
+    budget=gallery._cards["builtin.blender.inspect.mesh-budget@1.0.0"]
+    assert budget.meta["dcc"]=="Blender" and budget.meta["title"]=="基础网格规模检查"
     assert all(card.isEnabled() for card in list(gallery._cards.values())[:2])
     gallery.close()
     win=GraphWindow(d);win.show();events();win.shelf.set_category("导出");events()
     card=win.shelf._cards[ref];QtTest.QTest.mouseDClick(card,c.Qt.LeftButton,c.Qt.NoModifier,c.QPoint(30,40));events()
     assert len(win.nodes)==1 and next(iter(win.nodes.values()))["ref"]==ref
+    # Exercise the real scoped shelf, not only the all-host Registry cards.
+    # The Blender-only report must never appear in the Maya filtered shelf.
+    budget_ref="builtin.blender.inspect.mesh-budget@1.0.0"
+    win.scope.setCurrentIndex(win.scope.findData("maya"));win.shelf.set_category("制作");events()
+    assert budget_ref not in win.shelf._cards
+    assert win.shelf._cards["builtin.maya.inspect.transform@1.0.0"].isEnabled()
+    win.scope.setCurrentIndex(win.scope.findData("blender"));events()
+    assert win.shelf._cards["builtin.blender.inspect.transform@1.0.0"].isEnabled()
+    card=win.shelf._cards[budget_ref];assert card.isEnabled() and card.meta["dcc"]=="Blender"
+    QtTest.QTest.mouseDClick(card,c.Qt.LeftButton,c.Qt.NoModifier,c.QPoint(30,40));events()
+    assert {node["ref"] for node in win.nodes.values()}=={ref,budget_ref}
     calls=[]
     def fetch(path,limit):calls.append(path);return (ROOT/"registry"/path).read_bytes()
     dialog=GraphCatalog(d/"catalog","blender",CatalogClient(fetch));dialog.show();events();assert not calls

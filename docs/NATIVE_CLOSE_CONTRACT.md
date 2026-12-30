@@ -245,3 +245,41 @@ exact status 后页面关闭/EOF/唯一落盘，不冒称 native CloseRequested/
 revision、已消费、grant 后错误 checkpoint/navigation、根页重载与过期均不能允许
 下一次 close；Windows CI 在真实第四阶段前运行。这些单位断言与真实窗口事件
 分别验收，不能替代真实 WebView2 关闭和子进程清理证据。
+
+### 修正实际 Windows 成功关闭 fixture 的 listener 退役证明
+
+0.1.70-dev Windows job 163504262024 中，原三个保窗 fixture 和两项 permit
+单测通过；第四阶段已通过
+`permit=1 && Destroyed && manager window absent` 的等待，随后才报
+`successful native close proof not exact`。旧汇总失败没有细分布尔，不能仅凭
+日志确定具体错误项。独立核定其锁定官方源码（crate 原压缩包 checksum 与
+Cargo.lock 一致）：
+
+- tauri 2.13.1，SHA256
+  `f32140a0823ba467697848cbe41f0b5dd1f90daf82bcef4ac35f37c59ad220cf`：
+  `src/app.rs::on_event_loop_event` 收到 RuntimeWindowEvent::Destroyed 即先执行
+  `manager.on_window_close(label)`；`src/manager/window.rs` 也在 Destroyed 交付后清理监听。
+- tauri-runtime-wry 2.14.0，SHA256
+  `cb55eb3c9eb37c2da7a83e79444c96776cada9fb05e2bd800a17b65f11daf118`：
+  `src/lib.rs` 的 `WindowWrapper` 拥有 window_event_listeners，实际
+  `Event::WindowEvent` 先将 Destroyed 交给运行时回调及监听者，再从 runtime
+  窗口表移除该 wrapper（第 3920–3974 行）。fixture 的第一次 CloseRequested
+  通知 sender 由这个窗口 callback closure 所有，因此确认窗口消失时，sender
+  可能已随 listener 退役；也可能正处于短暂回调交付与 runtime remove 之间。
+
+旧成功证明把这两种生命周期混为一谈，只允许 recv_timeout 的 Timeout，
+错误地排除 Destroyed 后没有待收消息的 Disconnected。修订仅在第四个
+成功关闭试验里分别记录 NoMessageWhileConnected、ListenerDisconnected 和
+UnexpectedMessage；前两者都表示无额外通知，实际 `Ok(message)` 始终失败
+（即便 sender 随后已断开）。前三个保窗试验仍严格要求 Timeout，
+因为其窗口及 listener 必须存活。成功条件仍必须独立观察**真实 Destroyed、
+window absent、exact 4 close requests、1 permit、已消费、同 document、
+自有 child 仍 live、原总 deadline 内**，随后原 EOF 正常回收，缺一均失败。
+不更改真实许可发放/消费、侧车协议、普通 P3 或任何正式窗口入口。
+
+第四阶段输出每项布尔、计数及 channel 生命周期（不输出端口、路径、
+nonce、closeId、revision、graph 数据），退出/剩余 fixture child 也单独诊断，
+下一次 Windows CI 成败均输出该诊断。新增 4 项实际 Rust std sync_channel
+确定性回归，覆盖 listener 已掉落、仍连接、排队额外消息（即便已掉落）以及
+其他独立证据任一失败仍拒绝。实际 Windows 结果必须后续核实；此修订不以
+源码推断冒称已经通过窗口实测。

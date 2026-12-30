@@ -11,6 +11,7 @@ on:
       - 'tests/bridge_owner_fixture.py'
       - 'tests/bridge_owner_web_view.html'
       - 'tests/bridge_native_owner_synthetic_host.py'
+      - 'tests/test_host_view_static_shutdown_authoring.py'
       - '.github/workflows/host-view-native-fixture.yml'
   pull_request:
     paths:
@@ -19,6 +20,7 @@ on:
       - 'tests/bridge_owner_fixture.py'
       - 'tests/bridge_owner_web_view.html'
       - 'tests/bridge_native_owner_synthetic_host.py'
+      - 'tests/test_host_view_static_shutdown_authoring.py'
       - '.github/workflows/host-view-native-fixture.yml'
   workflow_dispatch:
 permissions:
@@ -32,6 +34,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Disposable static-page idle/partial socket EOF regression
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p test_host_view_static_shutdown_authoring.py
+          if ($LASTEXITCODE -ne 0) { throw 'Static fixture EOF regression failed' }
       - name: Locked isolated example / typed owner view
         shell: pwsh
         run: |
@@ -64,4 +71,12 @@ jobs:
             Get-Content -LiteralPath $err
             throw "Actual isolated WebView2 host view failed: $($p.ExitCode)"
           }
-          Write-Host 'Actual isolated WebView2 projected typed private owner results from a synthetic DCC bridge; owned host and owner children exited.'
+          foreach ($role in @('owner A', 'owner B', 'synthetic host')) {
+            $proof = "Host-view cleanup [$role]: exit=0, stdout EOF, reader joined"
+            if (!(Select-String -LiteralPath $err -Pattern $proof -SimpleMatch -Quiet)) {
+              Get-Content -LiteralPath $err
+              throw "Missing graceful EOF proof for $role"
+            }
+            Write-Host $proof
+          }
+          Write-Host 'Actual isolated WebView2 projected typed private owner results from a synthetic DCC bridge; all owned host/owner children exited with stdout EOF and reader joined.'

@@ -196,6 +196,8 @@ jobs:
         run: |
           cargo test --manifest-path desktop/native/Cargo.toml --release --locked --example owner-window-fixture --features custom-protocol,owner-window-fixture fixture_permit_tests
           if ($LASTEXITCODE -ne 0) { throw 'Isolated native permit unit tests failed' }
+          cargo test --manifest-path desktop/native/Cargo.toml --release --locked --example owner-window-fixture --features custom-protocol,owner-window-fixture close_lifecycle_tests
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated native close lifecycle unit tests failed' }
       - name: Allow one actual WebView2 close only after exact sealed and freshly confirmed checkpoint
         shell: pwsh
         run: |
@@ -222,6 +224,9 @@ jobs:
             Get-Content -LiteralPath $err
             throw "Actual exact native close failed: $($p.ExitCode)"
           }
+          # Include classified channel retirement/independent proof in the CI
+          # log on success too. These diagnostics contain no private values.
+          Get-Content -LiteralPath $err
           python "$root/tools/check_owner_checkpoint_fixture.py"
           if ($LASTEXITCODE -ne 0) { throw 'Successful close persisted gesture verification failed' }
       - name: Package only after both native smoke tests pass

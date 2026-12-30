@@ -2,7 +2,7 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     path::Path,
     process::{Child, ChildStdin, Command, Stdio},
-    sync::{Arc, Mutex, mpsc::{self,Receiver}},
+    sync::{Arc, Mutex, atomic::{AtomicU8,Ordering}, mpsc::{self,Receiver}},
     thread,
     time::{Duration,Instant},
 };
@@ -16,27 +16,43 @@ fn random_id()->Trial<String>{
 }
 fn id_valid(s:&str)->bool{s.len()==32&&s.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))}
 pub(super) fn deadline()->Instant{Instant::now()+Duration::from_secs(8)}
-pub(super) struct Peer{child:Child,input:Option<ChildStdin>,rx:Receiver<Vec<u8>>,finished:bool}
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub(super) enum PeerRole{SyntheticHost,OwnerA,OwnerB}
+impl PeerRole{
+    fn name(self)->&'static str{match self{Self::SyntheticHost=>"synthetic host",Self::OwnerA=>"owner A",Self::OwnerB=>"owner B"}}
+    fn entry(self)->&'static str{match self{Self::SyntheticHost=>"bridge_native_owner_synthetic_host.py",_=>"bridge_owner_fixture.py"}}
+}
+// Only an actual clean pipe EOF marks the reader complete; invalid frames or
+// I/O failure must not be mistaken for successful teardown.
+const READING:u8=0;
+const CLEAN_EOF:u8=1;
+const READER_FAILURE:u8=2;
+fn drained_rx(rx:&Receiver<Vec<u8>>)->bool{matches!(rx.try_recv(),Err(mpsc::TryRecvError::Disconnected))}
+pub(super) struct Peer{child:Child,input:Option<ChildStdin>,rx:Receiver<Vec<u8>>,
+    reader_state:Arc<AtomicU8>,reader:Option<thread::JoinHandle<()>>,role:PeerRole,finished:bool}
 impl Peer{
-    pub(super) fn spawn(root:&Path,entry:&str)->Trial<Self>{
+    pub(super) fn spawn(root:&Path,role:PeerRole)->Trial<Self>{
         let python=if cfg!(windows){root.join(".venv").join("Scripts").join("python.exe")}
             else{root.join(".venv").join("bin").join("python")};
-        let fixed=root.join("tests").join(entry);
+        let fixed=root.join("tests").join(role.entry());
         let mut child=Command::new(python).args(["-I","-S","-B"]).arg(fixed)
             .current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
             .spawn().map_err(|_|"private child startup failed")?;
         let input=child.stdin.take().ok_or("private child input absent")?;
         let output=child.stdout.take().ok_or("private child output absent")?;
         let(tx,rx)=mpsc::sync_channel(2);
-        thread::spawn(move||{
+        let reader_state=Arc::new(AtomicU8::new(READING));let state=reader_state.clone();
+        let reader=thread::spawn(move||{
             let mut reader=BufReader::new(output);
-            loop{
+            let end=loop{
                 let mut line=Vec::new();
-                let n=match (&mut reader).take((MAX_FRAME+2) as u64).read_until(b'\n',&mut line){Ok(n)=>n,Err(_)=>break};
-                if n==0||n>MAX_FRAME+1||line.pop()!=Some(b'\n')||tx.try_send(line).is_err(){break}
-            }
+                let n=match (&mut reader).take((MAX_FRAME+2) as u64).read_until(b'\n',&mut line){Ok(n)=>n,Err(_)=>break READER_FAILURE};
+                if n==0{break CLEAN_EOF}
+                if n>MAX_FRAME+1||line.pop()!=Some(b'\n')||tx.try_send(line).is_err(){break READER_FAILURE}
+            };
+            state.store(end,Ordering::Release);
         });
-        Ok(Self{child,input:Some(input),rx,finished:false})
+        Ok(Self{child,input:Some(input),rx,reader_state,reader:Some(reader),role,finished:false})
     }
     fn send(&mut self,msg:&Value)->Trial<()>{
         let mut raw=serde_json::to_vec(msg).map_err(|_|"private message encode failed")?;
@@ -51,14 +67,39 @@ impl Peer{
         serde_json::from_slice(&data).map_err(|_|"private reply schema mismatch")
     }
     pub(super) fn finish(&mut self)->Trial<()>{
+        let role=self.role.name();eprintln!("Host-view cleanup [{role}]: closing owned stdin");
         self.input.take();
-        let end=deadline();
+        // One absolute deadline, as before. The owned process must really exit
+        // 0 AND its stdout must reach clean EOF with no unsolicited frames.
+        let end=deadline();let mut exited=false;
         while Instant::now()<end{
-            if let Some(s)=self.child.try_wait().map_err(|_|"private child wait failed")?{
-                self.finished=true;return if s.success(){Ok(())}else{Err("private child exited unsuccessfully")}
+            if !exited{
+                if let Some(s)=self.child.try_wait().map_err(|_|"private child wait failed")?{
+                    if !s.success(){
+                        eprintln!("Host-view cleanup [{role}]: child exited unsuccessfully");
+                        return Err("private child exited unsuccessfully")
+                    }
+                    exited=true;
+                }
+            }
+            let state=self.reader_state.load(Ordering::Acquire);
+            if state==READER_FAILURE||self.rx.try_recv().is_ok(){
+                eprintln!("Host-view cleanup [{role}]: unexpected stdout during EOF");
+                return Err("private child stdout invalid at cleanup")
+            }
+            if exited&&state==CLEAN_EOF{
+                if let Some(reader)=self.reader.take(){reader.join().map_err(|_|"private reader join failed")?}
+                if !drained_rx(&self.rx){
+                    eprintln!("Host-view cleanup [{role}]: unread stdout after reader joined");
+                    return Err("private child stdout invalid at cleanup")
+                }
+                self.finished=true;eprintln!("Host-view cleanup [{role}]: exit=0, stdout EOF, reader joined");
+                return Ok(())
             }
             thread::sleep(Duration::from_millis(15));
         }
+        eprintln!("Host-view cleanup [{role}]: deadline, exit0={exited}, stdout_eof={}",
+            self.reader_state.load(Ordering::Acquire)==CLEAN_EOF);
         Err("private child failed to exit on EOF")
     }
 }
@@ -132,8 +173,9 @@ impl Reply{
 }
 pub(super) struct Owner{pub(super) peer:Peer,pub(super) nonce:String,pub(super) window:String,pub(super) latest:Arc<Mutex<Option<(String,Instant)>>>}
 impl Owner{
-    pub(super) fn new(root:&Path)->Trial<Self>{
-        let mut peer=Peer::spawn(root,"bridge_owner_fixture.py")?;
+    pub(super) fn new(root:&Path,role:PeerRole)->Trial<Self>{
+        if role==PeerRole::SyntheticHost{return Err("unexpected private owner role")}
+        let mut peer=Peer::spawn(root,role)?;
         let nonce=random_id()?;let window=random_id()?;
         peer.send(&json!({"kind":"host-view-fixture","nonce":nonce,"window":window}))?;
         let ready:OwnerReady=peer.recv()?;
@@ -175,6 +217,15 @@ mod tests {
     fn test_reply(view:Value)->Value{json!({"nonce":"a".repeat(32),"window":"b".repeat(32),"id":"c".repeat(32),"ok":true,
         "view":view,"receipt":"d".repeat(32),"error":null})}
     #[test]
+    fn clean_reader_end_rejects_any_unconsumed_frame(){
+        let(tx,rx)=mpsc::sync_channel(2);
+        tx.send(b"unexpected fixture frame".to_vec()).unwrap();drop(tx);
+        assert!(!drained_rx(&rx));
+        let(tx,rx)=mpsc::sync_channel(2);drop(tx);
+        assert!(drained_rx(&rx));
+    }
+
+    #[test]
     fn validates_exact_view_and_rejects_secret_fields(){
         let receipt=test_reply(json!({"kind":"report","host":"blender","meshes":4,"cameras":1,"armatures":0,"libraries":0}));
         let r:Reply=serde_json::from_value(receipt.clone()).unwrap();
@@ -195,9 +246,9 @@ mod tests {
     fn actual_private_peer_roundtrip(){
         let root=std::path::PathBuf::from(std::env::var_os("ZGY_HOST_VIEW_NATIVE_TEST_ROOT").expect("explicit fixture root"));
         assert_eq!(std::fs::read_to_string(root.join(".host-view-native-fixture")).unwrap(),"isolated-synthetic");
-        let mut host=Peer::spawn(&root,"bridge_native_owner_synthetic_host.py").unwrap();
+        let mut host=Peer::spawn(&root,PeerRole::SyntheticHost).unwrap();
         let ready:SyntheticReady=host.recv().unwrap();assert_eq!(ready.kind,"host-view-synthetic-ready");
-        let mut a=Owner::new(&root).unwrap();
+        let mut a=Owner::new(&root,PeerRole::OwnerA).unwrap();
         assert!(a.pair(&ready.pairing_code).unwrap().ok);
         let s=a.call("read",json!({}),None).unwrap();let r=s.receipt().unwrap();
         let rep=a.call("report",json!({"receipt":r}),None).unwrap();
@@ -206,6 +257,13 @@ mod tests {
         assert!(matches!(result.view,Some(View::Targets{ref checks,..}) if checks[0].status==Status::NotMesh));
         host.raw(b"change\n").unwrap();let changed:SyntheticChanged=host.recv().unwrap();assert_eq!(changed.kind,"scene-changed");
         a.call("report",json!({"receipt":r}),None).unwrap().expect_error("scene_changed").unwrap();
-        a.peer.finish().unwrap();host.finish().unwrap();
+        a.peer.finish().unwrap();
+        let address=std::net::SocketAddr::from(([127,0,0,1],ready.port));
+        let idle=std::net::TcpStream::connect_timeout(&address,Duration::from_secs(2)).unwrap();
+        let mut half=std::net::TcpStream::connect_timeout(&address,Duration::from_secs(2)).unwrap();
+        half.write_all(b"GET / HTTP/1.0\r\n").unwrap();
+        thread::sleep(Duration::from_millis(50));
+        host.finish().unwrap();
+        drop(half);drop(idle);
     }
 }
