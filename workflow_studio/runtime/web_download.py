@@ -102,6 +102,7 @@ def _validate_config(config):
             or type(config.public_key) is not bytes or len(config.public_key) != 32
             or type(config.native_api) is not int or config.native_api != web_release.NATIVE_API):
         raise ValueError("Configured publisher and matching native API required")
+    candidate._validate_verifier(config.public_key, config.verifier)
 
 
 def read_signed_manifest(config, *, resource_version, deadline=None):
@@ -114,7 +115,7 @@ def read_signed_manifest(config, *, resource_version, deadline=None):
     signature = _fetch(_url(resource_version, "studio-web-manifest.sig"), 64, **extra)
     if type(manifest) is not bytes or not 0 < len(manifest) <= candidate.MAX_MANIFEST or type(signature) is not bytes or len(signature) != 64:
         raise ValueError("Invalid release manifest or signature length")
-    candidate._verify_signature(manifest, signature, config.public_key)
+    candidate._verify_signature(manifest, signature, config.public_key, verifier=config.verifier)
     try:
         parsed = json.loads(manifest.decode("utf-8"), object_pairs_hook=candidate._unique_keys)
         if manifest != web_release.canonical(parsed):
@@ -159,7 +160,7 @@ def download_and_prepare(config, *, resource_version, core_version, expected_man
     with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
         check_html(zipped.read("index.html"), parsed)
     options = dict(cache_root=config.cache_root, expected_version=resource_version,
-                   trusted_public_key=config.public_key, native_api=config.native_api)
+                   trusted_public_key=config.public_key, native_api=config.native_api, verifier=config.verifier)
     candidate.stage_signed_candidate(manifest, archive, signature, **options)
     candidate.prepare_signed_candidate(**options)
     return {"version": resource_version, "coreVersion": core_version,

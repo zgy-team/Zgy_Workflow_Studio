@@ -70,6 +70,17 @@ fn start_project(app: AppHandle, smoke: bool, expected_status: Option<&'static s
         app.exit(stage);
         return;
     }
+    // After a real project has rendered, a verifier/sidecar failure must not
+    // silently destroy its live draft projection or in-memory recovery evidence.
+    // The service is reaped, but the existing document remains available for
+    // inspection/export and its requests fail normally. No automatic restart.
+    if stage == 7 && app.state::<Startup>().project_ready.load(Ordering::Acquire) {
+        if let Some(window) = app.get_webview_window("project-authoring") {
+            let _ = window.set_title("Zgy Workflow Studio · 本机服务已断开，请先保留未确认的编辑再重启");
+        }
+        stop_sidecar(&app);
+        return;
+    }
     // A failed launch must never silently present the offline preview as the user's project.
     app.state::<Startup>().fallback.store(true, Ordering::Release);
     if let Some(window) = app.get_webview_window("project-authoring") {

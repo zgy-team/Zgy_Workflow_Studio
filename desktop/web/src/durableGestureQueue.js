@@ -68,18 +68,27 @@ export function createDurableGestureQueue({request,readCheckpoint,capture,projec
    return {value,reconciled}
  }
  async function appendWaiting(){
-   for(const item of queue){
+   // No debounce on the first release. Whenever the serial token becomes
+   // available, capture only the currently waiting (bounded) suffix. Later
+   // releases stay projected locally and can form a separate batch.
+   while(true){
      if(fault)throw fault
-     if(item.durable)continue
-     if(item.workspace!==session.workspace)throw Error('工作区已改变，保留待保存手势')
-     const sequence=session.nextSequence
-     const row={sequence,gestureId:item.gestureId,operation:item.operation,before:item.before,after:item.after,revision:null,attempted:false}
-     // Record possible disk identity before issuing the mutation. If the ACK
-     // cannot be verified, recovery export still identifies the candidate.
-     item.sequence=sequence;item.sessionId=session.sessionId
-     const expected=snapshot();expected.nextSequence++;expected.entries.push(row)
-     await mutate('journal-append',{sequence,gestureId:item.gestureId,operation:item.operation,before:item.before,after:item.after},expected)
-     item.durable=true
+     const waiting=queue.filter(item=>!item.durable).slice(0,16)
+     if(!waiting.length)return
+     const expected=snapshot()
+     const rows=waiting.map((item,offset)=>{
+       if(item.workspace!==session.workspace)throw Error('工作区已改变，保留待保存手势')
+       const sequence=session.nextSequence+offset
+       // Record possible disk identity before issuing the mutation. Never
+       // mark an individual row durable until the *entire* snapshot matches.
+       item.sequence=sequence;item.sessionId=session.sessionId
+       return Object.freeze({sequence,gestureId:item.gestureId,operation:item.operation,before:item.before,after:item.after})
+     })
+     Object.freeze(rows)
+     expected.entries.push(...rows.map(row=>({...row,revision:null,attempted:false})))
+     expected.nextSequence+=rows.length
+     await mutate('journal-append-batch',{entries:rows},expected)
+     for(const item of waiting)item.durable=true
    }
  }
  async function commit(entry,payload){
@@ -161,6 +170,10 @@ export function createDurableGestureQueue({request,readCheckpoint,capture,projec
      gestureId=id()
      if(!checked(hex32,gestureId)||queue.some(item=>item.gestureId===gestureId))throw Error('手势标识生成失败')
      coords=copy(capture(op))
+     for(const points of [coords.before,coords.after]){
+       for(const point of points)Object.freeze(point)
+       Object.freeze(points)
+     }
      size=new TextEncoder().encode(JSON.stringify({operation:op,...coords})).length+256
    }catch(e){failed(e,queue.length);return false}
    if(queue.length>=128||bytes+size>256*1024){stop(Error('待保存手势达到上限'));return false}

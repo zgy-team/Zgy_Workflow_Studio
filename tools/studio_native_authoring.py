@@ -11,7 +11,10 @@ if __name__ == "__main__":
     from workflow_studio.desktop_sidecar import SidecarError, serve_sidecar
 
     try:
-        serve_sidecar(None, sys.stdin.buffer, sys.stdout.buffer, native=True)
+        # Unbuffered pipe handles make the protocol3 reader/writer owners
+        # safe to abandon on a terminal transport timeout. Legacy framing is
+        # byte-for-byte unchanged; _write_frame handles short writes.
+        serve_sidecar(None, sys.stdin.buffer.raw, sys.stdout.buffer.raw, native=True)
     except (HTTPException, OSError, ValueError, SidecarError):
         print("Native authoring session unavailable.", file=sys.stderr)
         sys.exit(1)

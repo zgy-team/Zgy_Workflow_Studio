@@ -6,7 +6,7 @@ const rev=i=>'stored:'+String(i).padStart(64,'0')
 const initial=()=>({workspace:'maya-blank',revision:rev(0),graph:{nodes:[{id:'a',x:0,y:0},{id:'b',x:10,y:5}]},layout:{notes:[{id:'n',x:0,y:0}],groups:[]}})
 const operation={kind:'translate',ids:['a','b'],dx:10,dy:2}
 const tick=()=>new Promise(r=>setImmediate(r))
-function setup(faultAction=null,mode='after'){
+function setup(faultAction=null,mode='after',faultNth=1){
  let checkpoint=initial(),authoritative=initial(),visual=initial(),i=0,seq=0,sessionSeq=0,token=null,rows=[],next=1
  const calls=[],errors=[],proofs=new Map(),release=[]
  let hold=false,faulted=false,closed=0
@@ -19,11 +19,12 @@ function setup(faultAction=null,mode='after'){
    if(action==='gesture-receipt')return copy(proofs.get(payload.gestureId)||{api:1,workspace,status:'unknown'})
    if(action==='journal-load')return snapshot(workspace,sessionId)
    assert.equal(payload.journalRevision,token)
-   const fail=action===faultAction&&!faulted
+   const fail=action===faultAction&&!faulted&&calls.filter(c=>c.action===action).length===faultNth
    if(fail){faulted=true;if(mode==='before')throw Error('lost before mutation')}
-   if(action==='journal-append'){
-     assert.equal(sequence,next++)
-     rows.push({sequence,gestureId:payload.gestureId,operation:copy(payload.operation),before:copy(payload.before),after:copy(payload.after),revision:null,attempted:false})
+   if(action==='journal-append-batch'){
+     assert(payload.entries.length>=1&&payload.entries.length<=16)
+     const append=fail&&mode==='partial'?payload.entries.slice(0,1):payload.entries
+     for(const row of append){assert.equal(row.sequence,next++);rows.push({...copy(row),revision:null,attempted:false})}
    }else if(action==='journal-dispatch'){
      assert.equal(sequence,rows[0].sequence);assert.equal(payload.revision,authoritative.revision)
      rows[0].revision=payload.revision
@@ -68,19 +69,21 @@ function setup(faultAction=null,mode='after'){
  assert.equal(visual().graph.nodes[0].x,20);assert.equal(calls.filter(c=>c.action==='journal-commit').length,1)
  release.shift()();assert(await actor.barrier());assert.equal(errors.length,0)
  assert.deepEqual(checkpoint().graph,visual().graph);assert.deepEqual(checkpoint().layout,visual().layout)
- const writes=calls.filter(c=>c.action==='journal-append')
- assert.deepEqual(writes.map(c=>c.payload.sequence),[1,2,3])
- assert.deepEqual(writes[1].payload.before,writes[0].payload.after)
- assert(calls.findIndex(c=>c.action==='journal-confirm')>calls.indexOf(writes[2]))
+ const writes=calls.filter(c=>c.action==='journal-append-batch')
+ assert.deepEqual(writes.map(c=>c.payload.entries.length),[1,2])
+ const entries=writes.flatMap(c=>c.payload.entries)
+ assert.deepEqual(entries.map(c=>c.sequence),[1,2,3])
+ assert.deepEqual(entries[1].before,entries[0].after)
+ assert(calls.findIndex(c=>c.action==='journal-confirm')>calls.indexOf(writes[1]))
  assert.equal(closed(),1)
 }
-for(const action of ['journal-append','journal-dispatch','journal-commit','journal-confirm','journal-close']){
+for(const action of ['journal-append-batch','journal-dispatch','journal-commit','journal-confirm','journal-close']){
  const {actor,calls,errors}=setup(action)
  assert(actor.enqueue('maya-blank',operation));assert(await actor.barrier(),action);assert.equal(errors.length,0,action)
  assert.equal(calls.filter(c=>c.action===action).length,1,action)
  assert(calls.some(c=>c.action==='journal-load'),action)
 }
-for(const [action,mode] of [['journal-append','before'],['journal-dispatch','before'],['journal-commit','before'],['journal-commit','attempted']]){
+for(const [action,mode] of [['journal-append-batch','before'],['journal-dispatch','before'],['journal-commit','before'],['journal-commit','attempted']]){
  const {actor,calls,errors,checkpoint,visual}=setup(action,mode)
  assert(actor.enqueue('maya-blank',operation));assert(!(await actor.barrier()),action+mode)
  assert.equal(errors.length,1)
@@ -88,6 +91,47 @@ for(const [action,mode] of [['journal-append','before'],['journal-dispatch','bef
  assert.equal(calls.filter(c=>c.action==='journal-confirm').length,0)
  assert.equal(checkpoint().graph.nodes[0].x,0);assert.equal(visual().graph.nodes[0].x,10)
  assert.equal(actor.recovery().length,1)
- assert.equal(actor.recovery()[0].durable,action!=='journal-append')
+ assert.equal(actor.recovery()[0].durable,action!=='journal-append-batch')
+}
+// A held first ACK must not debounce the first write. Later queued positions
+// freeze at each token boundary and are split into bounded immutable batches.
+{
+ const {actor,calls,hold,release,errors}=setup()
+ hold();assert(actor.enqueue('maya-blank',operation))
+ assert.equal(calls[0].action,'journal-append-batch')
+ while(!release.length)await tick()
+ for(let i=0;i<21;i++)assert(actor.enqueue('maya-blank',operation))
+ release.shift()();assert(await actor.barrier());assert.equal(errors.length,0)
+ const writes=calls.filter(c=>c.action==='journal-append-batch')
+ assert.deepEqual(writes.map(c=>c.payload.entries.length),[1,16,5])
+ assert.deepEqual(writes.flatMap(c=>c.payload.entries.map(e=>e.sequence)),Array.from({length:22},(_,i)=>i+1))
+ assert.equal(calls.filter(c=>c.action==='journal-commit').length,22)
+}
+for(const mode of ['after','before','partial']){
+ const {actor,calls,hold,release,errors}=setup('journal-append-batch',mode,2)
+ hold();assert(actor.enqueue('maya-blank',operation))
+ while(!release.length)await tick()
+ assert(actor.enqueue('maya-blank',operation));assert(actor.enqueue('maya-blank',operation))
+ release.shift()()
+ const clean=await actor.barrier()
+ assert.equal(clean,mode==='after')
+ assert.deepEqual(calls.filter(c=>c.action==='journal-append-batch').map(c=>c.payload.entries.length),[1,2])
+ assert.equal(calls.filter(c=>c.action==='journal-commit').length,mode==='after'?3:1)
+ if(mode!=='after'){
+   assert.equal(errors.length,1)
+   assert.deepEqual(actor.recovery().map(e=>e.durable),[true,false,false])
+   assert.deepEqual(actor.recovery().map(e=>e.sequence),[1,2,3])
+ }
+}
+{
+ const {actor,calls,hold,release,errors}=setup()
+ hold();assert(actor.enqueue('maya-blank',operation))
+ while(!release.length)await tick()
+ for(let i=1;i<128;i++)assert(actor.enqueue('maya-blank',operation))
+ assert(!actor.enqueue('maya-blank',operation))
+ release.shift()();assert(!(await actor.barrier()))
+ assert(actor.blocked());assert.equal(actor.recovery().length,128);assert(errors.length>0)
+ assert.equal(calls.filter(c=>c.action==='journal-append-batch').length,1)
+ assert.equal(calls.filter(c=>c.action==='journal-commit').length,1)
 }
 console.log('durable gesture actor: FIFO, exact readback, lost ACK/no write retry and uncertain CAS all passed')

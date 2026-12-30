@@ -4,11 +4,13 @@ on:
     paths:
       - 'desktop/native/**'
       - 'tools/prepare_native_signed_fixture.py'
+      - 'tools/prepare_native_live_fixture.py'
       - '.github/workflows/native-desktop.yml'
   pull_request:
     paths:
       - 'desktop/native/**'
       - 'tools/prepare_native_signed_fixture.py'
+      - 'tools/prepare_native_live_fixture.py'
       - '.github/workflows/native-desktop.yml'
   workflow_dispatch:
 permissions:
@@ -94,7 +96,7 @@ jobs:
             embedded_web_version = "0.1.28-dev"
             ui_kit = "1.13.5"
             native_api = 1
-            project_protocol = 2
+            project_protocol = 3
             commit = (git rev-parse HEAD)
             sha256 = (Get-FileHash $built.FullName -Algorithm SHA256).Hash.ToLower()
             size = $built.Length
@@ -129,6 +131,16 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/registry/src
           key: native-fixture-registry-${{ hashFiles('desktop/native/Cargo.lock') }}
+      - name: Actual private live resource manager with isolated temporary fixtures
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP "Studio native P3 live"
+          python -B tools/prepare_native_live_fixture.py --root "$fixture"
+          if ($LASTEXITCODE -ne 0) { throw 'Live fixture preparation failed' }
+          $env:STUDIO_PROTOCOL3_FIXTURE_ROOT = $fixture
+          $env:STUDIO_PROTOCOL3_FIXTURE_PYTHON = (Get-Command python).Source
+          cargo test --manifest-path desktop/native/Cargo.toml --locked -p zgy-native-protocol tests::actual_live_manager_pipe -- --ignored --exact
+          if ($LASTEXITCODE -ne 0) { throw 'Live private resource manager failed' }
       - name: Isolated signed resource and actual WebView2 fallback smoke
         shell: pwsh
         run: |

@@ -188,6 +188,68 @@ class ResourceManagerHTTPTests(unittest.TestCase):
         self.assertEqual(self.wait(server)["selectionState"],"verified_pending")
         self.assertNotEqual(pointer.read_bytes(),before)
 
+    def test_offline_listing_selection_and_signed_conflict_memory(self):
+        first = dict(version="web-1", manifestSha256=web_release.digest(self.manifest))
+        opts = dict(cache_root=self.cache, expected_version="web-1", trusted_public_key=self.config.public_key)
+        web_candidate.stage_signed_candidate(self.manifest,self.archive,self.signature,**opts)
+        web_candidate.prepare_signed_candidate(**opts)
+        server=self.start(signed_resources=self.config,resource_manager=True)
+        self.assertEqual(self.request(server,"select-local",choice=first)[0],400)
+        self.assertEqual(self.request(server,"check-local")[0],200)
+        status=self.wait(server)
+        self.assertEqual(self.calls,[])
+        self.assertEqual(status["localEntries"][0]["state"],"verified_compatible_local")
+        self.assertEqual(self.request(server,"select-local",choice=first)[0],200)
+        status=self.wait(server)
+        self.assertEqual(status["selectionState"],"verified_pending")
+        self.assertIsNone(status["loaded"])
+        self.assertEqual(self.calls,[])
+        pointer=self.cache/"selection/pending.json"
+        before=pointer.read_bytes()
+        # A second valid publisher signature for the *same* ID is a conflict.
+        old=(self.manifest,self.archive,self.signature)
+        source=self.root/"source"
+        (source/"assets/demo.js").write_bytes(b"/* different authentic build */")
+        self.manifest,self.archive=web_release.build(source,"web-1","1.16.0","c"*40,
+            core_version=__version__,kit_commit="a"*40)
+        self.signature=self.key.sign(self.manifest)
+        second=dict(version="web-1",manifestSha256=web_release.digest(self.manifest))
+        self.assertNotEqual(first,second)
+        self.assertEqual(self.request(server,"check")[0],200)
+        status=self.wait(server)
+        self.assertEqual(status["entries"][0]["state"],"identity_conflict")
+        self.assertEqual(status["localEntries"][0]["state"],"identity_conflict")
+        self.assertEqual(self.request(server,"prepare",choice=second)[0],400)
+        self.assertEqual(self.request(server,"select-local",choice=first)[0],400)
+        # Returning the original declaration after a broken index cannot clear
+        # the previously authenticated conflicting version during this session.
+        self.manifest,self.archive,self.signature=old
+        self.broken_signature=True
+        self.assertEqual(self.request(server,"check")[0],200)
+        self.assertEqual(self.wait(server)["localEntries"][0]["state"],"identity_conflict")
+        self.broken_signature=False
+        self.assertEqual(self.request(server,"check")[0],200)
+        self.assertEqual(self.wait(server)["entries"][0]["state"],"identity_conflict")
+        self.assertEqual(self.request(server,"select",choice=first)[0],400)
+        self.assertEqual(pointer.read_bytes(),before)
+        self.assertEqual(self.request(server,"check-local")[0],200)
+        self.assertEqual(self.wait(server)["localEntries"][0]["state"],"identity_conflict")
+        self.assertEqual(pointer.read_bytes(),before)
+
+    def test_conflict_memory_is_bounded_and_unverified_hint_does_not_conflict(self):
+        from workflow_studio.runtime.web_resource_manager import WebResourceManager
+        manager=WebResourceManager(self.config,core_version=__version__,loaded=None)
+        manager._observe([dict(version="web-1")])
+        self.assertEqual(manager._seen_digest,{})
+        manager._observe([dict(version="web-%d"%n,manifestSha256="a"*64) for n in range(1,129)])
+        self.assertEqual(len(manager._seen_digest),128)
+        manager._observe([dict(version="web-129",manifestSha256="b"*64)])
+        self.assertTrue(manager._conflict_overflow)
+        self.assertEqual(len(manager._seen_digest),128)
+        self.assertTrue(manager._conflicted("web-1"))
+        with self.assertRaises(ValueError):
+            manager.dispatch(dict(api=1,action="select-local",version="web-1",manifestSha256="a"*64))
+
     def test_unconfigured_and_native_gate(self):
         ordinary=self.start()
         self.assertEqual(self.request(ordinary,"status")[0],404)

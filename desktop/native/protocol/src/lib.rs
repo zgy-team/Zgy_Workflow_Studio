@@ -1,4 +1,6 @@
-//! Private native-launch protocol 2. No URL, path, command, or arbitrary key is accepted.
+//! Private native-launch protocols 2 and 3. No URL, path, command, or arbitrary key is accepted.
+pub mod broker;
+
 use base64::{engine::general_purpose::STANDARD, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Deserializer};
@@ -10,6 +12,7 @@ pub const SMALL_LIMIT: usize = 1024;
 pub const LARGE_LIMIT: usize = 180 * 1024;
 const MANIFEST_LIMIT: usize = 128 * 1024;
 const MAX_VERIFIES: usize = 8;
+const MAX_BROKER_VERIFIES: usize = 4096;
 // The initial development shell deliberately has no approved official issuer.
 // A later reviewed issuer change requires a new trusted native binary.
 const PUBLISHER_KEY: Option<[u8; 32]> = None;
@@ -136,38 +139,58 @@ pub struct Session {
     seen: HashSet<String>,
     verified: HashMap<String,ManifestIdentity>,
     finished: bool,
+    protocol: u8,
+    failed: bool,
 }
 impl Session {
     pub fn new(nonce: String, core: String) -> Result<Self, &'static str> {
         Self::with_key(nonce, core, PUBLISHER_KEY)
     }
+    /// Protocol 3 explicitly supports the same private verifier after readiness.
+    /// Older protocol 2 sessions keep their startup-only behavior.
+    pub fn new_broker(nonce: String, core: String) -> Result<Self, &'static str> {
+        Self::with_protocol(nonce, core, PUBLISHER_KEY, 3)
+    }
     // Not accessible via runtime input; tests inject a fixture key only here.
     fn with_key(nonce: String, core: String, key: Option<[u8; 32]>) -> Result<Self, &'static str> {
+        Self::with_protocol(nonce, core, key, 2)
+    }
+    fn with_protocol(nonce: String, core: String, key: Option<[u8; 32]>, protocol: u8) -> Result<Self, &'static str> {
         if !lower_hex(&nonce, 32) || !core_version(&core) { return Err("invalid launch identity"); }
         let key = key.map(|v| VerifyingKey::from_bytes(&v).map_err(|_| "invalid compiled issuer")).transpose()?;
-        Ok(Self { nonce, core, key, seen: HashSet::new(), verified: HashMap::new(), finished: false })
+        Ok(Self { nonce, core, key, seen: HashSet::new(), verified: HashMap::new(), finished: false, protocol, failed: false })
     }
+    pub fn has_issuer(&self) -> bool { self.key.is_some() }
     pub fn hello(&self) -> Value {
-        json!({"kind":"native-hello","protocol":2,"nonce":self.nonce,
+        json!({"kind":"native-hello","protocol":self.protocol,"nonce":self.nonce,
                "publisherKey":self.key.as_ref().map(|k| hex(k.as_bytes()))})
     }
     pub fn consume(&mut self, line: &[u8]) -> Result<Response, &'static str> {
-        if self.finished || line.is_empty() || line.len() > LARGE_LIMIT || !line.ends_with(b"\n") {
+        if self.failed { return Err("native broker already failed"); }
+        let result = self.consume_frame(line);
+        // A normal signature/identity refusal produces verified:false, not an
+        // error. Any transport/protocol violation irrevocably closes P3.
+        if self.protocol == 3 && result.is_err() { self.failed = true; }
+        result
+    }
+    fn consume_frame(&mut self, line: &[u8]) -> Result<Response, &'static str> {
+        if (self.finished && self.protocol != 3) || line.is_empty() || line.len() > LARGE_LIMIT || !line.ends_with(b"\n") {
             return Err("unexpected or oversized native frame");
         }
         let frame: Frame = serde_json::from_slice(line).map_err(|_| "invalid native frame")?;
         match frame {
             Frame::Verify(v) => self.verify(v),
             Frame::Ready(r) => {
-                if line.len() > SMALL_LIMIT { return Err("ready frame too large"); }
+                if self.finished || line.len() > SMALL_LIMIT { return Err("unexpected or oversized ready frame"); }
                 self.ready(r)
             }
         }
     }
     fn verify(&mut self, msg: Verify) -> Result<Response, &'static str> {
         let key = self.key.as_ref().ok_or("publisher not configured")?;
-        if msg.protocol != 2 || msg.nonce != self.nonce || !lower_hex(&msg.request_id,32) ||
-            !lower_hex(&msg.manifest_sha256,64) || self.seen.len() >= MAX_VERIFIES ||
+        let limit = if self.finished { MAX_BROKER_VERIFIES } else { MAX_VERIFIES };
+        if msg.protocol != self.protocol || msg.nonce != self.nonce || !lower_hex(&msg.request_id,32) ||
+            !lower_hex(&msg.manifest_sha256,64) || self.seen.len() >= limit ||
             !self.seen.insert(msg.request_id.clone()) { return Err("invalid verification identity"); }
         let manifest = decode(&msg.manifest_base64,1,MANIFEST_LIMIT)?;
         let signature = decode(&msg.signature_base64,64,64)?;
@@ -179,12 +202,14 @@ impl Session {
             serde_json::from_slice::<ManifestIdentity>(&manifest).ok().filter(ManifestIdentity::valid)
         } else { None };
         let verified=declaration.is_some();
-        if let Some(identity)=declaration { self.verified.insert(digest.clone(),identity); }
-        Ok(Response::Verification(json!({"kind":"native-verified","protocol":2,"nonce":self.nonce,
+        if !self.finished {
+            if let Some(identity)=declaration { self.verified.insert(digest.clone(),identity); }
+        }
+        Ok(Response::Verification(json!({"kind":"native-verified","protocol":self.protocol,"nonce":self.nonce,
             "requestId":msg.request_id,"manifestSha256":digest,"verified":verified})))
     }
     fn ready(&mut self, r: Ready) -> Result<Response, &'static str> {
-        if r.protocol != 2 || r.nonce != self.nonce || r.version != self.core ||
+        if r.protocol != self.protocol || r.nonce != self.nonce || r.version != self.core ||
             r.mode != "authoring" || r.port == 0 { return Err("native readiness identity mismatch"); }
         match (&self.key,r.resource_status.as_str(),&r.resource) {
             (None,"publisher_unconfigured",None) => {},
@@ -196,6 +221,7 @@ impl Session {
             _ => return Err("unsupported native resource readiness"),
         }
         self.finished = true;
+        self.verified.clear(); // readiness is immutable; long-lived broker stores no manifest declarations
         Ok(Response::Ready(r))
     }
 }
@@ -293,6 +319,229 @@ mod tests {
         let mut s=session();for n in 0..8 {assert!(s.consume(&line(req(n))).is_ok())}
         assert!(s.consume(&line(req(9))).is_err());
     }
+    fn broker_session() -> Session {
+        Session::with_protocol("a".repeat(32), "0.1.58-dev".into(),
+            Some(*SigningKey::from_bytes(&[7;32]).verifying_key().as_bytes()), 3).unwrap()
+    }
+    fn p3(mut frame:Value)->Value {frame["protocol"]=json!(3);frame}
+    #[test] fn broker_rejects_only_bad_signature_and_keeps_verifying() {
+        let mut s=broker_session();
+        assert_eq!(s.hello()["protocol"],3);
+        assert!(matches!(s.consume(&line(p3(req(1)))),Ok(Response::Verification(v)) if v["verified"]==true));
+        assert!(matches!(s.consume(&line(p3(ready("verified_snapshot",identity())))),Ok(Response::Ready(_))));
+        let mut bad=p3(req(2));
+        bad["signatureBase64"]=json!(STANDARD.encode([1;64]));
+        assert!(matches!(s.consume(&line(bad)),Ok(Response::Verification(v)) if v["verified"]==false));
+        for i in 3..20 {
+            assert!(matches!(s.consume(&line(p3(req(i)))),Ok(Response::Verification(v)) if v["verified"]==true));
+        }
+        // A request identity cannot be reused across readiness.
+        assert!(s.consume(&line(p3(req(1)))).is_err());
+        assert!(s.consume(&line(p3(req(22)))).is_err());
+    }
+    #[test] fn broker_lifetime_and_terminal_errors() {
+        let mut s=broker_session();
+        assert!(matches!(s.consume(&line(p3(ready("no_selection",Value::Null)))),Ok(Response::Ready(_))));
+        // This bounded-state test avoids thousands of redundant signatures.
+        for i in 0..MAX_BROKER_VERIFIES {
+            s.seen.insert(format!("{i:032x}"));
+        }
+        let mut extra=p3(req(0));extra["requestId"]=json!("f".repeat(32));
+        assert!(s.consume(&line(extra)).is_err());assert!(s.failed);
+        let mut s=broker_session();
+        assert!(s.consume(&line(p3(ready("no_selection",Value::Null)))).is_ok());
+        assert!(s.consume(&line(p3(ready("no_selection",Value::Null)))).is_err());
+        assert!(s.consume(&line(p3(req(1)))).is_err());
+        let mut s=Session::new_broker("a".repeat(32),"0.1.58-dev".into()).unwrap();
+        assert!(s.hello()["publisherKey"].is_null());
+        assert!(s.consume(&line(p3(ready("publisher_unconfigured",Value::Null)))).is_ok());
+        assert!(s.consume(&line(p3(req(1)))).is_err());assert!(s.failed);
+    }
+    /// Exercise actual anonymous OS pipes, isolated interpreter, serialized
+    /// post-ready requests, normal false responses, malformed/partial frame
+    /// termination, and EOF shutdown. No external service or publisher key.
+    #[test]
+    fn actual_broker_process() {
+        use std::{io::{BufRead,BufReader},process::{Command,Stdio},sync::mpsc,thread,time::{Duration,Instant}};
+        let python=std::env::var_os("STUDIO_BROKER_FIXTURE_PYTHON").unwrap_or_else(||"python".into());
+        let script=r#"
+import json,sys
+fixture=json.loads(sys.argv[1]); mode=sys.argv[2]
+hello=json.loads(sys.stdin.buffer.readline())
+assert hello['protocol']==3 and hello['nonce']=='a'*32 and hello['publisherKey']
+def write(frame):
+    print(json.dumps(frame,separators=(',',':')),flush=True)
+write(fixture['ready'])
+for expected, frame in zip([True,False,True],fixture['requests']):
+    write(frame)
+    value=json.loads(sys.stdin.buffer.readline())
+    assert value==dict(kind='native-verified',protocol=3,nonce=frame['nonce'],
+                       requestId=frame['requestId'],manifestSha256=frame['manifestSha256'],verified=expected)
+if mode=='malformed':
+    write(fixture['requests'][0])
+elif mode=='partial':
+    sys.stdout.write('{');sys.stdout.flush()
+print('done',file=sys.stderr,flush=True)
+assert sys.stdin.buffer.read(1)==b''
+"#;
+        let mut bad=p3(req(2));bad["signatureBase64"]=json!(STANDARD.encode([1;64]));
+        let fixture=json!({"ready":p3(ready("no_selection",Value::Null)),
+            "requests":[p3(req(1)),bad,p3(req(3))]}).to_string();
+        for mode in ["normal","malformed","partial"] {
+            let mut child=Command::new(&python).args(["-I","-S","-B","-c",script,&fixture,mode])
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+                .expect("fixture Python");
+            let pipes=broker::PrivatePipes::new(child.stdout.take().unwrap(),child.stdin.take().unwrap());
+            let mut session=broker_session();
+            let (done_tx,done_rx)=mpsc::sync_channel(1);
+            let stderr=child.stderr.take().unwrap();
+            thread::spawn(move||{
+                let mut line=String::new();
+                let result=BufReader::new(stderr).read_line(&mut line);
+                let _=done_tx.send(result.map(|_|line));
+            });
+            let result=(|| -> Result<(),String>{
+                let ready=pipes.startup(&mut session,Duration::from_secs(10)).map_err(str::to_owned)?;
+                if ready.protocol!=3{return Err("invalid fixture ready".into())}
+                let handle=pipes.broker(session);
+                let marker=done_rx.recv_timeout(Duration::from_secs(10)).map_err(|e|e.to_string())?
+                    .map_err(|e|e.to_string())?;
+                if marker.trim()!="done"{return Err("fixture verification failed".into())}
+                if mode=="normal" {
+                    if handle.failed(){return Err("normal broker failed".into())}
+                    handle.stop();
+                }else {
+                    let until=Instant::now()+Duration::from_secs(8);
+                    while !handle.failed()&&Instant::now()<until {thread::sleep(Duration::from_millis(20));}
+                    if !handle.failed(){return Err("invalid frame did not terminate broker".into())}
+                }
+                Ok(())
+            })();
+            let until=Instant::now()+Duration::from_secs(3);
+            while Instant::now()<until {
+                if child.try_wait().unwrap().is_some(){break}
+                thread::sleep(Duration::from_millis(20));
+            }
+            if child.try_wait().unwrap().is_none(){let _=child.kill();}
+            let exit=child.wait().unwrap();
+            result.expect("actual post-ready private fixture");
+            assert!(exit.success(),"{mode}: fixture failed");
+        }
+    }
+
+    /// Actual -I -S child entry through the manager's bounded offline transport
+    /// fixture. An isolated checkout contains test_transport.py, manifest.json,
+    /// manifest.sig signed by test seed [7;32], bundle.zip, and project dist.
+    /// Generate from NativeLiveResourceTests.setUp in the matching Python
+    /// test, replace only the temporary signature with the fixture seed,
+    /// and copy the new fixture before cleanup. The cache must initially be absent.
+    /// Never run against the real user's checkout or production signer.
+    #[test]
+    #[ignore = "requires an explicit isolated P3 manager fixture"]
+    fn actual_live_manager_pipe() {
+        use std::{env,fs,io::{Read,Write},net::{TcpStream,SocketAddr},path::PathBuf,
+                  process::{Child,Command,Stdio},thread,time::{Duration,Instant}};
+        let root=fs::canonicalize(PathBuf::from(env::var_os("STUDIO_PROTOCOL3_FIXTURE_ROOT")
+            .expect("isolated P3 fixture root"))).unwrap();
+        let python=env::var_os("STUDIO_PROTOCOL3_FIXTURE_PYTHON").unwrap_or_else(||"python".into());
+        let core=fs::read_to_string(root.join("workflow_studio/version.py")).unwrap().lines()
+            .find_map(|l|l.trim().strip_prefix("__version__ = \"").and_then(|v|v.strip_suffix('"'))).unwrap().to_owned();
+        let manifest=fs::read(root.join("manifest.json")).unwrap();
+        let signature=fs::read(root.join("manifest.sig")).unwrap();
+        let fixture_key=SigningKey::from_bytes(&[7;32]).verifying_key();
+        fixture_key.verify_strict(&manifest,&Signature::from_slice(&signature).unwrap()).unwrap();
+        let issuer=Some(*fixture_key.as_bytes());
+        fn http(port:u16, path:&str, payload:Option<(&str,&Value)>)->Vec<u8>{
+            let address=SocketAddr::from(([127,0,0,1],port));
+            let mut stream=TcpStream::connect_timeout(&address,Duration::from_secs(3)).unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            stream.set_write_timeout(Some(Duration::from_secs(3))).unwrap();
+            if let Some((token,value))=payload {
+                let body=serde_json::to_vec(value).unwrap();
+                write!(stream,"POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-Studio-Session: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).unwrap();
+                stream.write_all(&body).unwrap();
+            } else {
+                write!(stream,"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").unwrap();
+            }
+            let mut bytes=Vec::new();
+            stream.take(2*1024*1024+1).read_to_end(&mut bytes).unwrap();
+            let split=bytes.windows(4).position(|w|w==b"\r\n\r\n").unwrap();
+            let headers=std::str::from_utf8(&bytes[..split]).unwrap();
+            assert!(headers.starts_with("HTTP/1.0 200 ")||headers.starts_with("HTTP/1.1 200 "),"{headers}");
+            let length=headers.lines().find_map(|l|l.split_once(':').filter(|(k,_)|k.eq_ignore_ascii_case("Content-Length")).map(|(_,v)|v.trim().parse::<usize>().unwrap())).unwrap();
+            let body=bytes[split+4..].to_vec();assert_eq!(body.len(),length);body
+        }
+        fn api(port:u16,token:&str,action:Value)->Value {
+            serde_json::from_slice(&http(port,"/api/web-resources",Some((token,&action)))).unwrap()
+        }
+        fn wait_operation(port:u16,token:&str)->Value {
+            let end=Instant::now()+Duration::from_secs(10);
+            loop {
+                let status=api(port,token,json!({"api":1,"action":"status"}));
+                if status["state"]!="running"{return status}
+                assert!(Instant::now()<end,"live manager operation timed out");
+                thread::sleep(Duration::from_millis(30));
+            }
+        }
+        fn token(port:u16)->String {
+            let html=String::from_utf8(http(port,"/",None)).unwrap();
+            assert!(html.contains("name=\"studio-native-resource-manager\" content=\"enabled\""));
+            html.split("name=\"studio-session\" content=\"").nth(1).unwrap().split('"').next().unwrap().to_owned()
+        }
+        struct OwnedChild(Child, Option<broker::BrokerHandle>);
+        impl Drop for OwnedChild {
+            fn drop(&mut self){
+                if let Some(handle)=self.1.take(){handle.stop();}
+                let end=Instant::now()+Duration::from_secs(5);
+                while Instant::now()<end {
+                    if self.0.try_wait().ok().flatten().is_some(){return}
+                    thread::sleep(Duration::from_millis(20));
+                }
+                let _=self.0.kill();let _=self.0.wait();
+            }
+        }
+        let launch=|nonce:&str| {
+            let mut child=OwnedChild(Command::new(&python).args(["-I","-S","-B"])
+                .arg(root.join("test_transport.py")).current_dir(&root)
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap(),None);
+            let pipes=broker::PrivatePipes::new(child.0.stdout.take().unwrap(), child.0.stdin.take().unwrap());
+            let mut session=Session::with_protocol(nonce.to_owned(),core.clone(),issuer,3).unwrap();
+            let ready=pipes.startup(&mut session,Duration::from_secs(25)).unwrap();
+            child.1=Some(pipes.broker(session));
+            (child,ready)
+        };
+        let (mut child,ready)=launch(&"a".repeat(32));
+        assert_eq!(ready.resource_status,"no_selection");
+        let port=ready.port;let capability=token(port);
+        assert_eq!(api(port,&capability,json!({"api":1,"action":"status"}))["state"],"idle");
+        fs::write(root.join("manifest.sig"),[1;64]).unwrap();
+        api(port,&capability,json!({"api":1,"action":"check"}));
+        assert_eq!(wait_operation(port,&capability)["entries"][0]["state"],"unverified");
+        assert!(!child.1.as_ref().unwrap().failed());
+        fs::write(root.join("manifest.sig"),&signature).unwrap();
+        api(port,&capability,json!({"api":1,"action":"check"}));
+        assert_eq!(wait_operation(port,&capability)["entries"][0]["state"],"verified_compatible_manifest");
+        let manifest_sha=hex(&Sha256::digest(&manifest));
+        api(port,&capability,json!({"api":1,"action":"prepare","version":"web-1","manifestSha256":manifest_sha}));
+        assert_eq!(wait_operation(port,&capability)["entries"][0]["prepared"],true);
+        api(port,&capability,json!({"api":1,"action":"select","version":"web-1","manifestSha256":manifest_sha}));
+        let selected=wait_operation(port,&capability);
+        assert_eq!(selected["selectionState"],"verified_pending");
+        assert!(selected["loaded"].is_null());
+        let pointer=root.join("config/workflow_studio/web_resource_cache/selection/pending.json");
+        let before=fs::read(&pointer).unwrap();
+        child.1.take().unwrap().stop();
+        let end=Instant::now()+Duration::from_secs(5);
+        while child.0.try_wait().unwrap().is_none()&&Instant::now()<end {thread::sleep(Duration::from_millis(20));}
+        assert!(child.0.try_wait().unwrap().expect("EOF shutdown").success());
+        let (reopened,ready)=launch(&"b".repeat(32));
+        assert_eq!(ready.resource_status,"verified_snapshot");
+        assert_eq!(ready.resource.as_ref().unwrap().manifest_sha256,manifest_sha);
+        assert_eq!(api(ready.port,&token(ready.port),json!({"api":1,"action":"status"}))["loaded"]["resourceVersion"],"web-1");
+        assert_eq!(fs::read(pointer).unwrap(),before);
+        drop(reopened);
+    }
+
     /// The caller supplies an isolated copy of the trusted project's source+dist;
     /// this fixture launches the actual Python entry with its production flags.
     #[test]

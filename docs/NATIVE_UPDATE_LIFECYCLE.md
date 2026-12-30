@@ -1,5 +1,19 @@
 # 原生壳更新与退出生命周期（实施路线，尚未交付）
 
+## 0.1.60-dev 持续验签源码切片
+
+新源壳使用 protocol3：启动声明与旧 protocol2 相同的严格形状，并在真实 ready 后由
+专有父端 broker 保留固定编译发行者的验签功能；同 session nonce/唯一ID/原始 manifest
+SHA、128 KiB清单、有界管道、原64字节签名，启动最多8次、每会话总4096次。合法拒签
+仅拒绝该候选；错误回复、身份、帧、超时或断开为终止错误；无任意 IPC、命令、路径或 URL。
+Python 保留 `-I -S -B`、单读取所有者及串行交换；明确 verifier 贯穿固定官方索引、下载、
+暂存、准备、待选与复验。不回退其它验签器。仅新协议+固定 issuer 的 authoring-only
+会话由可信服务注入双资源管理能力标记；旧 protocol1/2、未配置 issuer/普通模式不显示安装。
+当前只支持可信检查、下载准备、明确下次启动；离线本地已准备目录最多扫描128、返回8，
+每项签名/完整ZIP/HTML/准备树独立验证；同ID已观测异SHA冲突保持至会话结束，选择不强制覆盖
+损坏待选记录。运行中断保留已加载 WebView，停止自有 sidecar，不自动销毁未确认投影。
+真正资源热切换、原生关闭持久屏障、正式发行者与线上资源仍未交付；固定EXE仍0.1.51。
+
 ## 0.1.59-dev Windows 签名启动回归修订
 
 0.1.58 的实际 Windows CI [52751567529](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52751567529)
@@ -12,7 +26,7 @@ checkout，通用缓存严禁 UNC/device namespace，因而签名路径被拒。
 新增真实 Windows verbatim 子进程回归、fixture 编译发行公钥的 Rust/Python 私有
 pipe 正签/坏签独立验收，再跑真实 WebView2；以 4/5/6/7/8 分别标记握手、资源
 状态、窗口建立、子进程退出、DOM 超时，不输出原始路径、token 或密钥。
-这是针对源码证据的候选修复，实际 Windows 复验前不声称根因或修复已实机确定。
+0.1.59 实际 Windows [52754828254](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52754828254) 普通及隔离签名两任务全部通过，实际正签和坏签回退已闭合。
 固定 EXE 不变化，生产发行仍禁用。
 
 ## 0.1.58-dev 源码切片状态

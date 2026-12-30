@@ -44,7 +44,13 @@ def _read_frame(stream):
 
 
 def _write_frame(stream, frame):
-    stream.write(json.dumps(frame, allow_nan=False, separators=(",", ":")).encode("ascii") + b"\n")
+    raw = json.dumps(frame, allow_nan=False, separators=(",", ":")).encode("ascii") + b"\n"
+    view = memoryview(raw)
+    while view:
+        written = stream.write(view)
+        if not written:
+            raise SidecarError("Incomplete private control frame write")
+        view = view[written:]
     stream.flush()
 
 
@@ -99,7 +105,7 @@ def serve_sidecar(draft_directory, reader, writer, *, native=False):
 
     directory = _draft_directory(draft_directory)
     hello = _read_frame(reader)
-    if native and type(hello.get("protocol")) is int and hello["protocol"] == 2:
+    if native and type(hello.get("protocol")) is int and hello["protocol"] in (2, 3):
         return _serve_native_resources(directory, reader, writer, hello)
     if native:
         if set(hello) != {"kind", "protocol", "nonce"} or hello["kind"] != "native-hello":
@@ -145,13 +151,14 @@ def _native_cache_root(root):
 
 
 def _serve_native_resources(directory, reader, writer, hello):
-    """Startup-only delegated signature path; no control channel after ready."""
+    """Private startup verification; P3 alone retains a live verifier after ready."""
     from launch_web_studio import server_for
-    from .native_resource_protocol import NativeResourceProtocol
+    from .native_resource_protocol import NativeResourceProtocol, NativeLiveResourceProtocol
     from .runtime.web_candidate import NativeManifestVerifier
     from .runtime.web_resource_snapshot import SignedResourceConfig
 
-    parent = NativeResourceProtocol(hello, reader, writer)
+    live = hello["protocol"] == 3
+    parent = (NativeLiveResourceProtocol if live else NativeResourceProtocol)(hello, reader, writer)
     config = _ROOT / "config" / "workflow_studio"
     signed = None
     if parent.key is not None:
@@ -162,21 +169,29 @@ def _serve_native_resources(directory, reader, writer, hello):
                         module_directory=None if directory else safe_path(config), native_project=True,
                         signed_resources=signed,
                         resource_deployment_status=("readiness_rollback" if attempt else "publisher_unconfigured")
-                        if signed is None else None) as server:
+                        if signed is None else None,
+                        resource_manager=live and signed is not None,
+                        native_resource_manager=live and signed is not None) as server:
             worker = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
             worker.start()
             try:
                 try:
                     head = _verify_home(server.server_port, 2, expected_version=__version__)
-                    _verify_native_resource_identity(head, server.resource_status, server.resource_identity)
+                    _verify_native_resource_identity(head, server.resource_status, server.resource_identity,
+                                                    manager_enabled=live and signed is not None)
                 except (HTTPException, OSError, SidecarError):
                     if attempt or server.resource_status != "verified_snapshot":
                         raise
                 else:
-                    _write_frame(writer,parent.ready(server.server_port,__version__,server.resource_status,
-                                                    server.resource_identity))
-                    if reader.read(1):
-                        raise SidecarError("Unexpected data after native resource readiness")
+                    frame = parent.ready(server.server_port,__version__,server.resource_status,
+                                         server.resource_identity)
+                    if live:
+                        parent.send_ready(frame)
+                        parent.wait_closed()
+                    else:
+                        _write_frame(writer,frame)
+                        if reader.read(1):
+                            raise SidecarError("Unexpected data after native resource readiness")
                     return
             finally:
                 server.shutdown()
@@ -184,11 +199,14 @@ def _serve_native_resources(directory, reader, writer, hello):
         signed = None
 
 
-def _verify_native_resource_identity(head, status, identity):
+def _verify_native_resource_identity(head, status, identity, *, manager_enabled=False):
     def values(name):
         return re.findall(rb'<meta name="' + name.encode("ascii") + rb'" content="([^"]+)"\s*/?>',head)
     expected = {"studio-core-version":__version__,"studio-host":"local-project",
                 "studio-resource-status":status}
+    for name in ("studio-resource-manager","studio-native-resource-manager"):
+        if values(name) != ([b"enabled"] if manager_enabled else []):
+            raise SidecarError("Native HTTP resource manager capability mismatch")
     if identity is not None:
         if status != "verified_snapshot":
             raise SidecarError("Unexpected native resource readiness state")

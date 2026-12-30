@@ -13,7 +13,7 @@ const temp=await mkdtemp(join(tmpdir(),'studio-durable-gesture-browser-'))
 const python=process.env.STUDIO_PYTHON||'python'
 let browser
 const near=(a,b)=>Math.abs(a-b)<1.6
-const mutate=new Set(['journal-append','journal-dispatch','journal-commit','journal-confirm','journal-close'])
+const mutate=new Set(['journal-append-batch','journal-dispatch','journal-commit','journal-confirm','journal-close'])
 const mutationActions=new Set([...mutate,'gesture-commit','edit','layout','undo','redo'])
 const KILL_CODE=`
 import os,runpy,sys
@@ -39,7 +39,10 @@ async function start(name,{durable=true,killBefore=false}={}){
  const folder=join(temp,name),drafts=join(folder,'drafts'),disk=join(drafts,'maya-fbx','workspace.json'),flag=join(folder,'arm-kill')
  await mkdir(folder,{recursive:true})
  const args=['--no-browser','--authoring','--draft-directory',drafts,'--module-directory',join(folder,'modules'),...(durable?['--durable-gestures']:[])]
- const owner=spawn(python,killBefore?['-B','-u','-c',KILL_CODE,disk,flag,...args]:['-B','launch_web_studio.py',...args],{cwd:root,stdio:['ignore','pipe','pipe']})
+ const journalKill=killBefore==='journal'
+ const killCode=journalKill?KILL_CODE.replace('os.path.normcase(os.path.abspath(os.fsdecode(destination)))==target','os.path.dirname(os.path.normcase(os.path.abspath(os.fsdecode(destination))))==target and os.fsdecode(destination).endswith(".json")'):KILL_CODE
+ const killTarget=journalKill?join(drafts,'maya-fbx','gesture-journals'):disk
+ const owner=spawn(python,killBefore?['-B','-u','-c',killCode,killTarget,flag,...args]:['-B','launch_web_studio.py',...args],{cwd:root,stdio:['ignore','pipe','pipe']})
  const ended=once(owner,'exit'),errors=[],requests=[]
  let stderr='',context
  owner.stderr.on('data',b=>stderr=(stderr+String(b)).slice(-2000))
@@ -165,7 +168,9 @@ try{
     gates[i].unlock()
    }
    await clean(s,4);await positions(s,e4)
-   const append=actions(s,'journal-append'),dispatch=actions(s,'journal-dispatch'),commit=actions(s,'journal-commit'),proof=actions(s,'gesture-receipt'),confirm=actions(s,'journal-confirm')
+   const batches=actions(s,'journal-append-batch'),dispatch=actions(s,'journal-dispatch'),commit=actions(s,'journal-commit'),proof=actions(s,'gesture-receipt'),confirm=actions(s,'journal-confirm')
+   assert.deepEqual(batches.map(p=>p.entries.length),[1,2,1])
+   const append=batches.flatMap(p=>p.entries.map(row=>({...row,sessionId:p.sessionId,request:p})))
    assert.equal(append.length,4);assert.equal(dispatch.length,4);assert.equal(proof.length,4);assert.equal(confirm.length,4)
    assert.deepEqual(append.map(p=>p.operation.kind),['translate','translate','move-note','translate'])
    assert.equal(new Set(append.map(p=>p.gestureId)).size,4)
@@ -175,14 +180,98 @@ try{
     assert.equal(a.sequence,i+1);assert.equal(b.sequence,a.sequence);assert.equal(c.sequence,a.sequence);assert.equal(e.sequence,a.sequence)
     assert.equal(a.sessionId,b.sessionId);assert.equal(b.sessionId,c.sessionId);assert.equal(c.sessionId,e.sessionId)
     assert.deepEqual(d.operation,a.operation);assert.equal(d.gestureId,a.gestureId);assert.equal(d.revision,b.revision)
-    assert.ok(s.requests.indexOf(a)<s.requests.indexOf(b)&&s.requests.indexOf(b)<s.requests.indexOf(c)&&s.requests.indexOf(c)<s.requests.indexOf(d)&&s.requests.indexOf(d)<s.requests.indexOf(e))
-    assert.ok(records.find(r=>r.request===a||r.request.action==='journal-append'&&r.request.sequence===i+1)?.status===200)
+    assert.ok(s.requests.indexOf(a.request)<s.requests.indexOf(b)&&s.requests.indexOf(b)<s.requests.indexOf(c)&&s.requests.indexOf(c)<s.requests.indexOf(d)&&s.requests.indexOf(d)<s.requests.indexOf(e))
+    assert.ok(records.find(r=>r.request.action==='journal-append-batch'&&r.request.entries.some(row=>row.sequence===i+1))?.status===200)
    }
    assert.equal(await s.page.getByText(/待保存手势已暂停/).count(),0)
    for(const expected of [e3,e2,e1,startBoxes]){await s.response('undo',()=>button(s,'撤销').click());await redraw(s);await positions(s,expected)}
    const stored=JSON.parse(await readFile(s.disk,'utf8'));assert.deepEqual(stored.graph,baseline.graph);assert.deepEqual(stored.layout,baseline.layout);assert.equal(stored.receipts.length,4)
    assert.deepEqual(s.errors,[])
   }finally{release?.();await s.stop()}
+ }
+
+ // A delayed first journal ACK must not delay local projection or freeze
+ // pointer input. The next token admits all three queued immutable releases
+ // in one append. Lose the entire real multi-row response, then recover only
+ // through the exact read-only journal snapshot.
+ {
+  const s=await start('batch-lost-ack');let release
+  try{
+   const baseline=await seed(s),startBoxes=await boxes(s)
+   let firstHeld=false,tailDropped=false
+   await s.page.route('**/api/authoring',async route=>{
+    const p=route.request().postDataJSON()
+    if(p.action!=='journal-append-batch')return route.continue()
+    const res=await route.fetch();assert.equal(res.status(),200)
+    if(!firstHeld){firstHeld=true;await new Promise(r=>release=r);return route.fulfill({response:res})}
+    assert.equal(p.entries.length,3)
+    const physical=await journalDoc(s.drafts,p.sessionId)
+    assert.deepEqual(physical.entries.slice(-3),p.entries.map(row=>({...row,revision:null,attempted:false})))
+    tailDropped=true;return route.abort('failed')
+   })
+   await drag(s,header(s,'source'),18,10)
+   await waitFor(()=>Boolean(release),'first append ACK held')
+   assert.equal(actions(s,'journal-commit').length,0)
+   await drag(s,header(s,'source'),14,12)
+   await drag(s,note(s),20,14)
+   await drag(s,header(s,'source'),-9,16)
+   const expected=moved(startBoxes,[[23,38],null,[20,14]])
+   await positions(s,expected);release()
+   await clean(s,4);await positions(s,expected)
+   assert(tailDropped)
+   const batches=actions(s,'journal-append-batch')
+   assert.deepEqual(batches.map(p=>p.entries.length),[1,3])
+   assert(actions(s,'journal-load').length>=5)
+   assert.equal(s.requests.filter(r=>r.action==='gesture-commit').length,0)
+   for(const target of [moved(startBoxes,[[32,22],null,[20,14]]),moved(startBoxes,[[32,22]]),moved(startBoxes,[[18,10]]),startBoxes]){
+    await s.response('undo',()=>button(s,'撤销').click());await redraw(s);await positions(s,target)
+   }
+   const raw=JSON.parse(await readFile(s.disk,'utf8'))
+   assert.deepEqual(raw.graph,baseline.graph);assert.deepEqual(raw.layout,baseline.layout);assert.equal(raw.receipts.length,4)
+   assert.deepEqual(s.errors,[])
+  }finally{release?.();await s.stop()}
+ }
+ // Actual process death immediately before/after a MULTI-row journal rename.
+ // The preceding graph CAS is already durable; no prefix of the new batch
+ // may appear after restart, and recovery UI must not replay it.
+ for(const when of ['before','after']){
+  const name='batch-death-'+when,s=await start(name,{killBefore:when==='before'?'journal':false})
+  let firstHeld=false,releaseFirst,held,releaseTail
+  try{
+   await seed(s)
+   await s.page.route('**/api/authoring',async route=>{
+    const p=route.request().postDataJSON()
+    if(p.action==='journal-commit'&&!firstHeld){
+     const res=await route.fetch();assert.equal(res.status(),200)
+     firstHeld=true;await new Promise(r=>releaseFirst=r);return route.fulfill({response:res})
+    }
+    if(p.action!=='journal-append-batch'||p.entries.length===1)return route.continue()
+    assert.equal(p.entries.length,2)
+    if(when==='before'){
+     await writeFile(s.flag,'armed')
+     try{await route.fetch()}catch{}
+     held=p;return route.abort('failed')
+    }
+    const res=await route.fetch();assert.equal(res.status(),200);held=p
+    await new Promise(r=>releaseTail=r);return route.abort('failed')
+   })
+   await drag(s,header(s,'source'),23,12)
+   await waitFor(()=>Boolean(releaseFirst),'first graph CAS held')
+   await drag(s,header(s,'source'),14,11);await drag(s,note(s),21,17)
+   releaseFirst();await waitFor(()=>Boolean(held),'multi-row append crash boundary')
+   if(when==='before'){await s.ended;assert.equal(s.owner.exitCode,91)}else await s.kill()
+   const physical=await journalDoc(s.drafts,held.sessionId),bytes=await readFile(s.disk,'utf8')
+   assert.deepEqual(physical.entries.map(r=>r.sequence),when==='before'?[1]:[1,2,3])
+   assert.equal(physical.entries[0].attempted,true)
+   if(when==='after')assert.deepEqual(physical.entries.slice(1),held.entries.map(row=>({...row,revision:null,attempted:false})))
+   assert.equal(JSON.parse(bytes).receipts.length,1)
+   releaseTail?.();await s.stop()
+   const reopened=await start(name)
+   try{
+    await assertRecovery(reopened,held.sessionId,1,true,bytes)
+    assert.deepEqual(await journalDoc(reopened.drafts,held.sessionId),physical)
+   }finally{await reopened.stop()}
+  }finally{releaseFirst?.();releaseTail?.();await s.stop()}
  }
  // Every durable operation's real write completes; drop its HTTP response rather than
  // fabricate a receipt. Read-only reconciliation must avoid duplicate mutation.
@@ -197,7 +286,7 @@ try{
     return route.abort('failed')
    })
    await drag(s,header(s,'source'),24,18);await clean(s,1)
-   assert.deepEqual(dropped,['journal-append','journal-dispatch','journal-commit','journal-confirm','journal-close'])
+   assert.deepEqual(dropped,['journal-append-batch','journal-dispatch','journal-commit','journal-confirm','journal-close'])
    for(const action of dropped)assert.equal(actions(s,action).length,1,action+' never sent twice')
    assert.ok(actions(s,'journal-load').length>=4)
    assert.equal(JSON.parse(await readFile(s.disk,'utf8')).receipts.length,1)
@@ -206,7 +295,7 @@ try{
  }
  // Real independent process death after a durable step and before its ACK reaches
  // the browser. Fresh launch reads pending intent; it does not submit any mutation.
- for(const phase of ['journal-append','journal-dispatch','journal-commit','journal-confirm','crash-before-graph']){
+ for(const phase of ['journal-append-batch','journal-dispatch','journal-commit','journal-confirm','crash-before-graph']){
   const name='death-'+phase,s=await start(name,{killBefore:phase==='crash-before-graph'})
   let held,release
   try{
@@ -265,7 +354,7 @@ try{
    let held,release
    await s.page.route('**/api/authoring',async route=>{
     const p=route.request().postDataJSON()
-    if(p?.action!=='journal-append')return route.continue()
+    if(p?.action!=='journal-append-batch')return route.continue()
     const res=await route.fetch();assert.equal(res.status(),200);held=p
     const winner=await other.page.request.post(new URL('/api/authoring',other.origin).href,{headers:{Origin:new URL(other.origin).origin,'X-Studio-Session':token},
       data:{api:1,action:'edit',workspace:'maya-fbx',revision:baseline.revision,operations:[{kind:'rename',name:'外部权威'}]}})

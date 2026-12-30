@@ -14,7 +14,20 @@ MAX_REQUEST = 1024 * 1024
 
 def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, execution=False,
                execution_source_root=None, execution_output_root=None, executables=None, native_project=False, signed_resources=None, resource_deployment_status=None, resource_manager=False,
-               durable_gestures=False):
+               durable_gestures=False, native_resource_manager=False):
+    if type(resource_manager) is not bool or type(native_resource_manager) is not bool:
+        raise ValueError("Resource manager capabilities must be explicit booleans")
+    if native_resource_manager and not (native_project and resource_manager):
+        raise ValueError("Native resource management requires explicit native authoring")
+    if resource_manager:
+        from workflow_studio.runtime.web_download import _validate_config
+        from workflow_studio.runtime.web_candidate import NativeManifestVerifier
+        _validate_config(signed_resources)
+        if (authoring_directory is None or execution or durable_gestures
+                or (native_project and (not native_resource_manager
+                                       or type(signed_resources.verifier) is not NativeManifestVerifier))
+                or (not native_project and signed_resources.verifier is not None)):
+            raise ValueError("Web resource management requires an explicit trusted launcher")
     if type(durable_gestures) is not bool:
         raise ValueError("Durable gesture capability must be an explicit boolean")
     if durable_gestures and (authoring_directory is None or native_project or execution
@@ -63,8 +76,6 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
 
     manager = None
     if resource_manager:
-        if service is None or native_project or execution or signed_resources is None:
-            raise ValueError("Web resource management requires trusted browser authoring")
         from workflow_studio.runtime.web_resource_manager import WebResourceManager
         manager = WebResourceManager(signed_resources,core_version=core_version,loaded=snapshot)
 
@@ -129,6 +140,8 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                     meta += ('<meta name="studio-resource-status" content="' + resource_status + '">').encode("ascii")
                 if manager is not None:
                     meta += b'<meta name="studio-resource-manager" content="enabled">'
+                    if native_resource_manager:
+                        meta += b'<meta name="studio-native-resource-manager" content="enabled">'
                 if durable_gestures:
                     meta += b'<meta name="studio-durable-gestures" content="enabled">'
                 if native_project:

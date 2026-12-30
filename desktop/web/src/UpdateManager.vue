@@ -35,27 +35,31 @@ const signedState=props.canAuthor?readMeta('studio-resource-status'):''
 const resourceState=Object.hasOwn(resourceLabels,signedState)?resourceLabels[signedState]:''
 const resourceIdentity=readMeta('studio-resource-version')
 const selectedResource=signedState==='verified_snapshot'&&/^web-[1-9]\d{0,8}$/.test(resourceIdentity)?resourceIdentity:''
-// Only the explicit trusted browser launcher advertises the same-origin API.
-const trustedMode=props.canAuthor&&!props.localProject&&!props.embeddedPreview&&resourceManagerEnabled
-const snapshot=ref(null), resourceError=ref(''), resourceBusy=ref(false), resourceSelected=ref(''),resourceFresh=ref(false)
-const entryLabels=Object.freeze({verified_compatible_manifest:'清单验签通过 · 兼容',
+// Native project mode additionally requires the host-only broker capability.
+const trustedNative=props.localProject&&readMeta('studio-native-resource-manager')==='enabled'
+const trustedMode=props.canAuthor&&!props.embeddedPreview&&resourceManagerEnabled&&(!props.localProject||trustedNative)
+const snapshot=ref(null), resourceError=ref(''), resourceBusy=ref(false), resourceSelected=ref(''),resourceFresh=ref(false),resourceSource=ref('online')
+const localSource=computed(()=>resourceSource.value==='local')
+const activeEntries=computed(()=>localSource.value?(snapshot.value?.localEntries||[]):(snapshot.value?.entries||[]))
+const compatible=item=>isCompatibleResource(item,coreVersion,localSource.value)
+const entryLabels=Object.freeze({identity_conflict:'同版本签名身份冲突 · 禁用',local_unverified:'本机资源未通过验证',verified_compatible_local:'本机完整资源已验证',verified_compatible_manifest:'清单验签通过 · 兼容',
   verified_incompatible_core:'Python 核心不兼容',verified_incompatible_api:'原生接口不兼容',unverified:'未通过清单验证'})
 function entryLabel(item){
-  if(item?.state==='verified_compatible_manifest'&&!isCompatibleResource(item,coreVersion))
+  if(['verified_compatible_local','verified_compatible_manifest'].includes(item?.state)&&!compatible(item))
     return '与当前核心不兼容或身份数据缺失'
-  if(item?.prepared&&isCompatibleResource(item,coreVersion))return '已准备 · 兼容'
+  if(item?.prepared&&compatible(item))return '已准备 · 兼容'
   return entryLabels[item?.state]||'未知状态'
 }
-const resourceOptions=computed(()=>(snapshot.value?.entries||[]).map(item=>({
+const resourceOptions=computed(()=>activeEntries.value.map(item=>({
   value:item.version,label:item.version+' · '+(item.kitVersion?'UI Kit '+item.kitVersion+' · ':'')+
     entryLabel(item)
 })))
-const chosen=computed(()=>snapshot.value?.entries.find(item=>item.version===resourceSelected.value))
+const chosen=computed(()=>activeEntries.value.find(item=>item.version===resourceSelected.value))
 const verifiedPending=computed(()=>snapshot.value?.selectionState==='verified_pending'?snapshot.value.selection:null)
 const matchesPending=computed(()=>chosen.value&&verifiedPending.value?.version===chosen.value.version&&
   verifiedPending.value?.manifestSha256===chosen.value.manifestSha256)
-const canPrepare=computed(()=>resourceFresh.value&&!resourceBusy.value&&!resourceError.value&&isCompatibleResource(chosen.value,coreVersion)&&!chosen.value.prepared)
-const canSelect=computed(()=>!resourceBusy.value&&!resourceError.value&&isCompatibleResource(chosen.value,coreVersion)&&chosen.value.prepared&&!matchesPending.value)
+const canPrepare=computed(()=>!localSource.value&&resourceFresh.value&&!resourceBusy.value&&!resourceError.value&&compatible(chosen.value)&&!chosen.value.prepared)
+const canSelect=computed(()=>!resourceBusy.value&&!resourceError.value&&compatible(chosen.value)&&chosen.value.prepared&&!matchesPending.value)
 const running=computed(()=>snapshot.value?.state==='running'||resourceBusy.value)
 let resourceRequest=null,request=null,freshnessTimer=null
 function updateFreshness(){
@@ -66,8 +70,8 @@ function updateFreshness(){
 }
 function applySnapshot(value){
   snapshot.value=value;updateFreshness()
-  if(!value.entries.some(item=>item.version===resourceSelected.value))
-    resourceSelected.value=value.entries.find(item=>isCompatibleResource(item,coreVersion))?.version||value.entries[0]?.version||''
+  if(!activeEntries.value.some(item=>item.version===resourceSelected.value))
+    resourceSelected.value=activeEntries.value.find(item=>compatible(item))?.version||activeEntries.value[0]?.version||''
 }
 function delay(ms,signal){
   return new Promise((resolve,reject)=>{
@@ -81,8 +85,9 @@ function delay(ms,signal){
 async function resourceAction(action,entry=null){
   if(!trustedMode||resourceBusy.value)return
   // A background tab may defer its timer; recheck freshness on actual click.
+  if(action==='check'||action==='check-local'){resourceSource.value=action==='check-local'?'local':'online';resourceSelected.value=''}
   if(action==='prepare')updateFreshness()
-  if((action==='prepare'&&!canPrepare.value)||(action==='select'&&!canSelect.value))return
+  if((action==='prepare'&&!canPrepare.value)||(['select','select-local'].includes(action)&&!canSelect.value))return
   const controller=new AbortController()
   resourceRequest=controller;resourceBusy.value=true;resourceError.value=''
   try{
@@ -149,14 +154,17 @@ async function check(){
     <ZCard title="工作台更新">
       <template v-if="trustedMode">
         <p data-testid="studio-update-status" role="status"><strong>可信工作台资源</strong> · 完整前端包</p>
-        <p class="muted">仅下载与当前核心兼容、发布者签名通过的完整工作台资源。选择后下次可信浏览器启动才使用；本页不热更新。</p>
+        <p class="muted">仅下载与当前核心兼容、发布者签名通过的完整工作台资源。选择后下次{{trustedNative?'可信原生工作台':'可信浏览器'}}启动才使用；本页不热更新。</p>
         <div class="release-select">
           <ZButton :disabled="running" @click="resourceAction('check')">检查可安装资源</ZButton>
+          <ZButton :disabled="running" @click="resourceAction('check-local')">检查本机已下载资源</ZButton>
           <ZButton :disabled="resourceBusy" @click="resourceAction('status')">刷新状态</ZButton>
         </div>
         <p v-if="snapshot?.message" :role="snapshot.state==='failed'?'alert':'status'" data-testid="resource-operation-status">{{snapshot.message}}</p>
         <p v-if="resourceError" role="alert" class="warning">{{resourceError}}</p>
-        <p v-if="snapshot?.truncated" class="muted">仅列出本次检查范围内的最新资源。</p>
+        <p v-if="snapshot?.conflictTrackingFull" class="warning" role="alert">本次检查身份记录已达上限，请重开工作台再检查，资源未切换。</p>
+        <p v-if="localSource" class="muted">本机资源独立复验，不需要联网。选择后仅记录下次启动版本。</p>
+        <p v-if="localSource?snapshot?.localTruncated:snapshot?.truncated" class="muted">仅列出本次检查范围内的最新资源。</p>
         <div v-if="resourceOptions.length" class="release-select">
           <ZSelect v-model="resourceSelected" :options="resourceOptions" :disabled="running" aria-label="选择工作台资源版本"/>
         </div>
@@ -167,11 +175,11 @@ async function check(){
             <div><dt>要求核心</dt><dd>{{chosen.coreVersion||'未验证'}}</dd></div>
             <div><dt>兼容性</dt><dd>{{entryLabel(chosen)}}</dd></div>
           </dl>
-          <p v-if="isCompatibleResource(chosen,coreVersion)&&!chosen.prepared&&!resourceFresh" class="warning" data-testid="resource-index-expired">签名索引已过期，请重新检查可安装资源后再下载。</p>
+          <p v-if="!localSource&&compatible(chosen)&&!chosen.prepared&&!resourceFresh" class="warning" data-testid="resource-index-expired">签名索引已过期，请重新检查可安装资源后再下载。</p>
           <p v-if="chosen.manifestSha256" class="muted">清单摘要：<code>{{chosen.manifestSha256}}</code></p>
           <div class="release-select">
-            <ZButton :disabled="!canPrepare||running" @click="resourceAction('prepare',chosen)">下载并验证</ZButton>
-            <ZButton :disabled="!canSelect||running" @click="resourceAction('select',chosen)">选择下次启动</ZButton>
+            <ZButton v-if="!localSource" :disabled="!canPrepare||running" @click="resourceAction('prepare',chosen)">下载并验证</ZButton>
+            <ZButton :disabled="!canSelect||running" @click="resourceAction(localSource?'select-local':'select',chosen)">选择下次启动</ZButton>
           </div>
         </template>
         <p v-else-if="snapshot&&!running" class="muted">尚无已列出的签名工作台资源。</p>
@@ -181,7 +189,8 @@ async function check(){
         <p v-else-if="snapshot?.selectionState==='incompatible_pending'" class="warning" role="alert">待选资源 {{snapshot.selection?.version}} 与当前 Python 核心不兼容，不能启用；请选择兼容的已准备资源。</p>
         <p v-else-if="snapshot?.selectionState==='unverified'" class="warning" role="alert">已有待选记录未通过验证，不能启用。</p>
         <p v-if="resourceState" data-testid="studio-resource-status" role="status">{{resourceState}}</p>
-        <p class="muted">需要时可用可信启动器的 <code>--project</code> 选项绕过待选记录，继续使用项目界面。</p>
+        <p v-if="trustedNative" class="muted">关闭并重新打开工作台后核对实际版本。若待选资源不通过启动验证，工作台继续使用项目界面。</p>
+        <p v-else class="muted">需要时可用可信启动器的 <code>--project</code> 选项绕过待选记录，继续使用项目界面。</p>
       </template>
       <template v-else>
         <p data-testid="studio-update-status" role="status"><strong>暂无可安装的工作台更新包</strong></p>

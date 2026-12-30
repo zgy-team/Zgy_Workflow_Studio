@@ -1,22 +1,23 @@
 //! Explicit trusted-checkout mode. Nothing in the web frontend can launch a process.
-use std::{env, fs, io::{BufReader, Write}, path::{Path,PathBuf},
-    process::{Child, Command, Stdio}, sync::{mpsc, Mutex}, thread, time::{Duration,Instant}};
+use std::{env, fs, path::{Path,PathBuf},
+    process::{Child, Command, Stdio}, sync::Mutex, thread, time::{Duration,Instant}};
 use zgy_native_protocol as protocol;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub struct Session(pub Mutex<Option<ChildGuard>>);
-pub struct ChildGuard(Child);
+pub struct ChildGuard(Child, Option<protocol::broker::BrokerHandle>);
 
 impl Session {
     pub fn running(&self) -> Option<bool> {
         let mut slot = self.0.lock().ok()?;
         let child = slot.as_mut()?;
-        Some(matches!(child.0.try_wait(), Ok(None)))
+        Some(!child.1.as_ref().is_some_and(|broker| broker.failed()) && matches!(child.0.try_wait(), Ok(None)))
     }
 }
 
 impl Drop for ChildGuard {
     fn drop(&mut self) {
+        if let Some(broker)=self.1.take(){broker.stop();}
         drop(self.0.stdin.take()); // EOF requests graceful shutdown; never leave an orphan.
         let until=Instant::now()+Duration::from_secs(2);
         while Instant::now()<until {
@@ -45,46 +46,31 @@ fn version(root:&Path)->Result<String,String>{
         _=>Err("无法识别项目版本".into()),
     }
 }
-fn open()->Result<(ChildGuard,protocol::Ready,String),String>{
+fn open()->Result<(ChildGuard,protocol::Ready,String,bool),String>{
     let root=checkout()?; let expected=version(&root)?;
     let python=pinned(&root,".venv/Scripts/python.exe")?;
     let entry=pinned(&root,"tools/studio_native_authoring.py")?;
     let mut random=[0u8;16]; getrandom::fill(&mut random).map_err(|_|"无法创建启动握手")?;
     let nonce=random.iter().map(|b|format!("{b:02x}")).collect::<String>();
-    let mut handshake=protocol::Session::new(nonce.clone(),expected).map_err(|_|"启动身份无效")?;
+    let mut handshake=protocol::Session::new_broker(nonce.clone(),expected).map_err(|_|"启动身份无效")?;
     let mut cmd=Command::new(python);
     cmd.args(["-I","-S","-B"]).arg(entry).current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)] { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
-    let mut guard=ChildGuard(cmd.spawn().map_err(|_|"无法启动项目 Python")?);
+    let mut guard=ChildGuard(cmd.spawn().map_err(|_|"无法启动项目 Python")?,None);
     let out=guard.0.stdout.take().ok_or("无法读取启动结果")?;
-    let (tx,rx)=mpsc::sync_channel(1);
-    thread::spawn(move ||{
-        let mut reader=BufReader::new(out);
-        loop {
-            let result=protocol::read_frame(&mut reader);
-            let end=result.as_ref().map(|line|line.is_empty()||line.len()>protocol::LARGE_LIMIT).unwrap_or(true);
-            if tx.send(result).is_err()||end{return}
-        }
-    });
-    let input=guard.0.stdin.as_mut().ok_or("启动管道未连接")?;
-    writeln!(input,"{}",handshake.hello()).and_then(|_|input.flush()).map_err(|_|"无法启动项目握手")?;
-    let deadline=Instant::now()+Duration::from_secs(25);
-    let ready=loop {
-        let remaining=deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero(){return Err("项目握手超时".into())}
-        let line=rx.recv_timeout(remaining).map_err(|_|"项目握手超时")?.map_err(|_|"项目握手读取失败")?;
-        match handshake.consume(&line).map_err(|_|"项目验签或启动握手格式不正确")? {
-            protocol::Response::Verification(reply)=>{
-                writeln!(input,"{reply}").and_then(|_|input.flush()).map_err(|_|"项目验签回复失败")?;
-            }
-            protocol::Response::Ready(r)=>break r,
-        }
-    };
-    Ok((guard,ready,nonce))
+    let input=guard.0.stdin.take().ok_or("启动管道未连接")?;
+    let pipes=protocol::broker::PrivatePipes::new(out,input);
+    let ready=pipes.startup(&mut handshake,Duration::from_secs(25))
+        .map_err(|_|"项目验签或启动握手失败")?;
+    // The private broker now owns both endpoints; the WebView receives only
+    // the fixed authoring origin and never obtains a process or verifier IPC.
+    let expected_manager=handshake.has_issuer() && ready.resource_status!="readiness_rollback";
+    guard.1=Some(pipes.broker(handshake));
+    Ok((guard,ready,nonce,expected_manager))
 }
 // Stable smoke-stage exit codes disclose no paths, token, key or raw frame.
 pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>)->Result<(),(i32,String)>{
-    let (guard,ready,nonce)=open().map_err(|e|(4,e))?;
+    let (guard,ready,nonce,expected_manager)=open().map_err(|e|(4,e))?;
     if expected_resource_status.is_some_and(|status|status!=ready.resource_status){return Err((5,"资源验收状态不匹配".into()))}
     let version=ready.version.clone(); let port=ready.port;
     let url=tauri::Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|_|(4,"无效的本机入口".to_owned()))?;
@@ -99,11 +85,17 @@ pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>)-
     }else {
         "!q('meta[name=studio-resource-manifest]') && !q('meta[name=studio-resource-native-api]')".to_owned()
     };
+    let manager_check=if expected_manager {
+        "meta('studio-resource-manager')==='enabled' && meta('studio-native-resource-manager')==='enabled'"
+    } else {
+        "!q('meta[name=studio-resource-manager]') && !q('meta[name=studio-native-resource-manager]')"
+    };
     let probe=format!(r#"(()=>{{if(window.top!==window||location.href!=={homepage:?})return;
     const id=setInterval(()=>{{const q=s=>document.querySelector(s);const meta=n=>q('meta[name="'+n+'"]')?.content;
     if(q('meta[name="studio-session"]')?.content &&
        meta('studio-core-version')==={version:?} &&
        meta('studio-resource-status')==={status:?} && ({resource_check}) &&
+       ({manager_check}) &&
        meta('studio-ui-kit-version') && q('.statusbar')?.textContent?.includes('Web UI Kit '+meta('studio-ui-kit-version')) &&
        !q('meta[name="studio-execution"][content="enabled"]') &&
        q('.brand small')?.textContent?.split(' · ')[0]==={version:?} &&

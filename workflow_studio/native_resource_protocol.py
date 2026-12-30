@@ -68,3 +68,131 @@ class NativeResourceProtocol:
     def ready(self, port, version, status, resource):
         return {"kind":"native-ready","protocol":2,"nonce":self.nonce,"version":version,
                 "mode":"authoring","port":port,"resourceStatus":status,"resource":resource}
+
+
+class NativeLiveResourceProtocol(NativeResourceProtocol):
+    """Protocol3: a single read owner and serialized, bounded verification.
+
+    No post-ready command or path channel. A valid negative signature reply
+    rejects the candidate without ending the session; malformed framing or a
+    lost owner is terminal. The only idle read is on the parent's private pipe.
+    """
+    _LIFETIME_LIMIT = 4096
+    _REPLY_TIMEOUT = 8
+
+    def __init__(self, hello, reader, writer):
+        import threading
+        if type(hello.get("protocol")) is not int or hello["protocol"] != 3:
+            raise SidecarError("Invalid native live startup protocol")
+        super().__init__(dict(hello, protocol=2), reader, writer)
+        self._state = threading.Lock()
+        self._serial = threading.Lock()
+        self._done = threading.Event()
+        self._ready = False
+        self._error = None
+        self._pending = None
+        self._ids = set()
+        threading.Thread(target=self._read_owner,daemon=True).start()
+
+    def _end(self, error=None):
+        with self._state:
+            if self._done.is_set():
+                return
+            self._error = error
+            pending = self._pending
+            self._pending = None
+            self._done.set()
+            if pending is not None:
+                pending[2].put_nowait(SidecarError("Native signature owner disconnected"))
+
+    def _read_owner(self):
+        import io
+        try:
+            while not self._done.is_set():
+                raw = self.reader.readline(1025)
+                if not raw:
+                    self._end()
+                    return
+                reply = _read_frame(io.BytesIO(raw))
+                with self._state:
+                    pending = self._pending
+                    if (pending is None
+                            or set(reply) != {"kind","protocol","nonce","requestId","manifestSha256","verified"}
+                            or reply["kind"] != "native-verified"
+                            or type(reply["protocol"]) is not int or reply["protocol"] != 3
+                            or reply["nonce"] != self.nonce or reply["requestId"] != pending[0]
+                            or reply["manifestSha256"] != pending[1]
+                            or type(reply["verified"]) is not bool):
+                        raise SidecarError("Native live verification reply mismatch")
+                    self._pending = None
+                    pending[2].put_nowait({"manifestSha256":pending[1],"verified":reply["verified"]})
+        except Exception:
+            self._end("Native live verification transport failed")
+
+    def _write(self, frame, *, ready=False):
+        import threading
+        # The raw private pipe can block if its owner stops reading. Do not
+        # hold the service indefinitely; a terminal event ends the child.
+        finished = threading.Event()
+        def send():
+            try:
+                _write_frame(self.writer, frame)
+            except Exception:
+                self._end("Native live verification write failed")
+            finally:
+                finished.set()
+        threading.Thread(target=send,daemon=True).start()
+        if not finished.wait(self._REPLY_TIMEOUT):
+            self._end("Native live verification write timed out")
+        if self._done.is_set() and not (ready and finished.is_set() and self._error is None):
+            raise SidecarError("Native verification owner unavailable")
+
+    def exchange(self, manifest, signature):
+        import queue
+        with self._serial:
+            if (self.key is None or self._done.is_set()
+                    or self.count >= (self._LIFETIME_LIMIT if self._ready else _MAX_REQUESTS)
+                    or type(manifest) is not bytes or not 0 < len(manifest) <= _MAX_MANIFEST
+                    or type(signature) is not bytes or len(signature) != 64):
+                raise SidecarError("Native live signature exchange unavailable")
+            self.count += 1
+            request_id = secrets.token_hex(16)
+            if request_id in self._ids:
+                self._end("Native live request identity collision")
+                raise SidecarError("Native live request identity collision")
+            self._ids.add(request_id)
+            digest = hashlib.sha256(manifest).hexdigest()
+            replies = queue.Queue(1)
+            with self._state:
+                if self._done.is_set():
+                    raise SidecarError("Native verification owner unavailable")
+                self._pending = request_id,digest,replies
+            self._write({
+                "kind":"native-verify","protocol":3,"nonce":self.nonce,
+                "requestId":request_id,"manifestSha256":digest,
+                "manifestBase64":base64.b64encode(manifest).decode("ascii"),
+                "signatureBase64":base64.b64encode(signature).decode("ascii"),
+            })
+            try:
+                result = replies.get(timeout=self._REPLY_TIMEOUT)
+            except queue.Empty:
+                self._end("Native live verification reply timed out")
+                raise SidecarError("Native live verification reply timed out") from None
+            if isinstance(result, Exception) or self._done.is_set():
+                raise SidecarError("Native verification owner unavailable")
+            return result
+
+    def ready(self, port, version, status, resource):
+        return dict(super().ready(port,version,status,resource),protocol=3)
+
+    def send_ready(self, frame):
+        with self._serial:
+            if self._ready:
+                raise SidecarError("Native live already announced readiness")
+            self._write(frame,ready=True)
+            self._ready = True
+
+    def wait_closed(self):
+        self._done.wait()
+        if self._error is not None:
+            raise SidecarError(self._error)
