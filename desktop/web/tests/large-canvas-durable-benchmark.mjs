@@ -11,6 +11,9 @@ import { chromium } from '@playwright/test'
 
 const root = resolve(process.env.STUDIO_BENCH_ROOT || fileURLToPath(new URL('../../../', import.meta.url)))
 const durable=process.env.STUDIO_BENCH_DURABLE==='1'
+// Diagnostic tracing changes timings; never mix traced runs with comparison data.
+// Set STUDIO_BENCH_TRACE to an isolated local JSON output path.
+const tracePath=process.env.STUDIO_BENCH_TRACE
 const batched=durable&&process.env.STUDIO_BENCH_BATCH==='1'
 const appendAction=batched?'journal-append-batch':'journal-append'
 const joinedProof=durable&&process.env.STUDIO_BENCH_JOINED_PROOF==='1'
@@ -110,9 +113,11 @@ async function stroke(p,dx,dy,steps){
 async function measure(name,operation){
   await settle()
   await page.evaluate(()=>window.startBench())
+  if(tracePath)await page.evaluate(label=>performance.mark('studio-'+label+'-start'),name)
   const rendererMs=async()=>1000*(await cdp.send('Performance.getMetrics')).metrics.find(m=>m.name==='TaskDuration').value
   const at=requests.length,start=await rendererMs()
   await operation()
+  if(tracePath)await page.evaluate(label=>performance.mark('studio-'+label+'-end'),name)
   metrics[name]=await page.evaluate(()=>window.endBench())
   metrics[name].rendererMainThreadTaskMs=+(await rendererMs()-start).toFixed(2)
   metrics[name].mutationRequests=requests.slice(at)
@@ -201,6 +206,7 @@ s.serve_forever()`,
   assert.equal(load.graph.nodes.length,100);assert.equal(load.graph.edges.length,150)
   await page.waitForFunction(()=>document.querySelectorAll('.zgy-gnode').length===100 && document.querySelectorAll('.zgy-gedge').length===150)
   await settle()
+  if(tracePath)await cdp.send('Tracing.start',{categories:'devtools.timeline,disabled-by-default-devtools.timeline.frame,blink.user_timing,cc,v8.execute',transferMode:'ReturnAsStream'})
   endpoints.before=await endpointError()
   const before=await disk(), start=before.nodes.find(n=>n.id==='source0')
   const p=await center(header('source0'))
@@ -271,6 +277,21 @@ s.serve_forever()`,
   await page.keyboard.press('Escape');await page.mouse.up();await settle()
   assert.deepEqual(await noteHandle.boundingBox(),noteStart);assert.equal(await diskReplacements(),3)
   assert.deepEqual(requests,['gesture-commit','edit','undo']);assert.deepEqual(errors,[])
+  if(tracePath){
+    const end=once(cdp,'Tracing.tracingComplete')
+    await cdp.send('Tracing.end')
+    const [{stream}]=await end
+    let size=0;const parts=[]
+    try{
+      while(true){
+        const r=await cdp.send('IO.read',{handle:stream,size:1024*1024})
+        const data=Buffer.from(r.data,r.base64Encoded?'base64':'utf8')
+        size+=data.length;if(size>128*1024*1024)throw new Error('Diagnostic trace exceeds 128 MiB')
+        parts.push(data);if(r.eof)break
+      }
+      await writeFile(tracePath,Buffer.concat(parts))
+    }finally{await cdp.send('IO.close',{handle:stream})}
+  }
   // Same large graph, four nonzero releases with first real CAS ACK held.
   // This is a controlled backlog measurement separate from active frame metrics.
   await header('source0').click()

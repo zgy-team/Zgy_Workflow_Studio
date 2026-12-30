@@ -58,4 +58,29 @@ for(const mode of ['conflict','wrong-id','external']){
  assert.deepEqual(calls.map(c=>c.action),['gesture-commit','gesture-receipt','load'])
  assert.deepEqual(calls[0].payload,calls[1].payload)
 }
+// A close barrier may be requested twice by the window manager while an
+// edit is in flight. Both wait on the same actor, with no extra mutation.
+// A later released gesture is still captured by that barrier.
+for(const mode of ['normal','conflict']){
+ const {actor,calls,release,checkpoint,visual}=setup(mode)
+ assert(actor.enqueue('maya-blank',operation))
+ let firstDone=false,secondDone=false
+ const first=actor.barrier().then(result=>{firstDone=true;return result})
+ const second=actor.barrier().then(result=>{secondDone=true;return result})
+ await tick()
+ assert(!firstDone&&!secondDone)
+ assert(actor.enqueue('maya-blank',operation))
+ assert.equal(calls.filter(c=>c.action==='gesture-commit').length,1)
+ release.shift()();await tick()
+ if(mode==='normal'){
+   assert(!firstDone&&!secondDone)
+   assert.equal(calls.filter(c=>c.action==='gesture-commit').length,2)
+   release.shift()();assert(await first);assert(await second)
+   assert.deepEqual(checkpoint().graph,visual().graph)
+ }else{
+   assert(!(await first));assert(!(await second))
+   assert(actor.blocked());assert.equal(actor.recovery().length,2)
+   assert.equal(calls.filter(c=>c.action==='gesture-commit').length,1)
+ }
+}
 console.log('gesture queue contract: FIFO, loss recovery, conflict, invalid receipt, external revision passed.')

@@ -6,6 +6,7 @@ on:
       - 'tools/prepare_native_signed_fixture.py'
       - 'tools/prepare_native_live_fixture.py'
       - 'tools/native_license_inventory.py'
+      - 'tools/native_license_supplement.py'
       - 'tools/native_webview_loader_evidence.py'
       - '.github/workflows/native-desktop.yml'
   pull_request:
@@ -14,6 +15,7 @@ on:
       - 'tools/prepare_native_signed_fixture.py'
       - 'tools/prepare_native_live_fixture.py'
       - 'tools/native_license_inventory.py'
+      - 'tools/native_license_supplement.py'
       - 'tools/native_webview_loader_evidence.py'
       - '.github/workflows/native-desktop.yml'
   workflow_dispatch:
@@ -231,6 +233,9 @@ jobs:
       - name: Review evidence contract tests
         run: |
           python -B -m unittest discover -s tests -p test_native_license_inventory.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Native license inventory contract failed' }
+          python -B -m unittest discover -s tests -p test_native_license_supplement.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Native license supplement contract failed' }
           python -B -m unittest discover -s tests -p test_native_webview_loader_evidence.py -v
       - name: Record actual locked Windows dependency resolution and build
         shell: pwsh
@@ -279,6 +284,17 @@ jobs:
           $commit = (git rev-parse HEAD).Trim()
           python -B tools/native_webview_loader_evidence.py --metadata (Join-Path $inputs "cargo-metadata.json") --build-events (Join-Path $inputs "cargo-build.jsonl") --lock desktop/native/Cargo.lock --cargo-home $cargoHome --nuget-package $sdk --upstream-update-source $upstreamSource --upstream-license $upstreamLicense --output $review --source-commit $commit
           if ($LASTEXITCODE -ne 0) { throw 'Native Microsoft SDK evidence mismatch; manual review required' }
+      - name: Supplement five missing original crate license texts for manual review
+        shell: pwsh
+        run: |
+          $inputs = Join-Path $env:RUNNER_TEMP "native-license-inputs"
+          $review = Join-Path $env:RUNNER_TEMP "native-license-review"
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME ".cargo" }
+          $arguments = @('--inventory', (Join-Path $review "inventory/inventory.json"), '--lock', 'desktop/native/Cargo.lock', '--cargo-home', $cargoHome, '--materials', (Join-Path $inputs "supplement-materials"), '--output', (Join-Path $review "manual-supplement"))
+          python -B tools/native_license_supplement.py @arguments --fetch
+          if ($LASTEXITCODE -ne 0) { throw 'Original-source supplement failed; manual review required' }
+          python -B tools/native_license_supplement.py @arguments --verify
+          if ($LASTEXITCODE -ne 0) { throw 'Original-source supplement verification failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: ZgyWorkflowStudio-native-license-review

@@ -1,0 +1,69 @@
+# 原生关闭屏障：未接入的合同基座
+
+状态：**仅代码合同和隔离测试**。当前 Tauri 壳仍未调用这一基座，Web 入口
+也没有注册关闭接口；不能声称已经保护 Windows CloseRequested、Alt-F4、原生
+退出或强制结束。默认 B 是内存手势 FIFO，C 仍是显式本机 Web 试验，原生 C
+未开启。没有修改 EXE、Tauri capability、项目启动握手或现有 beforeunload。
+
+## 两个独立合同
+
+- `workflow_studio.authoring.native_close.NativeCloseGate`：每个未来可信 sidecar
+  一份 admission gate。所有 authoring/resource 请求必须从 `activity()` 进入并在
+  请求处理结束时退出；活动请求非零时，`prepare` 拒绝。空闲时在 admission
+  锁内调用私有 `GraphAuthoring.verify_close_checkpoint`，仅接受已知工作区和
+  当前准确的 stored/new revision，在 graph 锁下固定读取快照。没有图写入、自动
+  日志清理、恢复或重播。成功后原 sidecar 不再接受新请求，只有相同关闭身份
+  的只读 status 或精确 cancel 能确认/释放。
+- `desktop/web/src/nativeCloseBarrier.js`：纯关闭意图控制器，不读取 DOM、
+  不调用窗口销毁、网络或通用 IPC。未来可信页面须提供严格状态
+  `{workspace,revision,mode,pending,undurable,active,busy,drafts,unknown,fault}`。
+  active、普通 busy、未提交表单/注释/封装、未知或故障先阻止关闭，不能当作
+  已保存。安全情形先冻结新输入，再对既有 actor 做有界 drain（空闲时立即完成）。
+  C 即便 pending 为零也须等 actor 的最后日志 close 完成；B 所有剩余意图
+  都是未持久化。读回同一工作区且 pending/undurable 为零、无阻塞状态，
+  才允许调用 sidecar prepare。关闭检查期间不得切换工作区或发新 edit。
+
+关闭身份固定为 `{closeId,workspace,revision}`；closeId 为当前 trusted native
+window attempt 生成的唯一 32 位小写 hex，revision 仍为既有精确 CAS token。
+回复严格为 `{api:1,closeId,workspace,revision,status}`。每轮只允许一次
+prepare；丢回执只读 status，不重发 prepare 或任何图写入。精确 sealed
+才表示本 sidecar 已接纳的操作结束、指定 checkpoint 经核对、入场已冻结，
+不代表其他窗口/其他进程不能修改同一个工程路径。
+
+取消必须精确命中本轮身份。即使 prepare 还没到达 sidecar，也先退休该
+nonce 再回复 released，防止过期 prepare 后来重封工作台。只有精确 released
+（或未发任何 prepare）才允许页面恢复编辑；not-sealed 不是安全的取消确认。
+未知/超时保留窗口与冻结状态供重新核对，不静默强退、不自动重发写入。已退休
+身份上限 128，不自动淘汰使迟到请求复活。纯控制器在 drain 与各网络阶段
+分别设有界超时；未来 Native challenge 的整个期限应涵盖这些阶段，并明确
+区分“正常完成”、“仍需等待”和“取消未确认”。
+
+## 未来完整串联前的门禁
+
+1. 原生 `WindowEvent::CloseRequested` 在可信当前 window attempt 触发、立即
+   `prevent_close`，生成独立一次性 challenge；禁止仅依据 DOM 内容或
+   JS 自称干净来销毁窗口，不扩大 Tauri remote capability。旧版/不支持协议的
+   页面不能冒称支持关闭；未知或失去 sidecar 保留窗口。新鲜 challenge 与
+   当前 attempt/期限、同源固定协议严格绑定，不接受任意 URL、命令或路径。
+2. 可信页接入控制器且能冻结全部 mutation 入口（包括键盘、节点、普通参数、
+   模块、更新、重新读取和工作区切换），不阻断已接受的队列完成；明确追踪
+   普通请求丢 ACK 的 unknown 状态。活动手势、未提交文本、wire、annotationDraft、
+   compose 草稿不可默认舍弃。失败保留原投影、内存待确认意图以及 C 已耐久日志；
+   提供明确取消/恢复导出，只有用户明确知晓并确认未保存范围才设计单独退出分支。
+3. 实际 sidecar 受信接口将 admission gate 包围全部请求及实际后台任务；
+   resource manager 的后台 `_perform` 不能在 dispatch 返回时自动释放入场计数。
+   HTTP 处理/响应计算结束也不代表页面已观察 ACK，仍须页面的准确 drain/unknown
+   事实。原生通过受控私有
+   challenge 通道核对同一窗口/工作区/epoch 的 sealed status，不允许从
+   WebView 本身信任“干净”导航。当前纯合同没有提供这种通道。Native 只有
+   得到准确侧边服务证据后才允许受控销毁并停止自己的私有 sidecar；
+   超时不杀进程、不误关其他窗口。
+4. 真实 Windows WebView2 CI：正常干净关闭、长 ACK、重复 Alt-F4、取消、
+   迟到/错误 challenge、当前页与旧签名页切换、后台服务失败与关闭期间新编辑，
+   核对实际 graph/history/journal/恢复导出，且不重复提交图。强制杀进程
+   或电源中断仍只对真正 durable 的 C 日志意图提供恢复保证。
+
+本轮隔离 HTTP 测试适配器只在测试进程中使用真实 GraphAuthoring 与上述
+gate，模拟实际请求入场及并发锁，不注册生产 HTTP 路由，也不启动 Native
+EXE。独立 JS 合同同样不是 Windows 窗口实测。后续通过实际入口验收前，
+不能将这些结果写为已完成原生关闭功能。

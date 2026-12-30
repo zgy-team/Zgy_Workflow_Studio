@@ -29,6 +29,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_task_profile.py
       - run: python -m unittest discover -s tests -p test_runtime_layout.py
       - run: python -m unittest discover -s tests -p test_web_preview.py
+      - run: python -m unittest discover -s tests -p test_canvas_trace_summary.py
       - run: python -m unittest discover -s tests -p "test_*authoring*.py"
       - run: python -m unittest discover -s tests -p test_web_release.py
       - run: python -m unittest discover -s tests -p test_native_artifact.py
@@ -173,6 +174,8 @@ jobs:
       - run: node tests/gesture-queue-contract.mjs
         working-directory: desktop/web
       - run: node tests/durable-gesture-queue-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/native-close-barrier-contract.mjs
         working-directory: desktop/web
       - run: node tests/durable-gesture-authoring.mjs
         working-directory: desktop/web

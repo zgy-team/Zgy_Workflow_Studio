@@ -229,6 +229,7 @@ drain barrier，在仍活着的 WebView 与 sidecar 中等待可靠清空／恢�
 如未确认且用户明确仍退出，应告知未能保存的范围；不在 unload/退出后自动重放。
 浏览器强制杀进程无法保证运行异步清理，以持久化日志为准。
 首阶段没有实际 native 生命周期集成时，不允许宣称可靠退出或原生崩溃恢复完成。
+0.1.63 的隔离前置合同及后续可信原生接入门禁见 [NATIVE_CLOSE_CONTRACT.md](NATIVE_CLOSE_CONTRACT.md)。
 
 ## 6. 交付次序及验收门槛
 

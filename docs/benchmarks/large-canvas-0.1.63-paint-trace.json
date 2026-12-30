@@ -1,0 +1,1009 @@
+{
+  "schema": 1,
+  "core": "0.1.62-dev",
+  "kit": "1.19.1",
+  "categories": "devtools.timeline,disabled-by-default-devtools.timeline.frame,blink.user_timing,cc,v8.execute",
+  "note": "Actual CDP trace, one old and one rejected candidate. Each event category uses union of intervals on one renderer thread, not summed across groups; concurrent raster per thread. RunTask not present, no assertion of zero. Traced overhead; not comparable to untraced benchmark or proof of optimization.",
+  "diagnostics": {
+    "trace-O": {
+      "eventCount": 167541,
+      "stages": {
+        "drag": {
+          "wallMs": 2514.99,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 49.958,
+              "events": 955
+            },
+            "styleLayout": {
+              "unionMs": 144.378,
+              "events": 120
+            },
+            "paint": {
+              "unionMs": 211.287,
+              "events": 348
+            },
+            "composite": {
+              "unionMs": 335.522,
+              "events": 126
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:74": 40.92,
+            "ThreadPoolForegroundWorker:68": 107.867,
+            "ThreadPoolForegroundWorker:72": 99.415,
+            "ThreadPoolForegroundWorker:89": 132.904,
+            "ThreadPoolForegroundWorker:87": 151.592
+          },
+          "frames": {
+            "Compositor:BeginFrame": 151,
+            "Compositor:ActivateLayerTree": 60,
+            "Compositor:DrawFrame": 60
+          }
+        },
+        "pan": {
+          "wallMs": 1356.39,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 40.0,
+              "events": 449
+            },
+            "styleLayout": {
+              "unionMs": 24.617,
+              "events": 64
+            },
+            "paint": {
+              "unionMs": 52.748,
+              "events": 65
+            },
+            "composite": {
+              "unionMs": 539.769,
+              "events": 65
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:74": 26.592,
+            "ThreadPoolForegroundWorker:68": 152.258,
+            "ThreadPoolForegroundWorker:72": 176.688,
+            "ThreadPoolForegroundWorker:87": 155.834,
+            "ThreadPoolForegroundWorker:89": 165.648,
+            "ThreadPoolForegroundWorker:90": 9.899,
+            "ThreadPoolForegroundWorker:95": 4.494,
+            "ThreadPoolForegroundWorker:91": 1.668
+          },
+          "frames": {
+            "Compositor:BeginFrame": 81,
+            "Compositor:ActivateLayerTree": 63,
+            "Compositor:DrawFrame": 63
+          }
+        },
+        "zoom": {
+          "wallMs": 2213.8,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 131.148,
+              "events": 246
+            },
+            "styleLayout": {
+              "unionMs": 43.493,
+              "events": 50
+            },
+            "paint": {
+              "unionMs": 75.5,
+              "events": 204
+            },
+            "composite": {
+              "unionMs": 230.693,
+              "events": 118
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:74": 40.853,
+            "ThreadPoolForegroundWorker:72": 102.341,
+            "ThreadPoolForegroundWorker:68": 89.199,
+            "ThreadPoolForegroundWorker:89": 82.256,
+            "ThreadPoolForegroundWorker:87": 82.662,
+            "ThreadPoolForegroundWorker:90": 11.258
+          },
+          "frames": {
+            "Compositor:BeginFrame": 133,
+            "Compositor:ActivateLayerTree": 32,
+            "Compositor:DrawFrame": 31
+          }
+        },
+        "wire": {
+          "wallMs": 1061.401,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 28.646,
+              "events": 579
+            },
+            "styleLayout": {
+              "unionMs": 7.799,
+              "events": 78
+            },
+            "paint": {
+              "unionMs": 77.057,
+              "events": 141
+            },
+            "composite": {
+              "unionMs": 117.766,
+              "events": 61
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:74": 17.108,
+            "ThreadPoolForegroundWorker:68": 3.754,
+            "ThreadPoolForegroundWorker:72": 2.473,
+            "ThreadPoolForegroundWorker:89": 0.103
+          },
+          "frames": {
+            "Compositor:BeginFrame": 64,
+            "Compositor:DrawFrame": 40,
+            "Compositor:ActivateLayerTree": 39
+          }
+        },
+        "groupDrag": {
+          "wallMs": 2113.675,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 44.848,
+              "events": 926
+            },
+            "styleLayout": {
+              "unionMs": 111.661,
+              "events": 120
+            },
+            "paint": {
+              "unionMs": 102.659,
+              "events": 225
+            },
+            "composite": {
+              "unionMs": 194.243,
+              "events": 104
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:74": 58.068,
+            "ThreadPoolForegroundWorker:68": 149.498,
+            "ThreadPoolForegroundWorker:87": 139.419,
+            "ThreadPoolForegroundWorker:89": 158.967,
+            "ThreadPoolForegroundWorker:72": 151.55
+          },
+          "frames": {
+            "Compositor:BeginFrame": 127,
+            "Compositor:DrawFrame": 61,
+            "Compositor:ActivateLayerTree": 60
+          }
+        },
+        "noteDrag": {
+          "wallMs": 1621.514,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 46.948,
+              "events": 847
+            },
+            "styleLayout": {
+              "unionMs": 48.078,
+              "events": 56
+            },
+            "paint": {
+              "unionMs": 41.417,
+              "events": 88
+            },
+            "composite": {
+              "unionMs": 350.927,
+              "events": 87
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:74": 14.562,
+            "ThreadPoolForegroundWorker:72": 11.205,
+            "ThreadPoolForegroundWorker:68": 8.644
+          },
+          "frames": {
+            "Compositor:BeginFrame": 97,
+            "Compositor:ActivateLayerTree": 56,
+            "Compositor:DrawFrame": 55
+          }
+        }
+      }
+    },
+    "trace-N": {
+      "eventCount": 171738,
+      "stages": {
+        "drag": {
+          "wallMs": 3051.261,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 134.523,
+              "events": 976
+            },
+            "styleLayout": {
+              "unionMs": 170.273,
+              "events": 120
+            },
+            "paint": {
+              "unionMs": 221.785,
+              "events": 369
+            },
+            "composite": {
+              "unionMs": 423.173,
+              "events": 147
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:211": 59.106,
+            "ThreadPoolForegroundWorker:210": 147.479,
+            "ThreadPoolForegroundWorker:206": 143.679,
+            "ThreadPoolForegroundWorker:218": 113.106,
+            "ThreadPoolForegroundWorker:216": 136.778,
+            "ThreadPoolForegroundWorker:219": 1.446,
+            "ThreadPoolForegroundWorker:223": 2.334,
+            "ThreadPoolForegroundWorker:222": 0.195
+          },
+          "frames": {
+            "Compositor:BeginFrame": 183,
+            "Compositor:ActivateLayerTree": 60,
+            "Compositor:DrawFrame": 59
+          }
+        },
+        "pan": {
+          "wallMs": 1710.764,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 28.925,
+              "events": 449
+            },
+            "styleLayout": {
+              "unionMs": 14.877,
+              "events": 64
+            },
+            "paint": {
+              "unionMs": 59.18,
+              "events": 65
+            },
+            "composite": {
+              "unionMs": 469.514,
+              "events": 65
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:211": 49.504,
+            "ThreadPoolForegroundWorker:210": 132.115,
+            "ThreadPoolForegroundWorker:218": 162.729,
+            "ThreadPoolForegroundWorker:216": 160.262,
+            "ThreadPoolForegroundWorker:206": 189.479
+          },
+          "frames": {
+            "Compositor:BeginFrame": 102,
+            "Compositor:ActivateLayerTree": 64,
+            "Compositor:DrawFrame": 62
+          }
+        },
+        "zoom": {
+          "wallMs": 2403.421,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 146.777,
+              "events": 249
+            },
+            "styleLayout": {
+              "unionMs": 31.907,
+              "events": 50
+            },
+            "paint": {
+              "unionMs": 57.456,
+              "events": 207
+            },
+            "composite": {
+              "unionMs": 193.766,
+              "events": 121
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:211": 35.364,
+            "ThreadPoolForegroundWorker:210": 87.35,
+            "ThreadPoolForegroundWorker:206": 85.682,
+            "ThreadPoolForegroundWorker:216": 118.625,
+            "ThreadPoolForegroundWorker:218": 101.735,
+            "ThreadPoolForegroundWorker:219": 9.13
+          },
+          "frames": {
+            "Compositor:BeginFrame": 144,
+            "Compositor:ActivateLayerTree": 32,
+            "Compositor:DrawFrame": 32
+          }
+        },
+        "wire": {
+          "wallMs": 972.742,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 36.091,
+              "events": 575
+            },
+            "styleLayout": {
+              "unionMs": 13.235,
+              "events": 76
+            },
+            "paint": {
+              "unionMs": 87.741,
+              "events": 135
+            },
+            "composite": {
+              "unionMs": 84.799,
+              "events": 57
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:211": 9.044,
+            "ThreadPoolForegroundWorker:210": 3.464,
+            "ThreadPoolForegroundWorker:206": 2.461
+          },
+          "frames": {
+            "Compositor:DrawFrame": 39,
+            "Compositor:BeginFrame": 58,
+            "Compositor:ActivateLayerTree": 38
+          }
+        },
+        "groupDrag": {
+          "wallMs": 3413.547,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 67.097,
+              "events": 961
+            },
+            "styleLayout": {
+              "unionMs": 258.09,
+              "events": 120
+            },
+            "paint": {
+              "unionMs": 232.707,
+              "events": 260
+            },
+            "composite": {
+              "unionMs": 558.224,
+              "events": 139
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:211": 48.019,
+            "ThreadPoolForegroundWorker:210": 173.515,
+            "ThreadPoolForegroundWorker:206": 207.909,
+            "ThreadPoolForegroundWorker:218": 161.952,
+            "ThreadPoolForegroundWorker:216": 177.118,
+            "ThreadPoolForegroundWorker:219": 5.464
+          },
+          "frames": {
+            "Compositor:BeginFrame": 205,
+            "Compositor:ActivateLayerTree": 60,
+            "Compositor:DrawFrame": 59
+          }
+        },
+        "noteDrag": {
+          "wallMs": 1567.563,
+          "mainThreadName": "CrRendererMain",
+          "main": {
+            "RunTask": {
+              "unionMs": null,
+              "events": 0
+            },
+            "eventDispatch": {
+              "unionMs": 49.162,
+              "events": 846
+            },
+            "styleLayout": {
+              "unionMs": 42.211,
+              "events": 56
+            },
+            "paint": {
+              "unionMs": 29.873,
+              "events": 87
+            },
+            "composite": {
+              "unionMs": 310.06,
+              "events": 86
+            }
+          },
+          "rasterPerThreadUnionMs": {
+            "Compositor:211": 15.518,
+            "ThreadPoolForegroundWorker:210": 11.24,
+            "ThreadPoolForegroundWorker:206": 9.513
+          },
+          "frames": {
+            "Compositor:BeginFrame": 94,
+            "Compositor:ActivateLayerTree": 56,
+            "Compositor:DrawFrame": 56
+          }
+        }
+      }
+    }
+  },
+  "actualFunctionalRun": {
+    "trace-O": {
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 1476.09,
+        "backlogDrainAfterReleaseMs": 1335.79,
+        "backlogDrainAfterUnlockMs": 1227.9,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1481.14,
+            "releaseToProofMs": 1550.58,
+            "releaseToLoadMs": 1600.85,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1057.75,
+            "releaseToProofMs": 1122.5,
+            "releaseToLoadMs": 1198.55,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1113.7,
+            "releaseToProofMs": 1185.44,
+            "releaseToLoadMs": 1274.32,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1141.39,
+            "releaseToProofMs": 1238.28,
+            "releaseToLoadMs": 1308.25,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 171,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 50.099999999998545,
+          "over16_7": 25,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1036.72
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 125,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.30000000000018,
+          "maxMs": 83.29999999999973,
+          "over16_7": 21,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1071.28,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 65,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.400000000000546,
+          "maxMs": 66.60000000000036,
+          "over16_7": 15,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1093.6,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 118,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 100.10000000000036,
+          "over16_7": 16,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 833.16,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 60,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.80000000000109,
+          "maxMs": 33.30000000000109,
+          "over16_7": 7,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 407.88,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 103,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 83.30000000000109,
+          "over16_7": 20,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 762.37,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 86,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 83.29999999999927,
+          "over16_7": 10,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 725.77,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 948.19
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 357.72,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 183.89
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 244.18
+            },
+            {
+              "action": "load",
+              "elapsedMs": 320.94
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 312.28
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 445.46
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 339.62
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 999.54
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 915.13
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 909.14
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 500.61
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 665.89
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 784.85
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 750.96
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    "trace-N": {
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 1563.78,
+        "backlogDrainAfterReleaseMs": 1224.11,
+        "backlogDrainAfterUnlockMs": 1075.52,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1572.99,
+            "releaseToProofMs": 1625.84,
+            "releaseToLoadMs": 1734.81,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1350.48,
+            "releaseToProofMs": 1418.11,
+            "releaseToLoadMs": 1490.93,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1321.69,
+            "releaseToProofMs": 1357.98,
+            "releaseToLoadMs": 1418.25,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1086.61,
+            "releaseToProofMs": 1133.83,
+            "releaseToLoadMs": 1193.18,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 150,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "maxMs": 66.70000000000073,
+          "over16_7": 27,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1051.34
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 147,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.40000000000009,
+          "maxMs": 83.30000000000018,
+          "over16_7": 30,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1429.05,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 65,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.400000000000546,
+          "maxMs": 116.60000000000036,
+          "over16_7": 31,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 780.75,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 120,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 100,
+          "over16_7": 23,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 767.06,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 57,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.80000000000109,
+          "maxMs": 33.400000000001455,
+          "over16_7": 3,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 429.83,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 139,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 66.69999999999891,
+          "maxMs": 116.70000000000073,
+          "over16_7": 44,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1656.35,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 85,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 100,
+          "over16_7": 11,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 679.6,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1233.26
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 504.78,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 337.1
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 425.83
+            },
+            {
+              "action": "load",
+              "elapsedMs": 486.21
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 437.15
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 490.84
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 385.4
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 696.67
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 887.04
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 538.1
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 805.73
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 674.27
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 729.08
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 673.75
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    }
+  }
+}

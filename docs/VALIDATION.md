@@ -429,3 +429,50 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 17 
 - macOS/Linux 原生 Maya、Blender 实际宿主运行及其他版本（跨平台契约 CI 独立运行，首次远端 CI 状态待观察）。
 - Blender 复杂骨架/毛发/粒子与生产资产；当前已验证普通 mesh 动画的 ABC/FBX 和层级位置。
 - Blender 原生界面、跨宿主队列/进度/断点与通用引用替换尚未实现；不能将 Maya 原界面能力等同于所有宿主能力。
+
+## 0.1.63-dev 候选性能对照（未采用）
+
+在 0.1.62-dev 核心与相同官方 Web Kit 1.19.1 上，单独试验 camera transform 从 App 响应式模板剥离：
+post-flush 的 DOM 共享 transform 与固定 readPan getter，保留图逻辑和端点坐标。实际 Chromium 158，
+100 节点/150 边、1600×1000、B 默认队列，旧/候选独占顺序 O1/N1/N2/O2/O3/N3，全部 6 轮
+交互/15 次原子替换/独立四步撤销重做正确，最差端点误差小于 0.00004px。候选浏览器 camera、connection、
+keyboard、group、annotation、三主题 toolbar、preview 功能均通过；但 **性能未达标，不合入 UI 候选**。
+
+[六轮原始对照数据](benchmarks/large-canvas-0.1.63-pan-render-rejected.json)：
+平移中位 P95 33.4→50ms，平移 renderer TaskDuration 中位 1000.83→1127.88ms，
+所有六种交互 renderer TaskDuration 和的中位 4721.50→5963.41ms（+26.3%），积压解锁后中位
+1094.10→1401.43ms。全交互严格 ≤16.7ms 旧/新皆 0/3。运行环境抖动较大，候选也使非平移手势变慢；
+不能将此单次对照解释为某一 JS 机制的因果结论。保留原 .62 UI 逻辑，不通过隐藏节点或禁用效果追求虚假改善。
+
+另取真实 CDP trace 各 1 次，共 167,541 / 171,738 events，实际功能断言全部通过。启用追踪有开销，
+不与上述未追踪数据混为一谈。[追踪汇总](benchmarks/large-canvas-0.1.63-paint-trace.json)：
+旧版平移区间主线程 eventDispatch/FunctionCall 类别 union 40.0ms、style/layout 24.617ms、
+paint/prepaint 52.748ms、composite/layerize/commit 539.769ms；多个栅格 worker 并行各自
+约 152–177ms。不同类别可嵌套重叠，不能相加作为 CPU 时间，RunTask 未捕获。候选平移 composite
+469.514ms 但真实交互未更快。下一阶段优先实际图层/栅格失效分析，而非继续盲目拆响应式状态。
+复验：在 synthetic benchmark 设置 `STUDIO_BENCH_TRACE=/tmp/canvas-trace.json`；
+`python tools/summarize_canvas_trace.py /tmp/canvas-trace.json`。诊断原始 trace 不入仓库。
+
+### 0.1.63-dev 冻结集成验收
+
+- 实际 0.1.62 Windows native CI [52771801851](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52771801851)
+  3/3 成功；contracts [52771801877](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52771801877)
+  7/7 成功（原失败 Windows2022 Python3.8 authoring 264 项，9 skip，0 failure/error）；
+  普通 Web [52771801813](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52771801813)
+  成功，独立 unsigned 手动 job 正常跳过。原始 Windows 审核 ZIP、旧固定 ZIP 和独立历史依赖清单
+  已分别核对，详见 [发行门禁](NATIVE_DISTRIBUTION_GATE.md)。
+- 冻结 0.1.63 全量 Python 3.12：实际 546 项运行、545 pass、1 Windows 专项 skip、0 failure/error（342.553s，
+  真实 Blender 4.3.2 隔离合成场景）。其中新增 native-close 5 组真实隔离 HTTP/admission/graph checkpoint，
+  无生产 HTTP/IPC/窗口暴露；新增 3 组来源补充、2 组 trace 摘要合成测试。
+- 冻结 Web 实际 Chromium 158 / Node 合同共 21 入口全部成功：camera-motion、canvas-frame、camera、connection、
+  annotation、group、keyboard、gesture-toolbar 三主题、B/C queue 合同、native-close-barrier 纯控制器、
+  C 与 B 实际 authoring、kit-identity、preview、native-project-dom-fallback、native-resource-protocol、
+  signed-resource、普通与 native resource-manager、native-project sidecar。纯 controller/actor/确定性输入测试
+  不冒称 Windows 窗口实机关闭。生产 App/Rust/固定 EXE 未改变；本轮未重新编译 Rust 或替换固定壳。
+- 实际官方锁定 Kit 1.19.1 完整 build、snapshot 0.1.63-dev，dist JS `index-DKKczXWX.js` /
+  CSS `index-DYfprLJG.css`（CSS 与 .62 一致）；普通完整 6 文件 ZIP 128,722B（SHA256
+  `47027b4544b9a1ba63737c25cfe751e253fd41ec559147b21bfc5d2ef2de3e11`）。46 内置模块及4 bundled
+  composite 摘要核对通过。固定壳0.1.51 PE SHA不变，普通源码版本递增，不创建 tag/release。
+- 独立终审抓到新增 Node CI 工作目录遗漏，已修复并重新解析/逐条核对 cwd；诊断和许可合成测试也明确加入 CI。
+  无剩余阻塞提交问题。**原生 CloseRequested 尚未接入、正式发行者尚未启用、签名资源正式分发仍待授权和审核。**
+  新 .63 Windows CI 需推送后独立复验；不能把 .62 CI 结果称为 .63 的实机验收。

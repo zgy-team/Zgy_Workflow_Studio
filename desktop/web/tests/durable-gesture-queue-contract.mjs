@@ -9,7 +9,7 @@ const tick=()=>new Promise(r=>setImmediate(r))
 function setup(faultAction=null,mode='after',faultNth=1){
  let checkpoint=initial(),authoritative=initial(),visual=initial(),i=0,seq=0,sessionSeq=0,token=null,rows=[],next=1
  const calls=[],errors=[],proofs=new Map(),release=[]
- let hold=false,faulted=false,closed=0
+ let hold=false,holdClose=false,faulted=false,closed=0
  const snapshot=(workspace,sessionId)=>({api:1,workspace,sessionId,journalRevision:token,entries:copy(rows),nextSequence:next,halted:false})
  const advance=()=>{token=String(++i).padStart(64,'0')}
  const request=async(action,workspace,payload={})=>{
@@ -74,7 +74,10 @@ function setup(faultAction=null,mode='after',faultNth=1){
      if(fail)throw Error('lost after confirm')
      return {...snapshot(workspace,sessionId),confirmation}
    }else if(action==='journal-close'){
-     assert.equal(rows.length,0);closed++;token=null;next=1
+     assert.equal(rows.length,0)
+     if(holdClose){holdClose=false;await new Promise(r=>release.push(r))}
+     if(fail&&mode==='retain')throw Error('close outcome unknown; journal remains')
+     closed++;token=null;next=1
      if(fail)throw Error('lost after close')
      return {api:1,workspace,sessionId,status:'closed'}
    }else throw Error('Unexpected action '+action)
@@ -85,7 +88,7 @@ function setup(faultAction=null,mode='after',faultNth=1){
  const actor=createDurableGestureQueue({request,readCheckpoint:()=>checkpoint,capture:op=>capturePosition(visual.graph,visual.layout,op),
     project:op=>applyPosition(visual.graph,visual.layout,op),ack:s=>checkpoint=s,changed:()=>{},failed:e=>errors.push(e),
     id:()=>String(++seq).padStart(32,'0'),sessionId:()=>String(++sessionSeq).padStart(32,'0')})
- return {actor,calls,errors,checkpoint:()=>checkpoint,visual:()=>visual,hold:()=>{hold=true},release,closed:()=>closed}
+ return {actor,calls,errors,checkpoint:()=>checkpoint,visual:()=>visual,hold:()=>{hold=true},holdClose:()=>{holdClose=true},release,closed:()=>closed}
 }
 {
  const {actor,calls,errors,checkpoint,visual,hold,release,closed}=setup()
@@ -189,3 +192,27 @@ for(const mode of ['missing-marker','marker-token','attempted-false','marker-pre
  assert.equal(checkpoint().graph.nodes[0].x,0);assert.equal(visual().graph.nodes[0].x,10)
 }
 console.log('durable gesture actor: FIFO, exact readback, lost ACK/no write retry and uncertain CAS all passed')
+
+
+// The final durable journal close may still be in flight after the last
+// gesture is confirmed and pending()==false. A real close guard must wait
+// for barrier(), not use pending() alone; unknown cleanup fails closed.
+for(const mode of ['normal','retain']){
+ const {actor,calls,holdClose,release,closed}=setup(mode==='retain'?'journal-close':null,mode)
+ holdClose();assert(actor.enqueue('maya-blank',operation))
+ while(!release.length)await tick()
+ assert(!actor.pending());assert(!actor.blocked());assert.equal(closed(),0)
+ let settled=false
+ const barrier=actor.barrier().then(result=>{settled=true;return result})
+ await tick();assert(!settled)
+ release.shift()()
+ assert.equal(await barrier,mode==='normal')
+ assert.equal(calls.filter(c=>c.action==='journal-close').length,1)
+ if(mode==='retain'){
+   assert(actor.blocked());assert.equal(closed(),0)
+   assert(calls.some(c=>c.action==='journal-load'))
+ }else{
+   assert(!actor.blocked());assert.equal(closed(),1)
+ }
+}
+console.log('close barrier: pending=false does not imply durable session is closed; exact readback required')

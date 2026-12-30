@@ -228,6 +228,14 @@ class GraphAuthoring:
         graph = require_host(GraphWorkflow.parse(doc["graph"]), host)
         return host, store, doc, graph
 
+    def verify_close_checkpoint(self, workspace, revision):
+        """Private read-only close reservation verifier; not dispatchable."""
+        _, store, doc, _ = self._load(workspace)
+        with store.locked_snapshot() as current:
+            if not current or _revision(store, doc) != revision:
+                raise RevisionConflict("关闭时的工作流版本已变化")
+            return True
+
     @contextmanager
     def execution_snapshot(self, workspace, revision):
         """Pin one persisted graph while a separately authorized runner validates it."""
