@@ -1,6 +1,9 @@
 """Durable index into native ledgers. A crash never becomes permission to rerun."""
 import os
 import re
+import stat
+from contextlib import contextmanager
+from .storage import _module_lock
 from pathlib import Path
 
 from .authoring import RevisionConflict
@@ -42,6 +45,28 @@ class RunHistory:
         self.marker = self.directory / "active.json"
         self.latest = self.directory / "latest.json"
         self.owned = False
+        self._lease = None
+
+    @contextmanager
+    def exclusive(self):
+        # Held across the complete batch, not only individual writes. The OS
+        # releases it on process exit; the durable marker alone is never proof
+        # that a *different*, still-live coordinator can be displaced.
+        guard = _module_lock(_safe(self.directory / "coordinator"))
+        try:
+            guard.__enter__()
+        except RuntimeError as exc:
+            raise RevisionConflict("已有后台服务持有执行权，请稍后刷新") from exc
+        try:
+            yield
+        finally:
+            guard.__exit__(None, None, None)
+
+    def detach(self):
+        if self._lease:
+            self._lease.__exit__(None, None, None)
+            self._lease = None
+        self.owned = False
 
     @property
     def blocked(self):
@@ -56,13 +81,22 @@ class RunHistory:
         marker = _safe(self.marker)
         _safe(self.latest)
         directory.mkdir(parents=True, exist_ok=True)
+        if self.owned or self._lease is not None:
+            raise RevisionConflict("本服务已有运行")
+        lease = self.exclusive()
+        lease.__enter__()
         try:
             with _safe(marker).open("xb") as stream:
                 stream.write(_bytes({"schema": 1, "runId": None}))
                 stream.flush()
                 os.fsync(stream.fileno())
         except FileExistsError:
+            lease.__exit__(None, None, None)
             raise RevisionConflict("已有执行记录尚未结束。请先核实后台进程及输出，不会自动重发。") from None
+        except BaseException:
+            lease.__exit__(None, None, None)
+            raise
+        self._lease = lease
         self.owned = True
         try:
             # Fail before allocating a new run directory or replacing the last
@@ -96,8 +130,10 @@ class RunHistory:
         end = start + limit
         return ids[start:end], ids[end] if end < len(ids) else None
 
-    def bind(self, run_id, workspace, revision):
+    def bind(self, run_id, workspace, revision, *, queue_item=None):
         info = {"runId": run_id, "workspace": workspace, "revision": revision}
+        if queue_item is not None:
+            info.update(queueId=queue_item["id"], approvalDigest=queue_item["digest"])
         if not _run_id(run_id):
             raise ValidationError("无效的运行记录编号")
         previous = [i for i in self._recent() if i != run_id]
@@ -113,7 +149,64 @@ class RunHistory:
     def release(self):
         if self.owned:
             _safe(self.marker).unlink()
-            self.owned = False
+            self.detach()
+
+    def marked_queue(self):
+        if not self.blocked:
+            return None, None
+        try:
+            value = _read(_safe(self.marker))
+            item_id, run_id = value.get("queueId"), value.get("runId")
+            if not (_run_id(item_id) and _run_id(run_id)):
+                return None, None
+            # Candidate only: do not parse/check all output metadata while
+            # listing. Explicit reconciliation enforces the full proof.
+            seal = _safe(self.directory / run_id / "queue-receipt.json")
+            return (item_id, run_id) if stat.S_ISREG(seal.lstat().st_mode) else (None, None)
+        except (ValueError, OSError):
+            return None, None
+
+    def protects_item(self, item):
+        marker = _safe(self.marker)
+        if not os.path.lexists(marker) or item["status"] == "pending":
+            return False
+        if not self.owned:
+            return True  # Preserve all potential terminal evidence until peer/repair finishes.
+        try:
+            marker_info = _read(marker)
+            # A malformed or unbound marker must not lose possible evidence.
+            if not _run_id(marker_info.get("runId")):
+                return True
+            if "queueId" in marker_info and not _run_id(marker_info["queueId"]):
+                return True
+            return (marker_info.get("queueId") == item["id"]
+                    or marker_info["runId"] == item["runId"])
+        except (ValueError, OSError):
+            return True
+
+    def log_tail(self, run_id):
+        if not _run_id(run_id):
+            raise ValidationError("无效的运行记录编号")
+        folder = _safe(self.directory / run_id)
+        if _read(folder / "web.json").get("runId") != run_id:
+            raise ValidationError("找不到指定的 Web 运行记录")
+        path = _safe(folder / "worker.log")
+        try:
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise ValidationError("运行日志不是普通文件")
+            fd = os.open(path, os.O_RDONLY | getattr(os,"O_BINARY",0) |
+                         getattr(os,"O_NOFOLLOW",0) | getattr(os,"O_NONBLOCK",0))
+        except FileNotFoundError:
+            return "", False
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise ValidationError("运行日志不是普通文件")
+            limit = 16 * 1024
+            stream.seek(max(0,info.st_size-limit))
+            raw = stream.read(limit)
+        text = raw.decode("utf-8", errors="replace")
+        return "".join(c for c in text if c in "\n\t" or c.isprintable()), info.st_size > limit
 
     def read(self, requested=None):
         if not requested:

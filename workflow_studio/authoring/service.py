@@ -16,6 +16,7 @@ from workflow_studio.graph import GraphWorkflow
 from workflow_studio.graph_compiler import compile_graph
 from workflow_studio.graph_composite import compose_graph
 from .store import AuthoringStore
+from .layout import empty_layout, edit_layout
 from .inspection import inspect_composite, graph_module_specs
 from .installed import (installed_registry, catalog_entries, pinned_manifests,
                         embedded_closure, save_local_closure)
@@ -203,7 +204,7 @@ class GraphAuthoring:
     def _state(self, host, store, doc, graph):
         registry = Registry(graph.composites)
         return dict(api=API, host=host, revision=_revision(store, doc), graph=graph.document(),
-                    canUndo=bool(doc.get("undo")), canRedo=bool(doc.get("redo")),
+                    layout=doc.get("layout", empty_layout()), canUndo=bool(doc.get("undo")), canRedo=bool(doc.get("redo")),
                     modules=graph_module_specs(graph, registry),
                     moduleLibraryConfigured=self.module_directory is not None,
                     embedded=[dict(entry, canSave=registry.composites[entry["ref"]].raw["visibility"] == "private")
@@ -220,6 +221,7 @@ class GraphAuthoring:
             "catalog": ("api", "action", "workspace", "revision"),
             "save-embedded": ("api", "action", "workspace", "revision", "ref", "sha256"),
             "edit": ("api", "action", "workspace", "revision", "operations"),
+            "layout": ("api", "action", "workspace", "revision", "operation"),
             "compose": ("api", "action", "workspace", "revision", "ids", "name"),
             "preflight": ("api", "action", "workspace", "revision"),
             "undo": ("api", "action", "workspace", "revision"),
@@ -274,7 +276,14 @@ class GraphAuthoring:
                         tasks=[dict(path=list(t.path), ref=t.ref, label=t.label) for t in plan.tasks],
                         outputs=[dict(type=a.type, path=str(a.path)) for a in plan.outputs],
                         conflicts=[str(c) for c in plan.conflicts])
-        if action == "compose":
+        if action == "layout":
+            updated = graph
+            # Keep the exact validated source, even for legacy nodes whose
+            # optional defaults are expanded by GraphWorkflow.document().
+            current = doc["graph"]
+            layout = edit_layout(doc.get("layout", empty_layout()), request["operation"], current)
+            candidate = store.transition(doc, host, edited=current, layout=layout)
+        elif action == "compose":
             ids, name = request["ids"], request["name"]
             if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_STEPS
                     or not all(isinstance(ident, str) and 0 < len(ident) <= 128 for ident in ids)

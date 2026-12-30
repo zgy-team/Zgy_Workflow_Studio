@@ -6,8 +6,36 @@ import kit from '../kit-lock.json'
 import UpdateManager from './UpdateManager.vue'
 import WireInteraction from './WireInteraction.vue'
 import RunPanel from './RunPanel.vue'
+import CanvasAnnotations from './CanvasAnnotations.vue'
+import AnnotationEditor from './AnnotationEditor.vue'
 import {useCanvasSelection} from './useCanvasSelection.js'
-const wire=ref(null)
+const wire=ref(null),layout=ref({groups:[],notes:[]}),annotationDraft=ref(null),nodeHeights=ref({})
+function openAnnotation(type,row=null){
+ if(!editable()||selection.active()||drag)return
+ clearGesture();wire.value?.cancel();pendingPort.value=null
+ if(type==='group'&&!row&&!composeIds.value.length)return
+ if(type==='group'&&row)selection.set(row.nodeIds)
+ const bounds=viewport.value.getBoundingClientRect()
+ annotationDraft.value={type,id:row?.id||'a_'+crypto.randomUUID().replaceAll('-',''),existing:Boolean(row),
+   value:(type==='group'?row?.title:row?.text)||'',nodeIds:[...composeIds.value],
+   x:Math.round((bounds.width/2-pan.value.x)/zoom.value),y:Math.round((bounds.height/2-pan.value.y)/zoom.value)}
+}
+async function saveAnnotation(operation){
+ if(!editable())return
+ busy.value=true;notice.value=''
+ try{
+   const state=await requestAuthoring('layout',active.value,{revision:revision.value,operation})
+   stateToGraph(state,active.value);plan.value=null;notice.value='画布标注已保存'
+ }catch(e){
+   notice.value=e.message;if(annotationDraft.value)annotationDraft.value.error=e.message
+ }finally{busy.value=false}
+}
+function submitAnnotation(value){
+ const d=annotationDraft.value;if(!d)return
+ if(d.type==='group')saveAnnotation(d.existing?{kind:'rename-group',id:d.id,title:value}:{kind:'add-group',id:d.id,title:value,nodeIds:d.nodeIds})
+ else saveAnnotation(d.existing?{kind:'edit-note',id:d.id,text:value}:{kind:'add-note',id:d.id,text:value,x:d.x,y:d.y})
+}
+function removeAnnotation(){const d=annotationDraft.value;if(d?.existing)saveAnnotation({kind:'remove-'+d.type,id:d.id})}
 const host=ref('maya'), theme=ref('liquid-dark'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
 const nativeHost=Boolean(window.__TAURI__?.core?.invoke)
 const executionEnabled=document.querySelector('meta[name=studio-execution]')?.content==='enabled'
@@ -47,7 +75,7 @@ async function commitCompose(){
 let lastSaved=null
 const copyGraph=value=>JSON.parse(JSON.stringify(value))
 function stateToGraph(state,id,reset=false){
-  clearGesture();cancelCompose();detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];libraryConfigured.value=Boolean(state.moduleLibraryConfigured);graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
+  clearGesture();cancelCompose();annotationDraft.value=null;layout.value=state.layout||{groups:[],notes:[]};detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];libraryConfigured.value=Boolean(state.moduleLibraryConfigured);graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
   selection.reconcile(reset)
   if(reset){zoom.value=1;pan.value={x:36,y:40};nextTick(fit)}else nextTick(scheduleEdges)
 }
@@ -66,7 +94,7 @@ async function saveOps(operations){
  }finally{busy.value=false}
 }
 async function applyHistory(action){
- if(!canAuthor||busy.value||!active.value||browsing.value||composing.value||drag||selection.active()||!(action==='undo'?canUndo.value:canRedo.value))return
+ if(!canAuthor||annotationDraft.value||busy.value||!active.value||browsing.value||composing.value||drag||selection.active()||!(action==='undo'?canUndo.value:canRedo.value))return
  busy.value=true;notice.value='';plan.value=null;pendingPort.value=null
  try{
    stateToGraph(await requestAuthoring(action,active.value,{revision:revision.value}),active.value)
@@ -75,8 +103,8 @@ async function applyHistory(action){
  finally{busy.value=false}
 }
 function historyShortcut(event){
- if(!canAuthor||page.value!=='graph'||event.defaultPrevented||event.isComposing||event.altKey)return
- if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox],[role=dialog]'))return
+ if(!canAuthor||annotationDraft.value||page.value!=='graph'||event.defaultPrevented||event.isComposing||event.altKey)return
+ if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox],dialog,[role=dialog]'))return
  if(event.key==='Escape'&&selection.active()){event.preventDefault();selection.cancel();return}
  if(!(event.ctrlKey||event.metaKey))return
  const key=event.key.toLowerCase()
@@ -188,13 +216,15 @@ function switchHost(value){load(data.templates.find(t=>t.host===value)?.id)}
 function scheduleEdges(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;measureEdges()})}
 function measureEdges(){
  if(selection.active()||!workspace.value||!graph.value)return
- const root=workspace.value.getBoundingClientRect(), sockets=new Map()
+ const root=workspace.value.getBoundingClientRect(), sockets=new Map(),heights={}
  workspace.value.querySelectorAll('article[data-node-id]').forEach(el=>{
+   if(layout.value.groups.length) heights[el.dataset.nodeId]=el.offsetHeight
    el.querySelectorAll('[data-port-id]').forEach(port=>{
      const socket=port.querySelector('button');if(!socket)return;const r=socket.getBoundingClientRect()
      sockets.set(el.dataset.nodeId+'|'+port.dataset.portDirection+'|'+port.dataset.portId,{x:(r.left+r.width/2-root.left)/zoom.value,y:(r.top+r.height/2-root.top)/zoom.value})
    })
  })
+ nodeHeights.value=heights
  edges.value=graph.value.edges.flatMap((e,i)=>{
    const a=sockets.get(e.source+'|output|'+e.output),b=sockets.get(e.target+'|input|'+e.input)
    return a&&b?[{id:'edge-'+i,x1:a.x,y1:a.y,x2:b.x,y2:b.y}]:[]
@@ -210,9 +240,11 @@ function measureEdges(){
 }
 function fit(){
  if(!viewport.value||!graph.value)return
- if(!graph.value.nodes.length){zoom.value=1;pan.value={x:36,y:40};edges.value=[];return}
- const x=Math.max(...graph.value.nodes.map(n=>n.x+width)),y=Math.max(...graph.value.nodes.map(n=>n.y+210))
- const minX=Math.min(0,...graph.value.nodes.map(n=>n.x)),minY=Math.min(0,...graph.value.nodes.map(n=>n.y))
+ const rootLayout=!browsing.value&&canAuthor?layout.value:{notes:[],groups:[]}
+ if(!graph.value.nodes.length&&!rootLayout.notes.length){zoom.value=1;pan.value={x:36,y:40};edges.value=[];return}
+ const margin=rootLayout.groups.length?40:0
+ const x=Math.max(...graph.value.nodes.map(n=>n.x+width+margin),...rootLayout.notes.map(n=>n.x+212)),y=Math.max(...graph.value.nodes.map(n=>n.y+Math.max(210,nodeHeights.value[n.id]||0)+margin),...rootLayout.notes.map(n=>n.y+125))
+ const minX=Math.min(0,...graph.value.nodes.map(n=>n.x-margin),...rootLayout.notes.map(n=>n.x)),minY=Math.min(0,...graph.value.nodes.map(n=>n.y-margin),...rootLayout.notes.map(n=>n.y))
  const rect=viewport.value.getBoundingClientRect()
  zoom.value=Math.max(.25,Math.min(1,(rect.width-65)/(x-minX),(rect.height-65)/(y-minY)))
  pan.value={x:Math.max(32,(rect.width-(x-minX)*zoom.value)/2)-minX*zoom.value,y:Math.max(32,(rect.height-(y-minY)*zoom.value)/2)-minY*zoom.value};nextTick(scheduleEdges)
@@ -295,11 +327,13 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
 
     </aside>
     <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><ZButton v-if="browsing" :disabled="busy" @click="leaveComposite">返回上一级</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canUndo" title="Ctrl+Z" @click="applyHistory('undo')">撤销</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</ZButton><ZButton v-if="canAuthor&&!browsing&&!composing" :disabled="busy||!graph?.nodes.length" @click="startCompose">封装节点</ZButton><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy||browsing||composing" @click="exportGraph">导出 JSON</ZButton></div>
-    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 拖动空白处框选</small><button data-testid="duplicate-selection" :disabled="busy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</button></div>
+    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 拖动空白处框选</small><button data-testid="duplicate-selection" :disabled="busy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</button><button data-testid="create-visual-group" :disabled="busy||!composeIds.length" @click="openAnnotation('group')">创建分组</button><button data-testid="create-canvas-note" :disabled="busy" @click="openAnnotation('note')">添加注释</button></div>
+    <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy" @submit="submitAnnotation" @cancel="annotationDraft=null" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><ZButton :disabled="busy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</ZButton><ZButton :disabled="busy" @click="cancelCompose">取消</ZButton></div>
     <div ref="viewport" class="viewport" tabindex="-1" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="wire?.keyClick($event)" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="selection.captureLost($event)">
       <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
+        <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="!busy&&!composing&&page==='graph'" @move="saveAnnotation" @open="openAnnotation"/>
         <svg class="wires"><ZGraphEdge v-for="e in edges" :key="e.id" v-bind="e"/></svg>
         <div v-for="n in graph.nodes" :key="n.id" :data-node-id="n.id" class="node-anchor" @dblclick="enterComposite(n,$event)">
           <ZGraphNode :id="n.id" :title="specFor(n.ref)?.label||n.ref" :subtitle="specFor(n.ref)?.category" :x="n.x" :y="n.y" :width="width" :scale="zoom" :selected="composeIds.includes(n.id)" :draggable="!busy&&!browsing&&!composing" @select="(id,e)=>{if(!composing)selection.select(id,e)}" @drag-start="selection.start" @drag="selection.move" @drag-end="selection.finish">

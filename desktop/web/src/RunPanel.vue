@@ -16,6 +16,8 @@ const active = computed(() => ['running','cancelling'].includes(run.value?.statu
 const labels = {idle:'尚未运行',running:'正在后台运行',cancelling:'正在取消',succeeded:'已验证成功',failed:'运行失败',cancelled:'已取消',unknown:'结果待核实'}
 const historyOpen = ref(false), history = ref([]), nextCursor = ref(null), loadingHistory = ref(false)
 const historyError = ref(''), selectedId = ref(null), detail = ref(null), detailError = ref('')
+const logId = ref(null), logData = ref(null), logError = ref('')
+let logSequence = 0
 const queue = ref(null), queueError = ref(''), queueBusy = ref(false)
 const queuedCount = computed(() => queue.value?.items.filter(i => i.status === 'pending').length || 0)
 let queueSequence = 0
@@ -35,6 +37,15 @@ async function request(action, fields = {}) {
   }
   return value
 }
+async function readLog(id) {
+  const seq = ++logSequence
+  logId.value = id; logData.value = null; logError.value = ''
+  try {
+    const data = await request('log', {runId:id})
+    if (!disposed && seq === logSequence && data.runId === id) logData.value = data
+  } catch (e) { if (!disposed && seq === logSequence) logError.value = e.message }
+}
+function closeLog() { ++logSequence; logId.value = null; logData.value = null; logError.value = '' }
 async function readQueue() {
   if (!enabled || disposed || queueBusy.value) return
   const id = ++queueSequence
@@ -53,7 +64,7 @@ async function queueAction(action, item) {
   if (action !== 'enqueue' && !queue.value) return
   const fields = action === 'enqueue' ? {workspace:approval.workspace, revision:approval.revision, ticket:approval.ticket}
     : action === 'queuePause' ? {batchId:queue.value.batchId}
-      : {queueRevision:queue.value.queueRevision, ...(item ? {id:item.id} : {})}
+      : {queueRevision:queue.value.queueRevision, ...(item ? {id:item.id} : {}), ...(action === 'queueReconcile' ? {runId:item.runId} : {})}
   ++queueSequence
   queueBusy.value = true; queueError.value = ''
   if (action === 'enqueue') plan.value = null
@@ -67,7 +78,7 @@ async function queueAction(action, item) {
     }
   } finally {
     queueBusy.value = false
-    if (['queueStart','queuePause'].includes(action) && !disposed) await reconcile()
+    if (['queueStart','queuePause','queueReconcile'].includes(action) && !disposed) await reconcile()
   }
 }
 // History reads never touch the live status, its confirmation ticket, polling,
@@ -181,7 +192,7 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
         <small v-if="run.workspace !== workspace">工作流：{{ run.workspace }}</small>
       </template>
     </div>
-    <small v-if="run?.blocked" role="alert">上次后台执行尚待核实。请人工检查宿主进程、导出文件与运行记录；不会自动重试或解除保护。</small>
+    <small v-if="run?.blocked" role="alert">上次后台执行尚待核实。请人工检查宿主进程、导出文件与运行记录；有已封存回执时可在对应队列项核对，不会重新导出。</small>
     <template v-if="run?.runId">
       <small v-if="run.message && !run.receipt?.verified">{{ run.message }}</small>
       <div v-for="n in problemNodes" :key="n.path.join('/')" role="alert">{{ n.path.join(' › ') }}：{{ n.message || nodeLabels[n.state] }}</div>
@@ -204,7 +215,10 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
           <strong>{{ item.workspace }} · {{ nodeLabels[item.status] || item.status }}</strong>
           <small v-for="out in item.outputs" :key="out">{{ out }}</small>
           <small v-if="item.message && ['unknown','failed','cancelled'].includes(item.status)">{{ item.message }}</small>
-          <ZButton v-if="!['running','unknown'].includes(item.status)" data-testid="queue-remove" :disabled="queueBusy || pending" @click="queueAction('queueRemove',item)">移除</ZButton>
+          <ZButton v-if="item.canReconcile" data-testid="queue-reconcile" :disabled="queueBusy || pending"
+            title="只核对原运行的回执，不会重新导出或继续批次" @click="queueAction('queueReconcile',item)">核对中断回执</ZButton>
+          <ZButton v-if="item.runId" data-testid="queue-log" @click="readLog(item.runId)">查看宿主日志</ZButton>
+          <ZButton v-if="!item.canReconcile && !['running','unknown'].includes(item.status)" data-testid="queue-remove" :disabled="queueBusy || pending" @click="queueAction('queueRemove',item)">移除</ZButton>
         </li>
       </ul>
       <ZButton data-testid="queue-start" :disabled="!queuedCount || queueBusy || pending || queue?.active || active || uncertain || run?.blocked" @click="queueAction('queueStart')">启动队列（{{ queuedCount }}）</ZButton>
@@ -234,6 +248,7 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
           <template v-else>
             <p>{{ detail.workspace }} · {{ labels[detail.status] || detail.status }} · {{ detail.progress.done }}/{{ detail.progress.total }} 项已验证</p>
             <small>{{ detail.message }}</small>
+            <ZButton @click="readLog(detail.runId)">查看宿主日志</ZButton>
             <p v-for="n in detail.receipt?.nodes || []" :key="n.path.join('/')">
               {{ n.path.join(' › ') }} · {{ nodeLabels[n.state] || n.state }}<br><small>{{ n.message }}</small>
             </p>
@@ -242,6 +257,16 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
         </div>
       </template>
     </div>
+    <section v-if="logId" class="history" aria-label="宿主日志">
+      <header><strong>宿主日志 · {{ logId.slice(0,8) }}</strong><ZButton @click="closeLog">关闭日志</ZButton></header>
+      <small v-if="logError" role="alert">{{ logError }}</small>
+      <small v-else-if="!logData">正在读取日志…</small>
+      <template v-else>
+        <small v-if="logData.truncated">仅显示最近 16 KiB</small>
+        <pre data-testid="run-log-text">{{ logData.text || '暂无宿主日志输出。' }}</pre>
+      </template>
+      <ZButton @click="readLog(logId)">刷新日志</ZButton>
+    </section>
   </section>
 </template>
 
@@ -255,6 +280,7 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
 .history ul{display:grid;gap:.2rem;list-style:none;margin:0;padding:0}
 .history li button{display:flex;width:100%;gap:.45rem;align-items:baseline;justify-content:space-between;flex-wrap:wrap;text-align:left;font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:.4rem;padding:.35rem .45rem;cursor:pointer}
 .history li button:hover,.history li button[aria-pressed="true"]{border-color:var(--border,#575b66)}
+.local-run pre{white-space:pre-wrap;max-height:12rem;overflow:auto;margin:0;font-size:.75rem}
 .queue-row{display:grid;gap:.18rem;padding:.35rem 0;border-bottom:1px solid var(--border,#575b66)}
 .history li span{font-size:.75rem;opacity:.78}
 </style>

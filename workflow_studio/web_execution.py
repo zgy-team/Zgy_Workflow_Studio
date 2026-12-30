@@ -9,6 +9,7 @@ import time
 from .authoring import RevisionConflict
 from .graph import GraphWorkflow
 from .web_queue import WebQueue, approval_digest, PUBLIC
+from . import web_queue_recovery as recovery
 from .graph_compiler import compile_graph
 from .graph_composite import flatten_graph
 from .model import Registry
@@ -60,7 +61,7 @@ class WebExecution:
         self.runner = NativeWorkflowRun(authoring.directory / ".execution")
         self.history = RunHistory(self.runner.directory)
         self.queue = WebQueue(self.runner.directory)
-        self.queue_id = self.batch_id = None
+        self.queue_id = self.batch_id = self._running_item = None
         self.queue_tail = []
         self.queue_fault = False
         self.lock = threading.RLock()
@@ -155,7 +156,10 @@ class WebExecution:
         items = [{key: item[key] for key in PUBLIC} for item in doc["items"]]
         # Only the owning process has live confirmation. An unverified claim
         # must never look like a fresh job after a crash or service restart.
+        marked = self.history.marked_queue()
         for item in items:
+            if item["runId"] and (item["id"], item["runId"]) == marked:
+                item["canReconcile"] = True
             if item["status"] == "running" and (item["id"] != self.queue_id or self.queue_fault):
                 item.update(status="unknown", message="需核实原运行，不会自动重发")
         return dict(api=1, ok=True, queueRevision=doc["revision"], items=items,
@@ -165,7 +169,7 @@ class WebExecution:
     def _digest(self, plan, graph, host):
         return approval_digest(plan, graph, host, self.programs[host], self.source_root, self.output_root)
 
-    def _launch(self, graph, ws, rev, signature):
+    def _launch(self, graph, ws, rev, signature, *, queue_item=None):
         # Caller holds a history reservation. Native start only builds a
         # ledger; no child can launch before explicit polling under our lock.
         self.runner.start(graph, self.programs)
@@ -173,7 +177,7 @@ class WebExecution:
         self.workspace, self.revision = ws, rev
         if _signature(self.runner.plan) != signature:
             raise RevisionConflict("准备启动时场景已变，请重新预检")
-        self.history.bind(self.run_id, ws, rev)
+        self.history.bind(self.run_id, ws, rev, queue_item=queue_item)
 
     def _start_poll(self):
         self.thread = threading.Thread(target=self._poll, name="zgy-web-run", daemon=True)
@@ -185,7 +189,7 @@ class WebExecution:
         if (self._digest(plan, graph, item["host"]) != item["digest"]
                 or [str(o.path) for o in plan.outputs] != item["outputs"]):
             raise RevisionConflict("入队后场景、输出或授权环境已改变，请重新预检")
-        self._launch(graph, item["workspace"], item["revision"], _signature(plan))
+        self._launch(graph, item["workspace"], item["revision"], _signature(plan), queue_item=item)
         with self.queue.edit() as doc:
             self.queue.item(doc, item["id"])["runId"] = self.run_id
 
@@ -198,6 +202,7 @@ class WebExecution:
 
     def _drive_claim(self, item):
         self.queue_id = item["id"]
+        self._running_item = item
         try:
             self._launch_claim(item)
             self._start_poll()
@@ -250,7 +255,7 @@ class WebExecution:
             self.queue_tail = []
             self.queue_fault = True
             return  # Retain the history guard; terminal state wasn't persisted.
-        self.queue_id = None
+        self.queue_id = self._running_item = None
         if next_item:
             self.queue_tail.remove(next_item["id"])
             self._drive_claim(next_item)
@@ -263,7 +268,8 @@ class WebExecution:
         shapes = {"prepare": {"workspace", "revision"}, "start": {"workspace", "revision", "ticket"},
                   "cancel": {"runId"}, "status": set(), "history": set(), "queue": set(),
                   "enqueue": {"workspace","revision","ticket"}, "queueStart": {"queueRevision"},
-                  "queueRemove": {"id","queueRevision"}, "queuePause": {"batchId"}}
+                  "queueRemove": {"id","queueRevision"}, "queuePause": {"batchId"},
+                  "queueReconcile": {"id","runId","queueRevision"}, "log": {"runId"}}
         if not isinstance(req, dict) or type(req.get("api")) is not int or req["api"] != 1:
             raise ValidationError("不支持的执行协议")
         action = req.get("action")
@@ -276,10 +282,20 @@ class WebExecution:
             raise ValidationError("无效执行请求")
         if action == "history":
             return self._history_page(req)
+        if action == "log":
+            text, truncated = self.history.log_tail(req["runId"])
+            return dict(api=1, ok=True, runId=req["runId"], text=text, truncated=truncated)
         with self.lock:
             if self.closed:
                 raise RuntimeError("后台运行服务已关闭")
             if action == "queue":
+                return self._queue_view()
+            if action == "queueReconcile":
+                if self.runner.busy or self.history.owned or self.queue_fault:
+                    raise RevisionConflict("后台服务仍在处理运行，不能接管；异常时请先重启服务")
+                with self.history.exclusive():
+                    recovery.reconcile(self.history, self.queue, req, self.source_root,
+                                       self.output_root, self.programs)
                 return self._queue_view()
             if action == "queuePause":
                 if not self.queue_id or self.queue_fault or req["batchId"] != self.batch_id:
@@ -290,7 +306,7 @@ class WebExecution:
             if action == "queueRemove":
                 with self.queue.edit(req["queueRevision"]) as doc:
                     item = self.queue.item(doc, req["id"])
-                    if item["status"] in {"running","unknown"}:
+                    if item["status"] in {"running","unknown"} or self.history.protects_item(item):
                         raise RevisionConflict("不能移除正在运行或待核实项")
                     doc["items"].remove(item)
                 return self._queue_view()
@@ -360,9 +376,23 @@ class WebExecution:
                     self._interrupt(exc)
                     return
                 if not self.runner.busy:
-                    self._end_claim(self.runner.state, self.runner.message)
+                    self._finish_polled()
                     return
             time.sleep(.12)
+
+    def _finish_polled(self):
+        state, message = self.runner.state, self.runner.message
+        if self._running_item is not None and state in recovery.VERIFIABLE:
+            # poll()/shutdown() has reaped the child and verified the original
+            # per-task receipt. Seal its resulting ledger before touching queue.
+            try:
+                if self.runner.busy or self.runner.child is not None:
+                    raise ValidationError("后台子进程尚未确认结束")
+                recovery.seal(self.history.directory, self._running_item, self.run_id, state,
+                              self.runner.ledger, self.source_root, self.output_root, self.programs)
+            except (OSError, ValueError, RuntimeError) as exc:
+                state, message = "unknown", "原运行终态未能封存，不会重试：" + str(exc)
+        self._end_claim(state, message)
 
     def _interrupt(self, error):
         # A verifier/ledger error must not re-enter the failing poll() path.
@@ -407,6 +437,10 @@ class WebExecution:
             except Exception as exc:
                 self._interrupt(exc)
             if not self.runner.busy and not self.queue_fault:
-                self._end_claim(self.runner.state, self.runner.message)
+                self._finish_polled()
+            if self.queue_fault:
+                # Do NOT clear the durable marker. Dropping this process lease
+                # lets a restarted coordinator check a sealed terminal only.
+                self.history.detach()
         if self.thread:
             self.thread.join(timeout=6)
