@@ -95,7 +95,7 @@ class DownloadContractTests(unittest.TestCase):
         html=('<html><head><meta name="studio-product-version" content="'+core+'">'
               '<meta name="studio-resource-version" content="'+version+'">'
               '<meta name="studio-ui-kit-version" content="1.16.0">'
-              '<meta name="studio-ui-kit-commit" content="'+"a"*40+'"></head></html>')
+              '<meta name="studio-ui-kit-commit" content="'+"a"*40+'"><script src="./assets/demo.js"></script></head></html>')
         (self.source/"index.html").write_text(html,encoding="utf8")
         return web_release.build(self.source,version,"1.16.0","b"*40,core_version=core,kit_commit="a"*40)
 

@@ -13,7 +13,7 @@ MAX_REQUEST = 1024 * 1024
 
 
 def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, execution=False,
-               execution_source_root=None, execution_output_root=None, executables=None, native_project=False, signed_resources=None, resource_deployment_status=None):
+               execution_source_root=None, execution_output_root=None, executables=None, native_project=False, signed_resources=None, resource_deployment_status=None, resource_manager=False):
     folder = Path(folder).resolve()
     if not (folder / "index.html").is_file():
         raise FileNotFoundError("Web preview build missing. Run tools/build_web_studio.py.")
@@ -47,6 +47,13 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
             resource_status = "verified_snapshot" if snapshot is not None else "no_selection"
         except (ValueError, OSError, RuntimeError):
             resource_status = "selection_unavailable"
+
+    manager = None
+    if resource_manager:
+        if service is None or native_project or execution or signed_resources is None:
+            raise ValueError("Web resource management requires trusted browser authoring")
+        from workflow_studio.runtime.web_resource_manager import WebResourceManager
+        manager = WebResourceManager(signed_resources,core_version=core_version,loaded=snapshot)
 
     execution_service = None
     if execution:
@@ -107,6 +114,8 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                 meta += ('<meta name="studio-core-version" content="' + core_version + '">').encode("ascii")
                 if signed_resources is not None or resource_deployment_status is not None:
                     meta += ('<meta name="studio-resource-status" content="' + resource_status + '">').encode("ascii")
+                if manager is not None:
+                    meta += b'<meta name="studio-resource-manager" content="enabled">'
                 if native_project:
                     meta += b'<meta name="studio-host" content="local-project">'
                 if execution_service is not None:
@@ -121,13 +130,17 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
             self.respond(head=True)
 
         def do_POST(self):
-            endpoint = {"/api/authoring": service, "/api/execution": execution_service}.get(self.path)
+            endpoint = {"/api/authoring": service, "/api/execution": execution_service, "/api/web-resources": manager}.get(self.path)
             if endpoint is None:
                 self.send_error(404)
                 return
             origin = "http://127.0.0.1:" + str(self.server.server_port)
             if (not self.allowed_host() or self.headers.get("Origin") != origin
                     or not hmac.compare_digest(self.headers.get("X-Studio-Session", "").encode("utf8"), token.encode("ascii"))):
+                self.send_error(403)
+                return
+            if endpoint is manager and any(len(self.headers.get_all(key, [])) != 1
+                                           for key in ("Host","Origin","X-Studio-Session")):
                 self.send_error(403)
                 return
             if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
@@ -153,7 +166,18 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                     raise ValidationError("Incomplete request")
                 request = json.loads(body.decode("utf8"), object_pairs_hook=_pairs,
                                      parse_constant=lambda _: (_ for _ in ()).throw(ValidationError("Invalid constant")))
-                result = endpoint.dispatch(request)
+                if endpoint is manager:
+                    from workflow_studio.runtime.web_resource_manager import ResourceBusy
+                    try:
+                        result = manager.dispatch(request)
+                    except ResourceBusy as exc:
+                        self.json_reply(409, exc.status)
+                        return
+                    except (ValueError, TypeError, RecursionError):
+                        self.json_reply(400, {"error":"invalid_resource_request","message":"资源请求无效，请重新检查或准备资源。"})
+                        return
+                else:
+                    result = endpoint.dispatch(request)
                 self.json_reply(200, result)
             except RevisionConflict as exc:
                 self.json_reply(409, {"error": "revision_conflict", "message": str(exc)})
@@ -168,6 +192,8 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
     class LocalServer(http.server.ThreadingHTTPServer):
         def server_close(self):
             try:
+                if manager is not None:
+                    manager.close()
                 if execution_service is not None:
                     execution_service.close()
             finally:

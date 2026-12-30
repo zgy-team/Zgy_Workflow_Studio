@@ -30,3 +30,6 @@
 
 - 独立端宿主连接遵循 docs/HOST_BRIDGE_DESIGN.md：纯协议/传输/服务/客户端/连接登记位于 runtime/bridge/，Maya 与 Blender 原生读取及回调分开放 runtime/adapters/<dcc>/bridge.py；GUI 只消费核心客户端。只有用户明确启用的本机配对连接，不执行任意脚本，不在网络线程调用宿主 SDK。当前限只读，不得宣称已实现在线场景执行。
 - 命名/目录规则见 docs/ARCHITECTURE.md：Python snake_case，类 PascalCase，稳定模块命名空间、语义明确机器键；新增功能优先独立有职责的模块，不堆叠入口文件。Web 桌面端与 Python/宿主层分离，UI Kit 不承载业务执行。
+
+- Web 资源发行与原生更新前先读 docs/WEB_UPDATE_CONTRACT.md、docs/WEB_RESOURCE_PUBLISHING.md、docs/NATIVE_UPDATE_LIFECYCLE.md；固定官方发布源、兼容核心与可信发行者签名，区分检查、准备、待选及真实启用，不生成/上传正式密钥或擅自创建发行。
+- 连续手势与可靠恢复先读 docs/WORKFLOW_GESTURE_PERSISTENCE.md；分离图 CAS、持久日志及前端投影，精确收据确认、未知不重播，不自动清除未确认/损坏日志；原生关闭及崩溃恢复需要真实入口测试。

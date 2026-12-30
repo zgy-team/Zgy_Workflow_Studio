@@ -1,5 +1,17 @@
 # 当前框架验证记录
 
+## Unreleased · 可信资源管理 / 持久手势日志后端（0.1.57-dev）
+
+- 0.1.56 main 远端 contracts 52741537125 与 Web package 52741537417 全部成功。
+- 受信独立浏览器启动时，且可信固定部署公钥可用、非原生/执行模式，开放严格同源会话资源管理 API。固定 GitHub 20 条发现提示、最多6个独立 web-N 版本的真实 manifest/signature 验签，区分核心/API 不兼容、未验证；60秒有效，显式刷新、失败旧列表失效、不自动取 ZIP；下载独立重验原清单摘要、精确核心/API/Kit及全包、原子准备。显式选择已准备资源后只记 pending，下次可信浏览器启动才用，新页面不自动切换，坏/不兼容旧待选状态明确，不强制覆盖损坏。单后台操作，重复同请求去重、不同请求拒绝。正常无信任部署、固定 EXE、普通项目浏览器无此可安装入口。独立官方索引6项连续3轮、原下载6项、HTTP管理3项、独立复审均通过；未配置生产发行密钥；云电脑尝试固定官方 index 实网读取时 DNS gaierror，故真实互联网传输未验收，不能将隔离 transport 成功当成生产网络成功。
+- 最终 0.1.57 Chromium 实际浏览器资源管理 UI：完整项目实际编译资源、测试临时 Ed25519 与固定官方网络 transport fixture；真实服务中的清单验签、坏签名/签名正确但错核心、错 token/跨源、未配置、错摘要拒绝；用户点击检查→下载准备→选择下一启动，prepare 不写 pending，未选前项目身份不变。真实 8 秒测试 TTL：到期禁用下载、提示重新检查且空闲 API/transport 记录零新增；已准备的其他兼容资源仍能本地重验后选择。实际下一次浏览器进程载入 web-1；web-2下载网络故障保留当前与待选记录，再次明确准备选择后真实下一次 web-2；两次载入真实资源标记/版本、草稿原字节保留且无重播。来自同一 Kit1.18.2 实际候选 dist，测试注入不同资源 ID，不冒充新官方 Kit，也不冒充正式网上下载；0.1.56 两个官方 Kit 的实际独立构建对照另见前版记录。
+- 新独立恢复日志后端：严格已知 workspace、32hex session/id、sequence 与 before/after、每工作区128会话/每会话128笔256KiB、canonical SHA256 envelope 意外破坏检测；真实文件锁、CAS、文件fsync和原子替换（POSIX目录sync）；仅队首允许固定 base，`attempted` 持久标记先于 graph CAS，已尝试不重发。精确 current/historical receipt 才可确认清理，historical 冻结 tail，current 连续基准防止悄悄重基；未知、坏文件、容量、旧 token、错误坐标保留；空日志可见，仅精确 CAS 显式 close。后端7项、实际跨进程 HTTP6项连续3轮（11.141/18.228/15.524秒）通过：真实子进程在原子替换前后退出、重新启动、双独立进程同工作区 session 隔离、实际文件完整性和容量，历史收据和外部变动不覆盖赢家。正常 frontend 仍旧 B 内存 FIFO，未接入此后端，不能承诺原生关闭或崩溃全恢复。
+- [独立发行契约](WEB_RESOURCE_PUBLISHING.md)新增手动 unsigned CI schema2 资源构建输入，严格 web-N/core，固定锁重构建、无私钥/标签/正式发布，普通 push 仍产传统完整包；[原生生命周期设计](NATIVE_UPDATE_LIFECYCLE.md)明确下一次壳实质升级推荐的 Rust 固定公钥私有验签代理、保留 Python -I -S -B、受控 DOM nonce 与精确资源/core/Kit 身份、只读试载→确认写入权限、失败保留旧窗口与数据、真正 CloseRequested 与 durable 日志屏障，尚未实现或重建。
+
+- 独立构建实证：在 0.1.57 候选 660858d 源码的隔离副本实际运行 `STUDIO_WEB_RESOURCE_VERSION=web-900000001` Vite 构建及真实 CLI 独立打包，schema2/core 0.1.57-dev/Kit1.18.2/commit e168957…/native API1、6文件、122262 B、ZIP SHA256 `7f29fea8579b85c215173880474b17b1a3a0af0842af22f6f8f843853cee84e0`，最终脚本入口门禁核验通过。另临时签名该真实 Vite 完整包（清单 SHA d1636a898b3c4354892056d5bd6d2a27d09947a73b90bbfa7f416f1b80c14d88），通过实际可信 -I launcher 启动 Chromium、完成初始工作区图和更新面板的真实资源/核心/Kit身份，HTTP资产逐一长度/SHA匹配、无页面异常。此为真实构建本地渲染；没有正式线上资产/公钥、未触发发布或原生热载。schema2 另增加至少一个实际本地可执行 JS script 入口结构门禁，拒绝无脚本/预载/惰性内容/错误类型；legacy 不强制，结构核验不是 DOM 成功证明。
+
+- 完整集成先在 Python3.12 493/493（含真实 Blender4.3.2）通过；追加独立脚本入口结构门禁后重新冻结、隔离完整 **495/495**（276.024秒，无跳过，真实 Blender4.3.2 合成场景）。最终普通/既有 Chromium 22入口（实际报告、native-project本机进程与浏览器重启、FIFO等）通过，另最终真实受信资源管理浏览器含TTL整链及上述实际Vite包DOM验证通过；独立审查追加差异无阻塞。46内置+4复合清单通过，传统完整项目包122244B/6文件，固定EXE SHA256 `dad430b74039ad30aa28cbfb76f601c3be931ba4e59a536f57709cfd0fe47366`不变。当前不宣称新的真实Windows/Qt/Maya/网络正式发行测试，0.1.56远端七组（四平台Python、Qt、Edge、固定WebView2）成功，0.1.57待远端CI复核。未创建Tag或Release。
+
 ## Unreleased · 连续手势 FIFO / 独立签名资源版本与明确部署入口（0.1.56-dev）
 
 - 0.1.55 main 远端 GitHub Actions 52735877625（全部合同）及 52735877672（完整 Web 包）均成功。

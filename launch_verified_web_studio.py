@@ -28,7 +28,8 @@ def _open_verified(root, force_project=False, fallback=False):
     server = server_for(folder=root / "desktop" / "web" / "dist",
                         authoring_directory=directory / "web_graph",
                         module_directory=directory, signed_resources=publisher,
-                        resource_deployment_status=status if publisher is None else None)
+                        resource_deployment_status=status if publisher is None else None,
+                        resource_manager=publisher is not None)
     if publisher is not None:
         status = server.resource_status
     return server, status

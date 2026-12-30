@@ -18,6 +18,7 @@ from workflow_studio.graph_compiler import compile_graph
 from workflow_studio.graph_composite import compose_graph, expand_instance
 from .store import AuthoringStore
 from .gesture_receipts import find_receipt, receipt_status, request_digest
+from .journal import JournalStore, check_before, validate_entry, session_id, MAX_SEQUENCE
 from .layout import IDENT as NOTE_ID, empty_layout, edit_layout
 from .inspection import inspect_composite, graph_module_specs
 from .installed import (installed_registry, catalog_entries, pinned_manifests,
@@ -281,10 +282,124 @@ class GraphAuthoring:
             raise RevisionConflict("手势保存未确认，请查询原手势回执") from exc
         return _gesture_result(request, digest, store, candidate)
 
+
+    def _journal(self, request):
+        workspace, action = request["workspace"], request["action"]
+        _initial(workspace)  # Only known workspace identifiers may reach storage.
+        journal = JournalStore(self.directory, workspace, _gesture_digest)
+        fields = ("api", "action", "workspace")
+        if action == "journal-list":
+            _shape(request, fields)
+            with journal.locked():
+                sessions = []
+                for session in journal.sessions():
+                    try:
+                        doc, token = journal.read(session)
+                        count = len(doc["entries"])
+                        sessions.append(dict(sessionId=session, status="pending" if count else "empty", count=count))
+                    except (ValidationError, OSError):
+                        sessions.append(dict(sessionId=session, status="invalid"))
+                return dict(api=API, workspace=workspace, sessions=sessions)
+        base_fields = fields + ("sessionId",)
+        variants = {
+            "journal-load": (),
+            "journal-append": ("journalRevision", "sequence", "gestureId", "operation", "before", "after"),
+            "journal-dispatch": ("journalRevision", "sequence", "revision"),
+            "journal-commit": ("journalRevision", "sequence"),
+            "journal-confirm": ("journalRevision", "sequence"),
+            "journal-close": ("journalRevision",),
+        }
+        if action not in variants:
+            raise ValidationError("未知恢复日志操作")
+        _shape(request, base_fields + variants[action])
+        session = session_id(request["sessionId"])
+        with journal.locked():
+            doc, token = journal.read(session)
+            def result():
+                return dict(api=API, workspace=workspace, sessionId=session, journalRevision=token,
+                            entries=doc["entries"], nextSequence=doc["nextSequence"], halted=doc["halted"])
+            if action == "journal-load":
+                return result()
+            if request["journalRevision"] != token:
+                raise RevisionConflict("恢复日志已被修改，请重新读取")
+            if action == "journal-close":
+                if doc["entries"]:
+                    raise ValidationError("未确认手势不能删除")
+                if token is not None:
+                    journal.close(session)
+                return dict(api=API, workspace=workspace, sessionId=session, status="closed")
+            sequence = request["sequence"]
+            if type(sequence) is not int or not 1 <= sequence <= MAX_SEQUENCE:
+                raise ValidationError("恢复序号无效")
+            if action == "journal-append":
+                if doc["halted"]:
+                    raise RevisionConflict("恢复日志已经停止，不增加新的手势")
+                if sequence != doc["nextSequence"] or sequence >= MAX_SEQUENCE:
+                    raise RevisionConflict("恢复手势序号已变化")
+                row = {k: copy.deepcopy(request[k]) for k in ("sequence", "gestureId", "operation", "before", "after")}
+                row.update(revision=None, attempted=False)
+                validate_entry(workspace, row, _gesture_digest)
+                doc["entries"].append(row)
+                doc["nextSequence"] += 1
+                token = journal.write(session, doc, token)
+                return result()
+            if not doc["entries"] or doc["entries"][0]["sequence"] != sequence:
+                raise RevisionConflict("仅允许处理当前恢复日志队首")
+            row = doc["entries"][0]
+            # Lock order is always journal then graph. Graph-only actions never
+            # acquire a journal lock, so no reverse acquisition is possible.
+            if action == "journal-dispatch":
+                if doc["halted"]:
+                    raise RevisionConflict("历史收据已停止后续手势，不自动重播")
+                if doc["continuationRevision"] is not None and request["revision"] != doc["continuationRevision"]:
+                    raise RevisionConflict("待保存手势不能切换基础版本")
+                if row["revision"] is not None:
+                    raise RevisionConflict("手势已固定基础版本，不会重新派发")
+                host, store, graph_doc, graph = self._load(workspace)
+                with store.locked_snapshot() as current:
+                    if not current or request["revision"] != _revision(store, graph_doc):
+                        raise RevisionConflict("手势基础版本已改变")
+                    check_before(row, graph_doc["graph"], graph_doc.get("layout", empty_layout()))
+                    row["revision"] = request["revision"]
+                    token = journal.write(session, doc, token)
+                return result()
+            if row["revision"] is None:
+                raise ValidationError("手势尚未固定基础版本")
+            wire = dict(api=API, action="gesture-commit", workspace=workspace,
+                        revision=row["revision"], gestureId=row["gestureId"], operation=row["operation"])
+            if action == "journal-commit":
+                if row["attempted"]:
+                    raise RevisionConflict("手势已经尝试提交，只允许查询精确收据")
+                # Persist attempted first. A crash before the graph CAS leaves an
+                # unknown rather than automatically issuing another mutation.
+                row["attempted"] = True
+                token = journal.write(session, doc, token)
+                host, store, graph_doc, graph = self._load(workspace)
+                receipt = self._gesture(wire, host, store, graph_doc, graph)
+                return dict(receipt, journalRevision=token)
+            if not row["attempted"]:
+                raise ValidationError("手势尚未尝试提交")
+            _, store, graph_doc, _ = self._load(workspace)
+            with store.locked_snapshot() as current:
+                if not current:
+                    raise RevisionConflict("工作流已改变，请核对原收据")
+                proof = _gesture_result(wire, _gesture_digest(wire), store, graph_doc)
+                if proof["receipt"] is None:
+                    raise RevisionConflict("手势结果未知，恢复日志保留")
+                doc["entries"].pop(0)
+                doc["halted"] = proof["status"] == "historical"
+                doc["continuationRevision"] = proof["revision"] if doc["entries"] and not doc["halted"] else None
+                token = journal.write(session, doc, token)
+                return dict(result(), confirmation=proof)
+
     def dispatch(self, request):
         if not isinstance(request, dict) or type(request.get("api")) is not int or request.get("api") != API:
             raise ValidationError("Unsupported authoring API")
         action = request.get("action")
+        if isinstance(action, str) and action.startswith("journal-"):
+            if "workspace" not in request:
+                raise ValidationError("恢复日志缺少工作区")
+            return self._journal(request)
         if action == "favorites-list":
             _shape(request, ("api", "action"))
             return dict(api=API, pins=favorites(self.directory))

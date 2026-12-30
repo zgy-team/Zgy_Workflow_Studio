@@ -5,6 +5,14 @@ import re
 from . import web_release
 
 
+# A script nested in raw/inert content is not a normal HTML script element.
+# This is a conservative structure check, not a browser/rendering simulator.
+_INERT = {"template", "noscript", "textarea", "title", "style", "iframe", "xmp",
+          "noembed", "noframes", "plaintext", "svg", "math"}
+_SCRIPT_TYPES = {"", "module", "text/javascript", "application/javascript",
+                 "text/ecmascript", "application/ecmascript"}
+
+
 class _Identity(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -12,12 +20,17 @@ class _Identity(HTMLParser):
         self.started = self.closed = 0
         self.identities = {}
         self.references = []
+        self.scripts = []
+        self.inert = []
+        self.invalid_script = False
 
     def handle_starttag(self, tag, attrs):
         if tag == "head":
             self.started += 1
             self.head = True
         fields = dict(attrs)
+        if tag in _INERT:
+            self.inert.append(tag)
         if tag == "base":
             raise ValueError("Base URLs are not supported")
         if tag in ("script", "link"):
@@ -26,6 +39,17 @@ class _Identity(HTMLParser):
                     or not ref.startswith("./") or not web_release.ASSET.fullmatch(ref[2:])):
                 raise ValueError("Resource reference is not a local build asset")
             self.references.append(ref[2:])
+            if tag == "script":
+                kind = fields.get("type") or ""
+                language = fields.get("language") or ""
+                executable = (ref.endswith(".js") and kind.strip().lower() in _SCRIPT_TYPES
+                              and ("type" in fields or not language.strip() or
+                                   language.strip().lower() in {"javascript", "ecmascript"})
+                              and "nomodule" not in fields)
+                if not executable:
+                    self.invalid_script = True
+                if executable and not self.inert:
+                    self.scripts.append(ref[2:])
         if tag != "meta":
             return
         if any(key == "http-equiv" and value and value.lower().strip() == "refresh" for key, value in attrs):
@@ -43,7 +67,16 @@ class _Identity(HTMLParser):
             raise ValueError("Unexpected Studio identity")
         self.identities[name] = fields["content"]
 
+    def handle_startendtag(self, tag, attrs):
+        if tag == "script":
+            # HTML script is not a void element; self-closing markup must
+            # not count as a valid entrypoint.
+            self.invalid_script = True
+        super().handle_startendtag(tag, attrs)
+
     def handle_endtag(self, tag):
+        if self.inert and self.inert[-1] == tag:
+            self.inert.pop()
         if tag == "head":
             self.closed += 1
             self.head = False
@@ -75,6 +108,9 @@ def check_html(data, manifest):
     declared = {row["path"] for row in manifest["files"]}
     if not all(ref in declared for ref in parser.references):
         raise ValueError("HTML references an undeclared resource")
+    if manifest["schema"] == web_release.RESOURCE_SCHEMA and (
+            parser.invalid_script or not parser.scripts):
+        raise ValueError("Standalone Web resource lacks a valid executable local script entrypoint")
     commit = parser.identities.get("studio-ui-kit-commit")
     if not isinstance(commit, str) or not web_release.COMMIT.fullmatch(commit):
         raise ValueError("Missing UI Kit build commit")

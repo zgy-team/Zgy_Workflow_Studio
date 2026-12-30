@@ -4,8 +4,11 @@ on:
     paths:
       - 'desktop/web/dist/**'
       - 'desktop/web/kit-lock.json'
+      - 'desktop/web/vite.config.js'
       - 'workflow_studio/version.py'
       - 'workflow_studio/runtime/web_release.py'
+      - 'workflow_studio/runtime/web_identity.py'
+      - 'tools/build_web_studio.py'
       - 'tools/build_web_release.py'
       - 'tests/test_web_release.py'
       - '.github/workflows/web-resources.yml'
@@ -13,14 +16,29 @@ on:
     paths:
       - 'desktop/web/dist/**'
       - 'desktop/web/kit-lock.json'
+      - 'desktop/web/vite.config.js'
       - 'workflow_studio/version.py'
       - 'workflow_studio/runtime/web_release.py'
+      - 'workflow_studio/runtime/web_identity.py'
+      - 'tools/build_web_studio.py'
       - 'tools/build_web_release.py'
       - 'tests/test_web_release.py'
       - '.github/workflows/web-resources.yml'
   workflow_dispatch:
+    inputs:
+      resource_version:
+        description: 'Optional independent web-N resource ID (unsigned candidate only)'
+        required: false
+        type: string
+      expected_core:
+        description: 'Exact project core version for an independent build (0.1.N-dev)'
+        required: false
+        type: string
+permissions:
+  contents: read
 jobs:
   web-resource-package:
+    if: github.event_name != 'workflow_dispatch' || (inputs.resource_version == '' && inputs.expected_core == '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,5 +51,47 @@ jobs:
         with:
           name: Studio-Web-Resource-Package
           path: web-artifact/
+          if-no-files-found: error
+          retention-days: 14
+
+  unsigned-independent-resource:
+    # Explicit maintainer build only; no signing secrets, publishing or tag creation.
+    if: github.event_name == 'workflow_dispatch' && (inputs.resource_version != '' || inputs.expected_core != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify precise resource and core identities
+        env:
+          REQUESTED_RESOURCE: ${{ inputs.resource_version }}
+          REQUESTED_CORE: ${{ inputs.expected_core }}
+        run: |
+          python - <<'PYTHON'
+          import os
+          from workflow_studio.runtime.web_release import RESOURCE_VERSION, VERSION
+          from workflow_studio.version import __version__
+          resource, core = os.environ['REQUESTED_RESOURCE'], os.environ['REQUESTED_CORE']
+          if not RESOURCE_VERSION.fullmatch(resource) or not VERSION.fullmatch(core) or core != __version__:
+              raise SystemExit('Exact independent resource ID and actual compatible core version are required')
+          PYTHON
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global pnpm@11.7.0 --ignore-scripts --no-audit --no-fund
+      - name: Build pinned complete frontend
+        env:
+          STUDIO_WEB_RESOURCE_VERSION: ${{ inputs.resource_version }}
+        run: python tools/build_web_studio.py
+      - name: Package the exact independent resource
+        env:
+          STUDIO_WEB_RESOURCE_VERSION: ${{ inputs.resource_version }}
+        run: python tools/build_web_release.py --resource-version "$STUDIO_WEB_RESOURCE_VERSION" --output web-resource-candidate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Web-Resource-Unsigned-${{ inputs.resource_version }}
+          path: web-resource-candidate/
           if-no-files-found: error
           retention-days: 14
