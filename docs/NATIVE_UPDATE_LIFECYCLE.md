@@ -10,7 +10,7 @@
 再次失败或不属于已验签候选时不再重试，使用明确离线保底。旧或迟到 marker 不确认新窗口，ready 后服务断开
 仍保留当前页面，不自动销毁或重启。真实 Windows CI 加入全签名、HTTP有效却不挂载DOM的隔离 fixture，要求首次
 退出路径为实际 DOM timeout，随后真实普通项目 DOM ready、pending/draft SHA 不变。实际 Chromium 与隔离 Python
-子进程项目重试另行验证，但不代替上述实际 Windows 试验。正式公钥与资源发布未启用，固定 EXE 不换，非热切换。
+子进程项目重试另行验证。真实 Windows [52766409972](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52766409972) 普通与独立签名 DOM 故障回退均通过。正式公钥与资源发布未启用，固定 EXE 不换，非热切换。
 
 ## 0.1.60-dev 持续验签源码切片
 

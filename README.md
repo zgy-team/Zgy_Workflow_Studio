@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.61--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.62--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.61-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.62-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -60,7 +60,7 @@
 
 1. 获取 [main 开发源码](https://github.com/zgy-team/Zgy_Workflow_Studio/archive/refs/heads/main.zip)，解压到自己的工作目录，或使用 Git 克隆仓库。
 2. 根据使用环境选择入口：
-   - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，7.02 MiB，壳版本 0.1.51-dev；内置保底预览0.1.28；打开当前项目请使用 `launchers/windows/StartNativeStudio.cmd`，[原生桌面使用指南](docs/NATIVE_DESKTOP.md)。0.1.60 源壳的真实 Windows 验收已通过；新源壳0.1.61加入已签界面 DOM 失败安全回项目（待 Windows CI），固定EXE未替换，正式发行及热更新仍未启用。
+   - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，7.02 MiB，壳版本 0.1.51-dev；内置保底预览0.1.28；打开当前项目请使用 `launchers/windows/StartNativeStudio.cmd`，[原生桌面使用指南](docs/NATIVE_DESKTOP.md)。0.1.61 源壳的真实 Windows 原生验收（包括已签界面 DOM 失败安全回项目）均已通过；固定EXE未替换，正式发行和热更新仍未启用。
    - **Web 工作台（开发版）**：双击 `launchers/windows/StartWebStudio.cmd`，或运行 `python launch_web_studio.py --authoring` 使用真实编辑和预检；不带参数仅预览。[使用指南](docs/WEB_AUTHORING.md) · [受限后台运行](docs/WEB_EXECUTION.md)。
    - **Windows EXE**：双击 `launchers/windows/ZgyWorkflowStudio.exe`（17 KiB），自动寻找已有 Python/Qt 环境。[启动器使用说明](docs/WINDOWS_LAUNCHER.md)。
    - **独立运行**：Python 3.8+，安装兼容的 PySide2 或 PySide6，运行 `python launch_workflow_studio.py`。
@@ -172,6 +172,7 @@
 
 ## 最近更新
 
+- **0.1.62-dev**：画布平移合帧、缩放锚点与连线状态修复；拒绝请求时有界处理已发送请求体；实验 C 成功回执携带准确持久标记；原生发行许可独立证据 CI，不改变固定 EXE。
 - **0.1.61-dev**：原生签名界面启动故障安全回可信项目；Web 组件库 1.19.1，失去指针捕获取消手势；实验 C 同一快照核对回执和完整状态；正式发行待门禁。
 - **0.1.60-dev**：新原生私有持续验签、可信资源检查/准备/下次启动、本机资源离线选择；试验手势批量保存，无正常提示，逐笔撤销；固定 EXE 不变。
 - **0.1.59-dev**：Windows 原生签名缓存路径修复，普通及隔离签名真实 WebView2 CI 均通过；实验日志批量追加后端。

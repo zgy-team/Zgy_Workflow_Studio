@@ -118,6 +118,12 @@ try {
   assert.equal(await picker().locator('button[data-choice-ref]').count(),0)
   await search().fill('输出位置'); await option(outputRef).waitFor()
   await page.keyboard.press('Escape'); await picker().waitFor({state:'hidden'})
+  // First actual camera movement invalidates a transient picker before release.
+  await openPicker(source,'output');const cameraPoint=await blankPoint()
+  await page.mouse.move(cameraPoint.x,cameraPoint.y);await page.mouse.down({button:'middle'})
+  await page.mouse.move(cameraPoint.x+12,cameraPoint.y+9)
+  await picker().waitFor({state:'hidden'});assert.equal(await disk(),original)
+  await page.mouse.up({button:'middle'});await fit();assert.equal(await disk(),original)
   assert.equal(await disk(),original); assert.equal(requests.filter(r=>r.action==='edit').length,1)
 
   // A drop point is in viewport CSS pixels; persisted coordinates are in graph units.

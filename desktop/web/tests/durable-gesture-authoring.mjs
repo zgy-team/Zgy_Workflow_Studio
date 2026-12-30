@@ -13,7 +13,7 @@ const temp=await mkdtemp(join(tmpdir(),'studio-durable-gesture-browser-'))
 const python=process.env.STUDIO_PYTHON||'python'
 let browser
 const near=(a,b)=>Math.abs(a-b)<1.6
-const mutate=new Set(['journal-append-batch','journal-dispatch','journal-commit','journal-confirm','journal-close'])
+const mutate=new Set(['journal-append-batch','journal-dispatch','journal-commit-with-marker','journal-confirm','journal-close'])
 const mutationActions=new Set([...mutate,'gesture-commit','edit','layout','undo','redo'])
 const KILL_CODE=`
 import os,runpy,sys
@@ -93,7 +93,7 @@ function actions(s,name){return s.requests.filter(r=>r.action===name)}
 async function clean(s,count){
  await waitFor(async()=>actions(s,'journal-confirm').length===count&&actions(s,'journal-close').length>0&&(await journalFiles(s.drafts)).length===0,'journal confirmed and closed')
  await redraw(s)
- assert.equal(actions(s,'journal-commit').length,count)
+ assert.equal(actions(s,'journal-commit-with-marker').length,count)
  assert.equal(actions(s,'gesture-commit').length,0,'durable mode never bypasses journal')
 }
 async function assertRecovery(s,session,sequence,attempted,expectBytes){
@@ -131,10 +131,12 @@ try{
     if(!mutate.has(p?.action))return route.continue()
     const res=await route.fetch(),body=await res.json()
     records.push({request:p,status:res.status(),body})
-    if(p.action==='journal-commit'&&res.status()===200){
+    if(p.action==='journal-commit-with-marker'&&res.status()===200){
      // Actual journal evidence must already indicate the exact HEAD attempted.
      const doc=await journalDoc(s.drafts,p.sessionId)
      assert.equal(doc.entries[0].sequence,p.sequence);assert.equal(doc.entries[0].attempted,true)
+     assert.deepEqual(body.journal.entries,doc.entries);assert.equal(body.journal.journalRevision,body.journalRevision)
+     assert.equal(body.journal.nextSequence,doc.nextSequence);assert.equal(body.journal.sessionId,p.sessionId)
      let unlock;const lock=new Promise(r=>unlock=r);gates.push({body,p,unlock});release=unlock
      await lock
     }
@@ -151,7 +153,7 @@ try{
    // The durable journal CAS is itself serialized. Later releases can remain
    // local until the held response reveals its new token; none may dispatch
    // before their own actual durable append.
-   assert.equal(actions(s,'journal-commit').length,1)
+   assert.equal(actions(s,'journal-commit-with-marker').length,1)
    assert.equal((await journalDoc(s.drafts,session)).entries[0].attempted,true)
    const beforeNodes=await s.page.locator('article[data-node-id="source"]').elementHandle()
    await drag(s,header(s,'source'),-12,16,false);await positions(s,e4)
@@ -168,11 +170,12 @@ try{
     gates[i].unlock()
    }
    await clean(s,4);await positions(s,e4)
-   const batches=actions(s,'journal-append-batch'),dispatch=actions(s,'journal-dispatch'),commit=actions(s,'journal-commit'),proof=actions(s,'journal-proof-state'),confirm=actions(s,'journal-confirm')
+   const batches=actions(s,'journal-append-batch'),dispatch=actions(s,'journal-dispatch'),commit=actions(s,'journal-commit-with-marker'),proof=actions(s,'journal-proof-state'),confirm=actions(s,'journal-confirm')
    assert.deepEqual(batches.map(p=>p.entries.length),[1,2,1])
    const append=batches.flatMap(p=>p.entries.map(row=>({...row,sessionId:p.sessionId,request:p})))
    assert.equal(append.length,4);assert.equal(dispatch.length,4);assert.equal(proof.length,4);assert.equal(confirm.length,4)
    assert.equal(actions(s,'gesture-receipt').length,0);assert.equal(actions(s,'load').length,1,'only initial ordinary load; each gesture uses pinned proof + state')
+   assert.equal(actions(s,'journal-load').length,0,'successful attempted marker needs no extra read')
    assert.deepEqual(append.map(p=>p.operation.kind),['translate','translate','move-note','translate'])
    assert.equal(new Set(append.map(p=>p.gestureId)).size,4)
    assert.deepEqual(append[1].operation.ids.slice().sort(),['frames','source'])
@@ -212,7 +215,7 @@ try{
    })
    await drag(s,header(s,'source'),18,10)
    await waitFor(()=>Boolean(release),'first append ACK held')
-   assert.equal(actions(s,'journal-commit').length,0)
+   assert.equal(actions(s,'journal-commit-with-marker').length,0)
    await drag(s,header(s,'source'),14,12)
    await drag(s,note(s),20,14)
    await drag(s,header(s,'source'),-9,16)
@@ -222,7 +225,7 @@ try{
    assert(tailDropped)
    const batches=actions(s,'journal-append-batch')
    assert.deepEqual(batches.map(p=>p.entries.length),[1,3])
-   assert(actions(s,'journal-load').length>=5)
+   assert.equal(actions(s,'journal-load').length,1,'only the lost tail append needs exact snapshot readback')
    assert.equal(s.requests.filter(r=>r.action==='gesture-commit').length,0)
    for(const target of [moved(startBoxes,[[32,22],null,[20,14]]),moved(startBoxes,[[32,22]]),moved(startBoxes,[[18,10]]),startBoxes]){
     await s.response('undo',()=>button(s,'撤销').click());await redraw(s);await positions(s,target)
@@ -242,7 +245,7 @@ try{
    await seed(s)
    await s.page.route('**/api/authoring',async route=>{
     const p=route.request().postDataJSON()
-    if(p.action==='journal-commit'&&!firstHeld){
+    if(p.action==='journal-commit-with-marker'&&!firstHeld){
      const res=await route.fetch();assert.equal(res.status(),200)
      firstHeld=true;await new Promise(r=>releaseFirst=r);return route.fulfill({response:res})
     }
@@ -287,7 +290,7 @@ try{
     return route.abort('failed')
    })
    await drag(s,header(s,'source'),24,18);await clean(s,1)
-   assert.deepEqual(dropped,['journal-append-batch','journal-dispatch','journal-commit','journal-confirm','journal-close'])
+   assert.deepEqual(dropped,['journal-append-batch','journal-dispatch','journal-commit-with-marker','journal-confirm','journal-close'])
    for(const action of dropped)assert.equal(actions(s,action).length,1,action+' never sent twice')
    assert.ok(actions(s,'journal-load').length>=4)
    assert.equal(JSON.parse(await readFile(s.disk,'utf8')).receipts.length,1)
@@ -296,14 +299,14 @@ try{
  }
  // Real independent process death after a durable step and before its ACK reaches
  // the browser. Fresh launch reads pending intent; it does not submit any mutation.
- for(const phase of ['journal-append-batch','journal-dispatch','journal-commit','journal-confirm','crash-before-graph']){
+ for(const phase of ['journal-append-batch','journal-dispatch','journal-commit-with-marker','journal-confirm','crash-before-graph']){
   const name='death-'+phase,s=await start(name,{killBefore:phase==='crash-before-graph'})
   let held,release
   try{
    await seed(s)
    await s.page.route('**/api/authoring',async route=>{
     const p=route.request().postDataJSON()
-    if(phase==='crash-before-graph'&&p?.action==='journal-commit'){
+    if(phase==='crash-before-graph'&&p?.action==='journal-commit-with-marker'){
      await writeFile(s.flag,'armed')
      try{await route.fetch()}catch{}
      held={request:p};return route.abort('failed')
@@ -331,16 +334,48 @@ try{
      assert.equal(reopened.requests.filter(r=>mutationActions.has(r.action)).length,0)
      assert.equal(await readFile(reopened.disk,'utf8'),durableBytes)
     }else{
-     await assertRecovery(reopened,session,1,phase==='journal-commit'||phase==='crash-before-graph',durableBytes)
+     await assertRecovery(reopened,session,1,phase==='journal-commit-with-marker'||phase==='crash-before-graph',durableBytes)
      assert.deepEqual(await journalDoc(reopened.drafts,session),stored)
      const graph=JSON.parse(durableBytes)
-     assert.equal((graph.receipts||[]).length,phase==='journal-commit'?1:0)
+     assert.equal((graph.receipts||[]).length,phase==='journal-commit-with-marker'?1:0)
     }
     assert.deepEqual(reopened.errors,[])
    }finally{await reopened.stop()}
   }finally{release?.();await s.stop()}
  }
 
+
+ // A successful commit response missing or contradicting the durable marker
+ // is not a licence to read around a protocol failure or adopt a graph.
+ for(const mode of ['missing-marker','marker-token','attempted-false']){
+  const s=await start('marker-'+mode)
+  try{
+   await seed(s);let observed
+   await s.page.route('**/api/authoring',async route=>{
+    const p=route.request().postDataJSON()
+    if(p.action!=='journal-commit-with-marker')return route.continue()
+    const res=await route.fetch();assert.equal(res.status(),200)
+    const body=await res.json();observed=p
+    const physical=await journalDoc(s.drafts,p.sessionId)
+    assert.deepEqual(body.journal.entries,physical.entries)
+    if(mode==='missing-marker')delete body.journal
+    if(mode==='marker-token')body.journal.journalRevision='f'.repeat(64)
+    if(mode==='attempted-false')body.journal.entries[0].attempted=false
+    return route.fulfill({response:res,json:body})
+   })
+   await drag(s,header(s,'source'),21,15)
+   await s.page.getByText(/待保存手势已暂停/).waitFor()
+   assert(observed)
+   assert.equal(actions(s,'journal-commit-with-marker').length,1)
+   assert.equal(actions(s,'journal-load').length,0)
+   assert.equal(actions(s,'journal-proof-state').length,0)
+   assert.equal(actions(s,'journal-confirm').length,0)
+   const physical=await journalDoc(s.drafts,observed.sessionId)
+   assert.equal(physical.entries[0].attempted,true)
+   assert.equal(JSON.parse(await readFile(s.disk,'utf8')).receipts.length,1)
+   assert.deepEqual(s.errors,[])
+  }finally{await s.stop()}
+ }
  // A lost or malformed read-only proof-state cannot confirm, retry a graph
  // write or silently adopt a checkpoint assembled from inconsistent facts.
  for(const mode of ['lost','bad-revision','bad-graph']){
@@ -362,11 +397,11 @@ try{
    await s.page.getByText(/待保存手势已暂停/).waitFor()
    assert(observed)
    assert.equal(actions(s,'journal-proof-state').length,1)
-   assert.equal(actions(s,'journal-commit').length,1)
+   assert.equal(actions(s,'journal-commit-with-marker').length,1)
    assert.equal(actions(s,'journal-confirm').length,0)
    assert.equal(actions(s,'gesture-receipt').length,0)
    assert.equal(actions(s,'load').length,1)
-   const physical=await journalDoc(s.drafts,actions(s,'journal-commit')[0].sessionId)
+   const physical=await journalDoc(s.drafts,actions(s,'journal-commit-with-marker')[0].sessionId)
    assert.equal(physical.entries[0].attempted,true)
    assert.equal(JSON.parse(await readFile(s.disk,'utf8')).receipts.length,1)
    assert.deepEqual(s.errors,[])
@@ -397,11 +432,11 @@ try{
    assert(held);await drag(s,header(s,'source'),12,10)
    const winner=await readFile(s.disk,'utf8');release()
    await s.page.getByText(/待保存手势已暂停/).waitFor()
-   assert.equal(actions(s,'journal-commit').length,1)
+   assert.equal(actions(s,'journal-commit-with-marker').length,1)
    assert.equal(actions(s,'journal-proof-state').length,1)
    assert.equal(actions(s,'journal-confirm').length,1)
    assert.equal(await readFile(s.disk,'utf8'),winner)
-   const physical=await journalDoc(s.drafts,actions(s,'journal-commit')[0].sessionId)
+   const physical=await journalDoc(s.drafts,actions(s,'journal-commit-with-marker')[0].sessionId)
    assert.equal(physical.halted,true);assert.deepEqual(physical.entries.map(e=>e.sequence),[2])
    assert.equal(physical.entries[0].attempted,false);assert.equal(physical.entries[0].revision,null)
    assert.deepEqual(s.errors,[])
@@ -434,7 +469,7 @@ try{
    await waitFor(()=>typeof release==='function','winner accepted')
    const winner=await readFile(s.disk,'utf8');release()
    await s.page.getByText(/待保存手势已暂停/).waitFor()
-   assert.equal(actions(s,'journal-commit').length,0);assert.equal(actions(s,'gesture-commit').length,0)
+   assert.equal(actions(s,'journal-commit-with-marker').length,0);assert.equal(actions(s,'gesture-commit').length,0)
    assert.equal(await readFile(s.disk,'utf8'),winner)
    assert.equal((await journalDoc(s.drafts,held.sessionId)).entries[0].revision,null)
   }finally{if(other)await other.stop();await s.stop()}

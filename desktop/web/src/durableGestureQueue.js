@@ -94,20 +94,25 @@ export function createDurableGestureQueue({request,readCheckpoint,capture,projec
  async function commit(entry,payload){
    const prior=session.token,expected=snapshot()
    expected.entries[0].attempted=true
-   let response=null
-   try{response=await call('journal-commit',{journalRevision:prior,sequence:entry.sequence})}
-   catch{/* Reconcile exact attempted marker and receipt; never re-send. */}
-   const marker=await call('journal-load')
+   let response=null,received=false
+   try{
+     response=await call('journal-commit-with-marker',{journalRevision:prior,sequence:entry.sequence})
+     received=true
+   }catch{/* Reconcile exact attempted marker and receipt; never re-send. */}
+   // Successful ACK carries the same locked snapshot as journal-load.
+   // A malformed successful response fails closed; only a lost ACK needs
+   // the independent read-only recovery, never another commit.
+   const marker=received?response?.journal:await call('journal-load')
    if(!journalMatches(marker,session,expected)||marker.journalRevision===prior)
      throw Error('恢复日志派发状态未知，未重新提交')
    adopt(marker)
    // A malformed successful response is a protocol failure, not permission
    // to adopt state even if matching data is visible.
-   if(response&&(!receiptValid(response,entry)||response.journalRevision!==marker.journalRevision))
+   if(received&&(!receiptValid(response,entry)||response.journalRevision!==marker.journalRevision))
      throw Error('手势提交回执格式无效')
    const proof=await request('journal-proof-state',session.workspace,payload)
    if(!receiptValid(proof,entry)||proof.status!=='current'||proof.revision===entry.revision||
-      response&&!receiptEqual(response,proof,entry))
+      received&&!receiptEqual(response,proof,entry))
      throw Error('手势结果未知或草稿已改变，恢复日志保留')
    return proof
  }

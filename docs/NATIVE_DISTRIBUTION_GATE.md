@@ -42,3 +42,30 @@ WebView2 Runtime 由系统提供不代表本 EXE 没有 WebView2 SDK 组成部�
 对应签名及 ZIP，同 ID 不可覆盖。受信客户端公钥必须由维护者通过独立渠道核对后部署，不从下载页面学习。
 Web 资源 Ed25519 签名与 Windows Authenticode 代码签名不同，不能互相替代。目前没有在线吊销或自动根轮换契约；若发现生产签名者泄露，应暂停发行，由审核后的新壳或可信部署根替换。是否恢复仅 Web 资源的独立 tag/release、如何保管发行者私钥，等待维护者明确决定。
 详见 [资源发行契约](WEB_RESOURCE_PUBLISHING.md) 与 [原生更新生命周期](NATIVE_UPDATE_LIFECYCLE.md)。
+
+## 0.1.62-dev 审核证据采集
+
+`tools/native_license_inventory.py` 仅 Python3.11+（CI 3.12），固定实际 Windows target/feature的
+Cargo metadata/tree 投影，按 normal/build/proc-macro传播角色，排除dev路径，核对原 `.crate` 的
+锁定SHA、解包manifest及原始许可/notice字节并归档，fresh生成后独立复验整个文件集合。
+它不是最终二进制的链接集合或 SPDX 法律兼容判决；`reviewOnly=true, releaseApproved=false`。
+本轮真实 Linux Cargo Windows target filter + 实际官方 crate archive/source 投影：247个packages、
+436个原始许可/notice文件；5项 archive 缺原始文本（alloc-stdlib 0.3.0、selectors 0.41.0、
+webview2-com 0.39.1、webview2-com-macros 0.8.1、webview2-com-sys 0.39.1），均保留人工审阅，
+不抓任意同名模板。完整法律条款仍待核对。
+
+`tools/native_webview_loader_evidence.py` 记录实际 Windows Cargo JSON 构建事件中的锁定 crate、
+MSVC 静态链接属性、真实 native link search、复制库SHA及PE摘要；对照准确上游
+wravery/webview2-rs commit edc2caf886175ccaebe86078c9cfe1ae2a187328 的生成器及原始Rust许可证，
+再核对官方 Microsoft.Web.WebView2 SDK 1.0.3800.47 nupkg 摘要
+`56c9f26bdd07916a2d1949fb58a5c7e434dfa1173577dca879206050c4e718db`。本轮云端已经实际取得
+锁定原crate和官方SDK原包，x64静态loader字节完全相同（10500472B；SHA256
+`89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8`），SDK原始LICENSE 1487B /
+NOTICE 3894B 分别摘要 `0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55` /
+`106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90`；明确不同于Rust binding
+声明。真实Windows build-script link记录待本轮 CI；即使通过也不构成最终链接图或再分发批准。
+
+新增独立 `windows-native-license-evidence` CI job只生成审核材料 `ZgyWorkflowStudio-native-license-review`，
+实际目标构建、metadata/tree/lock、inventory与原文、SDK来源证据；不上传EXE，不修改正式分发。
+CI通过后仍需审阅五个原包缺许可的固定版本上游补充及其他条款、旧固定EXE对应源码/自有AGPL
+和Web资源许可证据。不得冒称正式发行批准。

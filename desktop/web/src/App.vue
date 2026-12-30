@@ -120,6 +120,7 @@ function focusSelection(){
  }catch(e){notice.value=e.message}
 }
 import {createNudgePreview,snapshot,position} from './canvasMotion.js'
+import {createPanCoalescer} from './cameraMotion.js'
 const nudgePreview=createNudgePreview(()=>snapshot(graph.value.nodes,edges.value,composeIds.value))
 const keyboardOffset=ref('')
 const keyboard=createCanvasKeyboard({
@@ -327,6 +328,8 @@ async function enterComposite(n,event){
  busy.value=true;notice.value='';pendingPort.value=null
  try{
    const result=await requestAuthoring('inspect',active.value,{revision:revision.value,path:[...(detail.value?.path||[]),n.id]})
+   // Freeze the actual camera before changing subgraph identity.
+   clearGesture()
    detailStack.push({graph:graph.value,detail:detail.value,selected:selected.value,ids:[...composeIds.value],zoom:zoom.value,pan:{...pan.value},plan:plan.value})
    detail.value=result;graph.value=copyGraph(result.graph);selection.only(graph.value.nodes[0]?.id)
    plan.value=null;nextTick(fit)
@@ -335,6 +338,7 @@ async function enterComposite(n,event){
 }
 function leaveComposite(){
  if(busy.value||!detailStack.length)return
+ clearGesture()
  const parent=detailStack.pop();graph.value=parent.graph;detail.value=parent.detail;selection.set(parent.ids,parent.selected)
  zoom.value=parent.zoom;pan.value=parent.pan;plan.value=parent.plan;notice.value='';pendingPort.value=null
  nextTick(scheduleEdges)
@@ -386,6 +390,7 @@ async function runPreflight(){
 const width=248
 const panning=ref(false),annotationMoving=ref(false)
 let observer, frame=0, drag=null, nativeReady=false
+const cameraMotion=createPanCoalescer(value=>{pan.value=value})
 async function load(id){
  if(busy.value||!id)return
  if(!await gestureBarrier())return
@@ -428,6 +433,7 @@ function measureEdges(){
  }
 }
 function fit(){
+ if(drag)clearGesture();else cameraMotion.flush()
  if(!viewport.value||!graph.value)return
  const rootLayout=!browsing.value&&canAuthor?layout.value:{notes:[],groups:[]}
  if(!graph.value.nodes.length&&!rootLayout.notes.length){zoom.value=1;pan.value={x:36,y:40};edges.value=[];return}
@@ -438,11 +444,14 @@ function fit(){
  zoom.value=Math.max(.25,Math.min(1,(rect.width-65)/(x-minX),(rect.height-65)/(y-minY)))
  pan.value={x:Math.max(32,(rect.width-(x-minX)*zoom.value)/2)-minX*zoom.value,y:Math.max(32,(rect.height-(y-minY)*zoom.value)/2)-minY*zoom.value};nextTick(scheduleEdges)
 }
-function wheel(e){if(selection.active()||annotationMoving.value)return;const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
+function wheel(e){if(selection.active()||annotationMoving.value)return;cameraMotion.flush();const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
  const z=Math.max(.25,Math.min(2.5,old*Math.exp(-e.deltaY*.0015)))
  if(z===old)return
  // 缩放和平移共同作用于端口及 SVG；端点已经是逻辑坐标，不重测。
- pan.value={x:px-(px-pan.value.x)*z/old,y:py-(py-pan.value.y)*z/old};zoom.value=z}
+ pan.value={x:px-(px-pan.value.x)*z/old,y:py-(py-pan.value.y)*z/old};zoom.value=z
+ // A wheel event during a captured pan changes the camera origin. Rebase the
+ // drag to its most recent real move so the next move cannot undo that anchor.
+ if(drag){drag.x=drag.lastX;drag.y=drag.lastY;drag.px=pan.value.x;drag.py=pan.value.y}}
 // Ignore a double-click synthesized from a drag, never a fresh pair of clicks
 // immediately after panning. Middle-button movements are not left clicks.
 const lastLeftDrags=[]
@@ -468,19 +477,25 @@ function startPan(e){
  if(selection.beginBox(e)||selection.active())return
  if(drag||e.button!==1&&!(e.button===0&&e.target===viewport.value))return
  e.preventDefault()
- panning.value=true;drag={pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,px:pan.value.x,py:pan.value.y}
+ cameraMotion.flush()
+ panning.value=true;drag={pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,px:pan.value.x,py:pan.value.y}
  viewport.value.setPointerCapture(e.pointerId)
 }
 function movePan(e){
  if(selection.updateBox(e))return
  if(!drag||e.pointerId!==drag.pointer)return
  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+ drag.lastX=e.clientX;drag.lastY=e.clientY
  if(Math.hypot(dx,dy)>=5)drag.moved=true
- pan.value={x:drag.px+dx,y:drag.py+dy}
+ const point={x:drag.px+dx,y:drag.py+dy}
+ // A camera change invalidates a transient wire immediately, not one frame later.
+ if((point.x!==pan.value.x||point.y!==pan.value.y)&&(pendingPort.value||wire.value?.interactionActive))wire.value?.cameraChanged()
+ cameraMotion.push(point)
 }
 function endPan(e){
  if(selection.finishBox(e)){lastLeftDrags.push(true);if(lastLeftDrags.length>2)lastLeftDrags.shift();return}
  if(!drag||e.pointerId!==drag.pointer)return
+ cameraMotion.flush()
  if(drag.button===0){
    if(!drag.moved&&e.type==='pointerup'&&!browsing.value&&!composing.value)selection.set([])
    lastLeftDrags.push((e.type==='pointercancel'||e.type==='lostpointercapture')||drag.moved||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=5)
@@ -498,14 +513,18 @@ async function exportGraph(){
  if(busy.value||browsing.value||composing.value||!graph.value)return
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
-function clearGesture(){keyboard.cancel();selection.cancel();drag=null;panning.value=false;annotationMoving.value=false}
+function clearGesture(){
+ cameraMotion.flush();keyboard.cancel();selection.cancel()
+ const pointer=drag?.pointer;drag=null;panning.value=false;annotationMoving.value=false
+ if(pointer!==undefined&&viewport.value?.hasPointerCapture(pointer))viewport.value.releasePointerCapture(pointer)
+}
 watch([page,browsing,active],clearGesture,{flush:'sync'})
 // 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
 watch([composing,theme,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
 onMounted(()=>{window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);observer=new ResizeObserver(scheduleEdges);observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
-onBeforeUnmount(()=>{clearGesture();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);observer?.disconnect();cancelAnimationFrame(frame)})
+onBeforeUnmount(()=>{clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
 <ZThemeProvider :theme="theme">
@@ -549,7 +568,7 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('beforeunload',wa
     <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移，松开保存（Shift ×10）</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy" @submit="submitAnnotation" @cancel="annotationDraft=null" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><StudioAction  :disabled="hardBusy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</StudioAction><StudioAction  :disabled="hardBusy" @click="cancelCompose">取消</StudioAction></div>
-    <div ref="viewport" class="viewport" tabindex="0" @keydown="keyboard.down" @keyup="keyboard.up" @blur="keyboard.cancel" @pointerdown.capture="keyboard.cancel()" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="canvasKeyClick($event);focusNodeCanvas($event)" @wheel.prevent="keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
+    <div ref="viewport" class="viewport" tabindex="0" @keydown="keyboard.down" @keyup="keyboard.up" @blur="keyboard.cancel" @pointerdown.capture="cameraMotion.flush();keyboard.cancel()" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="canvasKeyClick($event);focusNodeCanvas($event)" @wheel.prevent="keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
       <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="editable()" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>

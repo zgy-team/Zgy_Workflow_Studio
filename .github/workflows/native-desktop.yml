@@ -5,12 +5,16 @@ on:
       - 'desktop/native/**'
       - 'tools/prepare_native_signed_fixture.py'
       - 'tools/prepare_native_live_fixture.py'
+      - 'tools/native_license_inventory.py'
+      - 'tools/native_webview_loader_evidence.py'
       - '.github/workflows/native-desktop.yml'
   pull_request:
     paths:
       - 'desktop/native/**'
       - 'tools/prepare_native_signed_fixture.py'
       - 'tools/prepare_native_live_fixture.py'
+      - 'tools/native_license_inventory.py'
+      - 'tools/native_webview_loader_evidence.py'
       - '.github/workflows/native-desktop.yml'
   workflow_dispatch:
 permissions:
@@ -201,3 +205,83 @@ jobs:
           } finally { Pop-Location }
           Assert-Ready '--project-authoring-selection-unavailable-smoke'
           Write-Host 'Signed resource and corrupted-signature project fallback rendered'
+
+  windows-native-license-evidence:
+    # Review only: no EXE upload, signing, fixed launcher replacement or approval.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc -vV
+          rustup target add x86_64-pc-windows-msvc
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            desktop/native/target
+          key: native-license-x64-${{ hashFiles('desktop/native/Cargo.lock') }}
+      - name: Review evidence contract tests
+        run: |
+          python -B -m unittest discover -s tests -p test_native_license_inventory.py -v
+          python -B -m unittest discover -s tests -p test_native_webview_loader_evidence.py -v
+      - name: Record actual locked Windows dependency resolution and build
+        shell: pwsh
+        run: |
+          $inputs = Join-Path $env:RUNNER_TEMP "native-license-inputs"
+          New-Item -ItemType Directory -Path $inputs -Force | Out-Null
+          cargo fetch --manifest-path desktop/native/Cargo.toml --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo source fetch failed' }
+          cargo metadata --manifest-path desktop/native/Cargo.toml --locked --offline --format-version 1 --filter-platform x86_64-pc-windows-msvc --features custom-protocol | Set-Content (Join-Path $inputs "cargo-metadata.json") -Encoding utf8NoBOM
+          if ($LASTEXITCODE -ne 0) { throw 'Locked Windows metadata failed' }
+          cargo tree --manifest-path desktop/native/Cargo.toml --locked --offline --target x86_64-pc-windows-msvc --features custom-protocol --edges 'normal,build' | Set-Content (Join-Path $inputs "cargo-tree.txt") -Encoding utf8NoBOM
+          if ($LASTEXITCODE -ne 0) { throw 'Locked Windows dependency tree failed' }
+          cargo build --manifest-path desktop/native/Cargo.toml --release --locked --offline --target x86_64-pc-windows-msvc --features custom-protocol --message-format=json-render-diagnostics | Set-Content (Join-Path $inputs "cargo-build.jsonl") -Encoding utf8NoBOM
+          if ($LASTEXITCODE -ne 0) { throw 'Locked Windows evidence build failed' }
+      - name: Collect and re-verify original crate license evidence
+        shell: pwsh
+        run: |
+          $inputs = Join-Path $env:RUNNER_TEMP "native-license-inputs"
+          $review = Join-Path $env:RUNNER_TEMP "native-license-review"
+          New-Item -ItemType Directory -Path $review -Force | Out-Null
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME ".cargo" }
+          $commit = (git rev-parse HEAD).Trim()
+          $inventory = Join-Path $review "inventory"
+          $arguments = @('--metadata', (Join-Path $inputs "cargo-metadata.json"), '--tree', (Join-Path $inputs "cargo-tree.txt"), '--lock', 'desktop/native/Cargo.lock', '--cargo-home', $cargoHome, '--output', $inventory, '--source-commit', $commit)
+          python -B tools/native_license_inventory.py @arguments
+          if ($LASTEXITCODE -ne 0) { throw 'Native inventory evidence generation failed' }
+          python -B tools/native_license_inventory.py @arguments --verify
+          if ($LASTEXITCODE -ne 0) { throw 'Native inventory evidence verification failed' }
+          New-Item -ItemType Directory -Path (Join-Path $review "inputs") -Force | Out-Null
+          Copy-Item (Join-Path $inputs "cargo-metadata.json"), (Join-Path $inputs "cargo-tree.txt"), desktop/native/Cargo.lock -Destination (Join-Path $review "inputs")
+      - name: Match actual static loader against original Microsoft SDK and notices
+        shell: pwsh
+        run: |
+          $inputs = Join-Path $env:RUNNER_TEMP "native-license-inputs"
+          $review = Join-Path $env:RUNNER_TEMP "native-license-review"
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME ".cargo" }
+          $sdk = Join-Path $inputs "microsoft.web.webview2.1.0.3800.47.nupkg"
+          $upstreamSource = Join-Path $inputs "upstream-update-bindings.rs"
+          $upstreamLicense = Join-Path $inputs "upstream-RUST-LICENSE"
+          curl.exe --proto '=https' --fail --location --max-time 120 --output $sdk https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3800.47/microsoft.web.webview2.1.0.3800.47.nupkg
+          if ($LASTEXITCODE -ne 0) { throw 'Original Microsoft SDK retrieval failed' }
+          curl.exe --proto '=https' --fail --location --max-time 60 --output $upstreamSource https://raw.githubusercontent.com/wravery/webview2-rs/edc2caf886175ccaebe86078c9cfe1ae2a187328/crates/update-bindings/src/main.rs
+          if ($LASTEXITCODE -ne 0) { throw 'Upstream SDK provenance retrieval failed' }
+          curl.exe --proto '=https' --fail --location --max-time 60 --output $upstreamLicense https://raw.githubusercontent.com/wravery/webview2-rs/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE
+          if ($LASTEXITCODE -ne 0) { throw 'Upstream Rust license retrieval failed' }
+          $commit = (git rev-parse HEAD).Trim()
+          python -B tools/native_webview_loader_evidence.py --metadata (Join-Path $inputs "cargo-metadata.json") --build-events (Join-Path $inputs "cargo-build.jsonl") --lock desktop/native/Cargo.lock --cargo-home $cargoHome --nuget-package $sdk --upstream-update-source $upstreamSource --upstream-license $upstreamLicense --output $review --source-commit $commit
+          if ($LASTEXITCODE -ne 0) { throw 'Native Microsoft SDK evidence mismatch; manual review required' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZgyWorkflowStudio-native-license-review
+          path: ${{ runner.temp }}/native-license-review/
+          if-no-files-found: error
+          retention-days: 14

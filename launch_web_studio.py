@@ -5,7 +5,9 @@ import http.server
 import json
 import mimetypes
 from pathlib import Path
+import re
 import secrets
+import time
 import webbrowser
 
 DIST = Path(__file__).resolve().parent / "desktop" / "web" / "dist"
@@ -161,33 +163,67 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
         def do_HEAD(self):
             self.respond(head=True)
 
+        def reject_post(self, status):
+            # HTTP/1.0 closes the connection after an error. On Windows a
+            # close with already-sent unread POST bytes can abort the TCP
+            # connection before the client receives even the status line.
+            # Discard only unambiguous bounded request framing. This is NOT
+            # application parsing or authorization: no rejected payload
+            # reaches a dispatcher. Ambiguous/oversized/slow streams are
+            # still rejected without attempting an unlimited drain.
+            lengths = self.headers.get_all("Content-Length", [])
+            if (not self.headers.get_all("Transfer-Encoding", [])
+                    and not self.headers.get_all("Expect", [])
+                    and len(lengths) == 1 and re.fullmatch(r"[0-9]{1,7}", lengths[0])):
+                remaining = int(lengths[0])
+                if 0 < remaining <= MAX_REQUEST:
+                    deadline = time.monotonic() + 1.0
+                    previous = self.connection.gettimeout()
+                    try:
+                        while remaining:
+                            budget = deadline - time.monotonic()
+                            if budget <= 0:
+                                break
+                            self.connection.settimeout(budget)
+                            block = self.rfile.read1(min(remaining, 16384))
+                            if not block:
+                                break
+                            remaining -= len(block)
+                    except OSError:
+                        # The peer may disconnect or withhold the remainder.
+                        # It must not be allowed to keep this handler waiting.
+                        pass
+                    finally:
+                        self.connection.settimeout(previous)
+            self.send_error(status)
+
         def do_POST(self):
             endpoint = {"/api/authoring": service, "/api/execution": execution_service, "/api/web-resources": manager}.get(self.path)
             if endpoint is None:
-                self.send_error(404)
+                self.reject_post(404)
                 return
             origin = "http://127.0.0.1:" + str(self.server.server_port)
             if (not self.allowed_host() or self.headers.get("Origin") != origin
                     or not hmac.compare_digest(self.headers.get("X-Studio-Session", "").encode("utf8"), token.encode("ascii"))):
-                self.send_error(403)
+                self.reject_post(403)
                 return
             if (endpoint is manager or (endpoint is service and durable_gestures)) and any(
                         len(self.headers.get_all(key, [])) != 1 for key in ("Host","Origin","X-Studio-Session")):
-                self.send_error(403)
+                self.reject_post(403)
                 return
             if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
-                self.send_error(415)
+                self.reject_post(415)
                 return
             if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1:
-                self.send_error(400)
+                self.reject_post(400)
                 return
             try:
                 size = int(self.headers["Content-Length"])
                 if not 0 < size <= MAX_REQUEST:
-                    self.send_error(413)
+                    self.reject_post(413)
                     return
             except (ValueError, TypeError):
-                self.send_error(400)
+                self.reject_post(400)
                 return
             from workflow_studio.authoring import RevisionConflict
             from workflow_studio.runtime.model import ValidationError, _pairs

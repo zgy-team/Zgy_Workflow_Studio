@@ -325,6 +325,7 @@ class GraphAuthoring:
             "journal-append-batch": ("journalRevision", "entries"),
             "journal-dispatch": ("journalRevision", "sequence", "revision"),
             "journal-commit": ("journalRevision", "sequence"),
+            "journal-commit-with-marker": ("journalRevision", "sequence"),
             "journal-confirm": ("journalRevision", "sequence"),
             "journal-close": ("journalRevision",),
         }
@@ -416,7 +417,7 @@ class GraphAuthoring:
                 raise ValidationError("手势尚未固定基础版本")
             wire = dict(api=API, action="gesture-commit", workspace=workspace,
                         revision=row["revision"], gestureId=row["gestureId"], operation=row["operation"])
-            if action == "journal-commit":
+            if action in ("journal-commit", "journal-commit-with-marker"):
                 if row["attempted"]:
                     raise RevisionConflict("手势已经尝试提交，只允许查询精确收据")
                 # Persist attempted first. A crash before the graph CAS leaves an
@@ -425,7 +426,14 @@ class GraphAuthoring:
                 token = journal.write(session, doc, token)
                 host, store, graph_doc, graph = self._load(workspace)
                 receipt = self._gesture(wire, host, store, graph_doc, graph)
-                return dict(receipt, journalRevision=token)
+                response = dict(receipt, journalRevision=token)
+                if action == "journal-commit-with-marker":
+                    # Still inside the same journal lock: the attempted
+                    # marker and all remaining immutable rows were fsynced
+                    # before the graph CAS. This is the exact journal-load
+                    # snapshot at that token, not an inferred success flag.
+                    response["journal"] = result()
+                return response
             if not row["attempted"]:
                 raise ValidationError("手势尚未尝试提交")
             _, store, graph_doc, _ = self._load(workspace)

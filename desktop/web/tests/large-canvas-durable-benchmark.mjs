@@ -15,6 +15,7 @@ const batched=durable&&process.env.STUDIO_BENCH_BATCH==='1'
 const appendAction=batched?'journal-append-batch':'journal-append'
 const joinedProof=durable&&process.env.STUDIO_BENCH_JOINED_PROOF==='1'
 const proofAction=joinedProof?'journal-proof-state':'gesture-receipt'
+const bundledMarker=durable&&process.env.STUDIO_BENCH_BUNDLED_MARKER==='1'
 const appendRows=p=>p.action==='journal-append-batch'?p.entries.map(row=>({...row,workspace:p.workspace})): [p]
 const dist = resolve(process.env.STUDIO_BENCH_DIST || join(root, 'desktop/web/dist'))
 const temp = await mkdtemp(join(tmpdir(), 'studio-large-canvas-'))
@@ -52,9 +53,9 @@ const journalEvents=async()=>(await readFile(journalAudit,'utf8')).split('\n').f
 const diskReplacements=async()=>(await readFile(audit,'utf8')).length
 let server,browser,page,cdp
 const requests=[],errors=[],metrics={},receipts=[],endpoints={},gestureRequests=[],network=[]
-const graphCommit=durable?'journal-commit':'gesture-commit'
+const graphCommit=durable?(bundledMarker?'journal-commit-with-marker':'journal-commit'):'gesture-commit'
 const gestureFinal=durable?'journal-confirm':'load'
-const phase=['journal-append','journal-append-batch','journal-dispatch','journal-commit','journal-load','gesture-commit','gesture-receipt','journal-proof-state','load','journal-confirm','journal-close']
+const phase=['journal-append','journal-append-batch','journal-dispatch','journal-commit','journal-commit-with-marker','journal-load','gesture-commit','gesture-receipt','journal-proof-state','load','journal-confirm','journal-close']
 function receipt(action,op){
   const start=performance.now()
   return Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/authoring') && r.request().postDataJSON().action===action),op()])
@@ -312,6 +313,7 @@ s.serve_forever()`,
   assert.equal(pipeline.filter(r=>r.action===graphCommit).length,4)
   assert.equal(pipeline.filter(r=>r.action===proofAction).length,4)
   if(joinedProof)assert.equal(pipeline.filter(r=>r.action==='load').length,0)
+  if(bundledMarker)assert.equal(pipeline.filter(r=>r.action==='journal-load').length,0)
   assert.equal(await diskReplacements(),replacementsBefore+4)
   const pipelineWrites=pipeline.filter(r=>r.action===graphCommit),pipelineProof=pipeline.filter(r=>r.action===proofAction)
   const pipelineLoad=joinedProof?pipelineProof:pipeline.filter(r=>r.action==='load'),appendRequests=pipeline.filter(r=>r.action===appendAction),
@@ -370,7 +372,7 @@ s.serve_forever()`,
       releaseToConfirmMs:durable?+(pipelineConfirm[i].responseAt-r.at).toFixed(2):null})),
     requests:pipeline.map(x=>x.action),graphAtomicReplacements:4,journalAtomicReplacements:actualJournal.filter(e=>e.kind==='journal').length,undoRedoVerified:4,rendererInterval:pipelineFrames}
   await page.unroute('**/api/authoring')
-  const result={mode:joinedProof?"C-durable-batch-joined-proof":batched?"C-durable-batch":durable?"C-durable":"B-default",throughput,browser:browser.version(),os:platform(),cpu:cpus()[0]?.model,logicalCpus:cpus().length,
+  const result={mode:bundledMarker?"C-durable-batch-joined-proof-marker":joinedProof?"C-durable-batch-joined-proof":batched?"C-durable-batch":durable?"C-durable":"B-default",throughput,browser:browser.version(),os:platform(),cpu:cpus()[0]?.model,logicalCpus:cpus().length,
     viewport:[1600,1000],deviceScaleFactor:1,headless:true,nodes:100,edges:150,framesTargetMs:16.7,
     metrics,receipts,endpointErrorPx:endpoints,mutationRequests:requests,gestureRequests,draftAtomicReplacements:await diskReplacements(), thresholdMet:Object.values(metrics).every(s=>s.p95Ms<=16.7+1e-6)}
   assert.equal(result.draftAtomicReplacements,15)

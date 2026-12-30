@@ -1,0 +1,1743 @@
+{
+  "core": "0.1.61-dev same-core marker candidate prior to final bump",
+  "kit": "1.19.1",
+  "sameCamera": "coalesced camera candidate both sets",
+  "oldDist": "index-Bvi722gx.js/index-DYfprLJG.css",
+  "newDist": "index-BSNt2sZx.js/index-DYfprLJG.css",
+  "runs": [
+    {
+      "run": "O1",
+      "mode": "C-durable-batch-joined-proof",
+      "throughput": {
+        "holdMs": 1844.68,
+        "backlogDrainAfterReleaseMs": 2268.99,
+        "backlogDrainAfterUnlockMs": 2154.74,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": 299.84,
+            "releaseToCommitMs": 1854.02,
+            "releaseToProofMs": 1950.43,
+            "releaseToLoadMs": 1950.43,
+            "releaseToConfirmMs": 2034.94
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": 996.48,
+            "releaseToCommitMs": 1455.87,
+            "releaseToProofMs": 1510.66,
+            "releaseToLoadMs": 1510.66,
+            "releaseToConfirmMs": 1590.67
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": 725.6,
+            "releaseToCommitMs": 1503.78,
+            "releaseToProofMs": 1645.3,
+            "releaseToLoadMs": 1645.3,
+            "releaseToConfirmMs": 1742.8
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": 232.46,
+            "releaseToCommitMs": 1895.26,
+            "releaseToProofMs": 2071.48,
+            "releaseToLoadMs": 2071.48,
+            "releaseToConfirmMs": 2206.12
+          }
+        ],
+        "requests": [
+          "journal-append-batch",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-append-batch",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-close"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 14,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 237,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 166.6999999999989,
+          "over16_7": 30,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1326.24
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 100,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 16.799999999999955,
+          "maxMs": 100.09999999999991,
+          "over16_7": 8,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 770.28,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 65,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.30000000000018,
+          "maxMs": 33.399999999999636,
+          "over16_7": 10,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 689.68,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 104,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 16.800000000000182,
+          "maxMs": 33.30000000000018,
+          "over16_7": 6,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 432.94,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 56,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 16.800000000000182,
+          "over16_7": 2,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 287.65,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 91,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 33.399999999999636,
+          "over16_7": 6,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 703.54,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 69,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.80000000000109,
+          "maxMs": 100,
+          "over16_7": 8,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 344.47,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1136.86
+        },
+        {
+          "action": "journal-confirm+close",
+          "roundTripMs": 275.61,
+          "stages": [
+            {
+              "action": "journal-append-batch",
+              "elapsedMs": 25.61
+            },
+            {
+              "action": "journal-dispatch",
+              "elapsedMs": 70.22
+            },
+            {
+              "action": "journal-commit",
+              "elapsedMs": 166.26
+            },
+            {
+              "action": "journal-load",
+              "elapsedMs": 170.24
+            },
+            {
+              "action": "journal-proof-state",
+              "elapsedMs": 210.58
+            },
+            {
+              "action": "journal-confirm",
+              "elapsedMs": 247.66
+            },
+            {
+              "action": "journal-close",
+              "elapsedMs": 254.1
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 398.51
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 472.77
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 430.45
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 517.14
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 583.28
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 326.24
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 507.68
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 719.67
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 806.82
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 839.87
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    {
+      "run": "C1",
+      "mode": "C-durable-batch-joined-proof-marker",
+      "throughput": {
+        "holdMs": 1450.8,
+        "backlogDrainAfterReleaseMs": 1170.95,
+        "backlogDrainAfterUnlockMs": 1001.6,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": 37.59,
+            "releaseToCommitMs": 1455.13,
+            "releaseToProofMs": 1509.76,
+            "releaseToLoadMs": 1509.76,
+            "releaseToConfirmMs": 1613.45
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": 860.77,
+            "releaseToCommitMs": 1153.76,
+            "releaseToProofMs": 1197.07,
+            "releaseToLoadMs": 1197.07,
+            "releaseToConfirmMs": 1240.5
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": 555.45,
+            "releaseToCommitMs": 1058.12,
+            "releaseToProofMs": 1101.98,
+            "releaseToLoadMs": 1101.98,
+            "releaseToConfirmMs": 1144.77
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": 247.27,
+            "releaseToCommitMs": 992.02,
+            "releaseToProofMs": 1062.32,
+            "releaseToLoadMs": 1062.32,
+            "releaseToConfirmMs": 1110.14
+          }
+        ],
+        "requests": [
+          "journal-append-batch",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-append-batch",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-close"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 14,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 153,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.80000000000109,
+          "maxMs": 66.60000000000036,
+          "over16_7": 16,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 740.36
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 96,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.299999999999955,
+          "maxMs": 50,
+          "over16_7": 13,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 657.13,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 65,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50,
+          "maxMs": 66.69999999999982,
+          "over16_7": 32,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 843.73,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 101,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 16.800000000000182,
+          "maxMs": 66.69999999999982,
+          "over16_7": 11,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 386.65,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 55,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 16.800000000000182,
+          "maxMs": 16.80000000000109,
+          "over16_7": 5,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 283.01,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 93,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 66.69999999999891,
+          "over16_7": 6,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 755.41,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 67,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 33.29999999999927,
+          "over16_7": 3,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 311.76,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 649.11
+        },
+        {
+          "action": "journal-confirm+close",
+          "roundTripMs": 302.48,
+          "stages": [
+            {
+              "action": "journal-append-batch",
+              "elapsedMs": 28.9
+            },
+            {
+              "action": "journal-dispatch",
+              "elapsedMs": 74.87
+            },
+            {
+              "action": "journal-commit-with-marker",
+              "elapsedMs": 178.55
+            },
+            {
+              "action": "journal-proof-state",
+              "elapsedMs": 218.31
+            },
+            {
+              "action": "journal-confirm",
+              "elapsedMs": 256.72
+            },
+            {
+              "action": "journal-close",
+              "elapsedMs": 264.52
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 275.26
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 324.97
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 361.42
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 624.43
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 666.89
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 456.61
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 557.58
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 908.98
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 682.38
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 835.41
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    {
+      "run": "C2",
+      "mode": "C-durable-batch-joined-proof-marker",
+      "throughput": {
+        "holdMs": 2422.7,
+        "backlogDrainAfterReleaseMs": 1684.66,
+        "backlogDrainAfterUnlockMs": 1468.92,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": 27.41,
+            "releaseToCommitMs": 2433.38,
+            "releaseToProofMs": 2529.43,
+            "releaseToLoadMs": 2529.43,
+            "releaseToConfirmMs": 2615.32
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": 1552.87,
+            "releaseToCommitMs": 2049.43,
+            "releaseToProofMs": 2099.07,
+            "releaseToLoadMs": 2099.07,
+            "releaseToConfirmMs": 2148.89
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": 924.17,
+            "releaseToCommitMs": 1737.2,
+            "releaseToProofMs": 1793.16,
+            "releaseToLoadMs": 1793.16,
+            "releaseToConfirmMs": 1842.04
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": 340.88,
+            "releaseToCommitMs": 1449.44,
+            "releaseToProofMs": 1555.9,
+            "releaseToLoadMs": 1555.9,
+            "releaseToConfirmMs": 1628.64
+          }
+        ],
+        "requests": [
+          "journal-append-batch",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-append-batch",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-close"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 14,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 216,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "maxMs": 83.40000000000146,
+          "over16_7": 32,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1475.74
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 133,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.40000000000009,
+          "maxMs": 100,
+          "over16_7": 25,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 941.83,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 67,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 50,
+          "maxMs": 66.69999999999982,
+          "over16_7": 17,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 752.56,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 117,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 16.800000000000182,
+          "maxMs": 100,
+          "over16_7": 8,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 774.88,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 53,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 33.399999999999636,
+          "over16_7": 3,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 269.29,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 101,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 66.60000000000036,
+          "over16_7": 22,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 799.32,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 71,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 33.399999999999636,
+          "over16_7": 5,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 386.41,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 673.71
+        },
+        {
+          "action": "journal-confirm+close",
+          "roundTripMs": 525.04,
+          "stages": [
+            {
+              "action": "journal-append-batch",
+              "elapsedMs": 40.51
+            },
+            {
+              "action": "journal-dispatch",
+              "elapsedMs": 118.19
+            },
+            {
+              "action": "journal-commit-with-marker",
+              "elapsedMs": 341.73
+            },
+            {
+              "action": "journal-proof-state",
+              "elapsedMs": 381.07
+            },
+            {
+              "action": "journal-confirm",
+              "elapsedMs": 471.78
+            },
+            {
+              "action": "journal-close",
+              "elapsedMs": 487.01
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 203.49
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 347.49
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 487.09
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 748.42
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 763.31
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 675.99
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 425.49
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 780.42
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 636.23
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 557.92
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    {
+      "run": "O2",
+      "mode": "C-durable-batch-joined-proof",
+      "throughput": {
+        "holdMs": 1555.76,
+        "backlogDrainAfterReleaseMs": 2074.37,
+        "backlogDrainAfterUnlockMs": 1981.69,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": 38.17,
+            "releaseToCommitMs": 1560.48,
+            "releaseToProofMs": 1774.26,
+            "releaseToLoadMs": 1774.26,
+            "releaseToConfirmMs": 1874.35
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": 912.21,
+            "releaseToCommitMs": 1410.3,
+            "releaseToProofMs": 1557.53,
+            "releaseToLoadMs": 1557.53,
+            "releaseToConfirmMs": 1671.62
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": 697.79,
+            "releaseToCommitMs": 1614.73,
+            "releaseToProofMs": 1756.28,
+            "releaseToLoadMs": 1756.28,
+            "releaseToConfirmMs": 1804.14
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": 343.75,
+            "releaseToCommitMs": 1701.71,
+            "releaseToProofMs": 1935.99,
+            "releaseToLoadMs": 1935.99,
+            "releaseToConfirmMs": 2002.8
+          }
+        ],
+        "requests": [
+          "journal-append-batch",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-append-batch",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-close"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 14,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 204,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.30000000000291,
+          "maxMs": 66.70000000000073,
+          "over16_7": 26,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1094.98
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 104,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 16.799999999999727,
+          "maxMs": 33.399999999999636,
+          "over16_7": 7,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 676.31,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 65,
+          "p50Ms": 33.29999999999927,
+          "p95Ms": 83.30000000000018,
+          "maxMs": 116.70000000000073,
+          "over16_7": 36,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1403.59,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 101,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.30000000000018,
+          "maxMs": 50.099999999999454,
+          "over16_7": 20,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 428.98,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 48,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 16.700000000000728,
+          "over16_7": 0,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 216.99,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 98,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 116.70000000000073,
+          "over16_7": 9,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 721.55,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 68,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 33.30000000000109,
+          "over16_7": 3,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 435.92,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 958.46
+        },
+        {
+          "action": "journal-confirm+close",
+          "roundTripMs": 300.65,
+          "stages": [
+            {
+              "action": "journal-append-batch",
+              "elapsedMs": 21.6
+            },
+            {
+              "action": "journal-dispatch",
+              "elapsedMs": 62.47
+            },
+            {
+              "action": "journal-commit",
+              "elapsedMs": 188.31
+            },
+            {
+              "action": "journal-load",
+              "elapsedMs": 198.47
+            },
+            {
+              "action": "journal-proof-state",
+              "elapsedMs": 238.14
+            },
+            {
+              "action": "journal-confirm",
+              "elapsedMs": 275.79
+            },
+            {
+              "action": "journal-close",
+              "elapsedMs": 283.4
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 203.78
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 325.53
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 538.08
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 583.75
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 889.72
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 753.69
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 512.44
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 592.12
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 508.2
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 671.45
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    {
+      "run": "O3",
+      "mode": "C-durable-batch-joined-proof",
+      "throughput": {
+        "holdMs": 1269.64,
+        "backlogDrainAfterReleaseMs": 1104.66,
+        "backlogDrainAfterUnlockMs": 1035.89,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": 56.22,
+            "releaseToCommitMs": 1272.73,
+            "releaseToProofMs": 1321.99,
+            "releaseToLoadMs": 1321.99,
+            "releaseToConfirmMs": 1378.72
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": 689.39,
+            "releaseToCommitMs": 924.15,
+            "releaseToProofMs": 981.41,
+            "releaseToLoadMs": 981.41,
+            "releaseToConfirmMs": 1025.34
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": 470.61,
+            "releaseToCommitMs": 957.62,
+            "releaseToProofMs": 1016.54,
+            "releaseToLoadMs": 1016.54,
+            "releaseToConfirmMs": 1060.27
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": 136.77,
+            "releaseToCommitMs": 934.21,
+            "releaseToProofMs": 991.85,
+            "releaseToLoadMs": 991.85,
+            "releaseToConfirmMs": 1046.86
+          }
+        ],
+        "requests": [
+          "journal-append-batch",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-append-batch",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit",
+          "journal-load",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-close"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 14,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 150,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.80000000000109,
+          "maxMs": 33.400000000001455,
+          "over16_7": 11,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 772
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 113,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.30000000000018,
+          "maxMs": 133.39999999999964,
+          "over16_7": 12,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1140.03,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 70,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 66.69999999999982,
+          "maxMs": 116.69999999999982,
+          "over16_7": 22,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1110.28,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 109,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.30000000000018,
+          "maxMs": 116.70000000000073,
+          "over16_7": 15,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 828.35,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 50,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 16.799999999999272,
+          "over16_7": 1,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 266.42,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 75,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 116.60000000000036,
+          "over16_7": 6,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 601.7,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 67,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 16.80000000000109,
+          "over16_7": 4,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 361.02,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 755.27
+        },
+        {
+          "action": "journal-confirm+close",
+          "roundTripMs": 346.67,
+          "stages": [
+            {
+              "action": "journal-append-batch",
+              "elapsedMs": 32.35
+            },
+            {
+              "action": "journal-dispatch",
+              "elapsedMs": 89.32
+            },
+            {
+              "action": "journal-commit",
+              "elapsedMs": 188.15
+            },
+            {
+              "action": "journal-load",
+              "elapsedMs": 203.42
+            },
+            {
+              "action": "journal-proof-state",
+              "elapsedMs": 238.76
+            },
+            {
+              "action": "journal-confirm",
+              "elapsedMs": 303.8
+            },
+            {
+              "action": "journal-close",
+              "elapsedMs": 307.69
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 271.99
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 306.78
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 375.73
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 603.2
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 605.33
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 712.56
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 536.89
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 625.79
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 738.19
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 563.37
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    {
+      "run": "C3",
+      "mode": "C-durable-batch-joined-proof-marker",
+      "throughput": {
+        "holdMs": 1307.1,
+        "backlogDrainAfterReleaseMs": 1076.14,
+        "backlogDrainAfterUnlockMs": 992.71,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": 46.85,
+            "releaseToCommitMs": 1311.32,
+            "releaseToProofMs": 1349.22,
+            "releaseToLoadMs": 1349.22,
+            "releaseToConfirmMs": 1437.79
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": 705.28,
+            "releaseToCommitMs": 944.05,
+            "releaseToProofMs": 1011.79,
+            "releaseToLoadMs": 1011.79,
+            "releaseToConfirmMs": 1061.13
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": 507.57,
+            "releaseToCommitMs": 976.74,
+            "releaseToProofMs": 1026.27,
+            "releaseToLoadMs": 1026.27,
+            "releaseToConfirmMs": 1089.15
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": 139.88,
+            "releaseToCommitMs": 940.18,
+            "releaseToProofMs": 977.03,
+            "releaseToLoadMs": 977.03,
+            "releaseToConfirmMs": 1021.39
+          }
+        ],
+        "requests": [
+          "journal-append-batch",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-append-batch",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-dispatch",
+          "journal-commit-with-marker",
+          "journal-proof-state",
+          "journal-confirm",
+          "journal-close"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 14,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 147,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.20000000000073,
+          "maxMs": 66.59999999999854,
+          "over16_7": 17,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 807.7
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 104,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.40000000000009,
+          "maxMs": 100,
+          "over16_7": 20,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 808.1,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 67,
+          "p50Ms": 33.30000000000018,
+          "p95Ms": 100,
+          "maxMs": 116.69999999999982,
+          "over16_7": 44,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1645.69,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 103,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.30000000000018,
+          "maxMs": 50,
+          "over16_7": 15,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 559.37,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 51,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 16.799999999999272,
+          "over16_7": 3,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 266.29,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 110,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 150.10000000000036,
+          "over16_7": 6,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 904.41,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 77,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.80000000000109,
+          "maxMs": 33.30000000000109,
+          "over16_7": 7,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 497.29,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 802.71
+        },
+        {
+          "action": "journal-confirm+close",
+          "roundTripMs": 608.63,
+          "stages": [
+            {
+              "action": "journal-append-batch",
+              "elapsedMs": 83.37
+            },
+            {
+              "action": "journal-dispatch",
+              "elapsedMs": 169.65
+            },
+            {
+              "action": "journal-commit-with-marker",
+              "elapsedMs": 269.5
+            },
+            {
+              "action": "journal-proof-state",
+              "elapsedMs": 416.83
+            },
+            {
+              "action": "journal-confirm",
+              "elapsedMs": 557.92
+            },
+            {
+              "action": "journal-close",
+              "elapsedMs": 578.85
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 228.26
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 320.38
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 357.56
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 455.27
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 540.13
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 516.76
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 512.59
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 718.18
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 585.33
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 1014.38
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    }
+  ]
+}

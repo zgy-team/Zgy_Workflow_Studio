@@ -211,7 +211,7 @@ function setup(on){
 }
 onMounted(()=>setup(true))
 onBeforeUnmount(()=>{setup(false);clear()})
-defineExpose({interactionActive,begin,keyClick,cancel,openPalette,openInsert})
+defineExpose({interactionActive,begin,keyClick,cancel,openPalette,openInsert,cameraChanged:clear})
 </script>
 <template>
   <svg v-if="preview" data-wire-preview class="wire-preview" aria-hidden="true"><path :d="preview"/></svg>
