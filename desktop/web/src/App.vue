@@ -15,6 +15,8 @@ import {arrangements,arrangeNodes,measureSelection} from './selectionArrangement
 import AnnotationEditor from './AnnotationEditor.vue'
 import {useCanvasSelection} from './useCanvasSelection.js'
 import {createGestureQueue,applyPosition} from './gestureQueue.js'
+import {createDurableGestureQueue,capturePosition} from './durableGestureQueue.js'
+import GestureRecoveryPanel from './GestureRecoveryPanel.vue'
 const wire=ref(null),layout=ref({groups:[],notes:[]}),annotationDraft=ref(null),nodeHeights=ref({})
 async function openAnnotation(type,row=null){
  if(!await gestureBarrier())return
@@ -66,6 +68,7 @@ function submitAnnotation(value){
 function removeAnnotation(){const d=annotationDraft.value;if(d?.existing)saveAnnotation({kind:'remove-'+d.type,id:d.id})}
 const host=ref('maya'), theme=ref('liquid-dark'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
 // Trust the served project identity for presentation, not an injected IPC object.
+const durableGestures=canAuthor&&document.querySelector('meta[name=studio-durable-gestures]')?.content==='enabled'
 const localProject=canAuthor&&document.querySelector('meta[name=studio-host]')?.content==='local-project'
 const shellOrigin=location.origin==='http://tauri.localhost'||location.origin==='https://tauri.localhost'||(location.protocol==='tauri:'&&location.hostname==='localhost')
 const embeddedPreview=!canAuthor&&shellOrigin&&Boolean(window.__TAURI__?.core?.invoke)
@@ -84,7 +87,7 @@ const specFor=refId=>(detail.value?.modules||rootSpecs.value).find(m=>m.ref===re
 const selectedSpec=computed(()=>current.value?specFor(current.value.ref):null)
 function isComposite(n){return Boolean(n&&(detail.value?specFor(n.ref)?.composite:graph.value?.composites?.some(m=>m.schema===2&&m.module_id+'@'+m.version===n.ref)))}
 import {canAuthor,requestAuthoring} from './authoringClient.js'
-const busy=ref(false), gestureCount=ref(0),gestureFault=ref(false), gestureSaving=computed(()=>gestureCount.value>0), revision=ref(''), notice=ref(''), pendingPort=ref(null), plan=ref(null), canUndo=ref(false), canRedo=ref(false)
+const busy=ref(false), gestureCount=ref(0),gestureFault=ref(false),gestureSessionId=ref(null), gestureSaving=computed(()=>gestureCount.value>0), revision=ref(''), notice=ref(''), pendingPort=ref(null), plan=ref(null), canUndo=ref(false), canRedo=ref(false)
 const composing=ref(false), composeName=ref(''), edges=ref([])
 const hardBusy=computed(()=>busy.value||gestureFault.value)
 const wireWaitNotice='正在保存刚才的画布位置，完成后可继续连线或添加节点。'
@@ -166,8 +169,9 @@ async function commitCompose(){
 }
 let lastSaved=null,lastLayout=null
 let barrierActive=false
-const gestures=createGestureQueue({
+const gestures=(durableGestures?createDurableGestureQueue:createGestureQueue)({
  request:requestAuthoring,
+ capture:op=>capturePosition(graph.value,layout.value,op),
  readCheckpoint:()=>({workspace:active.value,revision:revision.value,graph:lastSaved,layout:lastLayout}),
  project:op=>{
    if(!editable())throw Error('当前画布不可编辑')
@@ -184,7 +188,7 @@ const gestures=createGestureQueue({
    revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo)
    for(const edge of edges.value)edge.revision=state.revision
  },
- changed:(count,fault)=>{gestureCount.value=count;gestureFault.value=Boolean(fault);if(fault)clearGesture();else if(!count&&notice.value===wireWaitNotice)notice.value=''},
+ changed:(count,fault,sessionId)=>{gestureCount.value=count;gestureFault.value=Boolean(fault);gestureSessionId.value=sessionId||null;if(fault)clearGesture();else if(!count&&notice.value===wireWaitNotice)notice.value=''},
  failed:(e,count)=>{notice.value=(count?'待保存手势已暂停（'+count+' 笔），请保留此窗口；':'')+e.message}
 })
 async function gestureBarrier(){
@@ -506,13 +510,14 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('beforeunload',wa
 <template>
 <ZThemeProvider :theme="theme">
 <div class="studio-shell">
-  <header class="topbar"><div class="brand-mark">Z</div><div class="brand"><strong>Workflow Studio</strong><small>{{data.productVersion}} · {{modeLabel}}</small></div><div class="spacer"/>
+  <header class="topbar"><div class="brand-mark">Z</div><div class="brand"><strong>Workflow Studio</strong><small>{{data.productVersion}} · {{modeLabel}}{{durableGestures?' · 实验恢复日志':''}}</small></div><div class="spacer"/>
   <ZSelect :disabled="hardBusy" :model-value="host" :options="[{value:'maya',label:'Maya'},{value:'blender',label:'Blender'}]" @update:model-value="switchHost"/>
   <ZSelect v-model="theme" :options="[{value:'liquid-dark',label:'液态玻璃'},{value:'daiqing-dark',label:'黛青 · 扁平'},{value:'heritage',label:'国风 · 扁平'}]"/>
   <ZButton v-if="executionEnabled" @click="switchPage(page==='run'?'graph':'run')">{{page==='run'?'返回画布':'后台运行'}}</ZButton><ZButton @click="switchPage(page==='updates'?'graph':'updates')">更新管理</ZButton></header>
   <div v-show="page==='graph'" class="workbench">
     <aside class="library pane"><div class="pane-heading"><small>WORKSPACE</small><h2>工作流</h2></div>
       <div class="templates"><StudioAction native  v-for="t in choices" :key="t.id" :class="{active:active===t.id}" :disabled="hardBusy" @click="load(t.id)"><span>{{t.name}}</span><small>{{t.nodes}} 节点</small></StudioAction></div>
+      <GestureRecoveryPanel v-if="durableGestures&&active" :workspace="active" :current-session-id="gestureFault?null:gestureSessionId"/>
       <ZSearchField v-model="search" placeholder="搜索节点"/>
       <div class="library-filters">
         <select v-model="category" data-testid="library-category" aria-label="节点分类"><option value="all">全部分类</option><option v-for="c in categories" :key="c" :value="categoryValue(c)">{{c}}</option></select>

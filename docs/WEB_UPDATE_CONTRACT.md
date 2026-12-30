@@ -114,6 +114,24 @@ Schema 2 清单中的 `version` 是独立 `web-N` 资源版本；`core_version` 
 参见 [独立资源发行与发现](WEB_RESOURCE_PUBLISHING.md)；[原生生命周期设计](NATIVE_UPDATE_LIFECYCLE.md)
 规定后续一次性安全壳迁移、真实 DOM 握手、旧资源回退及关闭屏障，并非当前实现。
 
+## 原生私有验签启动切片（0.1.58-dev）
+
+独立的 native protocol 2 启动握手仅在可信原生父进程与隔离 Python 子进程私有
+stdio 之间，旧固定 EXE 发送 protocol 1 仍走原本项目模式。协议 2 只接收
+父进程固定发行者公钥身份（空值禁用验签资源）及随机 nonce，并委托固定类型的验签
+请求（原manifest bytes、raw64字节签名、精确digest、requestId）给可信父进程。
+Python 保持 `-I -S -B`，不加载 site-packages，不接受 Web/用户动态提供私钥/
+公钥/路径/URL/代码，不在验签失败后尝试另一 verifier；父进程验证回执绑定原始
+manifest SHA256 和严格布尔值，nonce/requestId不符、超界或拒签即停止该证据。
+Python 再独立执行原 schema/core/API/Kit/HTML/ZIP/每文件完整性及 prepared 树检查。
+
+若已有同一核心、真实独立 web-N 签名资源，启动侧进程可冻结选中快照并核对
+真实 HTTP 首屏的core/resource/Kit/manifest/API；HTTP失败回退原项目，不改变草稿/
+待选。ready只走父子私有通道，ready后不提供持续命令或验签控制面；本切片不提供
+原生在线下载/即时热载、真实 DOM 失败的原项目重试或原生关闭 journal 屏障。
+现有固定发行的 EXE 尚未替换；正式发行者公钥尚未配置或发布。
+见 [原生生命周期设计](NATIVE_UPDATE_LIFECYCLE.md) 与 [验证记录](VALIDATION.md)。
+
 ## 激活协议（后续实现）
 
 发布不需要自建服务器：由项目自己的 GitHub 发布完整 Studio Web 包及签名清单；仅在恢复正式发布后采用固定发行公钥和维护者控制的签名流程，私钥不入仓库、不进入客户端。版本号与 GitHub 响应只是展示，不是授权安装依据。

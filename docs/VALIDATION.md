@@ -1,5 +1,17 @@
 # 当前框架验证记录
 
+## Unreleased · 原生私有验签源码 / 持久手势浏览器试验（0.1.58-dev）
+
+- 0.1.57 main 远端 52746376612 全部七组（Windows Edge、固定原生WebView2、Qt、四平台Python）及 Web package 52746376658 成功。
+- 原生安全启动源码：真实官方 Rust 工具链 1.101.0 在隔离云目录安装并逐组件校验摘要，Cargo 实际生成锁（既有共享依赖版本与 checksum 不变）。新增同一壳实际引用的 zgy-native-protocol（固定 ed25519-dalek 2.2.0）；严格私有 protocol2、有界128KiB原manifest/180KiB管道/1KiB ready、最多8个唯一请求ID、nonce与SHA、canonical Base64和raw64签名，父端真实 verify_strict 后记录digest→独立schema2资源/core/Kit/API声明，ready必须准确相等。Rust locked单测6/6，真实 Rust crate 驱动 Python -I -S -B 侧进程3场景（无key、真实临时签名、坏签名项目回退）通过；Python保持旧协议1、不需子进程cryptography的明确内部验签适配器，失败不降级或信任摘要。独立真实父进程验签、错nonce/id/digest/拒签/非bool/额外字段、HTTP就绪回退通过。
+- 原生源码0.1.58-dev 新 protocol2 startup 验证精确 core/API/resource/Kit/manifest 和实际 DOM探针（同源随机nonce/工作区与Kit信息），默认固定生产发行公钥为空。已选签名资源 HTTP 就绪失败回原项目，无签/坏签保留数据；真实 DOM 未就绪仍走旧明确离线保底（尚未安全重启原项目），ready后没有持续验签、native下载管理或热载。CI 增加正常候选 locked Rust测试及独立Windows签名fixture job（源码归档到专用临时目录、随机私钥仅RAM、临时公钥仅fixture源码、独立target且无fixture artifact上传，真实WebView2要求selected/坏签回项目精确状态）。云已运行fixture准备脚本和源码审查，完整GTK/WebKit不在Linux云，真实Windows两原生job待CI。
+- 实际独立真实 Vite 编译 0.1.58-dev/Kit1.18.2/web-900000002，CLI schema2 ZIP126257 B/6文件，临时外部父进程真实Ed25519签名，实际-I -S -B子进程与Chromium 4场景：有效签名实际4节点DOM、资源/core/Kit及manifest/API metadata与全部HTTP资产/许可证SHA准确；坏签、错digest/null issuer均真实项目回退、待选指针和草稿字节保留、无原生可安装假按钮/页面错误。另真实Node Ed25519父验证与坏签重开保留1次实际编辑不重播。未冒称Windows WebView2或生产key。
+- C实验模式：python launch_web_studio.py --authoring --durable-gestures，显式普通本机同源作者开放journal-*，拒绝原生/执行/签名资源/无authoring/错误组合，旧默认B不变。释放即局部投影、精确before/after、唯一会话/序号；持久append→绑定→attempted+图CAS→原收据与权威load→确认，丢ACK只读精确原journal-load/receipt核对不再写；未知/外部变化停止保留投影和原日志，后来释放仍可能在前token待确认时仅在内存，不承诺强制退出零丢失。恢复面板仅一次初始/切workspace或用户点击读取，查看/导出pending/invalid/empty，不自动重放、确认或删除他会话；坏文件保留。真实HTTP和Chromium验证连续4笔、首ACK到达下次活动指针、逐笔独立undo、五类真实已写ACK丢失无重发、四阶段实际kill/restart、CAS前os._exit、两独立服务/浏览器会话竞争不覆盖赢家，恢复导出精确且原稿不变；默认B回归与Node actor合同通过。
+
+- 真实 100 节点/150 边 B vs C 同一0.1.58冻结dist、Chromium158、独占 CPU 中 B1/C1/C2/B2/B3/C3 六轮功能全部通过。B→C 主动六类运动累计 renderer tasks 中位5862→6074ms（+3.6%，非单帧或CPU占比）；单手势释放到最终ACK494→660ms（+33.8%）；受控首ACK解锁后四笔 backlog 清空1688→2244ms（+33.0%），pipeline renderer tasks1314→1516ms（+15.4%）。C四笔释放至durable append ACK中位125/1316/1004/496ms（后续受token等待），到confirm 2582/2033/2327/2469ms。主动P95中位单拖50→33.4、平移66.6→66.6、缩放33.4→33.4、接线16.8→16.7、组拖33.4→33.3、注释16.8→16.8ms，两模式严格全≤16.7均未达，不能声称普遍提速。四笔C实际16次journal原子替换/4次graph CAS，B/C每轮15次总graph替换及逐笔4 undo/redo准确，端点误差<0.00004px；因真实持久成本明确 **保持实验模式**，避免默认UX退化。完整[六轮原始数据](benchmarks/large-canvas-0.1.58-durable.json)和参数化 desktop/web/tests/large-canvas-durable-benchmark.mjs，C尚未优化批量安全append/确认往返。
+
+- 最终冻结 0.1.58-dev Python3.12 **504/504**（365.370秒，真实 Blender4.3.2合成场景，无跳过；前一轮完整 504/504），26个真实 Chromium/Node测试入口（含默认B、试验C、资源管理、native protocol2真实外部验签/坏签回退、真实报告、固定项目sidecar重启）全通过；独立 Rust1.101.0 对冻结源码实际 cargo test --locked --offline -p zgy-native-protocol 6/6，另显式跨端pipe fixture测试先前3/3，不混入普通 ignored 项。独立真实Vite四场景和持久模式两轮独立Chromium通过；6轮性能对照功能全过，仍保持C试用。46内置+4复合清单、隔离CI签名fixture脚本及无生产key常量精确核对通过。普通完整Web包126236B/6文件，固定交付 EXE SHA256 dad430b74039ad30aa28cbfb76f601c3be931ba4e59a536f57709cfd0fe47366不变，原生新源码0.1.58编译/真实Windows签名测试两独立CI待核验。正式部署还须完整核对发行者信任、独立资源发布、Windows 实机及新增Rust依赖许可随包，不将测试/unsigned产物直接替换正式固定EXE。没有创建Tag或Release。
+
 ## Unreleased · 可信资源管理 / 持久手势日志后端（0.1.57-dev）
 
 - 0.1.56 main 远端 contracts 52741537125 与 Web package 52741537417 全部成功。

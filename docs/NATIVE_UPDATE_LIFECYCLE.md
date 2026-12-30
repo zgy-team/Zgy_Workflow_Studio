@@ -1,5 +1,22 @@
 # 原生壳更新与退出生命周期（实施路线，尚未交付）
 
+## 0.1.58-dev 源码切片状态
+
+此版本新增 Rust `zgy-native-protocol` 私有验签库（固定 Ed25519-dalek 锁）及真实
+Python protocol 2 startup 集成；父端绑定随机 nonce、原 bytes/SHA256、唯一 requestId、
+固定编译发行公钥以及签名声明的资源/core/API/Kit 精确身份。Python 保留
+`-I -S -B`，通过受信私有父端验签，独立检查原始完整包、文件路径、HTML与资源；
+已签资源 startup HTTP 就绪失败回原项目，坏签名或无公钥也不用其他 verifier。
+源级原生 DOM readiness 探针核对资源/核心/Kit/manifest/API 和实际已连接图。
+新的源码壳版本为 0.1.58-dev，仓库固定已交付 EXE 仍是 0.1.51-dev，不换 binary、
+不更改 BUILD_INFO；本轮未配置生产发行公钥（编译常量为空，测试公钥仅隔离测试）。
+
+这只是启动切片：ready 后没有持续验签/命令接口，实际已选资源 DOM 启动失败仍使用
+原有明确离线保底（尚未实现安全重新启动原项目窗口）；真正原生热切换、签名生产通道、
+可信 native 下载管理和 CloseRequested 持久关闭皆待后续。Windows CI 对源码候选
+做真实编译和无公钥 WebView2 验收之前，不能宣称新壳已可用。真实签名 Windows
+WebView2 的测试也必须采用单独临时签名 fixture，绝不将 fixture key/EXE 当发布包。
+
 ## 现有边界
 
 固定原生 EXE 0.1.51-dev 已经能从可信 checkout 启动固定项目解释器，使用

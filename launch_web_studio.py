@@ -13,7 +13,14 @@ MAX_REQUEST = 1024 * 1024
 
 
 def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, execution=False,
-               execution_source_root=None, execution_output_root=None, executables=None, native_project=False, signed_resources=None, resource_deployment_status=None, resource_manager=False):
+               execution_source_root=None, execution_output_root=None, executables=None, native_project=False, signed_resources=None, resource_deployment_status=None, resource_manager=False,
+               durable_gestures=False):
+    if type(durable_gestures) is not bool:
+        raise ValueError("Durable gesture capability must be an explicit boolean")
+    if durable_gestures and (authoring_directory is None or native_project or execution
+                             or signed_resources is not None or resource_deployment_status is not None
+                             or resource_manager):
+        raise ValueError("Durable gesture trial requires explicit local browser authoring")
     folder = Path(folder).resolve()
     if not (folder / "index.html").is_file():
         raise FileNotFoundError("Web preview build missing. Run tools/build_web_studio.py.")
@@ -44,8 +51,14 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
         from workflow_studio.runtime.web_resource_snapshot import load_selected_snapshot
         try:
             snapshot = load_selected_snapshot(signed_resources, core_version=core_version)
+            if (native_project and getattr(signed_resources,"verifier",None) is not None
+                    and snapshot is not None):
+                from workflow_studio.runtime.web_release import RESOURCE_VERSION
+                if not RESOURCE_VERSION.fullmatch(snapshot.resource_version):
+                    raise ValueError("Native resource selection requires an independent Web version")
             resource_status = "verified_snapshot" if snapshot is not None else "no_selection"
         except (ValueError, OSError, RuntimeError):
+            snapshot = None
             resource_status = "selection_unavailable"
 
     manager = None
@@ -116,8 +129,14 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                     meta += ('<meta name="studio-resource-status" content="' + resource_status + '">').encode("ascii")
                 if manager is not None:
                     meta += b'<meta name="studio-resource-manager" content="enabled">'
+                if durable_gestures:
+                    meta += b'<meta name="studio-durable-gestures" content="enabled">'
                 if native_project:
                     meta += b'<meta name="studio-host" content="local-project">'
+                    if snapshot is not None:
+                        meta += ('<meta name="studio-resource-manifest" content="' + snapshot.manifest_sha256
+                                 + '"><meta name="studio-resource-native-api" content="' + str(signed_resources.native_api)
+                                 + '">').encode("ascii")
                 if execution_service is not None:
                     meta += b'<meta name="studio-execution" content="enabled">'
                 body = body.replace(b"</head>", meta + b"</head>", 1)
@@ -139,8 +158,8 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                     or not hmac.compare_digest(self.headers.get("X-Studio-Session", "").encode("utf8"), token.encode("ascii"))):
                 self.send_error(403)
                 return
-            if endpoint is manager and any(len(self.headers.get_all(key, [])) != 1
-                                           for key in ("Host","Origin","X-Studio-Session")):
+            if (endpoint is manager or (endpoint is service and durable_gestures)) and any(
+                        len(self.headers.get_all(key, [])) != 1 for key in ("Host","Origin","X-Studio-Session")):
                 self.send_error(403)
                 return
             if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
@@ -166,6 +185,11 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                     raise ValidationError("Incomplete request")
                 request = json.loads(body.decode("utf8"), object_pairs_hook=_pairs,
                                      parse_constant=lambda _: (_ for _ in ()).throw(ValidationError("Invalid constant")))
+                if (endpoint is service and isinstance(request, dict)
+                        and isinstance(request.get("action"), str)
+                        and request["action"].startswith("journal-") and not durable_gestures):
+                    self.send_error(404)
+                    return
                 if endpoint is manager:
                     from workflow_studio.runtime.web_resource_manager import ResourceBusy
                     try:
@@ -201,6 +225,10 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
 
     server = LocalServer(("127.0.0.1", 0), Handler)
     server.resource_status = resource_status
+    server.resource_identity = None if snapshot is None else {
+        "resourceVersion":snapshot.resource_version,"kitVersion":snapshot.kit_version,
+        "kitCommit":snapshot.kit_commit,"manifestSha256":snapshot.manifest_sha256,
+        "nativeApi":signed_resources.native_api,"coreVersion":snapshot.version}
     return server
 
 
@@ -208,6 +236,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--authoring", action="store_true", help="Enable local validated graph editing; no execution")
+    parser.add_argument("--durable-gestures", action="store_true",
+                        help="Opt into local durable gesture recovery trial (authoring only; no execution)")
     parser.add_argument("--draft-directory", type=Path, help="Override authoring draft directory")
     parser.add_argument("--module-directory", type=Path, help="Override installed module configuration directory")
     parser.add_argument("--execution", action="store_true", help="Enable explicitly confirmed local background FBX / single-frame OBJ export")
@@ -216,6 +246,8 @@ def main():
     parser.add_argument("--blender-program", type=Path, help="Trusted absolute path to Blender")
     parser.add_argument("--maya-program", type=Path, help="Trusted absolute path to mayapy")
     args = parser.parse_args()
+    if args.durable_gestures and (not args.authoring or args.execution):
+        parser.error("--durable-gestures requires --authoring without --execution")
     programs = {host: exe for host, exe in (("blender", args.blender_program), ("maya", args.maya_program)) if exe}
     if args.execution:
         if not (args.authoring and args.execution_source_root and args.execution_output_root and programs):
@@ -228,7 +260,8 @@ def main():
     module_directory = args.module_directory if args.module_directory is not None else (DIST.parents[2] / "config/workflow_studio" if args.draft_directory is None else None)
     with server_for(authoring_directory=directory if args.authoring else None, module_directory=module_directory,
                     execution=args.execution, execution_source_root=args.execution_source_root,
-                    execution_output_root=args.execution_output_root, executables=programs or None) as server:
+                    execution_output_root=args.execution_output_root, executables=programs or None,
+                    durable_gestures=args.durable_gestures) as server:
         url = "http://127.0.0.1:" + str(server.server_port) + "/"
         print("Web Studio " + ("execution" if args.execution else "authoring" if args.authoring else "preview") + ": " + url, flush=True)
         if not args.no_browser:

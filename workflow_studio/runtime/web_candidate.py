@@ -1,4 +1,5 @@
 """Offline publisher-authenticated Web candidate storage; no loading or activation."""
+from dataclasses import dataclass
 import io
 import json
 import os
@@ -8,13 +9,58 @@ import stat
 import tempfile
 import zipfile
 import zlib
+from typing import Callable
 
 from . import web_release
 
 MAX_MANIFEST = 128 * 1024
 
 
-def _verify_signature(manifest, signature, key):
+@dataclass(frozen=True)
+class NativeManifestVerifier:
+    """Explicit trusted native-parent exchange, never deserialized from a request.
+
+    Transport validates the private parent's framing, session/request binding
+    and obtains the exact reply. The runtime rechecks its digest and literal
+    boolean before trusting the manifest. A failure never falls back to import.
+    """
+    public_key: bytes
+    exchange: Callable[[bytes, bytes], dict]
+
+    def __post_init__(self):
+        if type(self.public_key) is not bytes or len(self.public_key) != 32 or not callable(self.exchange):
+            raise ValueError("Fixed native publisher key and exchange required")
+
+
+def _validate_verifier(key, verifier):
+    if verifier is not None and (type(verifier) is not NativeManifestVerifier
+                                 or type(key) is not bytes or len(key) != 32
+                                 or verifier.public_key != key):
+        raise ValueError("Native verifier does not belong to this pinned publisher")
+
+
+def _verify_signature(manifest, signature, key, *, verifier=None):
+    if (type(manifest) is not bytes or not 0 < len(manifest) <= MAX_MANIFEST
+            or type(signature) is not bytes or len(signature) != 64
+            or type(key) is not bytes or len(key) != 32):
+        raise ValueError("Expected bounded manifest, raw signature and pinned public key")
+    _validate_verifier(key, verifier)
+    if verifier is not None:
+        try:
+            reply = verifier.exchange(manifest, signature)
+        except Exception as exc:
+            # Private IPC failure is not permission to try another verifier
+            # or expose pipe diagnostics to the untrusted resource/UI.
+            raise RuntimeError("Native publisher verification unavailable") from exc
+        if (type(reply) is not dict or set(reply) != {"manifestSha256", "verified"}
+                or type(reply["manifestSha256"]) is not str
+                or reply["manifestSha256"] != web_release.digest(manifest)
+                or type(reply["verified"]) is not bool):
+            raise ValueError("Invalid native publisher signature reply")
+        if not reply["verified"]:
+            raise ValueError("Web publisher signature mismatch")
+        return
+
     # Optional for old host runtimes. Never fall back to an unsigned digest.
     try:
         from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
@@ -83,7 +129,7 @@ def _compare_existing(target, contents):
                 raise ValueError("Conflicting or damaged immutable Web candidate")
 
 
-def _authenticate(manifest, archive, signature, trusted_public_key, expected_version, native_api):
+def _authenticate(manifest, archive, signature, trusted_public_key, expected_version, native_api, *, verifier=None):
     if (type(manifest) is not bytes or not 0 < len(manifest) <= MAX_MANIFEST
             or type(archive) is not bytes or not 0 < len(archive) <= web_release.MAX_ARCHIVE
             or type(signature) is not bytes or len(signature) != 64
@@ -92,7 +138,7 @@ def _authenticate(manifest, archive, signature, trusted_public_key, expected_ver
     if (type(expected_version) is not str or not web_release.valid_resource_version(expected_version)
             or type(native_api) is not int or native_api <= 0):
         raise ValueError("An exact frontend version and native API are required")
-    _verify_signature(manifest, signature, trusted_public_key)
+    _verify_signature(manifest, signature, trusted_public_key, verifier=verifier)
     try:
         # Reject ambiguous manifests before using values. The release verifier
         # checks archive and individual files against this exact signed document.
@@ -108,7 +154,7 @@ def _authenticate(manifest, archive, signature, trusted_public_key, expected_ver
 
 
 def stage_signed_candidate(manifest, archive, signature, *, trusted_public_key,
-                           expected_version, cache_root, native_api=web_release.NATIVE_API):
+                           expected_version, cache_root, native_api=web_release.NATIVE_API, verifier=None):
     """Stage verified, inert bytes in an explicitly supplied, launcher-owned cache.
 
     The trusted launcher supplies an out-of-band pinned raw Ed25519 key, the
@@ -120,7 +166,7 @@ def stage_signed_candidate(manifest, archive, signature, *, trusted_public_key,
     boundary against unrelated writers in that user's private directory.
     A future activator must independently verify before use.
     """
-    _authenticate(manifest, archive, signature, trusted_public_key, expected_version, native_api)
+    _authenticate(manifest, archive, signature, trusted_public_key, expected_version, native_api, verifier=verifier)
     store = _prepare_store(cache_root)
     target = store / expected_version
     contents = {"manifest.json": manifest, "manifest.sig": signature, "bundle.zip": archive}
@@ -185,7 +231,7 @@ def _check_tree(version_dir, identity, rows):
     return folder
 
 
-def _verified_payload(cache_root, expected_version, trusted_public_key, native_api, *, include_manifest=False):
+def _verified_payload(cache_root, expected_version, trusted_public_key, native_api, *, include_manifest=False, verifier=None):
     if type(expected_version) is not str or not web_release.valid_resource_version(expected_version):
         raise ValueError("An exact frontend version is required")
     candidate = _prepare_store(cache_root, create=False) / expected_version
@@ -194,7 +240,7 @@ def _verified_payload(cache_root, expected_version, trusted_public_key, native_a
     signature = _bounded_file(candidate / "manifest.sig", 64)
     archive = _bounded_file(candidate / "bundle.zip", web_release.MAX_ARCHIVE)
     verified = _authenticate(manifest, archive, signature, trusted_public_key,
-                             expected_version, native_api)
+                             expected_version, native_api, verifier=verifier)
     rows = verified["files"]
     # Accept the same portable file names on all hosts. Windows special device
     # names (including e.g. AUX.backup.js) are not ordinary filesystem assets.
@@ -210,7 +256,7 @@ def _verified_payload(cache_root, expected_version, trusted_public_key, native_a
 
 
 def prepare_signed_candidate(*, cache_root, expected_version, trusted_public_key,
-                             native_api=web_release.NATIVE_API):
+                             native_api=web_release.NATIVE_API, verifier=None):
     """Re-verify a staged bundle and atomically prepare its files without activating it.
 
     The caller owns a private local cache. An existing version may never be
@@ -218,7 +264,7 @@ def prepare_signed_candidate(*, cache_root, expected_version, trusted_public_key
     The returned path is not permission to execute its contents.
     """
     archive, rows, identity = _verified_payload(
-        cache_root, expected_version, trusted_public_key, native_api)
+        cache_root, expected_version, trusted_public_key, native_api, verifier=verifier)
     store = _prepare_store(cache_root, "prepared")
     target = store / expected_version
     if os.path.lexists(target):

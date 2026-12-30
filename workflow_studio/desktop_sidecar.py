@@ -78,6 +78,7 @@ def _verify_home(port, timeout, expected_version=None):
                 versions = re.findall(rb'<meta name="studio-product-version" content="([^"]+)"\s*/?>', head)
                 if versions != [expected_version.encode("ascii")]:
                     raise SidecarError("Built Web assets do not match this core version")
+            return head
     finally:
         connection.close()
 
@@ -97,6 +98,8 @@ def serve_sidecar(draft_directory, reader, writer, *, native=False):
 
     directory = _draft_directory(draft_directory)
     hello = _read_frame(reader)
+    if native and type(hello.get("protocol")) is int and hello["protocol"] == 2:
+        return _serve_native_resources(directory, reader, writer, hello)
     if native:
         if set(hello) != {"kind", "protocol", "nonce"} or hello["kind"] != "native-hello":
             raise SidecarError("Invalid native authoring handshake")
@@ -117,6 +120,70 @@ def serve_sidecar(draft_directory, reader, writer, *, native=False):
         finally:
             server.shutdown()
             worker.join()
+
+
+def _serve_native_resources(directory, reader, writer, hello):
+    """Startup-only delegated signature path; no control channel after ready."""
+    from launch_web_studio import server_for
+    from .native_resource_protocol import NativeResourceProtocol
+    from .runtime.web_candidate import NativeManifestVerifier
+    from .runtime.web_resource_snapshot import SignedResourceConfig
+
+    parent = NativeResourceProtocol(hello, reader, writer)
+    config = _ROOT / "config" / "workflow_studio"
+    signed = None
+    if parent.key is not None:
+        verifier = NativeManifestVerifier(parent.key, parent.exchange)
+        signed = SignedResourceConfig(config / "web_resource_cache", parent.key, verifier=verifier)
+    for attempt in range(2):
+        with server_for(authoring_directory=directory or safe_path(config / "web_graph"),
+                        module_directory=None if directory else safe_path(config), native_project=True,
+                        signed_resources=signed,
+                        resource_deployment_status=("readiness_rollback" if attempt else "publisher_unconfigured")
+                        if signed is None else None) as server:
+            worker = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
+            worker.start()
+            try:
+                try:
+                    head = _verify_home(server.server_port, 2, expected_version=__version__)
+                    _verify_native_resource_identity(head, server.resource_status, server.resource_identity)
+                except (HTTPException, OSError, SidecarError):
+                    if attempt or server.resource_status != "verified_snapshot":
+                        raise
+                else:
+                    _write_frame(writer,parent.ready(server.server_port,__version__,server.resource_status,
+                                                    server.resource_identity))
+                    if reader.read(1):
+                        raise SidecarError("Unexpected data after native resource readiness")
+                    return
+            finally:
+                server.shutdown()
+                worker.join()
+        signed = None
+
+
+def _verify_native_resource_identity(head, status, identity):
+    def values(name):
+        return re.findall(rb'<meta name="' + name.encode("ascii") + rb'" content="([^"]+)"\s*/?>',head)
+    expected = {"studio-core-version":__version__,"studio-host":"local-project",
+                "studio-resource-status":status}
+    if identity is not None:
+        if status != "verified_snapshot":
+            raise SidecarError("Unexpected native resource readiness state")
+        expected.update({"studio-resource-version":identity["resourceVersion"],
+                         "studio-ui-kit-version":identity["kitVersion"],
+                         "studio-ui-kit-commit":identity["kitCommit"],
+                         "studio-resource-manifest":identity["manifestSha256"],
+                         "studio-resource-native-api":str(identity["nativeApi"])})
+    else:
+        if status not in ("publisher_unconfigured","no_selection","selection_unavailable","readiness_rollback"):
+            raise SidecarError("Unexpected native project readiness state")
+        if any(values(name) for name in ("studio-resource-version","studio-resource-manifest",
+                                        "studio-resource-native-api")):
+            raise SidecarError("Project fallback claimed signed resource")
+    for name, value in expected.items():
+        if values(name) != [value.encode("ascii")]:
+            raise SidecarError("Native HTTP readiness identity mismatch")
 
 
 def _reap(process):

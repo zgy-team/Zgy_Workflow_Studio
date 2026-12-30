@@ -5,6 +5,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import subprocess
+import sys
+import urllib.request
 import urllib.error
 from unittest.mock import patch
 from uuid import uuid4
@@ -18,6 +21,9 @@ CRASH_OWNER = transport.OWNER.replace(
     "if fault == 'before':", "if fault == 'crash-before': os._exit(91)\n        if fault == 'before':"
 ).replace(
     "if fault == 'after':", "if fault == 'crash-after': os._exit(92)\n        if fault == 'after':"
+).replace(
+    "sys.argv = ['launch_web_studio.py'] + sys.argv[4:]",
+    "sys.argv = ['launch_web_studio.py', '--durable-gestures'] + sys.argv[4:]"
 )
 
 
@@ -68,6 +74,45 @@ class JournalHTTPTests(unittest.TestCase):
     def assert_identity(self, saved, entry):
         row = saved["entries"][0]
         self.assertEqual({k: row[k] for k in entry}, entry)
+
+    def test_explicit_trial_entry_and_authentication(self):
+        from launch_web_studio import server_for
+        for invalid in (
+            dict(durable_gestures=True),
+            dict(authoring_directory=self.folder, durable_gestures=True, native_project=True),
+            dict(authoring_directory=self.folder, durable_gestures=True, execution=True),
+            dict(authoring_directory=self.folder, durable_gestures=True, signed_resources=object()),
+            dict(authoring_directory=self.folder, durable_gestures=1),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                server_for(**invalid)
+        result = subprocess.run([sys.executable, "-B", "launch_web_studio.py", "--durable-gestures", "--no-browser"],
+                                cwd=str(transport.ROOT), capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 2)
+
+        ordinary = transport.Client(self.folder)
+        self.addCleanup(ordinary.close)
+        with urllib.request.urlopen(ordinary.base + "/", timeout=8) as response:
+            self.assertNotIn(b'name="studio-durable-gestures"', response.read())
+        payload = json.dumps(dict(api=1, action="journal-list", workspace=WORKSPACE)).encode()
+        req = urllib.request.Request(ordinary.base + "/api/authoring", data=payload, headers=ordinary.headers())
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(req, timeout=8)
+        self.assertEqual(error.exception.code, 404)
+        error.exception.close()
+        ordinary.close()
+
+        explicit = self.start()
+        with urllib.request.urlopen(explicit.base + "/", timeout=8) as response:
+            self.assertIn(b'name="studio-durable-gestures" content="enabled"', response.read())
+        self.assertEqual(explicit.call("journal-list")["sessions"], [])
+        for override in ({"Origin": "https://invalid.local"}, {"X-Studio-Session": "f" * 64}):
+            req = urllib.request.Request(explicit.base + "/api/authoring", data=payload,
+                                         headers=dict(explicit.headers(), **override))
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                urllib.request.urlopen(req, timeout=8)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.close()
 
     def test_process_restart_append_bind_commit_confirm_and_close(self):
         a=self.start(); initial=a.call("load"); session=uuid4().hex

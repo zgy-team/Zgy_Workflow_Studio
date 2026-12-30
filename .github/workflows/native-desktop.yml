@@ -3,12 +3,16 @@ on:
   push:
     paths:
       - 'desktop/native/**'
+      - 'tools/prepare_native_signed_fixture.py'
       - '.github/workflows/native-desktop.yml'
   pull_request:
     paths:
       - 'desktop/native/**'
+      - 'tools/prepare_native_signed_fixture.py'
       - '.github/workflows/native-desktop.yml'
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   windows-x64:
     runs-on: windows-latest
@@ -31,6 +35,9 @@ jobs:
             desktop/native/target
           key: native-windows-${{ hashFiles('desktop/native/Cargo.lock') }}
           restore-keys: native-windows-
+      - name: Test native private protocol (fixture signer, not built into EXE)
+        working-directory: desktop/native
+        run: cargo test --locked -p zgy-native-protocol
       - name: Build single native EXE
         working-directory: desktop/native
         run: cargo build --release --locked --features custom-protocol
@@ -87,6 +94,7 @@ jobs:
             embedded_web_version = "0.1.28-dev"
             ui_kit = "1.13.5"
             native_api = 1
+            project_protocol = 2
             commit = (git rev-parse HEAD)
             sha256 = (Get-FileHash $built.FullName -Algorithm SHA256).Hash.ToLower()
             size = $built.Length
@@ -99,3 +107,59 @@ jobs:
           path: native-artifact/
           if-no-files-found: error
           retention-days: 14
+
+  windows-signed-fixture:
+    # Independent test job. Never shares a built target or uploads an EXE.
+    # The ephemeral issuer exists only in this isolated git-archive checkout.
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "cryptography>=44,<51"
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+          key: native-fixture-registry-${{ hashFiles('desktop/native/Cargo.lock') }}
+      - name: Isolated signed resource and actual WebView2 fallback smoke
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP "Studio signed native fixture"
+          $archive = Join-Path $env:RUNNER_TEMP "studio-signed-native-fixture.zip"
+          git archive --format=zip -o $archive HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to archive isolated fixture' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $fixture
+          python tools/prepare_native_signed_fixture.py --root "$fixture"
+          if ($LASTEXITCODE -ne 0) { throw 'Signed fixture preparation failed' }
+          python -m venv --without-pip (Join-Path $fixture ".venv")
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to create isolated Python environment' }
+          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP "fixture-target-only"
+          Push-Location (Join-Path $fixture "desktop/native")
+          try {
+            cargo build --release --locked --features custom-protocol
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture compile failed' }
+          } finally { Pop-Location }
+          $fixtureExe = Join-Path $fixture "launchers/windows/native/ZgyWorkflowStudio.exe"
+          Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR "release/zgy-workflow-studio.exe") -Destination $fixtureExe -Force
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-webview-signed-fixture"
+          function Assert-Ready([string]$flag){
+            $p = Start-Process -FilePath $fixtureExe -ArgumentList $flag -WorkingDirectory $env:RUNNER_TEMP -PassThru
+            if (!$p.WaitForExit(70000)) { $p.Kill(); throw "Fixture native UI timeout: $flag" }
+            if ($p.ExitCode -ne 0) { throw "Fixture native UI failed: $flag ($($p.ExitCode))" }
+          }
+          Assert-Ready '--project-authoring-signed-smoke'
+          # Corrupt only the signed fixture signature; pending selection remains.
+          $signature = Join-Path $fixture "config/workflow_studio/web_resource_cache/candidates/web-1/manifest.sig"
+          $bytes = [IO.File]::ReadAllBytes($signature)
+          $bytes[0] = $bytes[0] -bxor 1
+          [IO.File]::WriteAllBytes($signature, $bytes)
+          Assert-Ready '--project-authoring-selection-unavailable-smoke'
+          Write-Host 'Signed resource and corrupted-signature project fallback rendered'

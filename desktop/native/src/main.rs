@@ -48,8 +48,8 @@ fn stop_sidecar(app: &AppHandle) {
     drop(guard); // Don't hold the state lock during the shutdown grace period.
 }
 
-fn start_project(app: AppHandle, smoke: bool) {
-    let error = match project::start(app.clone(), smoke) {
+fn start_project(app: AppHandle, smoke: bool, expected_status: Option<&'static str>) {
+    let error = match project::start(app.clone(), smoke, expected_status) {
         Ok(()) => {
             let deadline = Instant::now() + Duration::from_secs(20);
             loop {
@@ -85,7 +85,15 @@ fn start_project(app: AppHandle, smoke: bool) {
 fn main() {
     let has = |flag: &str| std::env::args_os().any(|arg| arg == flag);
     let smoke = has("--smoke-test");
-    let project_smoke = has("--project-authoring-smoke");
+    let generic_smoke = has("--project-authoring-smoke");
+    let signed_smoke = has("--project-authoring-signed-smoke");
+    let fallback_smoke = has("--project-authoring-selection-unavailable-smoke");
+    if [generic_smoke,signed_smoke,fallback_smoke].iter().filter(|v|**v).count()>1 {
+        std::process::exit(2);
+    }
+    let expected_status = if signed_smoke {Some("verified_snapshot")} else if fallback_smoke {
+        Some("selection_unavailable")} else {None};
+    let project_smoke = generic_smoke || signed_smoke || fallback_smoke;
     let project = project_smoke || has("--project-authoring");
     if project && smoke {
         std::process::exit(2);
@@ -104,7 +112,7 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
             if project {
-                std::thread::spawn(move || start_project(handle, project_smoke));
+                std::thread::spawn(move || start_project(handle, project_smoke, expected_status));
             } else {
                 // Embedded graph rendering is required; smoke never starts Python or a DCC.
                 std::thread::spawn(move || {
