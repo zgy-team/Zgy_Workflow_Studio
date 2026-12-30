@@ -1,10 +1,12 @@
 # Zgy Workflow Studio
 
-**为动画与数字内容制作而设计的模块化流程工作台。**
+**面向动画与数字内容制作的节点式工作流平台。**
 
-将场景处理、导出、镜头预览等工具拖入节点画布，组合、保存、复用和分享自己的制作流程。支持 Maya、Blender 与独立运行，无需搭建服务器。
+以 [ComfyUI](https://docs.comfy.org/basic-concepts/workflow) 的节点编排体验为标杆，将制作命令组合为节点、子图和完整工作流；不是 ComfyUI 插件，也不限制于导出。
 
-![Status](https://img.shields.io/badge/status-0.1.35--dev-orange)
+将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
+
+![Status](https://img.shields.io/badge/status-0.1.36--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -15,9 +17,11 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.35-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.36-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
+
+以下为项目已实现的能力，包含现有 Qt 工作台与逐步迁移的新 Web 工作台；各入口的能力边界见下表。
 
 - **三个清晰入口**：模块封装（命令 → 可复用模块）、工作流编排（模块 → 工作流）、快速运行（内置或已保存工作流 → 配置本次参数 → 执行）。一个主窗口、统一主题。
 
@@ -46,17 +50,23 @@
 
 镜头预览支持 PNG 序列与可选 MP4，不等同于交互视口拍屏。
 
+| 当前入口 | 可用能力 | 尚待接入 |
+| --- | --- | --- |
+| Qt 工作台 / DCC 插件 | 编排、模块管理、预检、当前场景及后台运行、队列 | 独立客户端在线执行当前场景 |
+| Web 编辑模式 | 真实图编辑、自动保存、撤销、子图只读钻取、复合模块入库和跨流程复用、预检 | 实际运行、子图结构编辑、在线模块管理 |
+| Windows Tauri EXE | 独立原生窗口和内置离线预览 | 新版 Web 编辑链路、Python 核心、签名资源更新 |
+
 ## 快速开始
 
 1. 获取 [main 开发源码](https://github.com/zgy-team/Zgy_Workflow_Studio/archive/refs/heads/main.zip)，解压到自己的工作目录，或使用 Git 克隆仓库。
 2. 根据使用环境选择入口：
-   - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，6.88 MiB，壳版本 0.1.28-dev；前端资源独立发布。
-   - **Web 迁移预览**：双击 `launchers/windows/StartWebStudio.cmd`，或运行 `python launch_web_studio.py`。[迁移说明](docs/WEB_DESKTOP_MIGRATION.md)。
+   - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，6.88 MiB，壳版本 0.1.28-dev；内置保底预览；正式前端资源更新仍待接入。
+   - **Web 工作台（开发版）**：双击 `launchers/windows/StartWebStudio.cmd`，或运行 `python launch_web_studio.py --authoring` 使用真实编辑和预检；不带参数仅预览。[使用指南](docs/WEB_AUTHORING.md)。
    - **Windows EXE**：双击 `launchers/windows/ZgyWorkflowStudio.exe`（17 KiB），自动寻找已有 Python/Qt 环境。[启动器使用说明](docs/WINDOWS_LAUNCHER.md)。
    - **独立运行**：Python 3.8+，安装兼容的 PySide2 或 PySide6，运行 `python launch_workflow_studio.py`。
    - **Maya**：将 `install_workflow_studio.py` 拖入 Maya，安装工具架快捷入口。无需复制整个项目到 Maya 用户目录。同一目录、UI Kit 未变的代码迭代可拖入 `reload_workflow_studio.py` 安全重载；切换安装或 Kit 仍需重启。窗口异常超高时使用「工具 → 恢复窗口大小」；也可复制窗口诊断。
    - **Blender**：使用 `python tools/build_blender_addon.py Zgy_Workflow_Studio_Blender_Addon.zip` 构建当前 Blender Add-on ZIP，安装后在插件偏好选择完整 Studio 的解压目录。在 3D View → N 侧栏 → Zgy Workflow 预检与执行已保存流程；图形编排在独立工作台完成。
-3. 打开「工作流编排」，双击画布空白搜索节点，双击节点展开属性；画布 Ctrl+D 复制选中子图、Ctrl+Z/Y 撤销/重做、Ctrl+A 全选、F 聚焦选中节点；连接端口后使用顶部「运行」。也可从「快速运行」选择内置/已保存工作流，填写本次输入、预检、运行。
+3. 在现有 Qt 工作台打开「工作流编排」，双击画布空白搜索节点，双击节点展开属性；画布 Ctrl+D 复制选中子图、Ctrl+Z/Y 撤销/重做、Ctrl+A 全选、F 聚焦选中节点；连接端口后使用顶部「运行」。也可从「快速运行」选择内置/已保存工作流，填写本次输入、预检、运行。
 
 [宿主安装与运行](docs/WORKFLOW_HOSTS.md) · [节点画布指南](docs/WORKFLOW_GRAPH.md) · [镜头预览](docs/CAMERA_PREVIEW.md) · [Maya 引用替换](docs/MAYA_REFERENCE_SWAP.md) · [批量队列指南](docs/BATCH_QUEUE.md)
 
@@ -76,7 +86,7 @@
 | 精确缓存 · ABC + 场景报告 | |
 | Hair 数据交付 · FBX + CSV（仅后台） | |
 
-[内置示例与 Hair 中文属性实拍](docs/sample-composites.png)。各分支默认用不同文件后缀，原工作流引用固定清单。Hair/CSV 的必填参数直接用中文表单填写。内置示例可编辑为新的本地模块，不覆盖原版本。
+[内置示例与 Hair 中文属性实拍](docs/sample-composites.png)。各分支默认用不同文件后缀，原工作流引用固定清单。Hair/CSV 的必填参数直接用中文表单填写。内置示例可编辑为新的本地模块，不覆盖原版本。Web 编辑模式也可多选封装、保存到本地模块库并在其他兼容工作流中复用；子图结构编辑目前仅在现有 Qt 路径中支持。
 
 ## 模块分享与管理
 
@@ -90,66 +100,68 @@
 
 [基础命令与工作流](docs/BASIC_COMMANDS.md) · [模块开发规范](docs/MODULE_STANDARD.md) · [组合与分享](docs/GRAPH_COMPOSITES.md) · [UI Kit 更新](docs/UI_KIT_UPDATES.md)
 
-## 开发目标
+## 开发路线图 · 对标 ComfyUI
 
-- [x] 通用流程底座与 Maya / Blender 独立执行模块
-- [x] 节点编排、子图封装、模块版本锁与在线安装
-- [x] 镜头预览、独立 UI Kit 更新与本地配置持久化
-- [x] Maya 独立引用替换模块、源 Rig / 渲染 Rig 保护
-- [x] 批量队列、任务级断点续跑与实际耗时 ETA
-- [x] MCP 本地只读设计辅助与可选草稿导入
-- [x] 指定帧 OBJ、动画范围检查、工作流搜索
-- [x] 当前场景与后台双执行模式（基础导出、检查）
-- [x] 独立工作台只读在线连接 Maya / Blender（[设计路线](docs/HOST_BRIDGE_DESIGN.md)）
-- [ ] 在线宿主执行、场景写入事务与 Tauri 桌面外壳
-- [ ] 更多场景处理、产物后处理与 AI 开发诊断
-- [ ] 单个 Alembic 文件内的分帧/分块恢复
-- [ ] 交互式视口拍屏与更多场景处理模块
-- [ ] 社区模块审核、搜索与收藏体验
-- [ ] 并行调度与更多跨节点产物处理
+目标：把 Workflow Studio 打磨成面向 DCC 制作的 **本地优先、可扩展的节点式工作流平台**。先闭合桌面编辑到真实执行的链路，再拓展节点生态；以实际验收结果勾选，而不是以 UI 原型或接口占位计为完成。
+
+### 已完成基座（0.1.35-dev）
+
+- [x] 类型化节点、端口和依赖图；Maya / Blender / Common 模块独立。
+- [x] 本地草稿、自动保存、撤销重做、复合节点封装及固定版本跨工作流复用。
+- [x] 现有 Qt/DCC 路径的后台与当前场景执行、预检、批量队列及任务级恢复。
+- [x] 基础模块和内置模板、版本化官方模块目录、本地模块库、MCP 静态设计辅助。
+- [x] 独立工作台本机只读 DCC 连接、Tauri 原生保底预览、独立 Web 资源包校验。
+
+### P0 · 可用独立桌面基座（当前优先）
+
+- [ ] 将原生 EXE 接入真实 Web 编辑和 Python 核心；离线启动、草稿和模块库可恢复。[原生桌面](docs/NATIVE_DESKTOP.md)
+- [ ] Web 前端独立签名更新、版本选择、下载进度、兼容校验、无重建切换与回滚。[更新契约](docs/WEB_UPDATE_CONTRACT.md)
+- [ ] Web 预检后可运行真实后台任务；逐节点状态、日志、错误定位、取消、队列与回执一致。
+- [ ] 已连接 DCC 的当前场景类型化执行；场景绑定、确认与撤销、任务去重、不误写场景。[宿主连接](docs/HOST_BRIDGE_DESIGN.md)
+
+**验收：** 独立 EXE 能从空白工作流完成两种 DCC 的真实任务并回读产物；失败时可取消、恢复，界面升级不丢草稿。
+
+### P1 · ComfyUI 式编辑体验
+
+- [ ] 双击/右键快速搜索、节点分类与收藏、拖线到空白智能过滤兼容节点并一次连接；断开、替换、插入与快速复制。
+- [ ] 画布框选、分组、注释、对齐、缩放定位、快捷键与上下文菜单；减少全图刷新，逐轮验证大图拖动/缩放性能。
+- [ ] 真实可编辑子图、公开端口和参数、子图版本管理、复制/展开及可视化依赖；现有工作流不被隐式改版。
+- [ ] 参数控件内联与属性面板、中文节点说明、必填缺失标记、模板搜索；导入/导出、保存为新工作流与恢复草稿。
+
+**验收：** 100 节点 / 150 连线的合成图验证拖动、缩放、连接和撤销，目标交互帧耗时 P95 ≤ 16.7ms（记录设备与实际测量）。
+
+### P2 · 制作执行与基础节点
+
+- [ ] 按 DCC 补齐选集、引用、动画烘焙、变换/属性、相机、检查、清理、导出与跨节点产物处理；可复用的实用复合节点和模板。
+- [ ] 节点产物预览、完整依赖和错误溯源、队列持久化及可控并行；缓存只用于可验证的确定性节点，不跳过真实场景副作用。
+- [ ] 互动视口拍屏、视频转码、文件体积/空间预估、单文件中断恢复研究；按实际宿主能力逐项验收。[基础命令](docs/BASIC_COMMANDS.md)
+
+**验收：** 分别用 Maya 与 Blender 的合成场景完成多节点流程、产物回读、失败定位与续跑；不修改原始场景。
+
+### P3 · 节点生态与扩展
+
+- [ ] 像 ComfyUI 节点库一样搜索、预览、收藏、检查缺失依赖、安装、更新、回滚；每个模块明确 DCC、版本、权限和来源。
+- [ ] 分享链接、公共模板审核与版本化官方目录，以 GitHub 为起点，不要求维护者自建服务；旧工作流保持锁定。[模块标准](docs/MODULE_STANDARD.md)
+- [ ] 开发者 SDK/节点契约、模板工具、MCP 辅助搭建与诊断；社区数据模板和可信执行扩展分开，限制任意脚本及未经授权的宿主操作。
+
+**验收：** 两个独立项目可通过固定版本的分享链接安装、缺失依赖可诊断、升级可回滚；无服务器也能本地使用。
+
+### 发布验收
+
+跨平台开发；以合成场景测试、真实执行回读、断线及并发故障复验为门槛。新代码需通过独立开发、测试和审查；无法实测的宿主单独列出。正式发布前保持 0.1.x-dev，暂停 Tag 和 Release。
+
+参考：ComfyUI 官方 [节点与端口](https://docs.comfy.org/basic-concepts/nodes)、[子图](https://docs.comfy.org/zh/interface/features/subgraph)、[节点管理器](https://docs.comfy.org/manager/pack-management)、[Registry](https://docs.comfy.org/registry/overview)。借鉴交互和生态理念，而非照搬 AI 推理调度或混用 DCC API。
 
 ## 最近更新
 
-- **0.1.35-dev**：Web 复合模块可显式保存到本地模块库，其他工作流按固定版本复用。[使用指南](docs/WEB_AUTHORING.md)。
-- **0.1.34-dev**：Web 画布多选封装、自动保存、当前草稿复用、嵌套只读检查及单步撤销。[使用指南](docs/WEB_AUTHORING.md)。
-- **0.1.33-dev**：Web 模块库读取真实已安装版本，按 DCC 分类，固定摘要添加及独立草稿恢复。[使用指南](docs/WEB_AUTHORING.md)。
-- **0.1.32-dev**: Nested Web composite drilldown, actual instance parameters and lossless return to the parent graph. [Web authoring](docs/WEB_AUTHORING.md).
-- **0.1.31-dev**: Persistent Web undo/redo, atomic bounded history and stale revision protection. [Web authoring](docs/WEB_AUTHORING.md).
-- **0.1.30-dev**: Web graph authoring, typed edits, automatic draft persistence and compiler preflight. [Web authoring](docs/WEB_AUTHORING.md).
-- **0.1.29-dev**: Independent Web resource update bundle contract. [Update design](docs/WEB_UPDATE_CONTRACT.md).
-- **0.1.28-dev**: Native Tauri Windows desktop build pipeline. [Native guide](docs/NATIVE_DESKTOP.md).
-- **0.1.27-dev**：Web/Vue 桌面迁移预览，可通过新入口使用真实节点目录。
-- **0.1.26-dev**：Windows 轻量 EXE 启动器，无需手动输入 Python 命令，自动探测已有环境。
-- **0.1.25-dev**：独立客户端仅本机配对的 Maya/Blender 只读桥接、主线程场景快照与多宿主连接登记；明确协议、目录和命名规范。
-- **0.1.24-dev**：修复已激活在线 UI Kit 后误报需要重启；同一已加载且通过验证的缓存可热重载工作台核心，真正切换或损坏仍要求重启。
-- **0.1.23-dev**：四套可执行内置复合节点，Hair/CSV 等嵌套参数使用实际宿主控件；MCP 可查询、构建与静态验证组合示例。
-- **0.1.22-dev**：多层组合模块内部浏览、边界端口映射、实例参数与新版本编辑；拖线到空白处过滤兼容节点，一步添加并连接。
-- **0.1.21-dev**：双向拖线、直接替换已有输入连接、金色预览反馈与单步撤销；释放到空白或无效端口保留原连接；打开工作流时适应延迟布局，不覆盖用户缩放。
-- **0.1.20-dev**：节点属性自动应用、合并连续输入的撤销记录；无效输入提示并保留最后有效值，保存工作流库仍独立。
-- **0.1.19-dev**：时间节点场景/自定义模式、起止帧和帧数、节点摘要；属性中文化及按宿主声明呈现高级参数。
-- **0.1.18-dev**：画布撤销/重做、子图复制、全选与聚焦，增删节点和连线使用增量更新。
-- **0.1.17-dev**：同步工作流搜索验收数量，保持新增命令可见。
-- **0.1.16-dev**：统一工作区图标、节点、资源及搜索；新增双 DCC 对象变换逐帧采样与两个示例。
-- **0.1.15-dev**：当前场景支持精确 ABC 导出，不重新打开场景；仍保留后台预热与引用替换。
-- **0.1.14-dev**：新增 Maya / Blender 当前场景运行，无需保存或重开场景，支持 OBJ、FBX 与检查报告，和后台队列独立。
-- **0.1.13-dev**：双 DCC 指定帧 OBJ、动画范围检查，13 套内置工作流与搜索，MCP 单帧诊断。
-- **0.1.12-dev**：Windows 长短路径模拟测试修正，跨平台回归加固。
-- **0.1.11-dev**：新增 Maya 选中对象 FBX、Maya/Blender 场景检查报告，提供 MCP 工作流设计与草稿接入。
-- **0.1.10-dev**：独立环境可查看预检输出；缺失执行程序时仅禁止运行。
-- **0.1.9-dev**：画布为主，顶部运行、双击节点搜索、可折叠资源/属性/日志；快速运行直接配置内置和已保存工作流，本次参数隔离。
-- **0.1.8-dev**：标准内置工作流资源和本地工作流库、打开与追加、统一主题确认弹窗、节点拖动性能优化。
-- **0.1.7-dev**：顶部版本号，统一菜单箭头，六套内置示例，Maya 完整场景 FBX。
-- **0.1.6-dev**：画布中键平移、滚轮缩放、拖线反馈与失败自动取消。
+- **0.1.36-dev**：明确 ComfyUI 式产品路线及 Qt/Web/Tauri 当前能力边界（文档与版本同步）。
+- **0.1.35-dev**：Web 复合模块显式入库，固定版本跨工作流复用。
+- **0.1.34-dev**：Web 多选封装、自动保存、嵌套只读检查及单步撤销。
+- **0.1.33-dev**：Web 已安装模块目录、DCC 过滤、固定摘要添加。
+- **0.1.32-dev**：Web 真正子图钻取与无损返回父图。
+- **0.1.31-dev**：Web 持久化撤销重做及修订冲突保护。
 
-以下为历史开发测试快照，并非正式发布：
-- **2.2.0**：跨 DCC 批量队列、持久化回执、取消/暂停/任务级续跑、历史耗时 ETA。
-- **2.1.0**：Maya 引用替换模块，支持精确引用身份与渲染 Rig 导出，保持源场景和其他分支不变。
-- **2.0.2**：修复 Maya 模块中心关闭时误触发列表刷新、窗口无法关闭的问题。
-- **2.0.1**：仓库统一更名，迁移官方模块下载地址，新客户端兼容旧分享链接，更新发布文档。
-- **2.0.0**：标准化模块清单与安装目录，重构旧 ABC 插件为独立底层能力，新增后台镜头预览与 MP4。
-- **1.13.0**：卡片模块库、子图封装、分享链接与发布审核准备。
-
-[完整版本记录](CHANGELOG.md) · [项目架构](docs/ARCHITECTURE.md) · [历史功能迁移说明](docs/STRUCTURE_MIGRATION.md)
+[完整版本记录](CHANGELOG.md) · [项目架构](docs/ARCHITECTURE.md) · [验收记录](docs/VALIDATION.md) · [历史功能迁移说明](docs/STRUCTURE_MIGRATION.md)
 
 > 旧版本独立 ABC 工具继续使用原发行包；新工作台已支持任务级续跑，单个导出文件内部的断点恢复尚未接入。宿主回归基于隔离环境、合成场景，不代表所有生产工程已经验证。
 
