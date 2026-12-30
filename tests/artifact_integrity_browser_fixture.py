@@ -16,7 +16,6 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from test_artifact_integrity_web_authoring import ArtifactIntegrityEntryTests
-from artifact_integrity_diagnostics import witness_status
 
 
 def main():
@@ -57,10 +56,6 @@ def main():
                 assert b"\nv " in paths[1].read_bytes()
             expected = [dict(runId=rid,nodeIndex=f.result_node(s),sha256=hashlib.sha256(p.read_bytes()).hexdigest())
                         for rid,s,p in zip((fbx,obj),(a,b),paths)]
-            for kind,item in zip(("FBX","OBJ"),expected):
-                diagnostic=witness_status(f.journal,item["runId"],item["nodeIndex"])
-                if diagnostic != "ledger=succeeded seal=ready entry=ready":
-                    print("ARTIFACT_TEST_DIAGNOSTIC browser="+kind+" "+diagnostic,file=sys.stderr,flush=True)
             tracked = (marker,) if marker else ()
             with patch("workflow_studio.native_run.prepare_run",side_effect=AssertionError("artifact UI replayed producer")):
                 before = f.fingerprint(tracked)

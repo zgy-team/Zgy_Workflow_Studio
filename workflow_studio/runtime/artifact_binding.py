@@ -98,6 +98,75 @@ def _same_path(path, ident):
     return observed == ident
 
 
+class PrivateEvidenceDirectory:
+    """Normalize only an existing, owned Windows evidence directory, never output paths."""
+    NAMES = frozenset(("receipt.json", "web.json", "ledger.json", "artifact-integrity.json"))
+
+    def __init__(self, directory):
+        self.original = safe_path(directory)
+        self.path = self.original
+        self.ident = None
+        if os.name == "nt":
+            from .windows_artifact_identity import record_path
+            original, _, is_dir = record_path(self.original)
+            require(is_dir, "私有凭据目录不可用")
+            self.ident = original[:2]
+            self.path = safe_path(self.original.resolve(strict=True))
+            self.check()
+
+    def check(self):
+        if os.name != "nt":
+            return
+        from .windows_artifact_identity import record_path
+        original = safe_path(self.original)
+        canonical = safe_path(self.path)
+        require(str(original.resolve(strict=True)) == str(canonical)
+                and str(canonical.resolve(strict=True)) == str(canonical), "私有凭据目录已变化")
+        a, _, ad = record_path(original)
+        b, _, bd = record_path(canonical)
+        require(ad and bd and a[:2] == b[:2] == self.ident, "私有凭据目录身份已变化")
+        safe_path(original)
+        safe_path(canonical)
+
+    def _paths(self, name):
+        require(name in self.NAMES, "无效私有凭据文件名")
+        self.check()
+        return safe_path(self.original / name), safe_path(self.path / name)
+
+    def _file(self, name, expected=None):
+        original, canonical = self._paths(name)
+        ident = expected
+        if os.name == "nt":
+            from .windows_artifact_identity import record_path
+            require(str(original.resolve(strict=True)) == str(canonical), "私有凭据路径已变化")
+            a, al, ad = record_path(original)
+            b, bl, bd = record_path(canonical)
+            require(not ad and not bd and al == bl == 1 and a == b
+                    and (expected is None or a == expected), "私有凭据文件身份已变化")
+            safe_path(original)
+            safe_path(canonical)
+            self.check()
+            ident = a
+        return canonical, ident
+
+    def file(self, name, expected=None):
+        return self._file(name, expected)[0]
+
+    def digest(self, name, limit, *, expected=None, retain=False, deadline=None):
+        path, ident = self._file(name, expected)
+        # Bind the identity already observed at BOTH private spellings to the
+        # actual opened descriptor, and bind the canonical directory itself.
+        result = digest_regular(path, limit, expected=ident, retain=retain, deadline=deadline,
+                                root=self.path if os.name == "nt" else None, root_id=self.ident)
+        self._file(name, result[0])
+        return result
+
+    def new_seal(self):
+        original, canonical = self._paths("artifact-integrity.json")
+        require(not os.path.lexists(original) and not os.path.lexists(canonical), "已有产物完整性凭据")
+        return canonical
+
+
 def digest_regular(path, limit, *, expected=None, retain=False, root=None, root_id=None, deadline=None):
     """Never parse payload or follow links; recheck exact open/file/root identity."""
     if root is not None:
@@ -204,9 +273,11 @@ class ArtifactWitness:
             _, _, initial_id = _regular(path, min(MAX_FILE, self.budget))
             self.budget -= initial_id[2]
             stage = "receipt"
-            require(request.receipt == request.directory / "receipt.json")
+            require(request.receipt == request.directory / "receipt.json"
+                    and str(request.receipt) == str(request.directory / "receipt.json"))
+            private = PrivateEvidenceDirectory(request.directory)
             deadline = time.monotonic() + 3
-            receipt_id, receipt_sha, raw = digest_regular(request.receipt, MAX_RECEIPT, retain=True, deadline=deadline)
+            receipt_id, receipt_sha, raw = private.digest("receipt.json", MAX_RECEIPT, retain=True, deadline=deadline)
             stage = "receipt-binding"
             require(exact_receipt(raw, request.token, path), "后台原始回执不匹配")
             stage = "output-digest"
@@ -215,7 +286,7 @@ class ArtifactWitness:
             # The receipt itself must still be the exact witnessed file when
             # the output digest completes, before the runner cleans it up.
             stage = "receipt-readback"
-            require(_same_path(request.receipt, receipt_id), "后台原始回执已变化")
+            require(_same_path(private.file("receipt.json", expected=receipt_id), receipt_id), "后台原始回执已变化")
             value = RuntimeArtifactRef(1, self.run_id, self.workspace, self.revision, index,
                                        list(node.path), node.ref, module_hash, "file", artifact_type,
                                        kind, str(path), str(root), root_id, output_id, digest,
