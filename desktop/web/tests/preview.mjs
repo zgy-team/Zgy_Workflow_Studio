@@ -2,7 +2,12 @@ import {spawn} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {chromium} from '@playwright/test'
 import {fileURLToPath} from 'node:url'
-import {resolve} from 'node:path'
+import {readFileSync} from 'node:fs'
+const kit=JSON.parse(readFileSync(new URL('../kit-lock.json',import.meta.url),'utf8'))
+const studio=JSON.parse(readFileSync(new URL('../src/snapshot.json',import.meta.url),'utf8')).productVersion
+const currentTag='v'+kit.version
+const [major,minor,patch]=kit.version.split('.').map(Number)
+const nextTag='v'+[major,minor,patch+1].join('.')
 const root=fileURLToPath(new URL('../../../',import.meta.url))
 const server=spawn(process.env.STUDIO_PYTHON||'python',['-B','launch_web_studio.py','--no-browser'],{cwd:root,stdio:['ignore','pipe','pipe']})
 let browser
@@ -31,22 +36,56 @@ try {
  assert.ok(await page.locator('.module-row').count()>0)
  assert.ok(await page.locator('.module-row').count()<30)
  await page.getByPlaceholder('搜索节点').fill('')
+ const theme=page.locator('.topbar').getByRole('combobox').nth(1)
+ const themes=[['液态玻璃','liquid-dark'],['黛青 · 扁平','daiqing-dark'],['国风 · 扁平','heritage']]
+ for(const [label,value] of [...themes.slice(1),themes[0]]){
+   await theme.click()
+   const choices=page.getByRole('listbox').getByRole('option')
+   assert.deepEqual((await choices.allTextContents()).map(x=>x.trim()),themes.map(x=>x[0]))
+   await page.getByRole('option',{name:label,exact:true}).click()
+   await page.waitForFunction(v=>document.querySelector('.zgy-root')?.getAttribute('data-zgy-theme')===v,value)
+   assert.equal(await page.locator('.zgy-root--ambient').count(),0)
+   assert.ok(await page.locator('.zgy-gnode').first().isVisible())
+   if(value==='liquid-dark'){
+     const optics=await page.locator('.zgy-gnode').first().evaluate(el=>{
+       const style=getComputedStyle(el)
+       return {blur:style.backdropFilter,background:style.backgroundImage}
+     })
+     assert.equal(optics.blur,'none','graph nodes must not sample a live blurred backdrop')
+     assert.match(optics.background,/linear-gradient/,'static glass tint must remain')
+   }
+   if(process.env.STUDIO_THEME_SCREENSHOT_PREFIX)await page.screenshot({path:process.env.STUDIO_THEME_SCREENSHOT_PREFIX+'-'+value+'.png'})
+   const bar=await page.locator('.topbar').boundingBox(),brand=await page.locator('.brand').boundingBox()
+   assert.ok(brand.y>=bar.y-1 && brand.y+brand.height<=bar.y+bar.height+1,'topbar must contain brand/version')
+ }
  if(process.env.STUDIO_WEB_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_WEB_SCREENSHOT})
  await page.getByRole('button',{name:'更新管理',exact:true}).click()
- await page.route('https://api.github.com/repos/zgy-team/Zgy_UI_Kit/releases?per_page=30',route=>route.fulfill({json:[
-   {tag_name:'v1.13.6',name:'Test next release',assets:[{name:'zgy_ui-1.13.5.zip'}],body:'Release notes'},
-   {tag_name:'v1.13.5',name:'Current release',assets:[]},
+ const panel=page.getByRole('region',{name:'更新管理'})
+ const installed=panel.getByTestId('kit-version'),updateStatus=panel.getByTestId('studio-update-status')
+ assert.equal(await installed.innerText(),kit.version)
+ assert.equal(await panel.getByTestId('studio-web-version').innerText(),studio)
+ assert.match(await updateStatus.innerText(),/暂无可安装的工作台更新包/)
+ let checks=0
+ await page.route('https://api.github.com/repos/zgy-team/Zgy_UI_Kit/releases?per_page=30',route=>++checks===1?route.fulfill({json:[
+   {tag_name:nextTag,name:'Test next release',assets:[{name:'studio-web.zip'}],body:'Release notes'},
+   {tag_name:currentTag,name:'Current release',assets:[]},
    {tag_name:'v1.99.0',name:'Prerelease',prerelease:true,assets:[]}
- ]}))
+ ]}):route.fulfill({status:503,body:'unavailable'}))
  await page.getByRole('button',{name:'检查在线版本',exact:true}).click()
  await page.getByText('Test next release',{exact:true}).waitFor()
  await page.getByRole('combobox',{name:'选择发布版本'}).click()
  assert.equal(await page.getByRole('option').count(),2)
- await page.getByRole('option',{name:/v1\.13\.5/}).click()
+ await page.getByRole('option',{name:currentTag+' · 本页使用',exact:true}).click()
  await page.getByText('Current release',{exact:true}).waitFor()
- assert.equal(await page.getByRole('button',{name:'下载并切换（待 Web 发布包）'}).isDisabled(),true)
- await page.waitForTimeout(300)
+ assert.equal(await installed.innerText(),kit.version)
+ assert.equal(await panel.getByRole('button',{name:/下载|安装|切换/}).count(),0)
  if(process.env.STUDIO_WEB_UPDATE_SCREENSHOT)await page.screenshot({path:process.env.STUDIO_WEB_UPDATE_SCREENSHOT})
+ await page.getByRole('button',{name:'检查在线版本',exact:true}).click()
+ await panel.getByRole('alert').waitFor()
+ assert.match(await panel.getByRole('alert').innerText(),/503/)
+ assert.equal(await installed.innerText(),kit.version)
+ assert.match(await updateStatus.innerText(),/暂无可安装的工作台更新包/)
+ await page.waitForTimeout(300)
  await page.getByRole('button',{name:'关闭',exact:true}).click()
  await page.getByText('镜头拍屏',{exact:true}).first().waitFor()
  await page.setViewportSize({width:700,height:800})

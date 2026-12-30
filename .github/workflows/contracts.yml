@@ -92,6 +92,36 @@ jobs:
       - run: python tests/bridge_monitor_qt_smoke.py
       - run: python tests/module_gallery_qt_smoke.py
 
+  native-fixed-project:
+    # Exercise the shipped shell with the latest project resources; do not rebuild the EXE.
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify fixed shell and render current project in WebView2
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p test_native_artifact.py
+          if ($LASTEXITCODE -ne 0) { throw 'Fixed shell provenance failed' }
+          $testRoot = Join-Path $env:RUNNER_TEMP "Studio fixed project smoke"
+          $archive = Join-Path $env:RUNNER_TEMP "studio-fixed-project.zip"
+          git archive --format=zip -o $archive HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to archive isolated project' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $testRoot -Force
+          $exe = Join-Path $testRoot "launchers/windows/native/ZgyWorkflowStudio.exe"
+          python -m venv --without-pip (Join-Path $testRoot ".venv")
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to create isolated Python environment' }
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-fixed-project-webview"
+          foreach ($attempt in 1..2) {
+            $process = Start-Process -FilePath $exe -ArgumentList '--project-authoring-smoke' -WorkingDirectory $env:RUNNER_TEMP -PassThru
+            if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'Fixed project shell timed out' }
+            if ($process.ExitCode -ne 0) { throw "Fixed project shell failed: $($process.ExitCode)" }
+          }
+          Write-Host 'Fixed native shell rendered current project resources twice without rebuild'
+
   web-preview:
     runs-on: windows-latest
     timeout-minutes: 8
@@ -104,6 +134,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: desktop/web
+      - run: node tests/kit-identity.mjs
         working-directory: desktop/web
       - run: node tests/preview.mjs
         working-directory: desktop/web

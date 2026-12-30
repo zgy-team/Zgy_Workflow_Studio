@@ -4,7 +4,7 @@ import {snapshot,position} from './canvasMotion.js'
 
 export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice}) {
   const ids=ref([]), marquee=ref(null),nodeDown=ref(false)
-  let motion=null, box=null, skipClick=null
+  let motion=null, box=null, skipClick=null, pending=null
   const multi=e=>e.ctrlKey||e.metaKey||e.shiftKey
   function set(list,focus=null){
     ids.value=[...new Set(list)]
@@ -22,15 +22,31 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     if(e.type==='click'&&skipClick===id){skipClick=null;return}
     if(editable()&&multi(e))toggle(id);else only(id)
   }
+  // Kit starts drag after its movement threshold; retain the actual press and
+  // let the existing gesture lifecycle invalidate it even before drag-start.
+  function press(id,e,eligible){
+    if(!e.isPrimary||e.button!==0||motion||box)return
+    pending=null;nodeDown.value=false;skipClick=null
+    if(eligible&&(editable()||preview())){
+      pending={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,multi:multi(e)}
+      nodeDown.value=true
+    }
+  }
+  function releasePending(id,e){
+    if(pending?.id!==id||pending.pointer!==e.pointerId)return
+    if(e.type!=='pointerup')skipClick=id
+    pending=null;nodeDown.value=false
+  }
   function start(id,e){
-    if(motion||box||!e.isPrimary||(!editable()&&!preview()))return
+    if(pending?.id!==id||pending.pointer!==e.pointerId)return
+    const initial=pending
+    pending=null;nodeDown.value=false
+    if(motion||box||(!editable()&&!preview())||(editable()&&initial.multi))return
     skipClick=null
-    // The UI Kit synthesizes select on pointerup and click. Modifier clicks toggle only on click.
-    if(editable()&&multi(e))return
     if(!ids.value.includes(id))only(id)
     else selected.value=id
     nodeDown.value=true;motion={id,pointer:e.pointerId,...snapshot(graph.value.nodes,edges.value,ids.value),
-      x:e.clientX,y:e.clientY,scale:zoom.value,dx:0,dy:0,drawX:0,drawY:0,frame:null,moved:false}
+      x:initial.x,y:initial.y,scale:initial.scale,dx:0,dy:0,drawX:0,drawY:0,frame:null,moved:false}
   }
   // 预览只绘制本次手势的最新位置；结束/取消时不得留下延迟回调。
   function paint(m){
@@ -62,14 +78,15 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     else measure()
   }
   function cancel(){
+    if(pending){skipClick=pending.id;pending=null;nodeDown.value=false}
     if(motion){skipClick=motion.id;stopFrame(motion);position(motion,0,0);motion=null;nodeDown.value=false;measure()}
     if(box){const p=box.pointer;box=null;marquee.value=null;if(viewport.value?.hasPointerCapture(p))viewport.value.releasePointerCapture(p)}
   }
   function captureLost(e){
-    if((motion&&motion.pointer===e.pointerId)||(box&&box.pointer===e.pointerId))cancel()
+    if((pending&&pending.pointer===e.pointerId)||(motion&&motion.pointer===e.pointerId)||(box&&box.pointer===e.pointerId))cancel()
   }
   function beginBox(e){
-    if(!editable()||!e.isPrimary||motion||e.button!==0||!e.shiftKey||e.target!==viewport.value)return false
+    if(!editable()||!e.isPrimary||motion||pending||e.button!==0||!e.shiftKey||e.target!==viewport.value)return false
     e.preventDefault()
     const r=viewport.value.getBoundingClientRect()
     box={pointer:e.pointerId,x:e.clientX,y:e.clientY,left:r.left,top:r.top,base:[...ids.value]}
@@ -93,12 +110,12 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     cancel();return true
   }
   async function duplicate(){
-    if(!editable()||motion||box||!ids.value.length)return
+    if(!editable()||motion||pending||box||!ids.value.length)return
     const newIds=ids.value.map(()=> 'n_'+crypto.randomUUID().replaceAll('-',''))
     if(await commit([{kind:'duplicate',ids:[...ids.value],newIds,dx:48,dy:48}])){
       set(newIds);notice.value='已复制 '+newIds.length+' 个节点，仅保留选区内部连线'
     }
   }
-  return {ids,marquee,set,only,toggle,reconcile,select,start,move,finish,cancel,captureLost,beginBox,updateBox,finishBox,duplicate,
-    active:()=>nodeDown.value||Boolean(marquee.value),selectAll:()=>{if(editable()&&!motion&&!box)set(graph.value.nodes.map(n=>n.id),selected.value)}}
+  return {ids,marquee,set,only,toggle,reconcile,select,press,releasePending,start,move,finish,cancel,captureLost,beginBox,updateBox,finishBox,duplicate,
+    active:()=>nodeDown.value||Boolean(marquee.value),selectAll:()=>{if(editable()&&!motion&&!pending&&!box)set(graph.value.nodes.map(n=>n.id),selected.value)}}
 }

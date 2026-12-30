@@ -21,6 +21,8 @@ with SidecarSession.start(draft_directory=sys.argv[1]) as session:
 `
 const native = process.argv.includes('--native-project')
 const project = join(folder, 'trusted checkout')
+const kitVersion = JSON.parse(await readFile(join(root, 'desktop/web/kit-lock.json'), 'utf8')).version
+const productVersion = JSON.parse(await readFile(join(root, 'desktop/web/src/snapshot.json'), 'utf8')).productVersion
 const draftRoot = native ? join(project, 'config/workflow_studio/web_graph') : folder
 async function stageProject() {
   for (const item of ['tools/studio_native_authoring.py', 'launch_web_studio.py', 'workflow_studio', 'desktop/web/dist', 'registry']) {
@@ -74,8 +76,26 @@ async function withEditor(run) {
     if (native) {
       assert.match(await page.locator('.brand small').innerText(), /本机项目工作台/)
       assert.equal(await page.evaluate(() => window.__unexpectedNativeInvoke), 0)
+      await page.getByRole('button', {name:'更新管理', exact:true}).click()
+      const update = page.getByRole('region', {name:'更新管理'})
+      assert.equal(await update.getByTestId('studio-web-version').innerText(), productVersion)
+      assert.equal(await update.getByTestId('kit-version').innerText(), kitVersion)
+      const coreLabel = update.locator('dt', {hasText:'Python 核心'})
+      assert.equal(await coreLabel.locator('..').locator('dd').innerText(), productVersion)
+      const shellLabel = update.locator('dt', {hasText:'原生启动器'})
+      // Python 子进程没有获得原生 EXE 版本，不能把产品修订号冒充为壳版本。
+      assert.equal(await shellLabel.locator('..').locator('dd').innerText(), '版本未上报')
+      await update.getByText(/本机项目版：.*StartNativeStudio.cmd/).waitFor()
+      assert.match(await update.getByTestId('studio-update-status').innerText(), /暂无可安装的工作台更新包/)
+      await update.getByRole('button', {name:'关闭',exact:true}).click()
     }
     await page.getByRole('button', {name: /空白工作流/}).click()
+    // The initial template can still contain the same source node until the
+    // requested blank-workspace load and catalog refresh actually finish.
+    await page.waitForFunction(() => {
+      const active = document.querySelector('.templates button.active')
+      return active?.textContent.includes('空白工作流') && !active.disabled
+    })
     await run(page)
     assert.deepEqual(errors, [])
   } finally {

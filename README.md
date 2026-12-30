@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.51--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.52--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.51-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.52-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -33,7 +33,7 @@
 - **双执行模式**：默认后台；Maya 画布/快速运行和 Blender 原生侧栏可直接运行当前内存场景（未保存亦可），支持基础检查、OBJ、FBX 与精确 ABC。[当前场景运行指南](docs/CURRENT_SCENE.md)
 - **批量队列**：多场景拖入、任务快照、独立输出目录、实际进度和基于历史耗时的 ETA；中断后复核回执并仅续跑未完成任务。
 - **AI / MCP 接入**：查询基础命令、搭建工作流、静态验证连接与参数，并可选择暂存草稿。[接入指南](docs/MCP.md)
-- **界面更新**：独立 Zgy UI Kit 更新管理，可检查、验证、启用与回滚。
+- **界面更新**：Qt 组件库通道可检查、验证、启用和回滚；桌面 Web 工作台已集成 Zgy UI Kit 1.16.0，独立完整资源在线安装仍在开发。
 
 | 已支持模块 | Maya | Blender |
 | --- | --- | --- |
@@ -171,6 +171,7 @@
 
 ## 最近更新
 
+- **0.1.52-dev**：实际 Web 消费升级至 UI Kit 1.16.0；更新管理区分工作台与组件库，修复新版节点拖拽/点击兼容，新增离线待选状态核验。
 - **0.1.51-dev**：原生项目工作台接入与保底分离（Windows WebView2 CI 已验证）；修复 Windows 前端待选更新并发发布。
 - **0.1.50-dev**：P0 已验证前端资源离线待选记录（不激活）；P1 快捷搜索及兼容连线候选收藏。
 - **0.1.49-dev**：P0 真实任务统计与日志跟随；P1 键盘微移即时预览。

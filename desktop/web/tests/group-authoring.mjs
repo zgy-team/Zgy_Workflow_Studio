@@ -56,9 +56,9 @@ async function location(id) {
   const r=await page.locator('article[data-node-id="'+id+'"]').boundingBox()
   return {x:r.x,y:r.y}
 }
-async function beginDrag(id,dx,dy) {
+async function beginDrag(id,dx,dy,steps=7) {
   const p=await point(id)
-  await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move(p.x+dx,p.y+dy,{steps:7})
+  await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move(p.x+dx,p.y+dy,{steps})
   await redraw()
 }
 function near(actual,expected) {assert.ok(Math.abs(actual-expected)<1.5,actual+' ≠ '+expected)}
@@ -103,7 +103,27 @@ try {
   assert.deepEqual(await location('source'),a);assert.deepEqual(await location('frames'),b);assert.equal(edits(),baseline)
   await selectIs('source','frames')
 
-  await beginDrag('source',36,22);assert.equal(edits(),baseline)
+  // 在组件首次 drag-start 之前取消，也不得改变选区或提交移动。
+  for(const kind of ['escape-release','escape-move','blur-move','lost-capture']){
+    const p=await point('output')
+    await page.mouse.move(p.x,p.y);await page.mouse.down()
+    if(kind.startsWith('escape'))await page.keyboard.press('Escape')
+    else if(kind==='blur-move')await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
+    else {
+      // Chromium mouse pointer id 为 1，释放真实 header 指针捕获。
+      await header('output').evaluate(el=>{if(!el.hasPointerCapture(1))throw Error('header did not capture real pointer');el.releasePointerCapture(1)})
+    }
+    if(kind!=='escape-release')await page.mouse.move(p.x+24,p.y+18,{steps:4})
+    await page.mouse.up();await redraw()
+    assert.deepEqual(await selected(),['frames','source'],kind+' should retain selection')
+    assert.equal(edits(),baseline,kind+' should not persist')
+    assert.deepEqual(await location('source'),a)
+    assert.deepEqual(await location('frames'),b)
+    assert.deepEqual(await location('output'),c)
+  }
+
+  // 短步进先低于组件拖动阈值；消费者也必须保留真实按下坐标。
+  await beginDrag('source',36,22,60);assert.equal(edits(),baseline)
   const {state:moved,op}=await receipt('edit',()=>page.mouse.up())
   assert.equal(edits(),baseline+1);assert.equal(op.length,1);assert.equal(op[0].kind,'translate')
   assert.deepEqual(op[0].ids.slice().sort(),['frames','source'])
@@ -113,6 +133,10 @@ try {
   }
   assert.deepEqual(n(moved.graph,'output'),n(original,'output'))
   assert.deepEqual(JSON.parse(await disk()).graph,moved.graph)
+  // 组件会吞掉拖动生成的 click，但之后的真实 Ctrl/Shift 不能被吞掉。
+  await header('source').click({modifiers:['Control']});await selectIs('frames')
+  await header('source').click({modifiers:['Shift']});await selectIs('frames','source')
+  assert.equal(edits(),baseline+1)
   assert.deepEqual((await receipt('undo',()=>page.keyboard.press('Control+z'))).state.graph,original)
   assert.deepEqual((await receipt('redo',()=>page.keyboard.press('Control+Shift+z'))).state.graph,moved.graph)
 

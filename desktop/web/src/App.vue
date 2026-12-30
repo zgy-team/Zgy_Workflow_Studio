@@ -430,7 +430,7 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
     </aside>
   </div>
   <div v-if="executionEnabled" v-show="page==='run'" class="update-panel"><RunPanel :visible="page==='run'" :workspace="active" :revision="revision" :disabled="busy||browsing||composing||!active"/></div>
-  <UpdateManager v-if="page==='updates'" @close="page='graph'"/>
+  <UpdateManager v-if="page==='updates'" :studio-version="data.productVersion" :mode-label="modeLabel" :local-project="localProject" :embedded-preview="embeddedPreview" :can-author="canAuthor" @close="page='graph'"/>
   <footer class="statusbar"><span class="status-dot"/>Web UI Kit {{kit.version}} <span>·</span> Python 核心目录 <strong>{{data.modules.filter(m=>m.visible&&m.enabled).length}} 节点 / {{data.templates.length}} 模板</strong><div class="spacer"/>{{canAuthor?"本机工作流基座已连接 · 未连接 DCC":"独立渲染预览 · 未连接 DCC"}}</footer>
 </div>
 </ZThemeProvider>

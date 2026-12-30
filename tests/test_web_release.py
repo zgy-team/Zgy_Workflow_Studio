@@ -7,6 +7,7 @@ import unittest
 import zipfile
 
 from workflow_studio.runtime.web_release import build, canonical, digest, verify
+from tools.build_web_release import verify_build_identity
 
 
 class WebReleaseTests(unittest.TestCase):
@@ -29,6 +30,26 @@ class WebReleaseTests(unittest.TestCase):
     def test_deterministic_and_versioned(self):
         self.assertEqual((self.manifest, self.archive), build(self.root, "0.1.29-dev", "1.13.5", "a"*40))
         self.assertEqual(self.check()["native_api"], 1)
+
+    def test_release_rejects_stale_build_identity(self):
+        index = self.root / "index.html"
+        version = "0.1.52-dev"
+        kit = {"version": "1.16.0", "commit": "f"*40}
+        valid = ('<meta name="studio-product-version" content="%s">'
+                 '<meta name="studio-ui-kit-version" content="%s">'
+                 '<meta name="studio-ui-kit-commit" content="%s">') % (version, kit["version"], kit["commit"])
+        index.write_text(valid, encoding="utf8")
+        verify_build_identity(index, version, kit)
+        for bad in (valid.replace(version, "0.1.51-dev"),
+                    valid.replace(kit["version"], "1.13.5"),
+                    valid.replace(kit["commit"], "a"*40),
+                    valid + '<meta name="studio-product-version" content="0.1.52-dev">',
+                    valid.replace('name="studio-product-version"', 'name="studio-product-version" name="other"'),
+                    "<html></html>"):
+            with self.subTest(html=bad):
+                index.write_text(bad, encoding="utf8")
+                with self.assertRaises(ValueError):
+                    verify_build_identity(index, version, kit)
 
     def test_untrusted_manifest_and_incompatible_api(self):
         with self.assertRaises(ValueError):

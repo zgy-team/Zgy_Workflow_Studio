@@ -25,6 +25,7 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
     token = None
     if authoring_directory is not None:
         from workflow_studio.authoring import GraphAuthoring
+        from workflow_studio.version import __version__ as core_version
         service = GraphAuthoring(authoring_directory, module_directory=module_directory)
         token = secrets.token_hex(32)
 
@@ -73,6 +74,7 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                 # This ephemeral random capability is served only to the exact
                 # localhost origin. Cross-site POSTs are rejected below.
                 meta = ('<meta name="studio-session" content="' + token + '">').encode("ascii")
+                meta += ('<meta name="studio-core-version" content="' + core_version + '">').encode("ascii")
                 if native_project:
                     meta += b'<meta name="studio-host" content="local-project">'
                 if execution_service is not None:
