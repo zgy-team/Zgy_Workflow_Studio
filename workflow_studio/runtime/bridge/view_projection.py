@@ -1,5 +1,6 @@
 """Private output-only viewer framing. No pairing or command fields."""
 import math
+from ...version import __version__
 from .protocol import MAX_FRAME,canonical,decode,_id,BridgeError,TARGET_FORMATS,TARGET_STATUSES
 
 class ViewerError(RuntimeError):
@@ -63,19 +64,23 @@ def write_frame(stream,frame):
 
 
 def hello(frame):
-    _fields(frame,("kind","nonce","window"))
-    if frame["kind"]!="host-view-start":raise ViewerError("Invalid viewer start")
+    _fields(frame,("kind","nonce","window","version"))
+    if frame["kind"]!="host-view-start" or frame["version"]!=__version__:raise ViewerError("Invalid viewer start")
     _id(frame["nonce"]);_id(frame["window"])
     return frame
 
 
 def project(frame,scope,previous):
-    _fields(frame,("kind","nonce","window","sequence","view"))
-    if (frame["kind"]!="project" or frame["nonce"]!=scope["nonce"] or frame["window"]!=scope["window"] or
+    _fields(frame,("kind","nonce","window","version","sequence","view"))
+    if (frame["kind"]!="project" or frame["nonce"]!=scope["nonce"] or frame["window"]!=scope["window"] or frame["version"]!=scope["version"] or frame["version"]!=__version__ or
         type(frame["sequence"]) is not int or frame["sequence"]!=previous+1 or frame["sequence"]>100_000):
         raise ViewerError("Invalid output scope")
     return validate_view(frame["view"])
 
 
 def ack(scope,kind,sequence):
-    return dict(kind=kind,nonce=scope["nonce"],window=scope["window"],sequence=sequence)
+    return dict(kind=kind,nonce=scope["nonce"],window=scope["window"],version=scope["version"],sequence=sequence)
+
+
+def user_closed(scope):
+    return dict(kind="user-closed",nonce=scope["nonce"],window=scope["window"],version=scope["version"])

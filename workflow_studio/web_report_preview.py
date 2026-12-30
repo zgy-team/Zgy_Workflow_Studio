@@ -17,6 +17,7 @@ KINDS = {"builtin.%s.inspect.%s@%s" % (host, kind, version): (host, kind)
          for kind, version in (("scene", "1.1.0"), ("timing", "1.0.0"), ("transform", "1.0.0"))}
 KINDS["builtin.blender.inspect.mesh-budget@1.0.0"] = ("blender", "mesh-budget")
 KINDS["builtin.blender.inspect.mesh-topology@1.0.0"] = ("blender", "mesh-topology")
+KINDS["builtin.blender.inspect.mesh-material@1.0.0"] = ("blender", "mesh-material")
 MISSING = "此报告没有可核对的预览凭据（旧记录或未完成核对），不会重新执行"
 
 
@@ -249,6 +250,59 @@ def _mesh_topology_rows(doc, host):
             ("三次及以上面角引用的边（待检查）", totals["excess_corner_edges"])]
 
 
+def _mesh_material_rows(doc, host):
+    from .runtime.mesh_budget_report import MAX_OBJECTS, bounded_name
+    from .runtime.mesh_material_report import COUNTS, SCOPE, MAX_POLYGONS, MAX_SLOTS
+    _require(set(doc) == {"schema", "host", "source_name", "execution_mode", "scope", "advisory_only",
+                          "objects", "mesh_object_count", "object_material_totals"}
+             and host == "blender" and doc["scope"] == SCOPE and doc["advisory_only"] is True
+             and doc["execution_mode"] == "background" and isinstance(doc["source_name"], str) and bool(doc["source_name"]))
+    objects = doc["objects"]
+    _require(isinstance(objects, list) and 1 <= len(objects) <= MAX_OBJECTS
+             and _count(doc["mesh_object_count"]) == len(objects))
+
+    def counts(value):
+        _require(isinstance(value, dict) and set(value) == set(COUNTS))
+        return {key: _count(value[key]) for key in COUNTS}
+
+    names, totals = set(), {key: 0 for key in COUNTS}
+    for row in objects:
+        _require(isinstance(row, dict) and set(row) == {"object", "mesh", "slots", "counts"}
+                 and bounded_name(row["object"]) and bounded_name(row["mesh"]) and row["object"] not in names)
+        names.add(row["object"])
+        c = counts(row["counts"])
+        slots = row["slots"]
+        _require(isinstance(slots, list) and len(slots) == c["slots"] <= MAX_SLOTS)
+        assigned, empty_faces, empty, unused, object_links = 0, 0, 0, 0, 0
+        for slot in slots:
+            _require(isinstance(slot, dict) and set(slot) == {"link", "material", "faces"}
+                     and slot["link"] in ("DATA", "OBJECT")
+                     and (slot["material"] is None or bounded_name(slot["material"])))
+            faces = _count(slot["faces"])
+            if slot["material"] is None:
+                empty += 1
+                empty_faces += faces
+            else:
+                assigned += faces
+            unused += faces == 0
+            object_links += slot["link"] == "OBJECT"
+        _require(c["assigned_faces"] == assigned and c["empty_slot_faces"] == empty_faces
+                 and c["empty_slots"] == empty and c["unused_slots"] == unused
+                 and c["object_link_slots"] == object_links and (not slots or c["no_slot_faces"] == 0)
+                 and c["polygons"] == assigned + empty_faces + c["no_slot_faces"] + c["out_of_range_faces"])
+        for key in COUNTS:
+            totals[key] += c[key]
+        _require(totals["polygons"] <= MAX_POLYGONS and totals["slots"] <= MAX_SLOTS)
+    _require(counts(doc["object_material_totals"]) == totals)
+    return [("统计范围", "基础面、按对象有效材质槽（非求值）"),
+            ("网格对象数", len(objects)), ("对象多边形总数", totals["polygons"]),
+            ("有效非空材质面数", totals["assigned_faces"]), ("指向空槽的面数", totals["empty_slot_faces"]),
+            ("无槽默认索引的面数（可合法）", totals["no_slot_faces"]),
+            ("越界索引面数（待检查）", totals["out_of_range_faces"]),
+            ("空材质槽数", totals["empty_slots"]), ("未使用槽数", totals["unused_slots"]),
+            ("对象级材质槽数", totals["object_link_slots"])]
+
+
 def _rows(doc, host, kind):
     _require(isinstance(doc, dict) and type(doc.get("schema")) is int and doc["schema"] == 1
              and doc.get("host") == host)
@@ -258,6 +312,8 @@ def _rows(doc, host, kind):
         rows = _mesh_budget_rows(doc, host)
     elif kind == "mesh-topology":
         rows = _mesh_topology_rows(doc, host)
+    elif kind == "mesh-material":
+        rows = _mesh_material_rows(doc, host)
     else:
         fps = _num(doc["fps"])
         _require(fps > 0)

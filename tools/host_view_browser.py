@@ -2,7 +2,7 @@
 import os,sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
-from workflow_studio.runtime.bridge.view_projection import hello,project,ack,read_frame,write_frame,ViewerError
+from workflow_studio.runtime.bridge.view_projection import hello,project,ack,user_closed,read_frame,write_frame,ViewerError
 
 
 def main():
@@ -29,9 +29,16 @@ def main():
             context=browser.new_context()
             context.route("**/*",lambda route:route.abort())
             page=context.new_page();page.set_content(html)
-            retired={"value":False}
-            page.on("framenavigated",lambda frame:retired.update(value=True) if frame==page.main_frame else None)
-            page.on("close",lambda *_:retired.update(value=True))
+            retired={"value":False,"user":False,"abnormal":False}
+            def navigation(frame):
+                if frame==page.main_frame:retired.update(value=True,abnormal=True)
+            def page_closed(*_):
+                if not retired["abnormal"] and browser.is_connected():retired.update(value=True,user=True)
+                else:retired.update(value=True,abnormal=True)
+            page.on("framenavigated",navigation)
+            page.on("crash",lambda *_:retired.update(value=True,abnormal=True))
+            page.on("close",page_closed)
+            browser.on("disconnected",lambda *_:retired.update(value=True,abnormal=True))
             if not page.evaluate("()=>typeof window.proveHostView==='function'"):raise ViewerError("Viewer not ready")
             write_frame(sys.stdout.buffer,ack(scope,"ready",sequence))
             # Worker queue lets the browser continuously process UI closure
@@ -46,7 +53,11 @@ def main():
                 except Exception:inbox.put(("error",None))
             reader=threading.Thread(target=read_input,daemon=True);reader.start()
             while True:
-                page.wait_for_timeout(50)
+                try:page.wait_for_timeout(50)
+                except Exception:
+                    if not retired["user"]:raise
+                if retired["user"] and not retired["abnormal"] and browser.is_connected():
+                    write_frame(sys.stdout.buffer,user_closed(scope));return 4
                 if retired["value"] or page.is_closed() or page.url!="about:blank":raise ViewerError("Viewer retired")
                 try:kind,frame=inbox.get_nowait()
                 except queue.Empty:continue
@@ -61,9 +72,10 @@ def main():
             reader.join(timeout=2)
             if reader.is_alive():raise ViewerError("Private reader failed to stop")
             write_frame(sys.stdout.buffer,ack(scope,"closed",sequence))
-        finally:browser.close()
+        finally:
+            if browser.is_connected():browser.close()
 
 
 if __name__=="__main__":
-    try:main()
+    try:raise SystemExit(main())
     except Exception:raise SystemExit(2) # no exception strings or private frame logging

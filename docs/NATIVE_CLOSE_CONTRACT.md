@@ -291,18 +291,49 @@ nonce、closeId、revision、graph 数据），退出/剩余 fixture child 也�
 资源管理/执行授权。普通 P3 launcher 与 ordinary dist 不加载此开发 hook。
 仅在可信的独立开发 checkout 上运行，开发前先备份该 checkout 的
 `config/workflow_studio`；此入口实际保存这个 checkout 的图，不复制或覆盖正式
-用户目录。Windows PowerShell（在该独立 checkout 根执行）：
+用户目录。Windows 使用独立开发入口（在该 checkout 根执行；双击默认只检查，
+不会下载或启动程序）：
 
 ```powershell
-# 先备份本开发 checkout 的 config，确保 .venv 是本 checkout 的 Python
-python -m venv --without-pip .venv
-[IO.File]::WriteAllText((Join-Path (Get-Location) ".p4-owner-dev"), "developer-safe-close")
-python tools/build_web_studio.py --kit-runtime release
-node desktop/web/tools/build-owner-dev.mjs
-cargo build --manifest-path desktop/native/Cargo.toml --release --locked --example owner-window-dev --features custom-protocol,owner-window-dev
-Copy-Item desktop/native/target/release/examples/owner-window-dev.exe launchers/windows/native/ZgyWorkflowStudio.DevOwner.exe -Force
-& .\launchers\windows\native\ZgyWorkflowStudio.DevOwner.exe
+.\launchers\windows\StartDevOwner.cmd check
+.\launchers\windows\StartDevOwner.cmd build
+.\launchers\windows\StartDevOwner.cmd run
 ```
+
+- **check**：仅本地核对当前 core/Native/Web/snapshot 版本、Kit lock、已构建开发
+  EXE 和 bundle 文件摘要、当前实际源码内容摘要、独立 .venv 版本、构建身份。
+  尚未 build、任何相关源/资源/EXE 已变或存在上轮未清理的 staging，会明确拒绝。
+  不创建 marker、环境、缓存，不请求互联网，不执行旧 EXE 来探测身份。
+- **build**：显式同意源码工具链构建，可能从既有锁定来源下载 Kit/npm/Cargo 依赖；
+  需要已安装且在 PATH 的实体 Python 3.11+（或本 checkout 兼容 .venv）、Git、Node.js/npm、Rust/Cargo stable Windows x64 MSVC
+  toolchain/Build Tools、WebView2 runtime。仅在本 checkout 尚无 .venv 时本地创建
+  不装 pip 的 .venv（已有不完整环境报错、不重建）。启动器不会自动安装 Python，
+  不调用 py 自动安装器或 WindowsApps 别名，不调用任意外部脚本或接受路径参数。先验证 snapshot 与源生成结果一致，再仅
+  准备锁定 Kit/npm 依赖，单独 staged 构建开发 bundle 和独立 DevOwner.exe；
+  不重写 ordinary dist、snapshot、固定发行 EXE、用户 config。
+- **run**：仅启动已通过 check 的本机 DevOwner.exe，使用此 checkout 独立
+  .owner-dev-profile，按真实关窗流程处理；不尝试下载、自更新、重编译或退回固定
+  旧 EXE。运行为前台等待，允许窗口正常使用，失败时返回明确原因。
+- 需要严格离线：`.\launchers\windows\StartDevOwner.cmd build offline`。
+  仅使用已准备的完全匹配 Kit runtime/checkout、本机 npm 缓存及 Cargo 离线锁定依赖；
+  缺任何输入即失败，不回退网络。首次无缓存通常需要一次明确在线 build。
+
+构建身份记录 `.p4-owner-dev-build.json` 由实际构建命令从 Rust EXE 的
+`--build-identity` 只读输出核对编译时 source SHA/core/feature，再记下独立 PE 与
+开发 bundle 的实际字节摘要。在检查时重新读取固定位置相关源码与资源；
+这是**本机受信源构建记录，不是签名、发布许可证核验、可重现性或第三方证明**。
+原生开发入口还独立要求精确编译版本和当前 core 版本相等，运行必须经已验证的
+source launcher；普通 P3 仍维持现有动态项目兼容。
+
+安全恢复：build/run 互斥的 `.p4-owner-dev.lock` 必须由已结束的启动器正常释放。
+正常构建使用专用 `owner-dev-dist.stage`/DevOwner.exe.stage，验证后才切换；
+可捕获失败恢复之前的开发 bundle/EXE 和身份。若断电/进程强制退出后留下
+`.stage`、`.previous` 或 lock，check/run 拒绝，不自动删除。确认没有 DevOwner
+和本机服务还在使用该 checkout 后，检查并备份这些**生成的开发资产**；只将
+具体残留 staging/previous/lock 文件移出 checkout 再显式 build（必要时保留旧记录
+用于分析），不要删除 `config/workflow_studio`、ordinary dist、固定 EXE 或改变
+正式资源。开发 bundle、PE、marker、身份/锁均不应提交。旧手动复制 DevOwner
+EXE 或先覆盖普通 dist 的方式不属于此受支持入口。
 
 独有 EXE 路径、regular marker 内容、P4 显式 hello/no publisher、固定 alternate
 `desktop/web/owner-dev-dist`、版本和开发 bundle identity 同时满足才启动；
@@ -326,7 +357,7 @@ EOF 原期限内正常退出。关窗动作不可由浏览器发起任意程序/
 尚非成熟普通用户恢复流程。
 
 Windows CI 专用额外 feature `owner-window-dev-ci` 加独立归档的 `.p4-owner-dev-ci` 双条件仅测试实际 UI：打开真实注释草稿，
-收到 drafts 拒绝后仍保留编辑器，实际填写文字并点击保存，观察编辑器关闭，
+先实际填写文字、收到 drafts 拒绝后仍保留同一编辑器/文本，再点击保存，观察编辑器关闭，
 再真实 close；落盘验证只有该注释和一条 undo。普通开发运行无此 marker，
 没有 synthetic translate、自动编辑或自动关闭。Linux Chromium 仅验证实际
 UI 草稿拒绝/保留/保存和真实 Python P4 seal/confirm/status，不是 native 窗口

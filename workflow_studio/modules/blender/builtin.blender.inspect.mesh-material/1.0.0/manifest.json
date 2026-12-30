@@ -1,0 +1,68 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "894b609175e72b1e3be97c2dfe227cf73b5ca9c65e680a92fe448d7e646ab299",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "selection.read",
+      "report.write"
+    ],
+    "category": "制作",
+    "description": "只读每个对象的基础多边形材质槽分配，区分有效材质、空槽、无槽的默认索引、越界和未使用槽；考虑对象级材质覆盖，不是最终求值或导出检查。最多128对象、100万对象面、1024对象槽。",
+    "executor": "export.cli",
+    "format_id": "mesh-material-report",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      }
+    ],
+    "label": "基础网格材质分配检查",
+    "module_id": "builtin.blender.inspect.mesh-material",
+    "outputs": [
+      {
+        "artifact": "Report",
+        "name": "file",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_mesh_material",
+    "version": "1.0.0"
+  }
+}

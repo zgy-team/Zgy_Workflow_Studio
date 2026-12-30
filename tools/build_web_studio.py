@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 if __package__:
     from .kit_build_release import prepare as prepare_release
@@ -52,7 +53,11 @@ def main():
                         help="source build (default), or exact official build-time release inputs")
     parser.add_argument("--kit-release-dir", type=Path,
                         help="Optional offline folder of the exact three pinned release assets")
+    parser.add_argument("--prepare-only", action="store_true", help="Prepare pinned build inputs; verify tracked snapshot without rewriting ordinary dist")
+    parser.add_argument("--offline", action="store_true", help="Prepare only using existing pinned Kit runtime and npm cache (no downloads)")
     args=parser.parse_args()
+    if args.offline and (not args.prepare_only or args.kit_runtime!="release" or args.kit_release_dir is not None):
+        parser.error("--offline requires --prepare-only --kit-runtime release and an existing exact runtime")
     if args.kit_release_dir is not None and args.kit_runtime!="release":
         parser.error("--kit-release-dir requires --kit-runtime release")
     pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
@@ -60,6 +65,8 @@ def main():
     if not npm or (args.kit_runtime=="source" and not pnpm):
         raise RuntimeError("Build requires Node.js and npm; source mode also requires pnpm 11.7.0")
     if not CACHE.exists():
+        if args.offline:
+            raise RuntimeError("Offline build requires existing pinned UI Kit checkout and runtime; run explicit online build once")
         run(["git","clone","--config","core.autocrlf=false","--config","core.eol=lf",
              "--depth","1","--branch","v"+KIT["version"],KIT_URL,str(CACHE)])
     actual = subprocess.check_output(["git", "-C", str(CACHE), "rev-parse", "HEAD"], text=True).strip()
@@ -71,14 +78,31 @@ def main():
         raise RuntimeError("UI Kit source has local modifications")
     verify_source_bytes(CACHE)
     if args.kit_runtime=="release":
-        prepare_release(CACHE,KIT,args.kit_release_dir)
+        if not args.offline:
+            prepare_release(CACHE,KIT,args.kit_release_dir)
     else:
         web = CACHE / "web"
         run([pnpm, "install", "--frozen-lockfile", "--ignore-scripts"], web)
         run([pnpm, "--filter", "@zgy-ui/tokens", "build"], web)
         run([pnpm, "--filter", "@zgy-ui/vue", "build"], web)
     app = ROOT / "desktop/web"
-    run([sys.executable, str(ROOT / "tools/export_web_snapshot.py"), str(app / "src/snapshot.json")])
+    snapshot = app / "src/snapshot.json"
+    if args.prepare_only:
+        # Never rewrite shared Web source or ordinary production dist when
+        # preparing an explicitly separate developer bundle.
+        with tempfile.TemporaryDirectory(prefix="studio-snapshot-check-") as scratch:
+            expected = Path(scratch) / "snapshot.json"
+            run([sys.executable, str(ROOT / "tools/export_web_snapshot.py"), str(expected)])
+            if json.loads(expected.read_text(encoding="utf8")) != json.loads(snapshot.read_text(encoding="utf8")):
+                raise RuntimeError("Tracked Web snapshot is stale; regenerate and review it before building developer resources")
+        # Validate the same pinned runtime gate Vite uses before reporting
+        # offline readiness (no fallback retrieval).
+        run(["node", "--input-type=module", "-e",
+             "import {verifyKitBuild} from './build/kit-identity.mjs'; import {readFileSync} from 'node:fs'; "
+             "verifyKitBuild('../../.ui-kit-web-cache',JSON.parse(readFileSync('kit-lock.json','utf8')))"], app)
+        run([npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund", *(["--offline"] if args.offline else [])], app)
+        return
+    run([sys.executable, str(ROOT / "tools/export_web_snapshot.py"), str(snapshot)])
     run([npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], app)
     run([npm, "run", "build"], app)
     # Keep third-party notices with the bundled static distribution.

@@ -8,6 +8,8 @@ use tauri::{AppHandle,WebviewUrl,WebviewWindow,WebviewWindowBuilder};
 use typed_view::View;
 
 const MAX_FRAME:usize=128*1024;
+const VERSION:&str=env!("CARGO_PKG_VERSION");
+const USER_CLOSED_EXIT:i32=4;
 type Trial<T>=Result<T,&'static str>;
 fn valid_id(s:&str)->bool{s.len()==32&&s.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))}
 fn read<T:serde::de::DeserializeOwned>(reader:&mut impl BufRead)->Trial<Option<T>>{
@@ -22,10 +24,10 @@ fn send<T:Serialize>(value:&T)->Trial<()>{
     out.write_all(b"\n").and_then(|_|out.flush()).map_err(|_|"private output failed")
 }
 #[derive(Deserialize)]#[serde(deny_unknown_fields)]
-struct Hello{kind:String,nonce:String,window:String}
+struct Hello{kind:String,nonce:String,window:String,version:String}
 fn required_view<'de,D:serde::Deserializer<'de>>(d:D)->Result<Option<View>,D::Error>{Option::<View>::deserialize(d)}
 #[derive(Deserialize)]#[serde(deny_unknown_fields)]
-struct Project{kind:String,nonce:String,window:String,sequence:u64,#[serde(deserialize_with="required_view")]view:Option<View>}
+struct Project{kind:String,nonce:String,window:String,version:String,sequence:u64,#[serde(deserialize_with="required_view")]view:Option<View>}
 
 fn app_home(url:&tauri::Url)->bool{
     matches!(url.scheme(),"http"|"https")&&url.host_str()==Some("tauri.localhost")&&
@@ -38,10 +40,10 @@ fn eval_bool(window:&WebviewWindow,script:String,timeout:Duration)->Trial<bool>{
     let raw=rx.recv_timeout(timeout).map_err(|_|"native view timeout")?;
     serde_json::from_str(&raw).map_err(|_|"native view result invalid")
 }
-fn run(app:&AppHandle)->Trial<()>{
+fn run(app:&AppHandle,user_closed:Arc<AtomicBool>)->Trial<()>{
     let stdin=io::stdin();let mut input=stdin.lock();
     let hello:Hello=read(&mut input)?.ok_or("private parent absent")?;
-    if hello.kind!="host-view-start"||!valid_id(&hello.nonce)||!valid_id(&hello.window){return Err("bad parent scope")}
+    if hello.kind!="host-view-start"||hello.version!=VERSION||!valid_id(&hello.nonce)||!valid_id(&hello.window){return Err("bad parent scope")}
     let seen=Arc::new(AtomicBool::new(false));let retired=Arc::new(AtomicBool::new(false));
     let nav_seen=seen.clone();let nav_retired=retired.clone();let nav_app=app.clone();
     let window=WebviewWindowBuilder::new(app,"host-view-developer",WebviewUrl::App("index.html".into()))
@@ -54,10 +56,25 @@ fn run(app:&AppHandle)->Trial<()>{
         }).on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny)
         .build().map_err(|_|"native view startup failed")?;
     let normal=Arc::new(AtomicBool::new(false));let normal_end=normal.clone();
-    let ended=retired.clone();let close_app=app.clone();
+    let ended=retired.clone();let close_app=app.clone();let user=user_closed.clone();
+    let close_nonce=hello.nonce.clone();let close_window=hello.window.clone();
     window.on_window_event(move|event|{
-        if matches!(event,tauri::WindowEvent::Destroyed){
-            ended.store(true,Ordering::Release);if !normal_end.load(Ordering::Acquire){close_app.exit(3);}
+        if let tauri::WindowEvent::CloseRequested{api,..}=event{
+            if normal_end.load(Ordering::Acquire){return}
+            api.prevent_close();
+            if ended.swap(true,Ordering::AcqRel){return}
+            // Native window-manager event only, never renderer data. The
+            // parent accepts intentional X only with this exact private notice,
+            // real process exit code and EOF. No pairing material in it.
+            user.store(true,Ordering::Release);
+            let app=close_app.clone();let nonce=close_nonce.clone();let window=close_window.clone();
+            thread::spawn(move||{
+                let result=send(&json!({"kind":"user-closed","nonce":nonce,"window":window,"version":VERSION}));
+                app.exit(if result.is_ok(){USER_CLOSED_EXIT}else{3});
+            });
+        }else if matches!(event,tauri::WindowEvent::Destroyed){
+            ended.store(true,Ordering::Release);
+            if !normal_end.load(Ordering::Acquire)&&!user.load(Ordering::Acquire){close_app.exit(3);}
         }
     });
     let limit=Instant::now()+Duration::from_secs(20);
@@ -72,10 +89,10 @@ fn run(app:&AppHandle)->Trial<()>{
     };
     let current=||!retired.load(Ordering::Acquire)&&window.url().ok().is_some_and(|url|url.as_str()==home);
     window.show().map_err(|_|"native view unavailable")?;
-    send(&json!({"kind":"ready","nonce":hello.nonce,"window":hello.window,"sequence":0}))?;
+    send(&json!({"kind":"ready","nonce":hello.nonce,"window":hello.window,"version":VERSION,"sequence":0}))?;
     let mut sequence=0u64;
     while let Some(frame)=read::<Project>(&mut input)?{
-        if !current()||frame.kind!="project"||frame.nonce!=hello.nonce||frame.window!=hello.window||
+        if !current()||frame.kind!="project"||frame.nonce!=hello.nonce||frame.window!=hello.window||frame.version!=VERSION||
             frame.sequence!=sequence+1||frame.sequence>100_000||frame.view.as_ref().is_some_and(|v|!v.valid()){
             return Err("private projection scope invalid")
         }
@@ -84,19 +101,26 @@ fn run(app:&AppHandle)->Trial<()>{
         let script=format!(r##"(()=>{{if(window.top!==window||location.href!=={home:?}||typeof window.proveHostView!=="function")return false;
          return window.proveHostView({view});}})()"##);
         if !eval_bool(&window,script,Duration::from_secs(5))?||!current(){return Err("native document changed")}
-        send(&json!({"kind":"projected","nonce":hello.nonce,"window":hello.window,"sequence":sequence}))?;
+        send(&json!({"kind":"projected","nonce":hello.nonce,"window":hello.window,"version":VERSION,"sequence":sequence}))?;
     }
     // EOF from the trusted parent is normal shutdown. Clear before exit.
     if !current()||!eval_bool(&window,r##"(()=>window.proveHostView(null))()"##.into(),Duration::from_secs(5))?{
         return Err("native clear failed")
     }
-    send(&json!({"kind":"closed","nonce":hello.nonce,"window":hello.window,"sequence":sequence}))?;
-    normal.store(true,Ordering::Release);Ok(())
+    normal.store(true,Ordering::Release);
+    send(&json!({"kind":"closed","nonce":hello.nonce,"window":hello.window,"version":VERSION,"sequence":sequence}))?;Ok(())
 }
 fn main(){
     let app=tauri::Builder::default().setup(|app|{
         let handle=app.handle().clone();
-        thread::spawn(move||match run(&handle){Ok(())=>handle.exit(0),Err(_)=>{eprintln!("Host-view companion retired.");handle.exit(1)}});
+        thread::spawn(move||{
+            let user=Arc::new(AtomicBool::new(false));
+            match run(&handle,user.clone()){
+                Ok(())=>handle.exit(0),
+                Err(_) if user.load(Ordering::Acquire)=>{}, // native CloseRequested owns terminal status
+                Err(_)=>{eprintln!("Host-view companion retired.");handle.exit(1)}
+            }
+        });
         Ok(())
     }).build(tauri::generate_context!("host_view_companion/tauri.conf.json")).expect("host view companion context");
     app.run(|_,_|{});

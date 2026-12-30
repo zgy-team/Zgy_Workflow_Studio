@@ -111,14 +111,19 @@ Studio configuration `config/workflow_studio/native_runs/`. The native runner re
 
 除现有 Qt 工作台外，开发源码新增独立**控制台 + 只读结果窗口**。它不依赖 Qt，也不需要自建服务器；这是开发入口，不是固定 EXE 已经支持的功能。
 
-**Windows 原生窗口（需源码构建）**
+**Windows 原生窗口（独立开发版）**
 
-从仓库根目录的 PowerShell 执行：
+从仓库根目录双击或运行 `launchers/windows/StartHostViewCompanion.cmd`，默认仅检查本地构建状态，交互检查会保留提示直到按 Enter。也可在 terminal 中显式调用：
 
 ```powershell
-cargo build --manifest-path desktop/native/Cargo.toml --release --locked --example host-view-companion --features custom-protocol,host-view-companion
-python tools/launch_host_view_companion.py
+launchers\windows\StartHostViewCompanion.cmd check
+launchers\windows\StartHostViewCompanion.cmd build
+launchers\windows\StartHostViewCompanion.cmd run
 ```
+
+- `check`：只读，核对本地独立查看器 EXE 的 PE 架构、源输入摘要、构建记录和二进制摘要；不启动或安装依赖。
+- `build`：显式执行锁定离线 Cargo build（`--locked --offline`）。必须先由你本人准备本机 Python（建议 3.12）、Rust MSVC、C++ Build Tools 以及锁定依赖缓存。若缓存缺失，可在确认联网后手动运行 `cargo fetch --locked --manifest-path desktop/native/Cargo.toml`；本启动器不会下载/安装或自动构建。产物始终是 `desktop/native/target/release/examples/host-view-companion.exe`，不替换固定 Studio EXE。仅编译成功且 Cargo 证明固定产物才写入本地验证记录；记录是本机源码/产物新鲜度保护，不是数字签名。
+- `run`：只使用已核验的独立产物；缺失或陈旧则提示显式 build，不自动下载、编译或覆盖。可创建带 `run` 参数的快捷方式一键打开。build/run 共享 Windows 文件独占锁，发生并行时明确拒绝，进程退出自动释锁；不会删除其他进程的活锁。
 
 **Linux / 浏览器开发窗口**（Windows 亦可选择）：建议使用 Python 3.12，在有桌面环境且安装 Playwright / Chromium 的 Python 环境执行：
 
@@ -129,9 +134,9 @@ python tools/launch_host_view_companion.py --browser
 ```
 
 1. 在本机 Blender / Maya 端显式开启只读连接，复制配对码。
-2. 在可信终端按 `c`，选择 `blender` 或 `maya`，配对码以隐藏输入输入（不是命令参数）。输入必须是真实交互终端，不支持非交互 stdin 代输和可能回显的 fallback。终端只接受固定动作。
+2. 在可信终端按 `c`，选择 `blender` 或 `maya`，配对码以隐藏输入输入（不是命令参数）。输入必须是真实交互终端，不支持非交互 stdin 代输和可能回显的 fallback。Windows 使用可取消的 UTF-16 ConsoleInput（关闭终端回显、结束时恢复原模式），POSIX 使用可取消的 canonical TTY 隐藏输入。终端只接受固定动作。
 3. `r` 读取并显示当前帧、播放范围/FPS、选择数量及保存状态；Blender 支持 `i` 数量报告、`f`/ `o` 精确对象资格核对。选择 `s` 使用完整当前选择（截断拒绝），或 `e` 逐行输入精确对象名称；窗口仅显示序号和资格状态，名称不会进入查看器。
-4. 结果窗口无远程控制输入。每次新查询先清除旧数据，读取凭据约 30 秒自动失效并清空结果，场景变化/断开/错误必须重新读取。关闭输出窗口会立刻撤销持有的本地配对；控制台若仍在等待输入，按回车或 `q` 完成退出。
-5. `d` 断开本机连接，`q` 正常关闭。窗口没有公开 API、场景执行、导出、路径操作或自动持久化凭据。
+4. 结果窗口无远程控制输入。每次新查询先清除旧数据，读取凭据约 30 秒自动失效并清空结果，场景变化/断开/错误必须重新读取。关闭输出窗口会撤销持有的本地配对，并取消当前等待中的菜单、隐藏配对码或对象名称输入；不用补按回车。未输入完成的内容不会发送给宿主。
+5. `d` 断开本机连接，`q`（或终端 EOF/Ctrl+C）正常清屏并关闭；实际原生窗口 X 以独立私有关闭通知 + 自有查看器退出/EOF 校验确认，异常导航、协议或进程失败不是正常关闭。窗口没有公开 API、场景执行、导出、路径操作或自动持久化凭据。
 
-开发版原生窗口使用独立 source-built Tauri example 和独立本地 assets，无 HTTP/IPC 控制路由；浏览器版在实际 Chromium 里加载固定同款只读静态视图，无网络请求。两者均通过私有有界 stdin/stdout 只接收已验证的安全视图（无路径、对象名、配对码或私有 receipt），控制权保留在可信 owner/终端。Linux 实际 Blender/Chromium 已验证该控制器和结果窗口，隐藏输入以真实 POSIX PTY 验证；Windows 源码 native WebView2 的新开发入口待 CI 使用真实原生窗口 + 合成宿主验收，不能称作真实 Windows Blender/Maya 或已接入发布 EXE。
+开发版原生窗口使用独立 source-built Tauri example 和独立本地 assets，无 HTTP/IPC 控制路由；浏览器版在实际 Chromium 里加载固定同款只读静态视图，无网络请求。两者均通过私有有界 stdin/stdout 只接收已验证的安全视图（无路径、对象名、配对码或私有 receipt），控制权保留在可信 owner/终端。Linux 实际 Blender/Chromium 已验证该控制器和结果窗口，隐藏输入以真实 POSIX PTY 验证；Windows 0.1.72 source-native 入口已通过真实 WebView2 + 合成 DCC 验收；本轮独立一键脚本、版本绑定和终端取消/原生 X 的新增 Windows CI 待确认。合成宿主不能代替实际 Windows Blender/Maya，也不是已接入发布 EXE。

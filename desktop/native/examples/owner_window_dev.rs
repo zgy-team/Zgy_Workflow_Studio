@@ -95,6 +95,13 @@ fn request_close(app:&AppHandle,window:&WebviewWindow,attempt:&project::Attempt,
 }
 
 fn dev_run(app:&AppHandle)->Result<(),&'static str>{
+    // Supported source launcher verifies the local identity before passing
+    // this fixed build ID. Not a secret or signature: it prevents accidental
+    // direct launches and mixed checked/unchecked developer artifacts.
+    let built=option_env!("STUDIO_DEV_BUILD_SOURCE_SHA256").filter(|v|v.len()==64&&v.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)));
+    if built.is_none()||std::env::var("STUDIO_DEV_OWNER_RUN_SOURCE_SHA256").ok().as_deref()!=built{
+        return Err("请先使用 StartDevOwner.cmd build/check/run 验证本地开发构建")
+    }
     let exe=std::env::current_exe().and_then(std::fs::canonicalize).map_err(|_|"无法定位开发者程序")?;
     let root=exe.ancestors().nth(4).ok_or("无开发者项目")?;
     let opt_in=root.join(".p4-owner-dev");
@@ -187,6 +194,15 @@ fn dev_run(app:&AppHandle)->Result<(),&'static str>{
     }
 }
 fn main(){
+    let args=std::env::args_os().skip(1).collect::<Vec<_>>();
+    if args.len()==1&&args[0]=="--build-identity"{
+        println!("{}",serde_json::json!({"schema":1,"kind":"source-dev-owner",
+            "core":env!("CARGO_PKG_VERSION"),"protocol":4,
+            "profile":if cfg!(feature="owner-window-dev-ci"){"ci-fixture"}else{"developer"},
+            "sourceSha256":option_env!("STUDIO_DEV_BUILD_SOURCE_SHA256")}));
+        return
+    }
+    if !args.is_empty(){eprintln!("Developer owner does not accept command arguments");std::process::exit(2);}
     let app=tauri::Builder::default().manage(project::Session(Mutex::new(None)))
         .setup(|app|{let handle=app.handle().clone();thread::spawn(move||{
             match dev_run(&handle){

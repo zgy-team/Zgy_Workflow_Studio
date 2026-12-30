@@ -8,6 +8,9 @@ on:
       - 'desktop/native/examples/host_view_companion.rs'
       - 'desktop/native/host_view_companion/**'
       - 'tools/launch_host_view_companion.py'
+      - 'tools/host_view_companion_launcher.py'
+      - 'launchers/windows/StartHostViewCompanion.cmd'
+      - 'tests/test_host_view_launcher_authoring.py'
       - 'tools/host_view_browser.py'
       - 'tests/host_view_companion_native_smoke.py'
       - 'tests/test_host_view_companion_authoring.py'
@@ -24,6 +27,9 @@ on:
       - 'desktop/native/**'
       - 'workflow_studio/runtime/bridge/**'
       - 'tools/launch_host_view_companion.py'
+      - 'tools/host_view_companion_launcher.py'
+      - 'launchers/windows/StartHostViewCompanion.cmd'
+      - 'tests/test_host_view_launcher_authoring.py'
       - 'tools/host_view_browser.py'
       - 'tests/host_view_companion_native_smoke.py'
       - 'tests/test_host_view_companion_authoring.py'
@@ -95,8 +101,10 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_host_view_companion_authoring.py
           if ($LASTEXITCODE -ne 0) { throw 'Developer owner controller contract failed' }
-          cargo build --manifest-path desktop/native/Cargo.toml --release --locked --example host-view-companion --features custom-protocol,host-view-companion
-          if ($LASTEXITCODE -ne 0) { throw 'Developer host-view companion source build failed' }
+          # CI setup may explicitly populate the locked dependency cache.
+          # The user's wrapper itself is always offline, even in the archive.
+          cargo fetch --manifest-path desktop/native/Cargo.toml --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Developer companion CI dependency setup failed' }
       - name: Actual developer controller with native WebView2 and synthetic DCC
         shell: pwsh
         run: |
@@ -107,10 +115,29 @@ jobs:
           Expand-Archive -LiteralPath $zip -DestinationPath $root
           [IO.File]::WriteAllText((Join-Path $root ".host-view-companion-test"), "isolated-companion")
           [IO.File]::WriteAllText((Join-Path $root ".host-view-native-fixture"), "isolated-synthetic")
-          $destination = Join-Path $root "desktop/native/target/release/examples"
-          New-Item -ItemType Directory -Path $destination -Force | Out-Null
-          Copy-Item "desktop/native/target/release/examples/host-view-companion.exe" $destination
+          python -m venv --without-pip (Join-Path $root ".venv")
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated companion launcher Python unavailable' }
+          # Git archive stores canonical LF; use native batch line endings
+          # in this disposable archive before both build and check.
+          $wrapper = Join-Path $root "launchers/windows/StartHostViewCompanion.cmd"
+          [IO.File]::WriteAllText($wrapper, [IO.File]::ReadAllText($wrapper).Replace("`r`n","`n").Replace("`n","`r`n"), [Text.UTF8Encoding]::new($false))
+          # Build and check the *same* disposable archive. Do not copy a
+          # build stamp made against another checkout or newline conversion.
+          & "$root/launchers/windows/StartHostViewCompanion.cmd" build
+          if ($LASTEXITCODE -ne 0) { throw 'Companion launcher offline build failed' }
+          & "$root/launchers/windows/StartHostViewCompanion.cmd" check
+          if ($LASTEXITCODE -ne 0) { throw 'Companion launcher check failed' }
+          # A redirected stdin is never a trusted pairing prompt. Exercise
+          # actual wrapper run without sending any credentials or opening UI.
+          $empty = Join-Path $env:RUNNER_TEMP "host-view-empty-input.txt"
+          [IO.File]::WriteAllText($empty,"")
+          $runOut = Join-Path $env:RUNNER_TEMP "host-view-non-tty-out.txt"
+          $runErr = Join-Path $env:RUNNER_TEMP "host-view-non-tty-err.txt"
+          $cmdline = '/d /c ""' + (Join-Path $root "launchers/windows/StartHostViewCompanion.cmd") + '" run"'
+          $probe = Start-Process -FilePath $env:ComSpec -ArgumentList $cmdline -PassThru -WorkingDirectory $root -RedirectStandardInput $empty -RedirectStandardOutput $runOut -RedirectStandardError $runErr
+          if (!$probe.WaitForExit(15000)) { $probe.Kill($true); throw 'Non-TTY launcher run failed to reject' }
+          if ($probe.ExitCode -ne 2) { throw 'Non-TTY launcher run did not reject before pairing' }
           $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-host-view-companion-profile"
           $output = python "$root/tests/host_view_companion_native_smoke.py" --backend native --synthetic
-          if ($LASTEXITCODE -ne 0 -or $output -notcontains "HOST_VIEW_COMPANION_SYNTHETIC_PASS") { throw 'Developer native host-view proof failed' }
+          if ($LASTEXITCODE -ne 0 -or $output -notcontains "HOST_VIEW_COMPANION_SYNTHETIC_PASS" -or $output -notcontains "HOST_VIEW_COMPANION_OWNED_X_PASS") { throw 'Developer native host-view proof failed' }
           Write-Host 'Developer controller + real WebView2 exact safe DOM proof, synthetic DCC and private EOF passed.'

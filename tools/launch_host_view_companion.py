@@ -3,12 +3,15 @@
 The terminal is the trusted user input. No browser input, credentials in
 arguments/environment, pairing persistence, execution or ordinary Studio IPC.
 """
-import argparse,getpass,os,queue,subprocess,sys,threading,time,warnings
+import argparse,os,queue,subprocess,sys,threading,time
+from contextlib import nullcontext
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from workflow_studio.runtime.bridge.owner import HostViewOwner,RECEIPT_SECONDS
 from workflow_studio.runtime.bridge.protocol import new_id,MAX_TARGET_CHECKS
-from workflow_studio.runtime.bridge.view_projection import ViewerError,validate_view,read_frame,write_frame,ack
+from workflow_studio.runtime.bridge.view_projection import ViewerError,validate_view,read_frame,write_frame,ack,user_closed
+from workflow_studio.version import __version__
+from workflow_studio.runtime.bridge.terminal_input import read_terminal,TerminalCancelled
 
 ERRORS={
     "scene_changed":"场景状态已变化，请重新读取。",
@@ -34,7 +37,7 @@ class ViewerProcess:
             command=[str(exe)]
         else:raise ViewerError("当前系统请使用 --browser 开发查看器。")
         self.scope=dict(scope);self.sequence=0;self.dead=threading.Event()
-        self._inbox=queue.Queue(2);self.proc=None;self.reader=None;self._invalid=False;self._retired=False
+        self._inbox=queue.Queue(2);self.proc=None;self.reader=None;self._invalid=False;self._retired=False;self._close_notice=False;self.was_user_close=False
         try:
             # No user input/credentials in argv or environment. This child only
             # receives the finite redacted projection pipe.
@@ -50,6 +53,8 @@ class ViewerProcess:
             while True:
                 frame=read_frame(self.proc.stdout)
                 if frame is None:break
+                if self._close_notice:raise ViewerError("unexpected frame after close")
+                if frame==user_closed(self.scope):self._close_notice=True;continue
                 self._inbox.put_nowait(frame)
         except Exception:
             self._invalid=True
@@ -90,7 +95,22 @@ class ViewerProcess:
         if self.reader:self.reader.join(timeout=2)
         if self.proc.stdout:self.proc.stdout.close()
 
-    def retire(self):self._abort()
+    def retire(self):
+        # A user X/page-close is a distinct outcome, not normal q/EOF and
+        # never established by simply killing the child or losing its pipe.
+        if self._close_notice and self.dead.is_set() and not self._invalid:
+            end=time.monotonic()+8
+            try:
+                if self.proc.wait(timeout=max(.01,end-time.monotonic()))==4:
+                    self.reader.join(timeout=max(.01,end-time.monotonic()))
+                    if not self.reader.is_alive() and self._inbox.empty() and self.dead.is_set() and time.monotonic()<=end:
+                        self._retired=True;self.was_user_close=True
+                        try:self.proc.stdin.close()
+                        except OSError:pass
+                        self.proc.stdout.close()
+                        return
+            except Exception:pass
+        self._abort()
 
     def close(self):
         if self._retired:raise ViewerError("查看器已退役。")
@@ -111,10 +131,10 @@ class HostViewConsole:
     def __init__(self,kind,*,viewer_factory=ViewerProcess,clock=time.monotonic,watch=True):
         self.owner=HostViewOwner(new_id(),new_id(),clock=clock)
         self.lock=threading.RLock();self.clock=clock;self.receipt=None;self.until=None;self.closed=False
-        self.status=""
-        try:self.viewer=viewer_factory(kind,dict(nonce=self.owner.nonce,window=self.owner.window))
+        self.status="";self.retired_by_viewer=threading.Event();self.stop=threading.Event()
+        try:self.viewer=viewer_factory(kind,dict(nonce=self.owner.nonce,window=self.owner.window,version=__version__))
         except BaseException:self.owner.close();raise
-        self.stop=threading.Event();self.watcher=None
+        self.watcher=None
         if watch:self.watcher=threading.Thread(target=self._watch,daemon=True);self.watcher.start()
 
     def _watch(self):
@@ -123,6 +143,9 @@ class HostViewConsole:
                 if self.closed:return
                 if self.viewer.dead.is_set():
                     self.owner.close();self.receipt=None;self.until=None;self.closed=True
+                    # Publish cancellation *before* cleanup. A user may be
+                    # waiting at any terminal prompt, including hidden input.
+                    self.retired_by_viewer.set();self.stop.set()
                     self.viewer.retire();return
                 if self.until is not None and self.clock()>=self.until:
                     try:self._clear()
@@ -133,7 +156,10 @@ class HostViewConsole:
         try:self.viewer.project(validate_view(view))
         except Exception:
             self.owner.close();self.receipt=None;self.until=None;self.closed=True
-            self.viewer.retire()
+            self.stop.set();self.viewer.retire()
+            if self.viewer.was_user_close:
+                self.retired_by_viewer.set()
+                raise TerminalCancelled("查看器已关闭。") from None
             raise ViewerError("查看器已退役，本机配对已关闭。") from None
 
     def _clear(self):
@@ -194,18 +220,27 @@ class HostViewConsole:
         self.stop.set()
         with self.lock:
             self.owner.close();self.closed=True;self.receipt=None;self.until=None
-        if self.watcher:self.watcher.join(timeout=2)
+        if self.watcher:
+            self.watcher.join(timeout=11)
+            if self.watcher.is_alive():raise ViewerError("查看器监视线程未结束。")
+        if self.retired_by_viewer.is_set():
+            # The observer already revoked credentials and reaped the child.
+            # Treat a verified user close separately from failure retirement.
+            if self.viewer.was_user_close:return
+            raise ViewerError("查看器异常退役，本机连接已关闭。")
         self.viewer.close()
 
 
-def read_pairing():
-    # Reject getpass's potentially echoing fallback. No code accepted via
-    # arguments, environment, files, shell, browser or visible input.
-    if not sys.stdin.isatty() or not sys.stderr.isatty():raise ViewerError("配对必须使用真实交互终端。")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error",getpass.GetPassWarning)
-        try:return getpass.getpass("本机配对码（隐私输入）：")
-        except (getpass.GetPassWarning,OSError):raise ViewerError("终端无法保证隐藏输入，已取消。") from None
+def read_pairing(stop=None):
+    try:return read_terminal("本机配对码（隐私输入）：",secret=True,stop=stop)
+    except (TerminalCancelled,EOFError,KeyboardInterrupt):raise
+    except RuntimeError as exc:raise ViewerError(str(exc)) from None
+
+
+def menu_prompt(console,text):
+    try:return read_terminal(text,stop=console.stop)
+    except (TerminalCancelled,EOFError,KeyboardInterrupt):raise
+    except RuntimeError as exc:raise ViewerError(str(exc)) from None
 
 
 def main(argv=None):
@@ -215,31 +250,43 @@ def main(argv=None):
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         print("请使用真实交互终端启动。",file=sys.stderr);return 2
     kind="browser" if args.browser or os.name!="nt" else "native"
+    try:
+        if kind=="native":
+            from tools.host_view_companion_launcher import local_run_lock
+            lock=local_run_lock(ROOT)
+        else:lock=nullcontext()
+        with lock:return interactive(kind)
+    except (OSError,RuntimeError,ValueError):
+        print("独立查看器本地构建未就绪或正在使用，请执行 StartHostViewCompanion.cmd check。",file=sys.stderr)
+        return 2
+
+
+def interactive(kind):
     console=None;status=0
     try:
         console=HostViewConsole(kind)
         print("宿主只读查看器已启动。仅控制台可发起只读操作。",flush=True)
         while not console.closed:
-            action=input("c连接 r读取 i报告 f检查FBX o检查OBJ d断开 q退出 > ").strip().lower()
+            action=menu_prompt(console,"c连接 r读取 i报告 f检查FBX o检查OBJ d断开 q退出 > ").strip().lower()
             if action=="q":break
             if console.closed:break
             if action=="c":
-                host=input("blender / maya > ").strip().lower()
+                host=menu_prompt(console,"blender / maya > ").strip().lower()
                 if host not in ("blender","maya"):print("请选择 Blender 或 Maya。");continue
-                code=read_pairing()
+                code=read_pairing(console.stop)
                 try:console.pair(host,code)
                 finally:del code
             elif action=="r":console.read()
             elif action=="i":console.report()
             elif action in ("f","o"):
                 fmt="fbx" if action=="f" else "obj-snapshot"
-                use=input("s当前选择 e精确名称 > ").strip().lower()
+                use=menu_prompt(console,"s当前选择 e精确名称 > ").strip().lower()
                 if use=="s":console.check(fmt)
                 elif use=="e":
                     names=[]
                     print("逐行输入精确对象名，空行结束（最多128项）。名称不发送到查看窗口。")
                     for _ in range(MAX_TARGET_CHECKS):
-                        name=input("对象名 > ")
+                        name=menu_prompt(console,"对象名 > ")
                         if not name:break
                         names.append(name)
                     console.check(fmt,names)
@@ -247,6 +294,8 @@ def main(argv=None):
             elif action=="d":console.disconnect()
             else:print("未知操作。");continue
             print(console.status,flush=True)
+    except TerminalCancelled:
+        print("\n查看窗口已关闭，正在结束本机只读连接。",flush=True)
     except (KeyboardInterrupt,EOFError):
         print("\n正在关闭只读连接。",flush=True)
     except ViewerError as exc:

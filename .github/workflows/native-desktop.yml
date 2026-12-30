@@ -7,6 +7,10 @@ on:
       - 'tools/prepare_native_live_fixture.py'
       - 'tools/check_owner_checkpoint_fixture.py'
       - 'tools/check_owner_dev_fixture.py'
+      - 'tools/owner_dev_launcher.py'
+      - 'tests/test_owner_dev_launcher.py'
+      - 'tools/build_web_studio.py'
+      - 'launchers/windows/StartDevOwner.cmd'
       - 'tools/studio_native_authoring.py'
       - 'workflow_studio/desktop_sidecar.py'
       - 'desktop/web/tools/owner-dev-page.js'
@@ -23,6 +27,10 @@ on:
       - 'tools/prepare_native_live_fixture.py'
       - 'tools/check_owner_checkpoint_fixture.py'
       - 'tools/check_owner_dev_fixture.py'
+      - 'tools/owner_dev_launcher.py'
+      - 'tests/test_owner_dev_launcher.py'
+      - 'tools/build_web_studio.py'
+      - 'launchers/windows/StartDevOwner.cmd'
       - 'tools/studio_native_authoring.py'
       - 'workflow_studio/desktop_sidecar.py'
       - 'desktop/web/tools/owner-dev-page.js'
@@ -239,39 +247,64 @@ jobs:
           Get-Content -LiteralPath $err
           python "$root/tools/check_owner_checkpoint_fixture.py"
           if ($LASTEXITCODE -ne 0) { throw 'Successful close persisted gesture verification failed' }
-      - name: Explicit developer source window refuses a real draft and closes after normal UI save
+      - name: Actual source developer launcher checks builds and runs normal UI save/close
         shell: pwsh
         run: |
+          python -B -m unittest discover -s tests -p test_owner_dev_launcher.py
+          if ($LASTEXITCODE -ne 0) { throw 'Developer launcher contract tests failed' }
           cargo test --manifest-path desktop/native/Cargo.toml --release --locked --example owner-window-dev --features custom-protocol,owner-window-dev dev_close_state::tests
           if ($LASTEXITCODE -ne 0) { throw 'Developer owner state tests failed' }
-          cargo build --manifest-path desktop/native/Cargo.toml --release --locked --example owner-window-dev --features custom-protocol,owner-window-dev-ci
-          if ($LASTEXITCODE -ne 0) { throw 'Developer owner example build failed' }
           $root = Join-Path $env:RUNNER_TEMP "Studio isolated developer owner"
           $zip = Join-Path $env:RUNNER_TEMP "studio-owner-dev-fixture.zip"
           git archive --format=zip -o $zip HEAD
           if ($LASTEXITCODE -ne 0) { throw 'Unable to archive developer source' }
           Expand-Archive -LiteralPath $zip -DestinationPath $root
-          [IO.File]::WriteAllText((Join-Path $root ".p4-owner-dev"), "developer-safe-close")
+          # Verify the actual public CMD entry with the unbuilt, ordinary
+          # source checkout before a CI-only marker even exists.
+          Push-Location $root
+          try {
+            cmd.exe /d /c "launchers\windows\StartDevOwner.cmd check"
+            if ($LASTEXITCODE -ne 1) { throw 'Real developer CMD must report unbuilt source without installing' }
+          } finally { Pop-Location }
           [IO.File]::WriteAllText((Join-Path $root ".p4-owner-dev-ci"), "isolated-ci")
-          python "$root/tools/build_web_studio.py" --kit-runtime release
-          if ($LASTEXITCODE -ne 0) { throw 'Pinned developer source Web build failed' }
-          node "$root/desktop/web/tools/build-owner-dev.mjs"
-          if ($LASTEXITCODE -ne 0) { throw 'Separate developer-only bundle failed' }
-          python -m venv --without-pip (Join-Path $root ".venv")
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to create developer fixture Python' }
-          $exe = Join-Path $root "launchers/windows/native/ZgyWorkflowStudio.DevOwner.exe"
-          Copy-Item "desktop/native/target/release/examples/owner-window-dev.exe" $exe -Force
-          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-webview-owner-dev"
-          $log = Join-Path $env:RUNNER_TEMP "owner-dev-stdout.log"
-          $err = Join-Path $env:RUNNER_TEMP "owner-dev-stderr.log"
-          $p = Start-Process $exe -PassThru -WorkingDirectory $root -RedirectStandardOutput $log -RedirectStandardError $err
-          if (!$p.WaitForExit(120000)) { $p.Kill($true); throw 'Developer owner user workflow timed out' }
+          # Same launcher as source users; pre-build check is read-only even
+          # when no local build/venv/cache exists. Explicit CI mode only.
+          python -B "$root/tools/owner_dev_launcher.py" check --ci-fixture
+          if ($LASTEXITCODE -ne 1) { throw 'Unbuilt developer check must fail closed' }
+          foreach ($path in @(".p4-owner-dev",".venv",".ui-kit-web-cache",".p4-owner-dev-build.json","desktop/web/owner-dev-dist")) {
+            if (Test-Path -LiteralPath (Join-Path $root $path)) { throw "Check modified unbuilt source: $path" }
+          }
+          python -B "$root/tools/owner_dev_launcher.py" build --ci-fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Explicit source developer launcher build failed' }
+          python -B "$root/tools/owner_dev_launcher.py" check --ci-fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Actual developer build verification failed' }
+          # A real stale/tampered developer asset must be rejected without
+          # rebuilding or repairing it. Test only this disposable dev bundle.
+          $devIndex = Join-Path $root "desktop/web/owner-dev-dist/index.html"
+          $originalIndex = [IO.File]::ReadAllBytes($devIndex)
+          try {
+            [IO.File]::AppendAllText($devIndex, "<!-- isolated identity-negative test -->")
+            python -B "$root/tools/owner_dev_launcher.py" check --ci-fixture
+            if ($LASTEXITCODE -ne 1) { throw 'Tampered developer bundle check did not fail' }
+          } finally {
+            [IO.File]::WriteAllBytes($devIndex, $originalIndex)
+          }
+          python -B "$root/tools/owner_dev_launcher.py" check --ci-fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Restored developer identity not accepted' }
+          $log = Join-Path $env:RUNNER_TEMP "owner-dev-launcher-stdout.log"
+          $err = Join-Path $env:RUNNER_TEMP "owner-dev-launcher-stderr.log"
+          $python = (Get-Command python).Source
+          $p = Start-Process $python -ArgumentList '-B', '"tools/owner_dev_launcher.py"', 'run', '--ci-fixture' -PassThru -WorkingDirectory $root -RedirectStandardOutput $log -RedirectStandardError $err
+          if (!$p.WaitForExit(150000)) { $p.Kill($true); throw 'Developer owner user launcher timed out' }
           if ($p.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Pattern '^OWNER_DEV_USER_WORKFLOW_CLOSED$' -Quiet)) {
             Get-Content -LiteralPath $err
-            throw "Actual developer owner UI workflow failed: $($p.ExitCode)"
+            throw "Actual developer owner launcher UI workflow failed: $($p.ExitCode)"
           }
-          python "$root/tools/check_owner_dev_fixture.py"
+          Get-Content -LiteralPath $log
+          python -B "$root/tools/check_owner_dev_fixture.py"
           if ($LASTEXITCODE -ne 0) { throw 'Developer actual UI note verification failed' }
+          python -B "$root/tools/owner_dev_launcher.py" check --ci-fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Developer launch changed build identity' }
       - name: Package only after both native smoke tests pass
         shell: pwsh
         run: |

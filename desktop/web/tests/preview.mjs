@@ -70,14 +70,27 @@ try {
  assert.equal(await installed.innerText(),kit.version)
  assert.equal(await panel.getByTestId('studio-web-version').innerText(),studio)
  assert.match(await updateStatus.innerText(),/暂无可安装的工作台更新包/)
+ const releaseSummary=panel.getByTestId('kit-release-summary')
+ assert.match(await releaseSummary.innerText(),/尚未检查/)
  let checks=0
- await page.route('https://api.github.com/repos/zgy-team/Zgy_UI_Kit/releases?per_page=30',route=>++checks===1?route.fulfill({json:[
-   {tag_name:nextTag,name:'Test next release',assets:[{name:'studio-web.zip'}],body:'Release notes'},
-   {tag_name:currentTag,name:'Current release',assets:[]},
-   {tag_name:'v1.99.0',name:'Prerelease',prerelease:true,assets:[]}
- ]}):route.fulfill({status:503,body:'unavailable'}))
+ await page.route('https://api.github.com/repos/zgy-team/Zgy_UI_Kit/releases?per_page=30',route=>{
+   const step=++checks
+   if(step===1||step===3)return route.fulfill({status:503,body:'unavailable'})
+   if(step===2)return route.fulfill({json:[
+     {tag_name:currentTag,name:'Current release',assets:[]},
+     {tag_name:nextTag,name:'Test next release',assets:[{name:'studio-web.zip'}],body:'Release notes'},
+     {tag_name:'v1.99.0',name:'Prerelease',prerelease:true,assets:[]}
+   ]})
+   if(step===4)return route.fulfill({json:[{tag_name:currentTag,name:'Current release',assets:[]}]})
+   return route.fulfill({json:[{tag_name:'v1.99.0',name:'Prerelease',prerelease:true,assets:[]}]})
+ })
+ await page.getByRole('button',{name:'检查在线版本',exact:true}).click()
+ await panel.getByRole('alert').waitFor()
+ assert.match(await releaseSummary.innerText(),/尚无成功读取/)
  await page.getByRole('button',{name:'检查在线版本',exact:true}).click()
  await page.getByText('Test next release',{exact:true}).waitFor()
+ assert.ok((await releaseSummary.innerText()).includes('较新组件库 '+nextTag))
+ assert.ok((await releaseSummary.innerText()).includes('当前仍为 '+currentTag))
  await page.getByRole('combobox',{name:'选择发布版本'}).click()
  assert.equal(await page.getByRole('option').count(),2)
  await page.getByRole('option',{name:currentTag+' · 本页使用',exact:true}).click()
@@ -88,8 +101,19 @@ try {
  await page.getByRole('button',{name:'检查在线版本',exact:true}).click()
  await panel.getByRole('alert').waitFor()
  assert.match(await panel.getByRole('alert').innerText(),/503/)
+ assert.match(await releaseSummary.innerText(),/保留上次读取的结果/)
+ await panel.getByText('Current release',{exact:true}).waitFor()
  assert.equal(await installed.innerText(),kit.version)
  assert.match(await updateStatus.innerText(),/暂无可安装的工作台更新包/)
+ await page.getByRole('button',{name:'检查在线版本',exact:true}).click()
+ await page.getByText(/本次未找到高于/).waitFor()
+ assert.equal(await panel.getByRole('alert').count(),0)
+ await page.getByRole('button',{name:'检查在线版本',exact:true}).click()
+ await page.getByText(/本次未找到同一主版本/).waitFor()
+ assert.equal(await panel.getByRole('combobox',{name:'选择发布版本'}).count(),0)
+ assert.equal(await panel.getByRole('button',{name:/下载|安装|切换/}).count(),0)
+ assert.equal(await installed.innerText(),kit.version)
+ assert.equal(checks,5)
  await page.waitForTimeout(300)
  await page.getByRole('button',{name:'关闭',exact:true}).click()
  await page.getByText('镜头拍屏',{exact:true}).first().waitFor()

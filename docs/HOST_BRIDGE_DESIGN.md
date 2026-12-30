@@ -88,3 +88,10 @@ Rust parent 持有同一 archive 下固定 host child 和两个独立 Python 私
 隔离证据之后，新增实际 user-opt-in 控制台 owner。可信终端的有限动作连接、读取、报告、FBX/OBJ 目标资格、断开、退出由 `HostViewOwner` 处理，真实交互 TTY 隐藏输入，非TTY及可能 echo 的 fallback 拒绝。当前完整选择的资格核对通过 private owner 固定 `check_selected` 动作从已绑定 snapshot 取得，仅传给原有固定 native DCC 核对协议；截断/空/上限拒绝，无新网络操作。每次查询清旧视图、30s 私有摘要绑定过期由 watcher 清屏，viewer 关闭后 owner 及时撤销配对，控制台等待输入时按回车或 q 结束。
 
 独立输出进程仅收固定 redacted `view`、清空及 EOF；私有 nonce/window 和连续 sequence 绑定同一个输出会话，永不交付原始 receipt/code/path/对象名/owner reply 或任意命令。Windows source-built native companion 使用独立 asset config（无普通 main/global Tauri/invoke），固定 app origin/index、首次就绪后的导航/重载令窗口退役；Chromium developer viewer 使用真实浏览器固定静态文档，禁网络与 renderer 请求。实际 DOM 全安全行逐项核对才 ack，错误或失效清空；正常 EOF 后清屏、独立 viewer 正常 exit0/reader关闭。无生产 P3、固定 EXE 或普通 Web dist 改动。详见[开发者启动操作](WORKFLOW_HOSTS.md#独立宿主只读查看器开发者主动启动)。
+
+
+### 独立 companion 一键启动及可取消可信终端
+
+Windows 新独立 `StartHostViewCompanion.cmd check|build|run`，默认交互仅检查/说明（非自动构建）；显式 build 使用已安装 MSVC Rust 工具链及 locked/offline Cargo，在固定 example 输出位置通过 Cargo compiler-artifact 记录、PE 头与架构和源码/二进制摘要建立本地 freshness stamp。它不是签名和远端发布校验。check/run 不创建解释器、不下载安装、不替换固定 EXE，build/run 使用固定 Windows 独占锁，避免本项目另一次构建替换运行中的产物。直接 native 控制台入口亦在锁内校验构建；browser 模式保持独立。
+
+原生/Chromium 私有查看器 Hello/Ready 及每个固定 projection 都精确核对当前 core/compiled version、nonce/window 和连续序号，旧无版本或错版本一律拒绝，不改变宿主 Bridge、普通P3或fixture协议。可信终端输入改为可取消 Win32 ConsoleInput 或 POSIX canonical select，隐藏配对输入不 echo、不 fallback，恢复模式/丢弃取消时未完成输入。watcher 撤销 owner 后发停信号，所有终端 prompts 可及时退出，不需要用户额外回车。正常 q/EOF 仍要求 viewer 清屏、退出0、私有 close ack、stdout EOF/reader回收；实际原生 OS CloseRequested 事件只能从自己窗口发独立私有 user-closed notice，匹配 scope/version + exit4 + EOF/reader回收后确认为预期窗口关闭。异常导航、崩溃、错scope/私有协议失败仍报失败，不能把强杀或未确认EOF当成功。Chromium 仅在实际 page-close 且浏览器连接仍在时发物理页面关闭通知，歧义断连按异常处理。Windows 新CI从同一独立 archive 显式离线build/check、拒非TTY run，并真实 WebView2 + synthetic host验证实际 owned HWND 的 X 关闭、配对撤销、输入停信号与子进程退出；真实 DCC/Windows TTY 实机边界分别报告。

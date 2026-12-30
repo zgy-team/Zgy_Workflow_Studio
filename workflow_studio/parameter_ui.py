@@ -122,6 +122,7 @@ def node_help(spec):
                 "timing-report":"检查播放范围、帧率及动画曲线时间范围。",
                 "transform-report":"逐帧读取选中对象的通道与世界矩阵。",
                 "mesh-budget-report":"读取 Blender 基础网格数量，非修改器求值或实际导出。",
+                "mesh-material-report":"按对象检查基础面材质与空槽、越界，仅供检查参考。",
                 "mesh-topology-report":"基础 Mesh 孤立顶点和边-面角引用次数，仅供拓扑检查参考。"
                 }.get(fmt,getattr(spec,"description",""))
     return getattr(spec,"description","")

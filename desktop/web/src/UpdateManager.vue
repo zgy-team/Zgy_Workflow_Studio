@@ -14,6 +14,23 @@ const builtTag='v'+current
 const versions=ref([]), selected=ref(''), busy=ref(false), error=ref(''), checked=ref(false)
 const options=computed(()=>versions.value.map(v=>({value:v.tag,label:v.tag+(v.tag===builtTag?' · 本页使用':'')})))
 const release=computed(()=>versions.value.find(v=>v.tag===selected.value))
+// Release publication order is not necessarily version order (old branches can
+// publish later). Report the highest supported major found in this bounded list.
+function compareTags(a,b){
+  const av=a.slice(1).split('.').map(Number),bv=b.slice(1).split('.').map(Number)
+  for(let i=0;i<3;i++){if(av[i]!==bv[i])return av[i]-bv[i]}
+  return 0
+}
+const latestFound=computed(()=>versions.value[0]?.tag||'')
+const releaseSummary=computed(()=>{
+  if(busy.value)return '正在读取上游发布记录…'
+  if(error.value)return checked.value?'本次检查未成功；下方保留上次读取的结果。':'尚无成功读取的发布记录。'
+  if(!checked.value)return '尚未检查上游。'
+  if(!latestFound.value)return '本次未找到同一主版本的正式发布记录。'
+  return compareTags(latestFound.value,builtTag)>0
+    ?`本次找到较新组件库 ${latestFound.value}；当前仍为 ${builtTag}。`
+    :`本次未找到高于 ${builtTag} 的同主版本正式发布。`
+})
 const readVersion=name=>{
   const value=document.querySelector('meta[name="'+name+'"]')?.content||''
   return /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(value)?value:''
@@ -131,6 +148,7 @@ async function check(){
         notes:typeof value.body==='string'?value.body.slice(0,12000):'',
         date:typeof value.published_at==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(value.published_at)?value.published_at.slice(0,10):''})
     }
+    items.sort((a,b)=>compareTags(b.tag,a.tag))
     versions.value=items
     selected.value=items[0]?.tag||''
     checked.value=true
@@ -202,7 +220,8 @@ async function check(){
       </template>
     </ZCard>
     <ZCard title="组件库发布记录">
-      <p class="muted">可查看上游更新了什么。选择版本只查看说明，不会更改当前界面。</p>
+      <p class="muted">查看上游最近 30 条发布记录中的同主版本正式版。它不是工作台更新包，选择版本不会改变本页 UI Kit。</p>
+      <p role="status" data-testid="kit-release-summary">{{releaseSummary}}</p>
       <div class="release-select">
         <ZSelect v-if="options.length" v-model="selected" :options="options" aria-label="选择发布版本"/>
         <ZButton :disabled="busy" @click="check">{{busy?'检查中…':'检查在线版本'}}</ZButton>

@@ -292,6 +292,9 @@ type Handshake = fn(String, String) -> Result<protocol::Session, &'static str>;
 
 fn open(handshake_factory: Handshake,developer_owner:bool)->Result<(ChildGuard,protocol::Ready,String,bool),String>{
     let root=checkout(developer_owner)?; let expected=version(&root)?;
+    if developer_owner && expected!=env!("CARGO_PKG_VERSION"){
+        return Err("开发者 EXE 与项目核心版本不一致，请显式重新构建".into())
+    }
     let python=pinned(&root,".venv/Scripts/python.exe")?;
     let entry=pinned(&root,"tools/studio_native_authoring.py")?;
     let mut random=[0u8;16]; getrandom::fill(&mut random).map_err(|_|"无法创建启动握手")?;

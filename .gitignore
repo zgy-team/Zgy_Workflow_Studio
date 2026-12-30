@@ -46,3 +46,11 @@ web-artifact/
 .p4-owner-dev-ci
 desktop/web/owner-dev-dist/
 launchers/windows/native/ZgyWorkflowStudio.DevOwner.exe
+.p4-owner-dev-build.json
+.p4-owner-dev.lock
+.p4-owner-dev-build.json.*.tmp
+.owner-dev-profile/
+desktop/web/owner-dev-dist.stage/
+desktop/web/owner-dev-dist.previous/
+launchers/windows/native/ZgyWorkflowStudio.DevOwner.exe.stage
+launchers/windows/native/ZgyWorkflowStudio.DevOwner.exe.previous
