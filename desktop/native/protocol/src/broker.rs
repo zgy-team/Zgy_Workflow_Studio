@@ -1,15 +1,16 @@
 //! Private pipe owner for the bounded lifetime verifier.
 //!
-//! This transport handles only the Session's exact typed verification protocol.
+//! This transport handles only exact typed verification and negotiated P4 owner control.
 //! No webview IPC, file/path request, command, or URL is introduced.
 use crate::{read_frame, Ready, Response, Session, LARGE_LIMIT, SMALL_LIMIT};
+use crate::owner::{CloseRequest,CloseResult};
 use serde_json::Value;
 use std::{
     io::{BufRead, BufReader, Read, Write},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, SyncSender},
-        Arc,
+        Arc, Mutex,
     },
     panic::{catch_unwind, AssertUnwindSafe},
     thread,
@@ -18,6 +19,13 @@ use std::{
 
 const FRAME_TIMEOUT: Duration = Duration::from_secs(5);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+const OWNER_TIMEOUT: Duration = Duration::from_secs(5);
+
+struct OwnerRequest {
+    request: CloseRequest,
+    response: SyncSender<CloseResult>,
+    deadline: Instant,
+}
 
 enum ReadEvent {
     Started,
@@ -25,6 +33,7 @@ enum ReadEvent {
     Closed,
     Failed,
     Stop,
+    Owner(OwnerRequest),
 }
 type WriteRequest = (Vec<u8>, SyncSender<bool>);
 
@@ -35,10 +44,45 @@ pub struct BrokerHandle {
     stop: Arc<AtomicBool>,
     failed: Arc<AtomicBool>,
     wake: SyncSender<ReadEvent>,
+    // A reader holds this only across Started/Frame delivery; a new owner
+    // request cannot be inserted between them.
+    event_order: Arc<Mutex<()>>,
+    owner_enabled: bool,
+    owner_busy: AtomicBool,
 }
 impl BrokerHandle {
     pub fn failed(&self) -> bool {
         self.failed.load(Ordering::Acquire)
+    }
+    /// One explicit owner command at a time. This is a private parent-side
+    /// synchronous API for isolated P4 trials, not a WebView-accessible route.
+    /// Busy means no frame was sent; uncertainty after enqueue is terminal
+    /// and must never authorize a window close or automatic replay.
+    pub fn close_control(&self, request:CloseRequest)->Result<CloseResult,&'static str>{
+        if !self.owner_enabled||self.failed()||self.stop.load(Ordering::Acquire){
+            return Err("native close owner is unavailable");
+        }
+        if self.owner_busy.compare_exchange(false,true,Ordering::AcqRel,Ordering::Acquire).is_err(){
+            return Err("native close owner is busy");
+        }
+        struct Busy<'a>(&'a AtomicBool);
+        impl Drop for Busy<'_>{fn drop(&mut self){self.0.store(false,Ordering::Release);}}
+        let _busy=Busy(&self.owner_busy);
+        let (response,receive)=mpsc::sync_channel(1);
+        let deadline=Instant::now()+OWNER_TIMEOUT;
+        {
+            let _order=self.event_order.try_lock().map_err(|_|"native close owner is busy")?;
+            self.wake.try_send(ReadEvent::Owner(OwnerRequest{request,response,deadline}))
+                .map_err(|_|"native close owner is busy or unavailable")?;
+        }
+        match receive.recv_timeout(deadline.saturating_duration_since(Instant::now())){
+            Ok(result)=>Ok(result),
+            Err(_)=>{
+                self.failed.store(true,Ordering::Release);
+                let _=self.wake.try_send(ReadEvent::Stop);
+                Err("native close owner result unknown")
+            }
+        }
     }
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Release);
@@ -59,6 +103,7 @@ pub struct PrivatePipes {
     events: Receiver<ReadEvent>,
     writer: SyncSender<WriteRequest>,
     wake: SyncSender<ReadEvent>,
+    event_order: Arc<Mutex<()>>,
 }
 impl PrivatePipes {
     pub fn new<R, W>(input: R, output: W) -> Self
@@ -68,6 +113,8 @@ impl PrivatePipes {
     {
         let (read_tx, events) = mpsc::sync_channel(1);
         let wake = read_tx.clone();
+        let event_order=Arc::new(Mutex::new(()));
+        let read_order=Arc::clone(&event_order);
         thread::spawn(move || {
             // The stop handle also retains a sender. A panicking reader must
             // explicitly notify the receiver, rather than relying on disconnect.
@@ -87,6 +134,10 @@ impl PrivatePipes {
                             return;
                         }
                     }
+                    let _order=match read_order.lock(){
+                        Ok(order)=>order,
+                        Err(_)=>{let _=read_tx.send(ReadEvent::Failed);return;}
+                    };
                     if read_tx.send(ReadEvent::Started).is_err() {
                         return;
                     }
@@ -120,7 +171,7 @@ impl PrivatePipes {
             }
             // EOF is the sole graceful-shutdown signal to the Python child.
         });
-        Self { events, writer, wake }
+        Self { events, writer, wake, event_order }
     }
 
     fn send(&self, value: &Value, timeout: Duration) -> Result<(), &'static str> {
@@ -166,6 +217,7 @@ impl PrivatePipes {
             match session.consume(&frame)? {
                 Response::Verification(reply) => self.send(&reply, remaining().min(WRITE_TIMEOUT))?,
                 Response::Ready(ready) => return Ok(ready),
+                Response::Close(_) => return Err("unexpected native owner response during startup"),
             }
         }
     }
@@ -176,27 +228,63 @@ impl PrivatePipes {
         let stop = Arc::new(AtomicBool::new(false));
         let failed = Arc::new(AtomicBool::new(false));
         let wake = self.wake.clone();
+        let owner_enabled=session.owner_enabled();
+        let event_order=Arc::clone(&self.event_order);
         let worker_stop = Arc::clone(&stop);
         let worker_failed = Arc::clone(&failed);
         thread::spawn(move || {
             let outcome = (|| -> Result<(), &'static str> {
+                let mut waiting:Option<OwnerRequest>=None;
                 loop {
                     if worker_stop.load(Ordering::Acquire) {
                         return Ok(());
                     }
-                    let event = self.events.recv();
-                    if worker_stop.load(Ordering::Acquire) {
-                        return Ok(());
+                    if worker_failed.load(Ordering::Acquire){
+                        return Err("native owner result already unknown");
                     }
+                    // Never periodically wake idle P3/P4. A live P4 owner
+                    // command has one absolute deadline, including verifier
+                    // interleaving; verification cannot extend this deadline.
+                    let remaining=waiting.as_ref().map(|r|r.deadline.saturating_duration_since(Instant::now()));
+                    let event=if let Some(timeout)=remaining{
+                        if timeout.is_zero(){return Err("native close result timed out")}
+                        self.events.recv_timeout(timeout).map_err(|_|"native close result timed out")
+                    }else{
+                        self.events.recv().map_err(|_|"native broker pipe closed")
+                    }?;
+                    if worker_stop.load(Ordering::Acquire) {return Ok(())}
+                    if worker_failed.load(Ordering::Acquire){return Err("native owner result unknown")}
                     match event {
-                        Ok(ReadEvent::Started) => {
-                            let frame = self.frame_after_start(FRAME_TIMEOUT)?;
-                            if worker_stop.load(Ordering::Acquire) {
-                                return Ok(());
-                            }
+                        ReadEvent::Owner(request)=>{
+                            if waiting.is_some(){return Err("multiple native owner requests")}
+                            let frame=session.owner_frame(&request.request)?;
+                            let time=request.deadline.saturating_duration_since(Instant::now()).min(WRITE_TIMEOUT);
+                            if time.is_zero(){return Err("native owner request timed out")}
+                            self.send(&frame,time)?;
+                            waiting=Some(request);
+                        }
+                        ReadEvent::Started => {
+                            let time=waiting.as_ref().map_or(FRAME_TIMEOUT,|r|
+                                r.deadline.saturating_duration_since(Instant::now()).min(FRAME_TIMEOUT));
+                            if time.is_zero(){return Err("native close result timed out")}
+                            let frame = self.frame_after_start(time)?;
+                            if worker_stop.load(Ordering::Acquire) {return Ok(())}
+                            if worker_failed.load(Ordering::Acquire){return Err("native owner result unknown")}
                             match session.consume(&frame)? {
-                                Response::Verification(reply) => self.send(&reply, WRITE_TIMEOUT)?,
+                                Response::Verification(reply)=>{
+                                    let time=waiting.as_ref().map_or(WRITE_TIMEOUT,|r|
+                                        r.deadline.saturating_duration_since(Instant::now()).min(WRITE_TIMEOUT));
+                                    if time.is_zero(){return Err("native close result timed out")}
+                                    self.send(&reply,time)?;
+                                }
                                 Response::Ready(_) => return Err("duplicate native readiness"),
+                                Response::Close(result)=>{
+                                    let request=waiting.take().ok_or("unsolicited native owner result")?;
+                                    if Instant::now()>=request.deadline||!request.request.matches(&result){
+                                        return Err("native owner result identity differs");
+                                    }
+                                    request.response.try_send(result).map_err(|_|"native owner receiver unavailable")?;
+                                }
                             }
                         }
                         _ => return Err("native broker pipe closed or invalid"),
@@ -206,10 +294,10 @@ impl PrivatePipes {
             if outcome.is_err() && !worker_stop.load(Ordering::Acquire) {
                 worker_failed.store(true, Ordering::Release);
             }
-            // Drop this transport and its sole write sender. A stuck write
-            // is bounded by the caller's process supervisor and ChildGuard.
+            // Drop endpoint ownership. No close result ever destroys a
+            // window; the owner must separately validate durable DOM/gate state.
         });
-        BrokerHandle { stop, failed, wake }
+        BrokerHandle { stop, failed, wake, event_order, owner_enabled, owner_busy:AtomicBool::new(false) }
     }
 }
 

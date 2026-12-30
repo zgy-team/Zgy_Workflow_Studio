@@ -55,3 +55,24 @@ def inspect_blender_current(live=True):
     return dict(fps=scene.render.fps/scene.render.fps_base,timeline={"status":"live" if live else "verified","current" if live else "saved":{"minTime":scene.frame_start,"maxTime":scene.frame_end}},
                 meshes=_names(o.name for o in objects if o.type=="MESH"),cameras=_names(o.name for o in objects if o.type=="CAMERA"),
                 armatures=sum(o.type=="ARMATURE" for o in objects),libraries=len(bpy.data.libraries))
+
+
+# The paired live bridge never creates the potentially large name inventory
+# used by exported offline reports. Count only a bounded active scene.
+MAX_LIVE_INSPECTION_OBJECTS=10000
+def inspect_blender_live_counts():
+    import bpy
+    from .bridge.protocol import BridgeError
+    scene=bpy.context.scene
+    if scene is None or len(scene.objects)>MAX_LIVE_INSPECTION_OBJECTS:
+        raise BridgeError("report_limit","Live scene inspection exceeds its object limit")
+    counts={"meshes":0,"cameras":0,"armatures":0}
+    keys={"MESH":"meshes","CAMERA":"cameras","ARMATURE":"armatures"}
+    for index,obj in enumerate(scene.objects):
+        if index>=MAX_LIVE_INSPECTION_OBJECTS:
+            raise BridgeError("report_limit","Live scene inspection exceeds its object limit")
+        key=keys.get(obj.type)
+        if key is not None:counts[key]+=1
+    return dict(counts,libraries=len(bpy.data.libraries),
+                fps=scene.render.fps/scene.render.fps_base,
+                playback=[scene.frame_start,scene.frame_end])

@@ -6,6 +6,8 @@ import hashlib,hmac,json,math,re,secrets,uuid
 PROTOCOL=1
 HOSTS=frozenset(("maya","blender"))
 CAPABILITIES=("scene.snapshot","connection.ping")
+REPORT_CAPABILITY="scene.report"
+REPORT_CAPABILITIES=CAPABILITIES+(REPORT_CAPABILITY,)
 MAX_FRAME=128*1024
 MAX_NAMES=256
 MAX_NAME_BYTES=2048
@@ -13,7 +15,7 @@ MAX_SELECTION_BYTES=64*1024
 _ID=re.compile(r"[0-9a-f]{32}\Z")
 _MAC=re.compile(r"[0-9a-f]{64}\Z")
 _CODE=re.compile(r"ZGY1-([1-9][0-9]{0,4})-([A-Za-z0-9_-]{43})\Z")
-_ERRORS={"bad_request","protocol","session","duplicate","busy","host_read","closed"}
+_ERRORS={"bad_request","protocol","session","duplicate","busy","host_read","closed","scene_changed","report_limit"}
 
 class BridgeError(RuntimeError):
     def __init__(self,code,message):
@@ -94,18 +96,21 @@ def auth_unwrap(secret,nonce,kind,envelope):
         raise BridgeError("auth","Local pairing authorization failed")
     return envelope["body"]
 
-def request(request_id,op,session=None):
-    return parse_request({"protocol":PROTOCOL,"request_id":request_id,"op":op,"session_id":session})
+def request(request_id,op,session=None,binding=None):
+    value={"protocol":PROTOCOL,"request_id":request_id,"op":op,"session_id":session}
+    if binding is not None:value["binding"]=binding
+    return parse_request(value)
 
 def parse_request(value):
-    _shape(value,("protocol","request_id","op","session_id"))
+    _shape(value,("protocol","request_id","op","session_id","binding") if isinstance(value,dict) and value.get("op")=="inspect" else ("protocol","request_id","op","session_id"))
     if type(value["protocol"]) is not int or value["protocol"]!=PROTOCOL:raise BridgeError("protocol","Bridge protocol mismatch")
     _id(value["request_id"])
     op=value["op"]
-    if not isinstance(op,str) or op not in ("hello","ping","snapshot"):raise _invalid("Unsupported read-only bridge operation")
+    if not isinstance(op,str) or op not in ("hello","ping","snapshot","inspect"):raise _invalid("Unsupported read-only bridge operation")
     if op=="hello":
         if value["session_id"] is not None:raise _invalid("Hello must not reuse a session")
     else:_id(value["session_id"])
+    if op=="inspect":parse_report_binding(value["binding"])
     return value
 
 def success(request_id,session,result):
@@ -131,7 +136,8 @@ def parse_response(value,request_id,session=None):
 
 def parse_hello(value):
     _shape(value,("host","dcc_version","capabilities","endpoint_id"))
-    if not isinstance(value["host"],str) or value["host"] not in HOSTS or value["capabilities"]!=list(CAPABILITIES):raise BridgeError("protocol","Unexpected host capabilities")
+    if not isinstance(value["host"],str) or value["host"] not in HOSTS or value["capabilities"] not in (list(CAPABILITIES),list(REPORT_CAPABILITIES)):raise BridgeError("protocol","Unexpected host capabilities")
+    if value["capabilities"]==list(REPORT_CAPABILITIES) and value["host"]!="blender":raise BridgeError("protocol","Unexpected host report capability")
     _text(value["dcc_version"],128);_id(value["endpoint_id"])
     return value
 
@@ -182,3 +188,41 @@ def make_snapshot(scene_id,name,path,dirty,mode,frame,playback,fps,selected):
         seen.add(item);names.append(item);total+=size
     return SceneSnapshot.parse(dict(scene_id=scene_id,name=name,path=path,dirty=dirty,mode=mode,frame=frame,
                 playback=list(playback),fps=fps,selection=names,selection_count=count,selection_truncated=count>len(names)))
+
+
+def snapshot_identity(snapshot):
+    if not isinstance(snapshot,SceneSnapshot):raise _invalid("Expected a previously read scene snapshot")
+    return hashlib.sha256(canonical(SceneSnapshot.parse(snapshot.document()).document())).hexdigest()
+
+
+def report_binding(snapshot,host,endpoint_id):
+    if not isinstance(snapshot,SceneSnapshot):raise _invalid("Expected a previously read scene snapshot")
+    return parse_report_binding(dict(host=host,endpoint_id=endpoint_id,scene_id=snapshot.scene_id,
+                                     snapshot_sha256=snapshot_identity(snapshot)))
+
+
+def parse_report_binding(value):
+    _shape(value,("host","endpoint_id","scene_id","snapshot_sha256"))
+    if value["host"]!="blender":raise _invalid("Scene inspection capability is unavailable for this host")
+    _id(value["endpoint_id"]);_id(value["scene_id"])
+    if not isinstance(value["snapshot_sha256"],str) or not _MAC.fullmatch(value["snapshot_sha256"]):
+        raise _invalid("Scene snapshot identity invalid")
+    return value
+
+
+def parse_scene_report(value,binding,snapshot=None):
+    parse_report_binding(binding)
+    _shape(value,("schema","host","endpoint_id","scene_id","snapshot_sha256",
+                  "meshes","cameras","armatures","libraries","fps","playback"))
+    if type(value["schema"]) is not int or value["schema"]!=1 or any(value[key]!=binding[key] for key in binding):
+        raise _invalid("Scene report identity mismatch")
+    for field in ("meshes","cameras","armatures","libraries"):
+        if type(value[field]) is not int or not 0<=value[field]<=100000:
+            raise _invalid("Scene report count invalid")
+    fps=_num(value["fps"]);playback=value["playback"]
+    if not isinstance(playback,list) or len(playback)!=2:raise _invalid("Scene report playback invalid")
+    times=[_num(item) for item in playback]
+    if times[0]>times[1] or not 0<fps<=1000000:raise _invalid("Scene report timing invalid")
+    if snapshot is not None and (fps!=snapshot.fps or times!=list(snapshot.playback)):
+        raise _invalid("Report timing differs from bound snapshot")
+    return dict(value,fps=fps,playback=times)

@@ -37,7 +37,8 @@ def start(*,manual_pump=False):
     if _CONNECTION and _CONNECTION.running:return _CONNECTION
     if _CONNECTION:stop()
     _READER=BlenderReader(bpy)
-    server=BridgeServer("blender",str(bpy.app.version_string),_READER.read)
+    from ...scene_report import inspect_blender_live_counts
+    server=BridgeServer("blender",str(bpy.app.version_string),_READER.read,inspector=inspect_blender_live_counts)
     _CONNECTION=server
     try:
         @bpy.app.handlers.persistent

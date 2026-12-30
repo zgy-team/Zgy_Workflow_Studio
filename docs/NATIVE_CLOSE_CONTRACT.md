@@ -1,6 +1,6 @@
 # 原生关闭屏障：未接入的合同基座
 
-状态：**仅代码合同、可信 Web 状态前置分类和隔离测试**。当前 Tauri 壳仍未调用这一基座，Web 入口
+状态：**仅代码合同、可信 Web 状态前置分类和隔离测试**。当前 Tauri 普通启动仍使用 P3，尚未调用 P4 关闭协商，Web 入口
 也没有注册关闭接口；不能声称已经保护 Windows CloseRequested、Alt-F4、原生
 退出或强制结束。默认 B 是内存手势 FIFO，C 仍是显式本机 Web 试验，原生 C
 未开启。没有修改 EXE、Tauri capability、项目启动握手或现有 beforeunload。
@@ -87,6 +87,27 @@ server_for 检查长 ACK、误序取消、丢回执、旧/错误 revision、活�
 与后台资源、sealed 后拒绝、解除后继续编辑，未执行 native 窗口关闭。
 真实 sidecar owner 的协商和可信页面状态/恢复证据仍是后续门禁，当前
 仅 HTTP 入场 + owner adapter 前置合同；并非原生退出功能已经上线。
+
+## P4 显式 owner 私有协商（实际隔离进程试验）
+
+新增独立 P4 hello/ready，精确 closeControl:1，只有可信 native owner
+显式协议4时 Python sidecar 才配置实际 HTTP gate；默认生产 Rust launcher
+保持 P3，原 P1/P2/P3 帧不含新增能力。私有 pipe 单 reader、固定签名
+核对和独立有界 owner control worker，reply 写入串行防字节交错。
+owner 协议只允许 arm/prepare/status/cancel，固定启动 nonce、当前 closeId、
+工作区和 revision，准确回显和 per-action status；一个 owner 操作在途，
+绝对截止时间不能被交错验签延长。错误、重复结果或超时不重放；
+私有传输异常可终止该测试 sidecar，但不会据此发出窗口销毁命令。
+
+通过真实 Rust → Python -I -S -B 子进程 → HTTP 草稿 CAS → 私有
+arm/prepare/status/cancel → 继续读取相同草稿 revision/字节的测试。
+真实 Python 签名 manager 交错验证也覆盖后台 admission 阻止 seal、
+cancel 后验签继续完成。P4 仍只由独立明确测试入口启用，无公开 HTTP
+关闭 route、无 Web capability marker，也未连接 native
+WindowEvent::CloseRequested。未来必须结合可信页面的实际 drain/
+unknown 状态、独立 native 当前 window/attempt/截止时间与 seal 证据；
+不能仅因 P4 status sealed 就允许退出，不能拿陈旧页面的 DOM 声明替代
+检查。旧壳/旧页面继续 P3 路径，固定 EXE 不替换。
 
 ## 未来完整串联前的门禁
 

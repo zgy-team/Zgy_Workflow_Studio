@@ -79,10 +79,11 @@ class NativeLiveResourceProtocol(NativeResourceProtocol):
     """
     _LIFETIME_LIMIT = 4096
     _REPLY_TIMEOUT = 8
+    _LIVE_PROTOCOL = 3
 
     def __init__(self, hello, reader, writer):
         import threading
-        if type(hello.get("protocol")) is not int or hello["protocol"] != 3:
+        if type(hello.get("protocol")) is not int or hello["protocol"] != self._LIVE_PROTOCOL:
             raise SidecarError("Invalid native live startup protocol")
         self.project_only = "startupMode" in hello
         if self.project_only and (
@@ -123,12 +124,14 @@ class NativeLiveResourceProtocol(NativeResourceProtocol):
                     self._end()
                     return
                 reply = _read_frame(io.BytesIO(raw))
+                if self._handle_owner_control(reply):
+                    continue
                 with self._state:
                     pending = self._pending
                     if (pending is None
                             or set(reply) != {"kind","protocol","nonce","requestId","manifestSha256","verified"}
                             or reply["kind"] != "native-verified"
-                            or type(reply["protocol"]) is not int or reply["protocol"] != 3
+                            or type(reply["protocol"]) is not int or reply["protocol"] != self._LIVE_PROTOCOL
                             or reply["nonce"] != self.nonce or reply["requestId"] != pending[0]
                             or reply["manifestSha256"] != pending[1]
                             or type(reply["verified"]) is not bool):
@@ -137,6 +140,9 @@ class NativeLiveResourceProtocol(NativeResourceProtocol):
                     pending[2].put_nowait({"manifestSha256":pending[1],"verified":reply["verified"]})
         except Exception:
             self._end("Native live verification transport failed")
+
+    def _handle_owner_control(self, frame):
+        return False
 
     def _write(self, frame, *, ready=False):
         import threading
@@ -177,7 +183,7 @@ class NativeLiveResourceProtocol(NativeResourceProtocol):
                     raise SidecarError("Native verification owner unavailable")
                 self._pending = request_id,digest,replies
             self._write({
-                "kind":"native-verify","protocol":3,"nonce":self.nonce,
+                "kind":"native-verify","protocol":self._LIVE_PROTOCOL,"nonce":self.nonce,
                 "requestId":request_id,"manifestSha256":digest,
                 "manifestBase64":base64.b64encode(manifest).decode("ascii"),
                 "signatureBase64":base64.b64encode(signature).decode("ascii"),
@@ -192,7 +198,7 @@ class NativeLiveResourceProtocol(NativeResourceProtocol):
             return result
 
     def ready(self, port, version, status, resource):
-        return dict(super().ready(port,version,status,resource),protocol=3)
+        return dict(super().ready(port,version,status,resource),protocol=self._LIVE_PROTOCOL)
 
     def send_ready(self, frame):
         with self._serial:
@@ -205,3 +211,85 @@ class NativeLiveResourceProtocol(NativeResourceProtocol):
         self._done.wait()
         if self._error is not None:
             raise SidecarError(self._error)
+
+
+class NativeCloseOwnerProtocol(NativeLiveResourceProtocol):
+    """Explicit P4 owner negotiation; no Web route or window-close signal.
+
+    One reader continues matching exact verification replies even while the
+    private control worker examines the graph gate. A separate output lock
+    prevents byte interleaving without blocking the reader on graph work.
+    """
+    _LIVE_PROTOCOL = 4
+
+    def __init__(self, hello, reader, writer):
+        import queue
+        import threading
+        if (set(hello) != {"kind", "protocol", "nonce", "publisherKey", "closeControl"}
+                or type(hello["closeControl"]) is not int or hello["closeControl"] != 1):
+            raise SidecarError("Invalid native close negotiation")
+        self._output_lock = threading.Lock()
+        self._controls = queue.Queue(1)
+        self._control = None
+        self._accept_controls = False
+        normalized = dict(hello)
+        del normalized["closeControl"]
+        super().__init__(normalized, reader, writer)
+        threading.Thread(target=self._control_owner, daemon=True).start()
+
+    def bind_close_gate(self, gate):
+        from .native_close_control import NativeCloseControl
+        with self._state:
+            if self._ready or self._control is not None or self._done.is_set():
+                raise SidecarError("Native close context already bound or unavailable")
+            self._control = NativeCloseControl(self.nonce, gate)
+
+    def _handle_owner_control(self, frame):
+        if frame.get("kind") != "native-close-control":
+            return False
+        with self._state:
+            if self._control is None or not self._accept_controls or self._done.is_set():
+                raise SidecarError("Native close context not ready")
+            # Only one queued frame; malformed/overrun private transport
+            # ends this negotiated session rather than accepting arbitrary work.
+            self._controls.put_nowait(frame)
+        return True
+
+    def _end(self, error=None):
+        import queue
+        super()._end(error)
+        try:
+            self._controls.put_nowait(None)
+        except queue.Full:
+            pass
+
+    def _control_owner(self):
+        try:
+            while not self._done.is_set():
+                frame = self._controls.get()
+                if self._done.is_set() or frame is None:
+                    return
+                result = self._control.dispatch(frame)
+                self._write(result)
+        except Exception:
+            self._end("Native close control transport failed")
+
+    def _write(self, frame, *, ready=False):
+        with self._output_lock:
+            if self._done.is_set():
+                raise SidecarError("Native owner unavailable")
+            super()._write(frame, ready=ready)
+
+    def ready(self, port, version, status, resource):
+        return dict(super().ready(port,version,status,resource),closeControl=1)
+
+    def send_ready(self, frame):
+        # Hold the output lock until the readiness frame has been transmitted.
+        # The peer may send the first command as soon as it sees that frame.
+        with self._serial, self._output_lock:
+            with self._state:
+                if self._ready or self._control is None or self._done.is_set():
+                    raise SidecarError("Native close owner readiness unavailable")
+                self._accept_controls = True
+            super()._write(frame,ready=True)
+            self._ready = True

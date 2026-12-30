@@ -105,7 +105,7 @@ def serve_sidecar(draft_directory, reader, writer, *, native=False):
 
     directory = _draft_directory(draft_directory)
     hello = _read_frame(reader)
-    if native and type(hello.get("protocol")) is int and hello["protocol"] in (2, 3):
+    if native and type(hello.get("protocol")) is int and hello["protocol"] in (2, 3, 4):
         return _serve_native_resources(directory, reader, writer, hello)
     if native:
         if set(hello) != {"kind", "protocol", "nonce"} or hello["kind"] != "native-hello":
@@ -151,14 +151,17 @@ def _native_cache_root(root):
 
 
 def _serve_native_resources(directory, reader, writer, hello):
-    """Private startup verification; P3 alone retains a live verifier after ready."""
+    """Private startup verification; P4 explicitly negotiates owner close control."""
     from launch_web_studio import server_for
-    from .native_resource_protocol import NativeResourceProtocol, NativeLiveResourceProtocol
+    from .native_resource_protocol import NativeResourceProtocol, NativeLiveResourceProtocol, NativeCloseOwnerProtocol
+    from .authoring.native_close import NativeCloseGate
     from .runtime.web_candidate import NativeManifestVerifier
     from .runtime.web_resource_snapshot import SignedResourceConfig
 
-    live = hello["protocol"] == 3
-    parent = (NativeLiveResourceProtocol if live else NativeResourceProtocol)(hello, reader, writer)
+    live = hello["protocol"] in (3, 4)
+    close_owner = hello["protocol"] == 4
+    protocol = NativeCloseOwnerProtocol if close_owner else NativeLiveResourceProtocol if live else NativeResourceProtocol
+    parent = protocol(hello, reader, writer)
     config = _ROOT / "config" / "workflow_studio"
     project_only = live and parent.project_only
     signed = None
@@ -173,7 +176,8 @@ def _serve_native_resources(directory, reader, writer, hello):
                                                     "project_requested" if project_only else "publisher_unconfigured")
                         if signed is None else None,
                         resource_manager=live and signed is not None,
-                        native_resource_manager=live and signed is not None) as server:
+                        native_resource_manager=live and signed is not None,
+                        native_close_gate=NativeCloseGate if close_owner else None) as server:
             worker = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
             worker.start()
             try:
@@ -188,6 +192,8 @@ def _serve_native_resources(directory, reader, writer, hello):
                     frame = parent.ready(server.server_port,__version__,server.resource_status,
                                          server.resource_identity)
                     if live:
+                        if close_owner:
+                            parent.bind_close_gate(server.native_close_gate)
                         parent.send_ready(frame)
                         parent.wait_closed()
                     else:

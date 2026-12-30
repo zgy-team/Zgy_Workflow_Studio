@@ -1,5 +1,7 @@
 //! Private native-launch protocols 2 and 3. No URL, path, command, or arbitrary key is accepted.
 pub mod broker;
+pub mod owner;
+use owner::{CloseRequest,CloseResult};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -107,6 +109,12 @@ pub struct Ready {
     pub resource_status: String,
     #[serde(deserialize_with = "required_option")]
     pub resource: Option<Resource>,
+    #[serde(default,deserialize_with="explicit_u8")]
+    pub close_control: Option<u8>,
+}
+
+fn explicit_u8<'de,D:Deserializer<'de>>(d:D)->Result<Option<u8>,D::Error>{
+    u8::deserialize(d).map(Some)
 }
 
 #[derive(Debug, Deserialize)]
@@ -127,10 +135,13 @@ enum Frame {
     Verify(Verify),
     #[serde(rename = "native-ready")]
     Ready(Ready),
+    #[serde(rename = "native-close-result")]
+    CloseResult(CloseResult),
 }
 pub enum Response {
     Verification(Value),
     Ready(Ready),
+    Close(CloseResult),
 }
 pub struct Session {
     nonce: String,
@@ -152,6 +163,16 @@ impl Session {
     pub fn new_broker(nonce: String, core: String) -> Result<Self, &'static str> {
         Self::with_protocol(nonce, core, PUBLISHER_KEY, 3)
     }
+    /// Explicit P4 owner trial. Production window startup remains P3 until
+    /// actual native CloseRequested and durable recovery are independently proven.
+    pub fn new_owner(nonce:String,core:String)->Result<Self,&'static str>{
+        Self::with_protocol(nonce,core,PUBLISHER_KEY,4)
+    }
+    pub(crate) fn owner_enabled(&self)->bool{self.protocol==4&&self.finished&&!self.failed}
+    pub(crate) fn owner_frame(&self,request:&CloseRequest)->Result<Value,&'static str>{
+        if !self.owner_enabled(){return Err("native close owner is not negotiated")}
+        request.frame(&self.nonce)
+    }
     /// Retry the trusted checkout only, without publisher/selection activation.
     /// This mode is not configurable through the web UI.
     pub fn new_project_only(nonce: String, core: String) -> Result<Self, &'static str> {
@@ -172,6 +193,7 @@ impl Session {
     pub fn hello(&self) -> Value {
         let mut hello = json!({"kind":"native-hello","protocol":self.protocol,"nonce":self.nonce,
                "publisherKey":self.key.as_ref().map(|k| hex(k.as_bytes()))});
+        if self.protocol==4 {hello["closeControl"]=json!(1);}
         if self.project_only { hello["startupMode"] = json!("project-only"); }
         hello
     }
@@ -180,11 +202,11 @@ impl Session {
         let result = self.consume_frame(line);
         // A normal signature/identity refusal produces verified:false, not an
         // error. Any transport/protocol violation irrevocably closes P3.
-        if self.protocol == 3 && result.is_err() { self.failed = true; }
+        if self.protocol >= 3 && result.is_err() { self.failed = true; }
         result
     }
     fn consume_frame(&mut self, line: &[u8]) -> Result<Response, &'static str> {
-        if (self.finished && self.protocol != 3) || line.is_empty() || line.len() > LARGE_LIMIT || !line.ends_with(b"\n") {
+        if (self.finished && self.protocol < 3) || line.is_empty() || line.len() > LARGE_LIMIT || !line.ends_with(b"\n") {
             return Err("unexpected or oversized native frame");
         }
         let frame: Frame = serde_json::from_slice(line).map_err(|_| "invalid native frame")?;
@@ -193,6 +215,12 @@ impl Session {
             Frame::Ready(r) => {
                 if self.finished || line.len() > SMALL_LIMIT { return Err("unexpected or oversized ready frame"); }
                 self.ready(r)
+            }
+            Frame::CloseResult(result)=>{
+                if !self.owner_enabled()||line.len()>SMALL_LIMIT||!result.valid(&self.nonce){
+                    return Err("invalid native close owner result");
+                }
+                Ok(Response::Close(result))
             }
         }
     }
@@ -221,6 +249,9 @@ impl Session {
     fn ready(&mut self, r: Ready) -> Result<Response, &'static str> {
         if r.protocol != self.protocol || r.nonce != self.nonce || r.version != self.core ||
             r.mode != "authoring" || r.port == 0 { return Err("native readiness identity mismatch"); }
+        if r.close_control != (if self.protocol==4{Some(1)}else{None}){
+            return Err("native close owner readiness mismatch");
+        }
         if self.project_only != (r.resource_status == "project_requested") {
             return Err("native project-only readiness mismatch");
         }
@@ -387,6 +418,187 @@ mod tests {
         assert!(s.consume(&line(p3(ready("publisher_unconfigured",Value::Null)))).is_ok());
         assert!(s.consume(&line(p3(req(1)))).is_err());assert!(s.failed);
     }
+    #[test] fn explicit_p4_owner_negotiation_is_exact() {
+        use owner::{CloseRequest,CloseAction};
+        let mut s=Session::new_owner("a".repeat(32),"0.1.58-dev".into()).unwrap();
+        assert_eq!(s.hello(),json!({"kind":"native-hello","protocol":4,"nonce":"a".repeat(32),
+            "publisherKey":null,"closeControl":1}));
+        let arm=CloseRequest::arm("b".repeat(32)).unwrap();
+        assert!(s.owner_frame(&arm).is_err());
+        let mut accepted=ready("publisher_unconfigured",Value::Null);
+        accepted["protocol"]=json!(4);accepted["closeControl"]=json!(1);
+        assert!(matches!(s.consume(&line(accepted.clone())),Ok(Response::Ready(_))));
+        assert_eq!(s.owner_frame(&arm).unwrap(),json!({"kind":"native-close-control",
+            "protocol":1,"nonce":"a".repeat(32),"action":"arm","closeId":"b".repeat(32)}));
+        assert!(s.owner_frame(&CloseRequest::arm("a".repeat(32)).unwrap()).is_err());
+        assert!(CloseRequest::for_checkpoint(CloseAction::Prepare,"b".repeat(32),"../bad".into(),"new:".to_owned()+&"a".repeat(64)).is_err());
+        for invalid in [json!(null),json!(true),json!(0),json!(2)]{
+            let mut s=Session::new_owner("a".repeat(32),"0.1.58-dev".into()).unwrap();
+            let mut bad=accepted.clone();bad["closeControl"]=invalid;
+            assert!(s.consume(&line(bad)).is_err());
+        }
+        let mut s=Session::new_owner("a".repeat(32),"0.1.58-dev".into()).unwrap();
+        accepted.as_object_mut().unwrap().remove("closeControl");
+        assert!(s.consume(&line(accepted)).is_err());
+        for protocol in [2,3]{
+            let mut s=Session::with_protocol("a".repeat(32),"0.1.58-dev".into(),None,protocol).unwrap();
+            let mut bad=ready("publisher_unconfigured",Value::Null);bad["protocol"]=json!(protocol);bad["closeControl"]=json!(1);
+            assert!(s.consume(&line(bad)).is_err());
+        }
+    }
+
+    #[test]
+    fn actual_p4_broker_process_interleave_and_mismatch(){
+        use owner::{CloseRequest,CloseAction,CloseStatus};
+        use std::{process::{Command,Stdio},thread,time::{Duration,Instant}};
+        let python=std::env::var_os("STUDIO_BROKER_FIXTURE_PYTHON").unwrap_or_else(||"python".into());
+        let script=r#"
+import json,sys
+fixture=json.loads(sys.argv[1]); mode=sys.argv[2]
+hello=json.loads(sys.stdin.buffer.readline())
+assert hello['protocol']==4 and hello['closeControl']==1 and hello['publisherKey']
+def write(frame):
+    print(json.dumps(frame,separators=(',',':')),flush=True)
+write(fixture['ready'])
+for i, action in enumerate(['arm','prepare','status','cancel']):
+    frame=json.loads(sys.stdin.buffer.readline())
+    assert frame['kind']=='native-close-control' and frame['protocol']==1 and frame['action']==action
+    assert frame['nonce']=='a'*32 and frame['closeId']=='b'*32
+    if i==0:
+        write(fixture['verify'])
+        verified=json.loads(sys.stdin.buffer.readline())
+        assert verified['kind']=='native-verified' and verified['protocol']==4 and verified['verified'] is True
+    result=dict(frame,kind='native-close-result',status=['armed','sealed','sealed','released'][i])
+    if mode=='partial':
+        sys.stdout.write('{');sys.stdout.flush()
+        break
+    if mode=='mismatch':
+        result['closeId']='c'*32
+        write(result)
+        break
+    if mode=='unsolicited':
+        write(result);write(result);break
+    write(result)
+assert sys.stdin.buffer.read(1)==b''
+"#;
+        let mut ready4=p3(ready("no_selection",Value::Null));ready4["protocol"]=json!(4);ready4["closeControl"]=json!(1);
+        let mut verify4=req(1);verify4["protocol"]=json!(4);
+        let fixture=json!({"ready":ready4,"verify":verify4}).to_string();
+        for mode in ["normal","mismatch","unsolicited","partial"]{
+            let mut child=Command::new(&python).args(["-I","-S","-B","-c",script,&fixture,mode])
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+            let pipes=broker::PrivatePipes::new(child.stdout.take().unwrap(),child.stdin.take().unwrap());
+            let mut session=Session::with_protocol("a".repeat(32),"0.1.58-dev".into(),
+                Some(*SigningKey::from_bytes(&[7;32]).verifying_key().as_bytes()),4).unwrap();
+            let result=||{
+                assert_eq!(pipes.startup(&mut session,Duration::from_secs(8)).unwrap().close_control,Some(1));
+                let handle=pipes.broker(session);
+                let arm=handle.close_control(CloseRequest::arm("b".repeat(32)).unwrap());
+                if mode=="normal"{
+                    assert_eq!(arm.unwrap().status(),CloseStatus::Armed);
+                    for (action,status) in [(CloseAction::Prepare,CloseStatus::Sealed),(CloseAction::Status,CloseStatus::Sealed),(CloseAction::Cancel,CloseStatus::Released)]{
+                        let result=handle.close_control(CloseRequest::for_checkpoint(action,"b".repeat(32),
+                            "maya-fbx".into(),"stored:".to_owned()+&"d".repeat(64)).unwrap()).unwrap();
+                        assert_eq!(result.status(),status);
+                    }
+                    assert!(!handle.failed());handle.stop();
+                }else{
+                    if mode=="mismatch"||mode=="partial"{assert!(arm.is_err());}
+                    let end=Instant::now()+Duration::from_secs(6);
+                    while !handle.failed()&&Instant::now()<end{thread::sleep(Duration::from_millis(10))}
+                    assert!(handle.failed());
+                }
+            };
+            let test=std::panic::catch_unwind(std::panic::AssertUnwindSafe(result));
+            let until=Instant::now()+Duration::from_secs(3);
+            while child.try_wait().unwrap().is_none()&&Instant::now()<until{thread::sleep(Duration::from_millis(20))}
+            if child.try_wait().unwrap().is_none(){let _=child.kill();}
+            let exited=child.wait().unwrap();
+            test.unwrap();
+            assert!(exited.success(),"isolated P4 fixture {mode}");
+        }
+    }
+
+    /// Actual production Python sidecar entry and HTTP graph admission, with
+    /// an explicit isolated checkout. No Tauri closure or real user data.
+    #[test]
+    #[ignore = "requires an explicit isolated P4 checkout and trusted Python"]
+    fn actual_owner_pipe(){
+        use owner::{CloseRequest,CloseAction,CloseStatus};
+        use std::{env,fs,io::{Read,Write},net::{TcpStream,SocketAddr},path::PathBuf,
+                  process::{Child,Command,Stdio},thread,time::{Duration,Instant}};
+        let root=fs::canonicalize(PathBuf::from(env::var_os("STUDIO_PROTOCOL4_FIXTURE_ROOT")
+            .expect("isolated P4 fixture root"))).unwrap();
+        assert!(!root.join("config/workflow_studio/web_graph").exists(),"fresh isolated fixture required");
+        let python=env::var_os("STUDIO_PROTOCOL4_FIXTURE_PYTHON").unwrap_or_else(||"python".into());
+        let core=fs::read_to_string(root.join("workflow_studio/version.py")).unwrap().lines()
+            .find_map(|l|l.trim().strip_prefix("__version__ = \"").and_then(|v|v.strip_suffix('"'))).unwrap().to_owned();
+        fn http(port:u16,path:&str,payload:Option<(&str,&Value)>)->(u16,Vec<u8>){
+            let mut stream=TcpStream::connect_timeout(&SocketAddr::from(([127,0,0,1],port)),Duration::from_secs(3)).unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            stream.set_write_timeout(Some(Duration::from_secs(3))).unwrap();
+            if let Some((token,value))=payload{
+                let body=serde_json::to_vec(value).unwrap();
+                write!(stream,"POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-Studio-Session: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).unwrap();
+                stream.write_all(&body).unwrap();
+            }else{write!(stream,"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").unwrap();}
+            let mut bytes=Vec::new();stream.take(2*1024*1024+1).read_to_end(&mut bytes).unwrap();
+            let split=bytes.windows(4).position(|w|w==b"\r\n\r\n").unwrap();
+            let header=std::str::from_utf8(&bytes[..split]).unwrap();
+            let status=header.lines().next().unwrap().split_whitespace().nth(1).unwrap().parse::<u16>().unwrap();
+            (status,bytes[split+4..].to_vec())
+        }
+        struct OwnedChild(Child,Option<broker::BrokerHandle>);
+        impl Drop for OwnedChild{
+            fn drop(&mut self){
+                if let Some(h)=self.1.take(){h.stop();}
+                let until=Instant::now()+Duration::from_secs(5);
+                while self.0.try_wait().ok().flatten().is_none()&&Instant::now()<until{thread::sleep(Duration::from_millis(20))}
+                if self.0.try_wait().ok().flatten().is_none(){let _=self.0.kill();let _=self.0.wait();}
+            }
+        }
+        let entry=fs::canonicalize(root.join("tools/studio_native_authoring.py")).unwrap();
+        let mut child=OwnedChild(Command::new(python).args(["-I","-S","-B"]).arg(entry).current_dir(&root)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap(),None);
+        let pipes=broker::PrivatePipes::new(child.0.stdout.take().unwrap(),child.0.stdin.take().unwrap());
+        let mut session=Session::new_owner("a".repeat(32),core).unwrap();
+        let ready=pipes.startup(&mut session,Duration::from_secs(25)).unwrap();
+        assert_eq!((ready.protocol,ready.close_control,ready.resource_status.as_str()),(4,Some(1),"publisher_unconfigured"));
+        child.1=Some(pipes.broker(session));
+        let (code,html)=http(ready.port,"/",None);assert_eq!(code,200);
+        let html=String::from_utf8(html).unwrap();assert!(!html.contains("closeControl"));
+        let token=html.split("name=\"studio-session\" content=\"").nth(1).unwrap().split('"').next().unwrap();
+        let load=json!({"api":1,"action":"load","workspace":"maya-fbx"});
+        let (code,raw)=http(ready.port,"/api/authoring",Some((token,&load)));assert_eq!(code,200);
+        let loaded:Value=serde_json::from_slice(&raw).unwrap();
+        let edit=json!({"api":1,"action":"edit","workspace":"maya-fbx","revision":loaded["revision"],
+            "operations":[{"kind":"rename","name":"actual Rust P4 owner"}]});
+        let (code,raw)=http(ready.port,"/api/authoring",Some((token,&edit)));assert_eq!(code,200);
+        let edited:Value=serde_json::from_slice(&raw).unwrap();
+        let rev=edited["revision"].as_str().unwrap();
+        let disk=root.join("config/workflow_studio/web_graph/maya-fbx/workspace.json");
+        let before=fs::read(&disk).unwrap();
+        let handle=child.1.as_ref().unwrap();
+        let id="b".repeat(32);
+        assert_eq!(handle.close_control(CloseRequest::arm(id.clone()).unwrap()).unwrap().status(),CloseStatus::Armed);
+        let call=|action|handle.close_control(CloseRequest::for_checkpoint(action,id.clone(),"maya-fbx".into(),rev.into()).unwrap()).unwrap().status();
+        assert_eq!(call(CloseAction::Prepare),CloseStatus::Sealed);
+        assert_eq!(http(ready.port,"/api/authoring",Some((token,&load))).0,409);
+        assert_eq!(http(ready.port,"/api/native-close",Some((token,&load))).0,404);
+        assert_eq!(call(CloseAction::Status),CloseStatus::Sealed);
+        assert_eq!(call(CloseAction::Prepare),CloseStatus::Blocked);
+        assert_eq!(call(CloseAction::Cancel),CloseStatus::Released);
+        assert_eq!(call(CloseAction::Status),CloseStatus::Released);
+        let (code,raw)=http(ready.port,"/api/authoring",Some((token,&load)));
+        assert_eq!(code,200);assert_eq!(serde_json::from_slice::<Value>(&raw).unwrap()["revision"],edited["revision"]);
+        assert_eq!(fs::read(disk).unwrap(),before);assert!(!handle.failed());
+        // EOF is fixture cleanup only, not a close command or real window.
+        child.1.take().unwrap().stop();
+        let until=Instant::now()+Duration::from_secs(5);
+        while child.0.try_wait().unwrap().is_none()&&Instant::now()<until{thread::sleep(Duration::from_millis(20))}
+        assert!(child.0.try_wait().unwrap().expect("isolated child EOF").success());
+    }
+
     /// Exercise actual anonymous OS pipes, isolated interpreter, serialized
     /// post-ready requests, normal false responses, malformed/partial frame
     /// termination, and EOF shutdown. No external service or publisher key.
@@ -612,6 +824,7 @@ assert sys.stdin.buffer.read(1)==b''
                 match session.consume(&line).map_err(str::to_owned)?{
                     Response::Verification(reply)=>writeln!(input,"{reply}").and_then(|_|input.flush()).map_err(|e|e.to_string())?,
                     Response::Ready(ready)=>return Ok(ready),
+                    Response::Close(_)=>return Err("unexpected owner response on P2 startup".into()),
                 }
             }
         })();

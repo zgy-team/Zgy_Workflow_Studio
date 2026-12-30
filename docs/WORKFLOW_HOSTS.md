@@ -86,8 +86,8 @@ Studio configuration `config/workflow_studio/native_runs/`. The native runner re
 [连接面板实拍（Qt 过渡客户端）](host-bridge-monitor.png)
 
 1. Maya：将根目录的 `maya_studio_bridge.py` 拖进正在运行的 Maya；复制轻量窗口里的配对码。Blender：重新构建并安装本版 Add-on ZIP，在 N 侧栏「Studio 本机连接」启用连接、点击复制配对码。
-2. 独立运行 `python launch_workflow_studio.py`，打开「工具 → 宿主连接」，粘贴配对码。可逐一添加 Maya / Blender，同时保留多宿主会话。选中宿主并点击读取当前场景。
-3. 不需要图形客户端时，`python tools/inspect_host_bridge.py` 可从不回显的配对输入读取一次快照；不把配对码放进命令行或日志。
+2. 独立运行 `python launch_workflow_studio.py`，打开「工具 → 宿主连接」，粘贴配对码。可逐一添加 Maya / Blender，同时保留多宿主会话。选中宿主并点击读取当前场景。如果连接的 Blender 已明确提供场景检查能力，点击「检查当前场景」可读取同一已核对场景的网格、相机、骨架及外部库数量；场景状态变化时会清空旧结果，需要显式重新读取。Maya 尚只提供快照；不支持时按钮不可用。新版 Blender 连接器和新版工作台请配套更新，旧工作台可能拒绝新增能力的配对。
+3. 不需要图形客户端时，`python tools/inspect_host_bridge.py` 可从不回显的配对输入读取一次快照；加 `--report` 可显式请求支持的当前场景检查，不支持时明确失败；不把配对码放进命令行或日志。
 4. 在宿主中显式停止连接，或关闭 Maya 连接小窗口；在独立端断开只清除客户端会话，不自行关闭 DCC。Maya 热重载前先停止本机连接，以免旧原生回调遗留。
 
-目前只读，不支持在线生成、修改或保存当前场景。工作流后台执行与宿主内原有当前场景模式保持不变。
+目前只读，场景检查只统计当前场景对象，不写场景或输出文件；不支持在线生成、修改或保存当前场景。工作流后台执行与宿主内原有当前场景模式保持不变。

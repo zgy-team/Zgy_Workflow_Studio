@@ -32,7 +32,7 @@ class ConnectionHub:
             return self._connections[ident]
     def list_connections(self):
         with self._lock:
-            return [dict(id=ident,host=r.info["host"],dcc_version=r.info["dcc_version"],endpoint_id=r.info["endpoint_id"],state=r.state)
+            return [dict(id=ident,host=r.info["host"],dcc_version=r.info["dcc_version"],endpoint_id=r.info["endpoint_id"],capabilities=list(r.info["capabilities"]),state=r.state)
                     for ident,r in self._connections.items()]
     def snapshot(self,ident):
         record=self._get(ident)
@@ -44,6 +44,17 @@ class ConnectionHub:
                 record.state="paired";return result
             except BridgeError as exc:
                 record.state="busy" if exc.code=="busy" else "disconnected"
+                raise
+    def inspect_scene(self,ident,snapshot):
+        record=self._get(ident)
+        with record.lock:
+            try:
+                result=record.client.inspect_scene(snapshot)
+                with self._lock:
+                    if self._connections.get(ident) is not record:raise BridgeError("session","Local session was replaced")
+                record.state="paired";return result
+            except BridgeError as exc:
+                record.state="busy" if exc.code=="busy" else "paired" if exc.code in ("scene_changed","bad_request","host_read","report_limit") else "disconnected"
                 raise
     def ping(self,ident):
         record=self._get(ident)

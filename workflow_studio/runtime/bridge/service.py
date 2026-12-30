@@ -1,7 +1,8 @@
 """Explicitly started, paired local host endpoint. Network thread is read-only."""
 import queue,threading,time,socket
 from dataclasses import dataclass,field
-from .protocol import (HOSTS,CAPABILITIES,PROTOCOL,BridgeError,SceneSnapshot,auth_wrap,auth_unwrap,
+from .protocol import (HOSTS,CAPABILITIES,REPORT_CAPABILITIES,PROTOCOL,BridgeError,SceneSnapshot,auth_wrap,auth_unwrap,
+                       report_binding,parse_scene_report,
                        challenge,make_pairing,new_id,parse_request,success,failure)
 from .transport import LOOPBACK,listener,send,receive
 
@@ -14,14 +15,17 @@ class _Read:
     cancelled:threading.Event=field(default_factory=threading.Event)
     result:object=None
     error:object=None
+    binding:object=None
 
 class BridgeServer:
     """Only hello, ping and a bounded main-thread scene snapshot are supported."""
-    def __init__(self,host,dcc_version,reader):
+    def __init__(self,host,dcc_version,reader,*,inspector=None):
         if threading.current_thread() is not threading.main_thread():raise BridgeError("host_read","Enable bridge on the DCC main thread")
         if not isinstance(host,str) or host not in HOSTS or not isinstance(dcc_version,str) or not dcc_version or len(dcc_version)>128 or not callable(reader):
             raise BridgeError("bad_request","Invalid local host bridge configuration")
-        self.host=host;self.dcc_version=dcc_version;self._reader=reader
+        if inspector is not None and (host!="blender" or not callable(inspector)):
+            raise BridgeError("bad_request","Unsupported host inspection capability")
+        self.host=host;self.dcc_version=dcc_version;self._reader=reader;self._inspector=inspector
         self.endpoint_id=new_id();self._owner=threading.get_ident();self._session=None;self._seen=set()
         self._stop=threading.Event();self._started=False;self._socket=None;self._thread=None;self._pairing=None
         self._queue=queue.Queue(maxsize=1);self._lock=threading.Lock();self._connection=None;self._pending=None
@@ -54,12 +58,32 @@ class BridgeServer:
         try:
             snapshot=self._reader()
             if not isinstance(snapshot,SceneSnapshot):raise BridgeError("host_read","Invalid host snapshot")
-            job.result=SceneSnapshot.parse(snapshot.document()).document()
+            snapshot=SceneSnapshot.parse(snapshot.document())
+            if job.binding is None:
+                job.result=snapshot.document()
+            else:
+                if report_binding(snapshot,self.host,self.endpoint_id)!=job.binding:
+                    raise BridgeError("scene_changed","Current scene summary changed; read a fresh snapshot")
+                # SDK work runs only synchronously on its owner thread.
+                # If the caller timed out before dispatch, do not start it.
+                if job.cancelled.is_set():return False
+                report=self._inspector()
+                if job.cancelled.is_set():return False
+                after=self._reader()
+                if not isinstance(after,SceneSnapshot) or report_binding(after,self.host,self.endpoint_id)!=job.binding:
+                    raise BridgeError("scene_changed","Current scene summary changed during inspection")
+                job.result=parse_scene_report(dict(report,schema=1,**job.binding),job.binding,snapshot)
+        except BridgeError as exc:
+            # Only fixed, expected binding error is exposed. SDK errors and
+            # arbitrary exception messages must never disclose scene contents.
+            known={"scene_changed":"Current scene summary changed; read a fresh snapshot",
+                   "report_limit":"Current scene exceeds the bounded inspection limit"}
+            job.error=(exc.code,known[exc.code]) if exc.code in known else ("host_read","Current scene could not be read; retry while host is ready")
         except Exception:job.error=("host_read","Current scene could not be read; retry while host is ready")
         finally:job.ready.set()
         return True
-    def _snapshot(self):
-        job=_Read()
+    def _snapshot(self,binding=None):
+        job=_Read(binding=binding)
         with self._lock:
             if self._stop.is_set():raise BridgeError("closed","Local bridge is stopped")
             try:self._queue.put_nowait(job)
@@ -84,14 +108,19 @@ class BridgeServer:
         if op=="hello":
             if self._stop.is_set():return failure(ident,None,"closed","Local bridge stopped")
             self._session=new_id();self._seen={ident}
-            return success(ident,self._session,dict(host=self.host,dcc_version=self.dcc_version,capabilities=list(CAPABILITIES),endpoint_id=self.endpoint_id))
+            return success(ident,self._session,dict(host=self.host,dcc_version=self.dcc_version,capabilities=list(REPORT_CAPABILITIES if self._inspector is not None else CAPABILITIES),endpoint_id=self.endpoint_id))
         if session!=self._session or self._session is None:return failure(ident,session,"session","Bridge session expired; pair again")
         if ident in self._seen:return failure(ident,session,"duplicate","Duplicate bridge request")
         if len(self._seen)>=MAX_REQUESTS_PER_SESSION:return failure(ident,session,"session","Bridge session request limit; pair again")
         self._seen.add(ident)
         if op=="ping":return success(ident,session,{"alive":True})
-        if op!="snapshot":return failure(ident,session,"bad_request","Unsupported read-only operation")
-        try:return success(ident,session,self._snapshot())
+        binding=None
+        if op=="inspect":
+            binding=req["binding"]
+            if self._inspector is None or binding["host"]!=self.host or binding["endpoint_id"]!=self.endpoint_id:
+                return failure(ident,session,"bad_request","Requested host inspection is unavailable")
+        elif op!="snapshot":return failure(ident,session,"bad_request","Unsupported read-only operation")
+        try:return success(ident,session,self._snapshot(binding))
         except BridgeError as exc:return failure(ident,session,exc.code,str(exc))
     def _handle(self,connection):
         # Never receive or send executable data; a fresh challenge prevents

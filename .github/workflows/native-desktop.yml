@@ -46,6 +46,18 @@ jobs:
       - name: Test native private protocol (fixture signer, not built into EXE)
         working-directory: desktop/native
         run: cargo test --locked -p zgy-native-protocol
+      - name: Real private P4 owner trial (isolated Python sidecar, no window close)
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP "Studio native P4 owner"
+          $archive = Join-Path $env:RUNNER_TEMP "studio-native-p4-owner.zip"
+          git archive --format=zip -o $archive HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to archive isolated P4 fixture' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $fixture
+          $env:STUDIO_PROTOCOL4_FIXTURE_ROOT = $fixture
+          $env:STUDIO_PROTOCOL4_FIXTURE_PYTHON = (Get-Command python).Source
+          cargo test --manifest-path desktop/native/Cargo.toml --locked -p zgy-native-protocol tests::actual_owner_pipe -- --ignored --exact
+          if ($LASTEXITCODE -ne 0) { throw 'Actual private P4 owner trial failed' }
       - name: Build single native EXE
         working-directory: desktop/native
         run: cargo build --release --locked --features custom-protocol

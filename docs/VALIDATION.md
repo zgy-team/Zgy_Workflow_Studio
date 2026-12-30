@@ -1,5 +1,16 @@
 # 当前框架验证记录
 
+## Unreleased · Blender 只读场景检查 / 私有 P4 协商（0.1.66-dev）
+
+- 实际 .65 [contracts 52793638603](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52793638603) 8项跨平台 job 全绿；Windows web-close-admission 163413025685 实际使用固定官方 build-only Kit 七文件，严格锁通过后运行真实 Edge close B/C 和普通丢ACK fixture，production marker 检查通过。普通资源包52793638689成功；不是跳过上轮失败门禁。固定旧壳真实 project smoke 通过，.65没有新Rust编译。
+- B2 首个真实用户入口：Blender 仅显式配对的有限只读场景检查。实际 Blender4.3.2 原生隔离未保存合成场景、现有 owner main-thread pump，真实 Qt6.8.3 过渡独立工作台通过配对读取 BridgeBody、点击检查2个网格/0相机/0骨架/0文件外部库；切换实际合成场景后旧快照请求明确拒绝、清空旧结果、用户显式重新读取 BridgeNext 后检查成功（111–115 范围），断开后不可检查，宿主 fixture fingerprint 保持无修改。实际 Qt 双 loopback 组件 smoke（旧Maya snapshot-only/newBlender report）通过，切换/无能力/旧结果清理/密码清空/断开。CLI --report 只显式请求已公布能力，默认仍快照；静态 contract 确保不打印配对材料。仍非原生 Web工作台已接 DCC，不执行导出或写入、Maya 检查暂不可用；Blender 背景主线程手动 pump 是真实 native bpy 查询，不冒称交互定时器或真实用户场景。
+- P4 Python 显式协商实际5项测试，通过 private stdin/stdout/HTTP gate/旧P3不公布能力，以及真实签名 manager 验证与 private arm/prepare/cancel 交错，待 native owner 独立核对实际 Rust 状态/截止时间之后才设计真实关窗。原生 launcher 仍 P3；固定 EXE 不变，无公开 HTTP close route 或通用 RPC。
+
+- 冻结 .66 实际 Python3.12 全量 578 项运行、577 通过、1 Windows 专项 skip、0 失败/错误（802.456s，实际 Blender4.3.2 隔离合成场景；同时回归浏览器，非独占性能基准）。
+- 冻结实际 Chromium158 / Node 30 个入口全通过：Kit identity、preview、close admission/controller、真实 B/C 和丢ACK、画布连线截图/相机/群组/注释/键盘/工具栏、队列 FIFO 和 durable、模块展开/插入、普通 authoring/history、native project DOM fallback、resource protocol、signed resource、两种 resource manager 及 native sidecar。纯控制器合同不冒称真实关窗，生产 dist 无 test marker。
+- 实际冻结 Rust 协议 crate（Cargo locked）14 项通过、3 项显式隔离入口默认跳过；随后以实际冻结源码新建三个独立 fixture，逐一运行 P4 owner、P2 原生 Python pipe、P3 签名活动 manager pipe，3/3 全部通过（2.61s/1.98s/5.57s）。P4 源码协议仍仅在隔离 owner fixture 启用，不连接实际 Windows CloseRequested，也不改变旧壳启动协议；真实 Windows 新源码 native CI 待 push 后验证。
+- 实际固定 Kit1.19.1 source 构建及 snapshot 0.1.66-dev，JS index-BeV6X4T-.js，CSS index-OE9Wtf_i.css 与 .65 逐字节相同。普通完整 ZIP 130624B/6文件 SHA256 416b641a1a2a705e209ac87cd9bc4707e838b1cfcea215aa555db3edd0517324；46 内置模块、4 bundled composite 校验通过。固定 0.1.51 PE SHA256 dad430b74039ad30aa28cbfb76f601c3be931ba4e59a536f57709cfd0fe47366 未变化；仅新原生源码修订号 .66，不创建 Tag/Release、不签发生产资源。
+
 ## Unreleased · 跨平台 Kit 构建门禁 / 私有关闭入场（0.1.65-dev）
 
 - 冻结最终集成 .65：真实 Python3.12.16 + Blender4.3.2 合成场景共565项、564通过、1 Windows专项跳过、0失败/错误（363.346s）；30个真实 Chromium158/Node入口全部通过（新增负坐标连线真实截图、三主题及命中、完整 B/C 真实手势/恢复、私有 close fixture、普通编辑/历史/模块、原生项目/签名资源与资源管理、各确定性合同）；生产 dist 无测试 marker；内置46+4清单核验。普通 ZIP 130624B/6文件 SHA256 `45fca7320bb279c43c76e5a4010188a1ca418bec0b95e07ba842460eafdcd980`，CSS与.64逐字节一致；固定0.1.51 EXE摘要不变，Rust未修改/重编。

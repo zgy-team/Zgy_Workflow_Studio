@@ -13,6 +13,9 @@ def _error_text(exc):
                 "protocol":"宿主类型或连接协议不兼容。",
                 "bad_request":"配对码或请求格式无效。",
                 "host_read":"当前场景暂不可读取，请检查宿主状态。",
+                "scene_changed":"场景状态已变化，请重新读取当前场景后再检查。",
+                "unsupported":"此宿主尚不支持场景检查。",
+                "report_limit":"当前场景超过只读检查的对象数量上限。",
                 "auth":"本机配对验证失败。","closed":"宿主连接已停止。"}.get(exc.code,str(exc))
     return str(exc)
 
@@ -27,10 +30,11 @@ class _BridgeWorker(c.QThread):
 class BridgeMonitor(w.QDialog):
     def __init__(self,hub,parent=None):
         super().__init__(parent);self.hub=hub;self.worker=None;self._callback=None
+        self._records={};self._snapshot_binding=None
         self.setWindowTitle("本机宿主连接 · 只读");self.resize(670,510)
         layout=w.QVBoxLayout(self);layout.setContentsMargins(14,14,14,14);layout.setSpacing(7)
         layout.addWidget(label("Maya / Blender 本机连接","heading"))
-        layout.addWidget(label("在目标宿主启用只读连接并复制配对码。连接只读取场景状态，不修改或保存场景。","muted"))
+        layout.addWidget(label("在目标宿主启用只读连接并复制配对码。连接仅支持明确的只读场景查询，不修改或保存场景。","muted"))
         row=w.QHBoxLayout();layout.addLayout(row)
         self.code=w.QLineEdit();self.code.setPlaceholderText("粘贴宿主配对码");self.code.setEchoMode(w.QLineEdit.Password);row.addWidget(self.code,1)
         self.attach_button=button("连接宿主",self.attach,"primary");row.addWidget(self.attach_button)
@@ -39,6 +43,7 @@ class BridgeMonitor(w.QDialog):
         left=w.QWidget();v=w.QVBoxLayout(left);v.setContentsMargins(0,0,0,0);v.addWidget(label("已连接宿主","heading"))
         self.hosts=w.QListWidget();v.addWidget(self.hosts,1)
         self.refresh_button=button("读取当前场景",self.refresh);v.addWidget(self.refresh_button)
+        self.inspect_button=button("检查当前场景",self.inspect);v.addWidget(self.inspect_button)
         self.disconnect_button=button("断开所选连接",self.disconnect);v.addWidget(self.disconnect_button)
         split.addWidget(left)
         right=w.QWidget();v=w.QVBoxLayout(right);v.setContentsMargins(0,0,0,0);v.addWidget(label("场景状态","heading"))
@@ -54,26 +59,38 @@ class BridgeMonitor(w.QDialog):
         item=self.hosts.currentItem();return item.data(c.Qt.UserRole) if item else None
     def _list(self,selected=None):
         selected=selected or self._current();self.hosts.blockSignals(True);self.hosts.clear()
-        for record in self.hub.list_connections():
+        records=self.hub.list_connections();self._records={record["id"]:record for record in records}
+        for record in records:
             state={"paired":"已配对","busy":"宿主忙","disconnected":"已断开"}.get(record["state"],"未知")
             item=w.QListWidgetItem(record["host"].capitalize()+" "+record["dcc_version"]+" · "+state)
             item.setData(c.Qt.UserRole,record["id"]);self.hosts.addItem(item)
             if record["id"]==selected:self.hosts.setCurrentItem(item)
         if self.hosts.count() and self.hosts.currentRow()<0:self.hosts.setCurrentRow(0)
-        self.hosts.blockSignals(False);self._enabled()
+        self.hosts.blockSignals(False)
+        if self._snapshot_binding and self._snapshot_binding[0]!=self._current():self._clear_snapshot()
+        self._enabled()
+    def _clear_snapshot(self):
+        self._snapshot_binding=None;self.snapshot.clear()
     def _selection_changed(self,*_):
-        self.snapshot.clear();self.snapshot.setPlaceholderText("点击「读取当前场景」获取选中宿主的实时状态");self._enabled()
+        self._clear_snapshot();self.snapshot.setPlaceholderText("点击「读取当前场景」获取选中宿主的实时状态");self._enabled()
     def _enabled(self):
         busy=self.worker is not None;selected=self._current() is not None
         self.attach_button.setEnabled(not busy);self.code.setEnabled(not busy);self.hosts.setEnabled(not busy)
         self.refresh_button.setEnabled(not busy and selected);self.disconnect_button.setEnabled(not busy and selected);self.close_button.setEnabled(not busy)
+        record=self._records.get(self._current(),{})
+        supported="scene.report" in record.get("capabilities",())
+        bound=bool(self._snapshot_binding and self._snapshot_binding[0]==self._current())
+        self.inspect_button.setEnabled(not busy and selected and supported and bound and record.get("state")=="paired")
+        self.inspect_button.setToolTip(
+            "检查已读取的当前场景，不修改或保存场景" if supported and bound
+            else "请先读取当前场景" if supported else "当前宿主/连接版本尚不支持场景检查")
     def _start(self,action,callback):
         if self.worker is not None:return
         self._callback=callback;self.worker=_BridgeWorker(action,self)
         self.worker.result.connect(self._result);self.worker.finished.connect(self._finished)
         self.status.setText("正在连接或读取宿主…");self._enabled();self.worker.start()
     def _result(self,value,error):
-        if error:self.snapshot.clear();self.status.setText(error);self._list()
+        if error:self._clear_snapshot();self.status.setText(error);self._list()
         elif self._callback:self._callback(value)
     def _finished(self):
         worker=self.worker;self.worker=None;self._callback=None
@@ -82,31 +99,57 @@ class BridgeMonitor(w.QDialog):
     def attach(self):
         code=self.code.text().strip()
         if not code:self.status.setText("请粘贴宿主配对码");return
-        self.code.clear()
+        self.code.clear();self._clear_snapshot()
         def action():
             ident=self.hub.attach(code)
             try:return ident,self.hub.snapshot(ident),None
             except BridgeError as exc:return ident,None,_error_text(exc)
         def done(value):
             ident,snapshot,error=value;self._list(ident)
-            if error:self.snapshot.clear();self.status.setText("已配对；"+error)
+            if error:self._clear_snapshot();self.status.setText("已配对；"+error)
             else:self._show_snapshot(snapshot)
         self._start(action,done)
     def refresh(self):
         ident=self._current()
         if not ident:return
+        self._clear_snapshot()
         self._start(lambda:self.hub.snapshot(ident),lambda value:(self._list(ident),self._show_snapshot(value)))
+    def inspect(self):
+        ident=self._current()
+        record=self._records.get(ident,{})
+        if self.worker is not None or not ident or "scene.report" not in record.get("capabilities",()):
+            return
+        if not self._snapshot_binding or self._snapshot_binding[0]!=ident or record.get("state")!="paired":
+            self.status.setText("请先读取当前场景");return
+        snapshot=self._snapshot_binding[1]
+        def done(report):
+            self._list(ident)
+            if self._current()!=ident or self._snapshot_binding!=(ident,snapshot):
+                self._clear_snapshot();self.status.setText("宿主选择已变化，请重新读取场景");return
+            self._show_inspection(snapshot,report)
+        self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)))
+        self._start(lambda:self.hub.inspect_scene(ident,snapshot),done)
+        self.status.setText("正在检查当前场景…")
     def disconnect(self):
         ident=self._current()
-        if ident:self.hub.disconnect(ident);self.snapshot.clear();self._list();self.status.setText("已断开此客户端连接")
-    def _show_snapshot(self,snapshot):
+        if ident:self.hub.disconnect(ident);self._clear_snapshot();self._list();self.status.setText("已断开此客户端连接")
+    def _snapshot_lines(self,snapshot):
         dirty="未保存修改" if snapshot.dirty is True else "无修改" if snapshot.dirty is False else "未知"
         lines=["场景："+snapshot.name,"文件："+(snapshot.path or "未保存场景"),"状态："+dirty,"模式："+snapshot.mode,
                "当前帧：%g"%snapshot.frame,"播放范围：%g – %g"%snapshot.playback,"帧率：%g FPS"%snapshot.fps,
                "", "选中对象：%d"%snapshot.selection_count]
         lines.extend(snapshot.selection)
         if snapshot.selection_truncated:lines.append("（仅显示部分精确名称）")
-        self.snapshot.setPlainText("\n".join(lines));self.status.setText("已读取当前场景 · 只读")
+        return lines
+    def _show_snapshot(self,snapshot):
+        self._snapshot_binding=(self._current(),snapshot)
+        self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)));self.status.setText("已读取当前场景 · 只读")
+    def _show_inspection(self,snapshot,report):
+        lines=self._snapshot_lines(snapshot)
+        lines.extend(["","当前场景检查 · 全场景对象统计 · 只读",""])
+        for key,title in (("meshes","网格对象"),("cameras","相机"),("armatures","骨架"),("libraries","文件外部库"),("joints","关节"),("references","引用")):
+            if key in report:lines.append("%s：%d"%(title,report[key]))
+        self.snapshot.setPlainText("\n".join(lines));self.status.setText("已检查当前场景 · 只读")
     def reject(self):
         if self.worker is None:super().reject()
     def closeEvent(self,event):

@@ -18,7 +18,7 @@
 
 ## Blender
 
-在 Blender 插件侧栏选择工作流 JSON。后台文件执行和 Current scene 执行按钮分开。当前场景模式需要 Object Mode，使用当前活动 Scene / View Layer；普通 Python 独立窗口不能直接操作另一个 Blender 或 Maya 的内存场景。
+在 Blender 插件侧栏选择工作流 JSON。后台文件执行和 Current scene 执行按钮分开。当前场景模式需要 Object Mode，使用当前活动 Scene / View Layer；普通 Python 独立窗口不能直接操作另一个 Blender 或 Maya 的内存场景。独立工作台已配对 Blender 可执行有限的当前场景数量检查（不执行节点图、不给输出文件）；Maya 桥接仍为快照只读。
 
 ## 当前支持
 

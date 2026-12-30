@@ -21,7 +21,13 @@ def hook(t,v,tb):errors.append(str(v));old(t,v,tb)
 sys.excepthook=hook
 with tempfile.TemporaryDirectory() as td:
     a=BridgeServer("maya","2024",lambda:make_snapshot(new_id(),"Synthetic Maya","",True,"maya",1002,[1001,1005],30,["|Body"])).start()
-    b=BridgeServer("blender","5.2",lambda:make_snapshot(new_id(),"Synthetic Blender","",True,"OBJECT",102,[101,105],30,["Body"])).start()
+    state={"scene":new_id(),"meshes":3,"calls":0}
+    def snapshot_blender():
+        return make_snapshot(state["scene"],"Synthetic Blender","",True,"OBJECT",102,[101,105],30,["Body"])
+    def inspect_blender():
+        state["calls"]+=1
+        return dict(meshes=state["meshes"],cameras=0,armatures=1,libraries=0,fps=30.0,playback=[101.0,105.0])
+    b=BridgeServer("blender","5.2",snapshot_blender,inspector=inspect_blender).start()
     win=StudioWindow(td);win.resize(1100,760);win.show();app.processEvents()
     hub=ConnectionHub();dialog=BridgeMonitor(hub,win);dialog.show();app.processEvents()
     def wait():
@@ -34,12 +40,26 @@ with tempfile.TemporaryDirectory() as td:
         assert host.host in {x["host"] for x in hub.list_connections()}
         assert dialog.code.text()=="" and "Body" in dialog.snapshot.toPlainText()
     assert dialog.hosts.count()==2 and "Blender" in dialog.snapshot.toPlainText()
-    dialog.hosts.setCurrentRow(0);app.processEvents();assert dialog.snapshot.toPlainText()==""
-    dialog.refresh_button.click();wait();assert "Maya" in dialog.snapshot.toPlainText() and "|Body" in dialog.snapshot.toPlainText()
+    assert dialog.inspect_button.isEnabled() and state["calls"]==0
+    dialog.inspect_button.click();wait()
+    text=dialog.snapshot.toPlainText()
+    assert "网格对象：3" in text and "相机：0" in text and "骨架：1" in text and state["calls"]==1,text
+    # Switch host scene outside the monitor. Old identity must fail, clear the
+    # previously displayed report and require a deliberate new snapshot.
+    state["scene"]=new_id();state["meshes"]=7
+    dialog.inspect_button.click();wait()
+    assert state["calls"]==1 and dialog.snapshot.toPlainText()=="" and not dialog.inspect_button.isEnabled()
+    assert "重新读取" in dialog.status.toolTip()
+    dialog.refresh_button.click();wait();assert dialog.inspect_button.isEnabled()
+    dialog.inspect_button.click();wait()
+    text=dialog.snapshot.toPlainText()
+    assert "网格对象：7" in text and state["calls"]==2,text
+    dialog.hosts.setCurrentRow(0);app.processEvents();assert dialog.snapshot.toPlainText()=="" and not dialog.inspect_button.isEnabled()
+    dialog.refresh_button.click();wait();assert "Maya" in dialog.snapshot.toPlainText() and "|Body" in dialog.snapshot.toPlainText() and not dialog.inspect_button.isEnabled()
     if snap:dialog.grab().save(str(Path(snap)/("bridge-monitor-"+w.__name__.split(".")[0]+".png")))
     a.stop();dialog.refresh_button.click();wait();assert dialog.snapshot.toPlainText()=="" and "断开" in dialog.status.toolTip()
     dialog.disconnect_button.click();app.processEvents();assert dialog.hosts.count()==1
     assert b.running and len(hub.list_connections())==1
     dialog.close();hub.close();b.stop();win.close();app.processEvents()
     assert not errors,errors
-print("BRIDGE Qt monitor: two local connections, exact snapshot, password cleared, stale state cleared, disconnect PASS",w.__name__,flush=True)
+print("BRIDGE Qt monitor: two local connections, exact snapshot and explicit scene report, no stale report or unadvertised inspection, password cleared, disconnect PASS",w.__name__,flush=True)
