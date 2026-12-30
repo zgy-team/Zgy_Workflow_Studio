@@ -55,6 +55,44 @@ class ArtifactBindingTests(unittest.TestCase):
     def check(self):
         return verify(self.history,self.folder.name,0,self.output)
 
+    @unittest.skipUnless(os.name == "nt", "Windows private path aliases")
+    def test_owned_receipt_and_history_aliases_use_same_native_identity(self):
+        from workflow_studio.runtime.windows_artifact_identity import record_path
+        attempt_alias = self.attempt.with_name(self.attempt.name.upper())
+        history_alias = self.history.directory.with_name(self.history.directory.name.upper())
+        for original, alias in ((self.attempt, attempt_alias), (self.history.directory, history_alias)):
+            self.assertNotEqual(str(original), str(alias))
+            self.assertEqual(str(alias.resolve(strict=True)), str(original.resolve(strict=True)))
+            self.assertEqual(record_path(original)[0][:2], record_path(alias)[0][:2])
+        self.req.directory = attempt_alias
+        self.req.receipt = attempt_alias / "receipt.json"
+        self.history.directory = history_alias
+        self.make_proof()
+        self.assertEqual(self.check()["sha256"], hashlib.sha256(self.file.read_bytes()).hexdigest())
+
+    @unittest.skipUnless(os.name == "nt", "Windows strict artifact path aliases")
+    def test_output_alias_is_not_normalized(self):
+        alias = self.output.with_name(self.output.name.upper()) / self.file.name
+        self.assertNotEqual(str(alias), str(alias.resolve(strict=True)))
+        self.req.outputs = (alias,)
+        self.req.receipt.unlink()
+        write_receipt(self.req.token, self.req.receipt, self.req.outputs)
+        node = PlannedNode(("producer",), self.ref, "FBX", "export.cli", draft=self.node.draft,
+                           artifacts=(ArtifactRef("FBX", alias),))
+        witness = self.witness()
+        witness.capture(0, node, self.req)
+        self.assertEqual(witness.entries["0"]["stage"], "output-path")
+
+    @unittest.skipUnless(os.name == "nt", "Windows private directory replacement")
+    def test_private_directory_replacement_refused(self):
+        from workflow_studio.runtime.artifact_binding import PrivateEvidenceDirectory
+        private = PrivateEvidenceDirectory(self.attempt)
+        self.attempt.rename(self.attempt.with_name("old-attempt"))
+        self.attempt.mkdir()
+        (self.attempt / "receipt.json").write_bytes(b"different directory")
+        with self.assertRaises(ValidationError):
+            private.file("receipt.json")
+
     def test_exact_port_and_scope_bound_to_ledger_even_if_envelope_checksum_recomputed(self):
         path = self.make_proof()
         value = self.check()

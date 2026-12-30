@@ -4,7 +4,7 @@ import os
 import time
 
 from .module_paths import safe_path, decode_json
-from .runtime.artifact_binding import (HEX64, MAX_ENTRIES, PRODUCERS, check_entry, digest_regular, identity_length, require)
+from .runtime.artifact_binding import (HEX64, MAX_ENTRIES, PRODUCERS, check_entry, identity_length, require, PrivateEvidenceDirectory)
 from .runtime.model import ValidationError
 from .runtime.task_profile import _bytes
 from .web_run_history import _run_id
@@ -18,14 +18,14 @@ def _digest(doc):
     return hashlib.sha256(_bytes(doc)).hexdigest()
 
 
-def _metadata(folder, run_id, deadline, *, expected=None):
+def _metadata(private, run_id, deadline, *, expected=None):
     # Stronger read than general history browsing: disallow metadata hardlinks
     # and capture/recheck the exact regular-file identity and raw digest.
     records, identities = {}, {}
     for key, filename in (("journal","web.json"), ("ledger","ledger.json")):
         expected_id = expected[key]["identity"] if expected else None
-        ident, digest, raw = digest_regular(folder / filename, LIMIT, retain=True,
-                                           expected=expected_id, deadline=deadline)
+        ident, digest, raw = private.digest(filename, LIMIT, retain=True,
+                                            expected=expected_id, deadline=deadline)
         records[key] = decode_json(raw)
         identities[key] = dict(identity=ident, sha256=digest)
     journal, ledger = records["journal"], records["ledger"]
@@ -53,31 +53,40 @@ def _metadata(folder, run_id, deadline, *, expected=None):
 def seal(history, witness, ledger):
     if not witness or not witness.entries or ledger.get("state") != "succeeded":
         return
-    folder = safe_path(history.directory / witness.run_id)
-    journal, observed, metadata = _metadata(folder, witness.run_id, time.monotonic() + 3)
+    private = PrivateEvidenceDirectory(safe_path(history.directory / witness.run_id))
+    journal, observed, metadata = _metadata(private, witness.run_id, time.monotonic() + 3)
     require(journal["workspace"] == witness.workspace and journal["revision"] == witness.revision and observed == ledger)
     payload = dict(runId=witness.run_id, workspace=witness.workspace, revision=witness.revision,
                    journal=_digest(journal), ledger=_digest(ledger), metadata=metadata,
                    outputRoot=str(witness.output_root), artifacts=witness.entries)
     raw = _bytes(dict(schema=1, payload=payload, sha256=_digest(payload)))
     require(len(raw) <= LIMIT)
-    target = safe_path(folder / SEAL)
+    target = private.new_seal()
     # No replacement of an earlier local proof. Interrupted writes stay
     # unavailable rather than being inferred from output existence.
-    with target.open("xb") as stream:
+    with target.open("x+b" if os.name == "nt" else "xb") as stream:
         stream.write(raw)
         stream.flush()
         os.fsync(stream.fileno())
+        if os.name == "nt":
+            from .runtime.windows_artifact_identity import record_fd
+            opened, links, directory = record_fd(stream.fileno())
+            require(not directory and links == 1, "私有凭据文件身份已变化")
+    if os.name == "nt":
+        # Windows may update timestamps on closing a writer. Keep the actual
+        # new file ID from that writer and validate the final bytes/identity.
+        final_id, _, final_raw = private.digest(SEAL, LIMIT, retain=True, deadline=time.monotonic() + 3)
+        require(final_id[:2] == opened[:2] and final_raw == raw, "私有凭据文件身份已变化")
 
 
 def verify(history, run_id, node_index, output_root):
     require(_run_id(run_id) and type(node_index) is int and 0 <= node_index < 65536, "无效产物节点编号")
     try:
         deadline = time.monotonic() + 6
-        folder = safe_path(history.directory / run_id)
-        target = safe_path(folder / SEAL)
+        private = PrivateEvidenceDirectory(safe_path(history.directory / run_id))
+        target = safe_path(private.path / SEAL)
         require(target.is_file(), MISSING)
-        seal_id, _, raw = digest_regular(target, LIMIT, retain=True, deadline=deadline)
+        seal_id, _, raw = private.digest(SEAL, LIMIT, retain=True, deadline=deadline)
         envelope = decode_json(raw)
         require(isinstance(envelope, dict) and set(envelope) == {"schema","payload","sha256"}
                 and type(envelope["schema"]) is int and envelope["schema"] == 1)
@@ -93,7 +102,7 @@ def verify(history, run_id, node_index, output_root):
                         and 0 < item["identity"][2] <= LIMIT
                         and isinstance(item["sha256"],str) and HEX64.fullmatch(item["sha256"])
                         for item in expected.values()))
-        journal, ledger, metadata = _metadata(folder, run_id, deadline, expected=expected)
+        journal, ledger, metadata = _metadata(private, run_id, deadline, expected=expected)
         workspace, revision = journal["workspace"], journal["revision"]
         nodes = ledger["nodes"]
         require(node_index < len(nodes) and proof["workspace"] == workspace and proof["revision"] == revision
@@ -108,9 +117,9 @@ def verify(history, run_id, node_index, output_root):
                             index=node_index, node=node, root=output_root, deadline=deadline)
         # Ensure concurrent history mutation has not replaced the local witness
         # or bound state while the selected file was being checked.
-        _, _, final = digest_regular(target, LIMIT, expected=seal_id, retain=True, deadline=deadline)
+        _, _, final = private.digest(SEAL, LIMIT, expected=seal_id, retain=True, deadline=deadline)
         require(final == raw, "验证时运行凭据已变化")
-        journal2, ledger2, _ = _metadata(folder, run_id, deadline, expected=metadata)
+        journal2, ledger2, _ = _metadata(private, run_id, deadline, expected=metadata)
         require(journal2 == journal and ledger2 == ledger, "验证时运行凭据已变化")
         return dict(api=1, ok=True, runId=run_id, nodeIndex=node_index, **value)
     except (KeyError, TypeError, AttributeError, IndexError, OSError, UnicodeError) as exc:

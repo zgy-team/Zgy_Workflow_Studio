@@ -1,5 +1,16 @@
 # 当前框架验证记录
 
+## Unreleased · Windows 私有证据目录规范化（0.1.78-dev）
+
+- .77 实际 contracts [52851881455](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52851881455) 5/8：Windows3.8 job163611298380 与 Windows3.12 job163611298395 均349项、3失败18skip、无直接身份异常；原 Windows 3.12 直接两项异常已消失，新增真实原生文件身份专项通过。Edge163611298052 新固定响应验证明确400 missing-witness，原导出仍成功。
+- 只含测试诊断的分支提交 [4ed8580](https://github.com/zgy-team/Zgy_Workflow_Studio/commit/4ed8580bc233f2c45d978bd9178f5fa4add5b930) 实际 CI [52852849500](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52852849500)，Windows Edge163614588168、Windows3.12 163614588511 和 Windows3.8 163614588268 **分别明确** capture/receipt 和 seal/journal 两处 path-not-canonical、absolute=true canonical=false linkSafe=true sameNativeID=yes，FBX 和 OBJ ledger=succeeded、seal=missing。诊断只输出固定阶段和布尔值，不泄露私有路径、令牌或原始回执。并非原生文件ID问题残留或浏览器超时。
+- .78 仅私有已存在可信目录固定 receipt/web/ledger/seal 四文件：原始及严格规范路径祖先检查、Win32 同目录卷ID/文件ID；原/规范普通文件身份一致且独立单链接，首次 native 身份绑定 digest 实际打开句柄、规范目录身份及完成后原/规范路径回读。Seal仍独占新建，Windows记录实际写句柄卷/文件ID，再关柄后核最终字节与身份；不覆写旧证明。用户产物 strict路径与原始回执内容/任务绑定不放宽、未改GraphAuthoring/Native runner历史/队列路径、不迁移旧记录。POSIX不走新原生规范化分支。
+- 新增 3 项实际 Windows 直接 alias/strict output/目录替换检查和一项真实 HTTP 私有大小写别名 FBX、OBJ、队列重启/历史重启和不重复执行测试；保留旧 raw TEMP 入口与原 3/6s 预算。Linux和 Windows 复验结果分开记录。
+
+- .77 其余实际 CI [52851881465](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52851881465) Native、[52851881366](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52851881366) Host-view、[52851881330](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52851881330) Web package 均成功。
+- 修复预验分支 [22eda6d](https://github.com/zgy-team/Zgy_Workflow_Studio/commit/22eda6d10d6554c9399894950da646dfac4f96ba) 与 .78 的两个生产文件及两个测试文件逐字节相同，仍基于 .77 其余源码和旧 dist，无主分支改动。实际 [52853829268](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52853829268) Windows 3.12 job163617899571、3.8 job163617899616 均完整合同通过；两者 authoring 353 项、335 pass、18 skip、0 failure/error。原有三项错误和新增四项 Windows 专属均通过；真实 Edge163617899394 已通过实际 artifact-integrity-authoring 浏览器步骤，完整 Web job 后续步骤待收尾。此为同修复源码预验，不是最终版本所有 Windows CI。
+- 冻结 .78 根集成 Linux Python 全量668项、659 pass、9 Windows 专项 skip、0 failure/error（352.417s，隔离真实 Blender4.3.2）；实际 Web/Node 五项全部通过：Kit identity、preview、合成产物实际Chromium、真实Blender FBX/OBJ 当前和历史校验及篡改拒绝、native-project sidecar edit/restart。真实官方 Kit1.19.1，普通6文件 ZIP132711B SHA256 `f6c4c6284a5b466470559bd4f7111e3060dcf08d2214a580d13718fdf356e409`，固定 EXE 不改，不创建 tag/release。
+
 ## Unreleased · Windows 产物原生文件身份核对（0.1.77-dev）
 
 - .76 实际 Windows 3.12 合同 job163604193459 (346项、3失败2异常18skip) 的直接证据：普通 seal/ledger 文件在 `artifact_binding.py:93` 比较路径 stat 与打开描述符 fstat 时 `_same_open` 误拒。Windows3.8 job163604193385 346项3失败18skip（直接测试未失败），三个真实HTTP检查均无可用证明；具体3.8失败阶段尚待新CI，不猜是哪一字段。Edge job163604193378 在实际产物校验按钮后12秒未出现结果，后端无可核对证明，不是简单延长等待。Linux真实Blender与 Chromium原结果通过。用户已告知 Windows 暂不使用此校验按钮。
