@@ -5,11 +5,11 @@ import {requestAuthoring} from './authoringClient.js'
 
 const props=defineProps({
   viewport:Object, workspace:String, revision:String, graph:Object, zoom:Number, pan:Object,
-  enabled:Boolean, describe:Function, commit:Function
+  enabled:Boolean, describe:Function, commit:Function, isFavorite:{type:Function,required:true}
 })
 const emit=defineEmits(['pending','notice','created'])
 const panel=shallowRef(null), preview=shallowRef(null), panelEl=ref(null), searchEl=ref(null)
-const query=ref(''), highlight=ref(0)
+const query=ref(''), highlight=ref(0), onlyFavorites=ref(false)
 const wireDown=ref(false),interactionActive=computed(()=>wireDown.value||Boolean(panel.value))
 let gesture=null, pending=null, token=0, frame=0, lastPoint=null
 const origin=(id,port,direction,artifact)=>({id,port,direction,artifact})
@@ -115,7 +115,7 @@ function openInsert(edge,pt,button){
 async function showChoices(g,pt){
   const t=++token
   const state={...snapshot(),button:g.button,o:g.o,edge:g.edge,pt,...locate(pt),type:g.edge?'insert':g.o?'pick':'palette',choices:[],loading:true,message:''}
-  query.value='';highlight.value=0;panel.value=state;setPending(g.o)
+  query.value='';highlight.value=0;onlyFavorites.value=false;panel.value=state;setPending(g.o)
   await nextTick()
   if(token!==t||!valid(state))return
   searchEl.value?.focus({preventScroll:true})
@@ -131,8 +131,14 @@ async function showChoices(g,pt){
 }
 const options=computed(()=>{
   const q=query.value.trim().toLowerCase()
-  return (panel.value?.choices||[]).filter(c=>[c.label,c.port,c.input,c.output,c.artifact,c.ref,c.category].some(s=>String(s??'').toLowerCase().includes(q)))
+  // Intersect pins with the authoritative candidate list; never add or re-rank rows.
+  return (panel.value?.choices||[]).filter(c=>(!onlyFavorites.value||props.isFavorite(c,c.source))&&
+    [c.label,c.port,c.input,c.output,c.artifact,c.ref,c.category].some(s=>String(s??'').toLowerCase().includes(q)))
 })
+function togglePickerFavorites(){
+  onlyFavorites.value=!onlyFavorites.value;highlight.value=0
+  nextTick(()=>searchEl.value?.focus({preventScroll:true}))
+}
 function choose(c){
   const s=panel.value
   if(!valid(s)||!c||!s.choices.includes(c))return
@@ -218,14 +224,15 @@ defineExpose({interactionActive,begin,keyClick,cancel,openPalette,openInsert})
       <small v-if="panel.type==='palette'">在此处添加 · ↑↓ 选择 · Enter 添加 · Esc 取消</small>
       <small v-else-if="panel.type==='insert'">{{panel.edge.output}} → {{panel.edge.input}} · 仅显示两端都兼容的节点，取消保留原连线。</small>
       <small v-else>{{panel.o.port}} · {{panel.o.artifact}} · 仅列出兼容端口</small>
-      <input ref="searchEl" v-model="query" :aria-label="panel.type==='palette'?'搜索节点':'搜索兼容节点'" placeholder="搜索名称、分类或编号" @input="highlight=0">
+      <div class="wire-search-row"><input ref="searchEl" v-model="query" :aria-label="panel.type==='palette'?'搜索节点':'搜索兼容节点'" placeholder="搜索名称、分类或编号" @input="highlight=0">
+        <button type="button" data-testid="picker-favorites-only" :aria-pressed="onlyFavorites" @click="togglePickerFavorites">只看收藏</button></div>
       <small v-if="panel.message" role="status">{{panel.message}}</small>
       <div class="wire-options">
         <span v-if="panel.loading" role="status">正在查找节点…</span>
-        <span v-else-if="!options.length" role="status">{{panel.type==='insert'?'没有同时匹配两端的节点，原连线未改变':panel.type==='palette'?'没有匹配的节点':'没有匹配的兼容端口'}}</span>
-        <button v-for="(c,i) in options" :key="[c.ref,c.port,c.input,c.output].join('|')" type="button" :data-insert-ref="panel.type==='insert'?c.ref:null" :data-insert-input="c.input" :data-insert-output="panel.type==='insert'?c.output:null" :data-choice-ref="panel.type==='pick'?c.ref:null" :data-node-choice="panel.type==='palette'?c.ref:null" :data-source="c.source" :data-choice-port="c.port"
+        <span v-else-if="!options.length" role="status">{{onlyFavorites?'当前没有匹配的收藏；关闭「只看收藏」可查看其他候选。':panel.type==='insert'?'没有同时匹配两端的节点，原连线未改变':panel.type==='palette'?'没有匹配的节点':'没有匹配的兼容端口'}}</span>
+        <button v-for="(c,i) in options" :key="[c.ref,c.port,c.input,c.output].join('|')" type="button" :data-insert-ref="panel.type==='insert'?c.ref:null" :data-insert-input="c.input" :data-insert-output="panel.type==='insert'?c.output:null" :data-choice-ref="panel.type==='pick'?c.ref:null" :data-node-choice="panel.type==='palette'?c.ref:null" :data-source="c.source" :data-favorite="props.isFavorite(c,c.source)" :data-choice-port="c.port"
           :class="{highlight:i===highlight}" @pointerenter="highlight=i" @focus="highlight=i" @click="choose(c)">
-          <span>{{c.label}}</span><small>{{panel.type==='insert'?c.input+' → '+c.output+' · '+c.artifact:panel.type==='pick'?c.port+' · '+c.artifact:c.category}} · {{c.source==='installed'?'已安装':c.source==='embedded'?'草稿':'内置'}} {{c.ref.split('@').at(-1)}}</small>
+          <span>{{c.label}}<span v-if="props.isFavorite(c,c.source)" class="wire-favorite-mark" aria-label="已收藏" title="已收藏">★</span></span><small>{{panel.type==='insert'?c.input+' → '+c.output+' · '+c.artifact:panel.type==='pick'?c.port+' · '+c.artifact:c.category}} · {{c.source==='installed'?'已安装':c.source==='embedded'?'草稿':'内置'}} {{c.ref.split('@').at(-1)}}</small>
         </button>
       </div>
     </template>

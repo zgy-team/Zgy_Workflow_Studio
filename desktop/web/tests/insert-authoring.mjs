@@ -6,7 +6,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {chromium} from '@playwright/test'
+import {chromium,expect} from '@playwright/test'
 
 const root=fileURLToPath(new URL('../../../',import.meta.url)), python=process.env.STUDIO_PYTHON||'python'
 const temp=await mkdtemp(join(tmpdir(),'studio-insert-wire-')), drafts=join(temp,'drafts')
@@ -82,7 +82,16 @@ try {
   page.on('pageerror',e=>errors.push(e.message))
   page.on('request',r=>{if(r.url().endsWith('/api/authoring'))actions.push(r.postDataJSON().action)})
   await page.goto(url);await openBlank()
+  for(const pin of [ref,'builtin.maya.scene.source@1.0.0']){
+    const star=page.locator('button[data-favorite-ref="'+pin+'"][data-source="builtin"]')
+    await expect(star).toBeEnabled();await receipt('favorite-set',()=>star.click());await expect(star).toHaveAttribute('aria-pressed','true')
+  }
   await openEdge()
+  const only=picker().getByTestId('picker-favorites-only')
+  await expect(only).toHaveAttribute('aria-pressed','false')
+  await only.click();await expect(option()).toHaveAttribute('data-favorite','true')
+  assert.deepEqual([...new Set(await picker().locator('[data-insert-ref]').evaluateAll(xs=>xs.map(x=>x.dataset.insertRef)))],[ref])
+  await only.click()
   assert.equal(await picker().locator('[data-insert-ref*=".blender."]').count(),0)
   assert.equal(await picker().locator('[data-insert-ref="builtin.context.output@1.0.0"]').count(),0)
   await picker().getByRole('textbox').fill('不存在的-synthetic-fixture-search')
@@ -92,7 +101,9 @@ try {
   assert.equal(await disk(),initial)
   assert.equal(actions.filter(a=>a==='edit').length,0)
   const candidate=await openEdge(true)
-  const saved=await receipt('edit',()=>option().click())
+  await expect(only).toHaveAttribute('aria-pressed','false')
+  await only.click();await expect(picker().getByRole('textbox')).toBeFocused()
+  const saved=await receipt('edit',()=>picker().getByRole('textbox').press('Enter'))
   assert.equal(saved.request.revision,candidate.state.revision)
   assert.equal(actions.filter(a=>a==='edit').length,1)
   const ops=saved.request.operations

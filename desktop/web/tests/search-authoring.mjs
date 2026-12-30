@@ -6,7 +6,7 @@ import {mkdtemp, readFile, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {chromium} from '@playwright/test'
+import {chromium,expect} from '@playwright/test'
 
 const root=fileURLToPath(new URL('../../../',import.meta.url))
 const tmp=await mkdtemp(join(tmpdir(),'studio-node-search-'))
@@ -77,9 +77,59 @@ try{
   }})
   await page.goto(url);await blankWorkflow()
   assert.equal(await snapshot(),null)
+  const sidebarPin=(ref,source)=>page.locator('button[data-favorite-ref="'+ref+'"][data-source="'+source+'"]')
+  async function favorite(ref,source){
+    const pin=sidebarPin(ref,source)
+    await expect(pin).toBeEnabled()
+    await receipt('favorite-set',()=>pin.click())
+    await expect(pin).toHaveAttribute('aria-pressed','true')
+  }
+  // A real preference store may contain pins for a different DCC, detached
+  // draft copy, older digest or version. None authorizes highlighting this row.
+  const probe=await open('right')
+  const candidate=probe.state.choices.find(c=>c.ref===installed && c.source==='installed')
+  await input().press('Escape')
+  const auth=await page.locator('meta[name="studio-session"]').getAttribute('content')
+  for(const wrongPin of [
+    ['blender','installed',installed,candidate.sha256],
+    ['maya','embedded',installed,candidate.sha256],
+    ['maya','installed',installed,(candidate.sha256[0]==='a'?'b':'a')+candidate.sha256.slice(1)],
+    ['maya','installed',installed.replace('@1.0.0','@1.1.0'),candidate.sha256]
+  ]){
+    const resp=await page.request.post(new URL('/api/authoring',url).href,{
+      headers:{Origin:new URL(url).origin,'X-Studio-Session':auth},
+      data:{api:1,action:'favorite-set',pin:wrongPin,selected:true}})
+    assert.equal(resp.status(),200,await resp.text())
+  }
+  await page.reload();await blankWorkflow()
+  await expect(sidebarPin(installed,'installed')).toHaveAttribute('aria-pressed','false')
+  await open('right')
+  await expect(palette().locator('[data-node-choice="'+installed+'"]')).toHaveAttribute('data-favorite','false')
+  await palette().getByTestId('picker-favorites-only').click()
+  await expect(palette().locator('[data-node-choice]')).toHaveCount(0)
+  await input().press('Escape')
+  await favorite(installed,'installed')
+  await favorite(sourceRef,'builtin')
+  const opened=await open('right')
+  const only=palette().getByTestId('picker-favorites-only')
+  await expect(only).toHaveAttribute('aria-pressed','false')
+  const rendered=palette().locator('[data-node-choice]')
+  const keys=()=>rendered.evaluateAll(rows=>rows.map(b=>[b.dataset.nodeChoice,b.dataset.source]))
+  assert.deepEqual(await keys(),opened.state.choices.map(c=>[c.ref,c.source]))
+  await only.click();await expect(input()).toBeFocused()
+  assert.deepEqual(await keys(),opened.state.choices.filter(c=>c.ref===installed&&c.source==='installed'||c.ref===sourceRef&&c.source==='builtin').map(c=>[c.ref,c.source]))
+  assert.equal(await rendered.count(),2)
+  assert.equal(await palette().locator('[data-favorite="true"] [aria-label="已收藏"]').count(),2)
+  await input().press('ArrowDown');await expect(rendered.nth(1)).toHaveClass(/highlight/)
+  await input().fill('绝无此节点-1475');await expect(rendered).toHaveCount(0)
+  await expect(palette().getByRole('status')).toContainText('没有匹配的收藏')
+  await input().press('Enter');await expect(only).toBeVisible()
+  await input().press('Escape');await expect(only).toHaveCount(0)
+  assert.equal(await snapshot(),null);assert.equal(mutations.length,0)
   // Both entry points, browsing results and cancelling are purely observational.
   for(const mode of ['double','right']){
     await open(mode)
+    await expect(only).toHaveAttribute('aria-pressed','false')
     await input().fill('does-not-exist-64528')
     assert.equal(await palette().locator('[data-node-choice]').count(),0)
     await input().fill('scene');await input().press('ArrowDown');await input().press('ArrowUp')
@@ -124,9 +174,18 @@ try{
     await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);await page.mouse.down()
     await page.mouse.move(end.x,end.y,{steps:12});await page.mouse.up()
   })
-  const wireSearch=page.locator('[data-wire-picker] input')
+  const wire=page.locator('[data-wire-picker]'), wireOnly=wire.getByTestId('picker-favorites-only')
+  const wireSearch=wire.getByRole('textbox')
+  await wireOnly.click()
+  await expect(wireSearch).toBeFocused()
+  await expect(wire.locator('[data-choice-ref="'+sourceRef+'"]')).toHaveCount(0) // source has no compatible input
+  const matches=wire.locator('[data-choice-ref]')
+  assert.ok(await matches.count()>0)
+  for(const c of await matches.evaluateAll(rows=>rows.map(b=>b.dataset))) {
+    assert.equal(c.choiceRef,installed);assert.equal(c.source,'installed');assert.equal(c.favorite,'true')
+  }
   await wireSearch.fill(installed)
-  const wired=await receipt('edit',()=>page.locator('[data-wire-picker] [data-choice-ref="'+installed+'"]').click())
+  const wired=await receipt('edit',()=>wireSearch.press('Enter'))
   assert.deepEqual(wired.request.operations.map(o=>o.kind),['add-installed','connect'])
   assert.equal(wired.request.operations[0].sha256,pin)
   assert.deepEqual(wired.state.graph.edges,[{source,output:'scene',target:wired.request.operations[0].id,input:'in_1'}])

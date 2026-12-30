@@ -185,14 +185,7 @@ def _check_tree(version_dir, identity, rows):
     return folder
 
 
-def prepare_signed_candidate(*, cache_root, expected_version, trusted_public_key,
-                             native_api=web_release.NATIVE_API):
-    """Re-verify a staged bundle and atomically prepare its files without activating it.
-
-    The caller owns a private local cache. An existing version may never be
-    replaced: repeated calls check its full digest-pinned directory and bytes.
-    The returned path is not permission to execute its contents.
-    """
+def _verified_payload(cache_root, expected_version, trusted_public_key, native_api):
     if type(expected_version) is not str or not web_release.VERSION.fullmatch(expected_version):
         raise ValueError("An exact frontend version is required")
     candidate = _prepare_store(cache_root, create=False) / expected_version
@@ -210,6 +203,19 @@ def prepare_signed_candidate(*, cache_root, expected_version, trusted_public_key
                 len(stem) == 4 and stem[:3] in {"COM", "LPT"} and stem[3] in "123456789"):
             raise ValueError("Reserved Web resource file name")
     identity = web_release.digest(manifest)
+    return archive, rows, identity
+
+
+def prepare_signed_candidate(*, cache_root, expected_version, trusted_public_key,
+                             native_api=web_release.NATIVE_API):
+    """Re-verify a staged bundle and atomically prepare its files without activating it.
+
+    The caller owns a private local cache. An existing version may never be
+    replaced: repeated calls check its full digest-pinned directory and bytes.
+    The returned path is not permission to execute its contents.
+    """
+    archive, rows, identity = _verified_payload(
+        cache_root, expected_version, trusted_public_key, native_api)
     store = _prepare_store(cache_root, "prepared")
     target = store / expected_version
     if os.path.lexists(target):

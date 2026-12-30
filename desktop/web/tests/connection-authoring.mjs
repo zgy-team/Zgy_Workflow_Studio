@@ -6,7 +6,7 @@ import {mkdtemp, readFile, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {chromium} from '@playwright/test'
+import {chromium,expect} from '@playwright/test'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const temp = await mkdtemp(join(tmpdir(), 'studio-wire-authoring-'))
@@ -143,9 +143,16 @@ try {
   // Drag from an occupied INPUT toward blank; preview is read-only, never silently rewires.
   const beforeReplace = await disk(), edits = () => requests.filter(r=>r.action==='edit').length
   const beforeCount=edits()
+  for(const pin of [sourceRef,outputRef]){
+    const star=page.locator('button[data-favorite-ref="'+pin+'"][data-source="builtin"]')
+    await expect(star).toBeEnabled();await receipt('favorite-set',()=>star.click());await expect(star).toHaveAttribute('aria-pressed','true')
+  }
   const reverse = await openPicker(dest,'input')
   assert.ok(reverse.state.choices.some(c=>c.ref===sourceRef && c.port==='scene' && c.output===true))
-  await search().fill('打开源场景'); await option(sourceRef).click()
+  await picker().getByTestId('picker-favorites-only').click()
+  assert.deepEqual(await picker().locator('button[data-choice-ref]').evaluateAll(rows=>rows.map(b=>b.dataset.choiceRef)),[sourceRef])
+  await expect(option(sourceRef)).toHaveAttribute('data-favorite','true')
+  await search().fill('打开源场景'); await search().press('Enter')
   await replacement().waitFor({state:'visible'})
   assert.equal(await disk(),beforeReplace); assert.equal(edits(),beforeCount)
   await page.keyboard.press('Escape'); await replacement().waitFor({state:'hidden'})

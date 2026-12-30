@@ -413,7 +413,7 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
           @open="enterComposite" @insert="openWireInsert" @socket="socketPress"/>
       </div>
       <WireInteraction ref="wire" :viewport="viewport" :workspace="active" :revision="revision"
-        :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps"
+        :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps" :is-favorite="isFavorite"
         :enabled="Boolean(canAuthor&&graph&&!busy&&!browsing&&!composing&&page==='graph')"
         @pending="pendingPort=$event" @notice="notice=$event" @created="selection.only($event)"/>
     </div><footer class="canvas-footer"><span>{{keyboardOffset||notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"双击空白添加节点 · 拖线筛选节点 · 右键连线插入节点 · 中键平移":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>

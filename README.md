@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.49--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.50--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.49-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.50-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -117,7 +117,8 @@
 - [x] 独立 Python 侧进程启动与生命周期握手，真实本机 Web 编辑；不依赖 DCC 或 Qt。
 - [ ] 将原生 EXE 接入真实 Web 编辑和 Python 核心；离线启动、草稿和模块库可恢复。[原生桌面](docs/NATIVE_DESKTOP.md)
 - [x] Web 资源包可信签名离线验签、候选暂存与重验后完整资源准备（生产签名未配置）。
-- [ ] Web 前端独立签名更新、版本选择、下载进度、兼容校验、无重建切换与回滚。[更新契约](docs/WEB_UPDATE_CONTRACT.md)
+- [x] 已准备前端版本的离线待选记录与重验（不激活）。
+- [ ] Web 前端独立签名更新、版本下拉与启用、下载进度、兼容校验、无重建切换与回滚。[更新契约](docs/WEB_UPDATE_CONTRACT.md)
 - [x] Web 已保存基础 FBX 工作流显式预检与确认、单后台运行、逐节点状态、取消与回执记录。[受限运行](docs/WEB_EXECUTION.md)
 - [x] 指定帧 OBJ 后台运行、场景检查 JSON 报告与只读分页历史，运行中可查看旧回执，取消仍绑定活动任务。
 - [x] Web 有界持久队列：保存精确快照，显式启动串行处理；失败/取消暂停，重启待项保留且不重放未知任务。
@@ -133,7 +134,7 @@
 - [x] 双向拖线到空白筛选兼容节点（内置及本草稿固定模块），一次添加并连线，明确确认替换，无效释放自动取消。
 - [x] 画布双击/右键空白快速搜索；智能连线加入本地已安装模块的精确版本候选。
 - [x] 双击或右键现有连线，筛选两端兼容节点，一次插入和撤销。
-- [x] 节点库分类/搜索与精确版本收藏，独立本地配置跨服务重启保留。
+- [x] 节点库分类/搜索与精确版本收藏，独立本地配置跨服务重启保留；快捷节点搜索、双向拖线和插边可筛选收藏。
 - [x] 画布多选、框选、全选、成组移动、复制内部连接，单步撤销。
 - [x] Web 画布可视分组与纯文本注释，随草稿自动保存和撤销。
 - [x] 100 节点 / 150 连线真实浏览器基线与缩放、平移优化（保留[前后各三轮原始测量](docs/benchmarks/large-canvas-0.1.44.json)）。
@@ -170,6 +171,7 @@
 
 ## 最近更新
 
+- **0.1.50-dev**：P0 已验证前端资源离线待选记录（不激活）；P1 快捷搜索及兼容连线候选收藏。
 - **0.1.49-dev**：P0 真实任务统计与日志跟随；P1 键盘微移即时预览。
 - **0.1.48-dev**：P0 已核对报告结果概要；P1 复合节点展开一层后独立编辑。
 - **0.1.47-dev**：P0 对象变换采样 JSON；P1 方向键微移与 F 聚焦选区。

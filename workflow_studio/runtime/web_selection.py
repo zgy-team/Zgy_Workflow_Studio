@@ -1,0 +1,86 @@
+"""An offline desktop preference, never a resource loader or an activation flag."""
+import json
+import os
+import stat
+import tempfile
+
+from . import web_candidate as candidate
+from . import web_release
+
+
+def _validate_trust(key, api):
+    if type(key) is not bytes or len(key) != 32 or type(api) is not int or api < 1:
+        raise ValueError("Pinned publisher key and positive native API required")
+
+
+def _verified(cache_root, version, digest, key, api):
+    if type(digest) is not str or not web_release.SHA.fullmatch(digest):
+        raise ValueError("An exact manifest SHA-256 is required")
+    _, rows, identity = candidate._verified_payload(cache_root, version, key, api)
+    if identity != digest:
+        raise ValueError("Prepared version does not match the selected manifest")
+    store = candidate._prepare_store(cache_root, "prepared", create=False)
+    candidate._check_tree(store / version, identity, rows)
+    return {"version": version, "manifestSha256": identity, "nativeApi": api}
+
+
+def read_selected_version(*, cache_root, trusted_public_key, native_api=web_release.NATIVE_API):
+    """Return a reverified selection, None if absent. A broken selection is an error."""
+    _validate_trust(trusted_public_key, native_api)
+    try:
+        store = candidate._prepare_store(cache_root, "selection", create=False)
+    except FileNotFoundError:
+        return None
+    path = store / "pending.json"
+    # Unlike immutable bundle evidence, the preference can be atomically
+    # replaced by another cooperating writer. Size and bytes must belong to
+    # the *same open file*, not a path stat sampled before the replacement.
+    try:
+        candidate._ordinary(path, stat.S_ISREG)
+    except FileNotFoundError:
+        return None
+    with path.open("rb") as src:
+        info = os.fstat(src.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink not in (0, 1)
+                or not 0 < info.st_size <= 1024):
+            raise ValueError("Invalid desktop selection file type, size or link count")
+        raw = src.read(1025)
+        if len(raw) != info.st_size:
+            raise ValueError("Desktop frontend selection changed during read")
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=candidate._unique_keys)
+    except (UnicodeError, RecursionError) as exc:
+        raise ValueError("Invalid desktop frontend selection") from exc
+    if (not isinstance(data, dict) or set(data) != {"schema", "version", "nativeApi", "manifestSha256"}
+            or type(data["schema"]) is not int or data["schema"] != 1
+            or type(data["nativeApi"]) is not int or data["nativeApi"] != native_api
+            or web_release.canonical(data) != raw):
+        raise ValueError("Invalid or incompatible desktop frontend selection")
+    return _verified(cache_root, data["version"], data["manifestSha256"], trusted_public_key, native_api)
+
+
+def select_prepared_version(*, cache_root, expected_version, expected_manifest_sha256,
+                            trusted_public_key, native_api=web_release.NATIVE_API):
+    """Record an exact pending preference; cooperating writers use last publication wins.
+
+    Only an already prepared bundle is eligible. Verify the current selection too
+    so a broken preference is never silently replaced. No route, path, execution,
+    or permission to activate is returned. This local cache is launcher-owned.
+    """
+    _validate_trust(trusted_public_key, native_api)
+    chosen = _verified(cache_root, expected_version, expected_manifest_sha256, trusted_public_key, native_api)
+    old = read_selected_version(cache_root=cache_root, trusted_public_key=trusted_public_key, native_api=native_api)
+    if chosen == old:
+        return chosen
+    store = candidate._prepare_store(cache_root, "selection")
+    fd, tmp = tempfile.mkstemp(prefix=".pending-", dir=str(store))
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(web_release.canonical(dict(chosen, schema=1)))
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(tmp, store / "pending.json")
+    finally:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+    return chosen
