@@ -1,4 +1,5 @@
 import tempfile,unittest
+from types import SimpleNamespace
 from pathlib import Path
 from workflow_studio.compiler import compile_workflow
 from workflow_studio.templates import build
@@ -25,6 +26,17 @@ class SnapshotContract(unittest.TestCase):
                 for patch in (dict(formats=["obj-snapshot","zip"]),dict(options={"bad":True})):
                     with self.assertRaises(ValueError):preflight(dict(plan.tasks[0].draft,**patch))
                 self.assertTrue(Toolset().validate_workflow({"workflow":graph.document()})["ready_for_local_preflight"])
+    def test_blender_action_empty_compatibility(self):
+        from workflow_studio.runtime.adapters.blender.timeline_report import _action_has_animation
+        for action,expected in (
+            (SimpleNamespace(is_empty=True),False),
+            (SimpleNamespace(is_empty=False),True),
+            (SimpleNamespace(fcurves=[]),False),
+            (SimpleNamespace(fcurves=[SimpleNamespace(is_empty=True)]),False),
+            (SimpleNamespace(fcurves=[SimpleNamespace(is_empty=True),SimpleNamespace(is_empty=False)]),True),
+        ):
+            with self.subTest(action=action):
+                self.assertEqual(_action_has_animation(action),expected)
     def test_timing_advisory_preserves_unknown(self):
         result=describe((("curve",3,15),("curve2",-2,3)), "direct", [1,10], [2,11], 30)
         self.assertEqual(result["animation_extent"],[-2,15])

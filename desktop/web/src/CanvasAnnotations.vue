@@ -2,7 +2,7 @@
 // Canvas furniture is a Web workspace view, never a workflow node or port.
 import {computed,ref,watch,onBeforeUnmount,onMounted} from 'vue'
 const props=defineProps({layout:Object,nodes:Array,heights:Object,zoom:Number,enabled:Boolean,revision:String})
-const emit=defineEmits(['open','move'])
+const emit=defineEmits(['open','move','gesture'])
 const positions=computed(()=>new Map(props.nodes.map(node=>[node.id,node])))
 const groups=computed(()=>props.layout.groups.flatMap(group=>{
  const members=group.nodeIds.map(id=>positions.value.get(id)).filter(Boolean)
@@ -15,14 +15,14 @@ const groups=computed(()=>props.layout.groups.flatMap(group=>{
 const ghost=ref(null)
 let motion=null,skip=''
 function cancel(){
- const m=motion;motion=null;ghost.value=null
+ const m=motion;motion=null;ghost.value=null;if(m)emit('gesture',false)
  if(m?.el.hasPointerCapture(m.p))m.el.releasePointerCapture(m.p)
 }
 function start(note,e){
  if(e.button!==0||!e.isPrimary||!props.enabled)return
  cancel();skip='';e.stopPropagation()
  motion={id:note.id,p:e.pointerId,el:e.currentTarget,x:note.x,y:note.y,px:e.clientX,py:e.clientY,z:props.zoom}
- motion.el.setPointerCapture(e.pointerId)
+ emit('gesture',true);motion.el.setPointerCapture(e.pointerId)
 }
 function move(e){
  const m=motion

@@ -2,7 +2,7 @@
 import {ref} from 'vue'
 
 export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice}) {
-  const ids=ref([]), marquee=ref(null)
+  const ids=ref([]), marquee=ref(null),nodeDown=ref(false)
   let motion=null, box=null, skipClick=null
   const multi=e=>e.ctrlKey||e.metaKey||e.shiftKey
   function set(list,focus=null){
@@ -35,7 +35,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
       if(e&&(members.has(e.source)||members.has(e.target)))
         affected.push({edge,from:members.has(e.source),to:members.has(e.target),x1:edge.x1,y1:edge.y1,x2:edge.x2,y2:edge.y2})
     }
-    motion={id,pointer:e.pointerId,ids:[...members],nodes:nodes.map(n=>({n,x:n.x,y:n.y})),affected,
+    nodeDown.value=true;motion={id,pointer:e.pointerId,ids:[...members],nodes:nodes.map(n=>({n,x:n.x,y:n.y})),affected,
       x:e.clientX,y:e.clientY,scale:zoom.value,dx:0,dy:0,drawX:0,drawY:0,frame:null,moved:false}
   }
   function position(m,dx,dy){
@@ -66,7 +66,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     if(!motion||motion.id!==id||motion.pointer!==e.pointerId)return
     if(e.type==='pointercancel'){cancel();return}
     move(id,null,e)
-    const m=motion;stopFrame(m);motion=null
+    const m=motion;stopFrame(m);motion=null;nodeDown.value=false
     if(!m.moved)return
     paint(m)
     skipClick=id
@@ -75,7 +75,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     else measure()
   }
   function cancel(){
-    if(motion){skipClick=motion.id;stopFrame(motion);position(motion,0,0);motion=null;measure()}
+    if(motion){skipClick=motion.id;stopFrame(motion);position(motion,0,0);motion=null;nodeDown.value=false;measure()}
     if(box){const p=box.pointer;box=null;marquee.value=null;if(viewport.value?.hasPointerCapture(p))viewport.value.releasePointerCapture(p)}
   }
   function captureLost(e){
@@ -113,5 +113,5 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     }
   }
   return {ids,marquee,set,only,toggle,reconcile,select,start,move,finish,cancel,captureLost,beginBox,updateBox,finishBox,duplicate,
-    active:()=>Boolean(motion||box),selectAll:()=>{if(editable()&&!motion&&!box)set(graph.value.nodes.map(n=>n.id),selected.value)}}
+    active:()=>nodeDown.value||Boolean(marquee.value),selectAll:()=>{if(editable()&&!motion&&!box)set(graph.value.nodes.map(n=>n.id),selected.value)}}
 }

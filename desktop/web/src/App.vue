@@ -10,6 +10,7 @@ import CanvasGraphItems from './CanvasGraphItems.vue'
 import CanvasAnnotations from './CanvasAnnotations.vue'
 import LibraryFavorite from './LibraryFavorite.vue'
 import {useNodeLibrary} from './useNodeLibrary.js'
+import {arrangements,arrangeNodes,measureSelection} from './selectionArrangement.js'
 import AnnotationEditor from './AnnotationEditor.vue'
 import {useCanvasSelection} from './useCanvasSelection.js'
 const wire=ref(null),layout=ref({groups:[],notes:[]}),annotationDraft=ref(null),nodeHeights=ref({})
@@ -61,6 +62,15 @@ const editable=()=>Boolean(canAuthor&&graph.value&&!busy.value&&!browsing.value&
 const selection=useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,
  preview:()=>!canAuthor&&page.value==='graph',commit:saveOps,measure:scheduleEdges,notice})
 const {ids:composeIds,marquee}=selection
+const canArrange=()=>editable()&&!selection.active()&&!panning.value&&!pendingPort.value&&!wire.value?.interactionActive&&!annotationDraft.value&&!annotationMoving.value
+function applyArrangement(event){
+ const mode=event.target.value;event.target.value=''
+ if(!canArrange()||!workspace.value)return
+ try{
+   const ops=arrangeNodes(measureSelection(workspace.value,graph.value.nodes,composeIds.value,zoom.value),mode)
+   if(ops.length)saveOps(ops)
+ }catch(e){notice.value=e.message}
+}
 function cancelCompose(){composing.value=false;composeName.value=''}
 function startCompose(){if(!canAuthor||busy.value||browsing.value||!graph.value?.nodes.length)return;clearGesture();wire.value?.cancel();pendingPort.value=null;notice.value='';if(composeIds.value.length<2)selection.set([]);composeName.value='';composing.value=true}
 async function commitCompose(){
@@ -200,6 +210,7 @@ async function runPreflight(){
 }
 
 const width=248
+const panning=ref(false),annotationMoving=ref(false)
 let observer, frame=0, drag=null, nativeReady=false
 async function load(id){
   if(busy.value||!id)return
@@ -277,7 +288,7 @@ function startPan(e){
  if(selection.beginBox(e)||selection.active())return
  if(drag||e.button!==1&&!(e.button===0&&e.target===viewport.value))return
  e.preventDefault()
- drag={pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,px:pan.value.x,py:pan.value.y}
+ panning.value=true;drag={pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,px:pan.value.x,py:pan.value.y}
  viewport.value.setPointerCapture(e.pointerId)
 }
 function movePan(e){
@@ -292,16 +303,21 @@ function endPan(e){
  if(!drag||e.pointerId!==drag.pointer)return
  if(drag.button===0){
    if(!drag.moved&&e.type==='pointerup'&&!browsing.value&&!composing.value)selection.set([])
-   lastLeftDrags.push(e.type==='pointercancel'||drag.moved||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=5)
+   lastLeftDrags.push((e.type==='pointercancel'||e.type==='lostpointercapture')||drag.moved||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=5)
    if(lastLeftDrags.length>2)lastLeftDrags.shift()
  }
- drag=null
+ drag=null;panning.value=false
+}
+function captureLost(e){
+ selection.captureLost(e)
+ // 捕获丢失不一定对应 pointerup；只结束与此事件匹配的平移。
+ if(drag?.pointer===e.pointerId)endPan(e)
 }
 function exportGraph(){
  if(browsing.value)return
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
-function clearGesture(){selection.cancel();drag=null}
+function clearGesture(){selection.cancel();drag=null;panning.value=false;annotationMoving.value=false}
 watch([page,browsing,active],clearGesture,{flush:'sync'})
 // 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
 watch([composing,theme,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
@@ -348,13 +364,13 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
 
     </aside>
     <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><ZButton v-if="browsing" :disabled="busy" @click="leaveComposite">返回上一级</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canUndo" title="Ctrl+Z" @click="applyHistory('undo')">撤销</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</ZButton><ZButton v-if="canAuthor&&!browsing&&!composing" :disabled="busy||!graph?.nodes.length" @click="startCompose">封装节点</ZButton><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy||browsing||composing" @click="exportGraph">导出 JSON</ZButton></div>
-    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 拖动空白处框选</small><button data-testid="duplicate-selection" :disabled="busy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</button><button data-testid="create-visual-group" :disabled="busy||!composeIds.length" @click="openAnnotation('group')">创建分组</button><button data-testid="create-canvas-note" :disabled="busy" @click="openAnnotation('note')">添加注释</button></div>
+    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 拖动空白处框选</small><select data-testid="selection-arrange" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><button data-testid="duplicate-selection" :disabled="busy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</button><button data-testid="create-visual-group" :disabled="busy||!composeIds.length" @click="openAnnotation('group')">创建分组</button><button data-testid="create-canvas-note" :disabled="busy" @click="openAnnotation('note')">添加注释</button></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy" @submit="submitAnnotation" @cancel="annotationDraft=null" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><ZButton :disabled="busy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</ZButton><ZButton :disabled="busy" @click="cancelCompose">取消</ZButton></div>
-    <div ref="viewport" class="viewport" tabindex="-1" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="wire?.keyClick($event)" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="selection.captureLost($event)">
+    <div ref="viewport" class="viewport" tabindex="-1" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="wire?.keyClick($event)" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
       <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
-        <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="!busy&&!composing&&page==='graph'" @move="saveAnnotation" @open="openAnnotation"/>
+        <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="!busy&&!composing&&page==='graph'" @gesture="annotationMoving=$event" @move="saveAnnotation" @open="openAnnotation"/>
         <CanvasGraphItems :nodes="graph.nodes" :edges="edges" :enabled="editable()" :busy="busy" :browsing="browsing"
           :composing="composing" :compose-ids="composeIds" :pending-port="pendingPort" :width="width"
           :spec-for="specFor" :connected="connected" :selection="selection"
@@ -385,4 +401,8 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
 .library-filters select,.library-filters button{min-height:28px;border:1px solid rgba(145,160,180,.3);border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:12px;padding:3px 6px;cursor:pointer}
 .library-filters select option{color:CanvasText;background:Canvas}
 .library-filters button[aria-pressed=true]{background:rgba(120,155,180,.22);font-weight:600}
+</style>
+
+<style scoped>
+.selection-tools select{max-width:8em;font:inherit;color:inherit;background:var(--zgy-surface,#25303b);border:1px solid #79849470;border-radius:5px;padding:3px 5px}.selection-tools select:disabled{opacity:.5}
 </style>

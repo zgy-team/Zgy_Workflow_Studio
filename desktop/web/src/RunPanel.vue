@@ -187,7 +187,7 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
 
 <template>
   <section v-if="enabled" class="local-run" aria-label="后台运行">
-    <header><strong>后台运行</strong><small>独立进程 · FBX / 指定帧 OBJ / 场景检查 JSON</small></header>
+    <header><strong>后台运行</strong><small>独立进程 · FBX / 指定帧 OBJ / 场景检查与动画范围 JSON</small></header>
     <p v-if="!active && !plan">仅执行已保存的工作流，不修改打开的场景或覆盖已有文件。</p>
     <ZButton data-testid="run-prepare" :disabled="disabled || pending || queueBusy || uncertain || run?.blocked || !revision" @click="perform('prepare')">预检后台运行</ZButton>
     <div v-if="plan" class="confirm">

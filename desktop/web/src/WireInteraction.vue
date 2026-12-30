@@ -10,6 +10,7 @@ const props=defineProps({
 const emit=defineEmits(['pending','notice','created'])
 const panel=shallowRef(null), preview=shallowRef(null), panelEl=ref(null), searchEl=ref(null)
 const query=ref(''), highlight=ref(0)
+const wireDown=ref(false),interactionActive=computed(()=>wireDown.value||Boolean(panel.value))
 let gesture=null, pending=null, token=0, frame=0, lastPoint=null
 const origin=(id,port,direction,artifact)=>({id,port,direction,artifact})
 const snapshot=()=>({workspace:props.workspace,revision:props.revision})
@@ -17,7 +18,7 @@ const valid=s=>props.enabled&&s&&s.workspace===props.workspace&&s.revision===pro
 function setPending(o){pending=o;emit('pending',o)}
 function clear(){
   const g=gesture
-  ++token;gesture=null;lastPoint=null;cancelAnimationFrame(frame);frame=0
+  ++token;gesture=null;wireDown.value=false;lastPoint=null;cancelAnimationFrame(frame);frame=0
   if(g?.button.hasPointerCapture(g.pointer))g.button.releasePointerCapture(g.pointer)
   preview.value=null;panel.value=null;setPending(null)
 }
@@ -36,7 +37,7 @@ function begin(o,e){
   const button=e.currentTarget, r=button.getBoundingClientRect(), view=props.viewport.getBoundingClientRect()
   // Keep receiving release outside the viewport; actual drop target comes from hit testing.
   button.setPointerCapture(e.pointerId)
-  gesture={...snapshot(),o,button,pointer:e.pointerId,down:{x:e.clientX,y:e.clientY},
+  wireDown.value=true;gesture={...snapshot(),o,button,pointer:e.pointerId,down:{x:e.clientX,y:e.clientY},
     anchor:{x:r.left+r.width/2-view.left,y:r.top+r.height/2-view.top},view,moved:false}
 }
 function motion(e){
@@ -82,7 +83,7 @@ function release(e){
   if(!valid(g)){clear();return}
   const hit=document.elementFromPoint(pt.x,pt.y)
   if(!g.moved&&Math.hypot(pt.x-g.down.x,pt.y-g.down.y)<5){
-    gesture=null
+    gesture=null;wireDown.value=false
     if(hit&&g.button.contains(hit)){tap(g.o,g.button,pt);return}
     clear();return
   }
@@ -204,7 +205,7 @@ function setup(on){
 }
 onMounted(()=>setup(true))
 onBeforeUnmount(()=>{setup(false);clear()})
-defineExpose({begin,keyClick,cancel,openPalette,openInsert})
+defineExpose({interactionActive,begin,keyClick,cancel,openPalette,openInsert})
 </script>
 <template>
   <svg v-if="preview" data-wire-preview class="wire-preview" aria-hidden="true"><path :d="preview"/></svg>

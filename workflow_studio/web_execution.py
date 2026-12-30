@@ -83,6 +83,7 @@ class WebExecution:
         tasks = {
             prefix + "export.fbx@1.0.0": ("export.cli", "fbx"),
             prefix + "export.obj-snapshot@1.0.0": ("export.cli", "obj-snapshot"),
+            prefix + "inspect.timing@1.0.0": ("export.cli", "timing-report"),
             prefix + "inspect.scene@1.1.0": ("export.cli", "scene-report"),
         }
         contexts = {
@@ -98,7 +99,7 @@ class WebExecution:
             if inst.ref in contexts and executor != contexts[inst.ref]:
                 raise ValidationError("内置上下文与授权执行器不一致")
             if inst.ref not in contexts and (executor, getattr(spec, "format_id", None)) != tasks.get(inst.ref):
-                raise ValidationError("当前仅允许基础 FBX、指定帧 OBJ、场景检查报告及其上下文节点")
+                raise ValidationError("当前仅允许基础 FBX、指定帧 OBJ、场景检查、动画范围报告及其上下文节点")
             if executor == "context.scene":
                 if inst.params["host"] != host:
                     raise ValidationError("场景与工作区宿主不一致")
@@ -128,6 +129,14 @@ class WebExecution:
                     raise ValidationError("后台导出计划含未授权格式或选项")
                 if fmt == "scene-report" and (d["targets"] or d["frames"] is not None):
                     raise ValidationError("场景检查报告只能读取整个已保存的场景，不接受对象或帧范围")
+                if fmt == "timing-report":
+                    frames = d["frames"]
+                    if d["targets"] or (frames is not None and not (
+                        isinstance(frames, (list, tuple)) and len(frames) == 2
+                        and all(type(value) is int and abs(value) <= 1000000 for value in frames)
+                        and frames[0] <= frames[1]
+                    )):
+                        raise ValidationError("动画范围报告不接受对象；自定义范围需要有序的整数起止帧（±1000000）")
                 if fmt == "obj-snapshot":
                     frames = d["frames"]
                     if not (d["targets"] and frames and len(frames) == 2 and frames[0] == frames[1]):

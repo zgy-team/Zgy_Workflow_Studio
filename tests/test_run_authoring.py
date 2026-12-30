@@ -217,9 +217,9 @@ class WebRunContract(unittest.TestCase):
             self.assertEqual(len(set(accepted)), 1, replies)
             ident = accepted[0]
             until = time.monotonic()+5
-            while not marker.exists() and time.monotonic()<until:
+            while (not marker.exists() or marker.stat().st_size == 0) and time.monotonic()<until:
                 time.sleep(.03)
-            self.assertTrue(marker.exists(), "Run must progress without status polling")
+            self.assertTrue(marker.exists() and marker.stat().st_size > 0, "Run must progress without status polling")
             self.assertEqual(marker.read_bytes(), b"x")
             state = self.expect_ok(dict(action="status", runId=ident))
             self.assertEqual(state["status"], "running", state)
@@ -259,9 +259,9 @@ class WebRunContract(unittest.TestCase):
                 winner = next(i for i,(code, _) in enumerate(replies) if code == 200)
                 ident = replies[winner][1]["runId"]
                 until = time.monotonic()+5
-                while not marker.exists() and time.monotonic()<until:
+                while (not marker.exists() or marker.stat().st_size == 0) and time.monotonic()<until:
                     time.sleep(.03)
-                self.assertTrue(marker.exists())
+                self.assertTrue(marker.exists() and marker.stat().st_size > 0)
                 self.assertEqual(marker.read_bytes(), b"x")
                 self.assertEqual(self.post(dict(action="cancel", runId=ident), session=(first,second)[winner])[0], 200)
         self.assertEqual(marker.read_bytes(), b"x")

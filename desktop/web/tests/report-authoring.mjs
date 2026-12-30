@@ -11,6 +11,8 @@ import {join,isAbsolute} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {chromium} from '@playwright/test'
 
+const timing=process.argv.includes('--timing')
+const workspace=timing?'blender-timing':'blender-report'
 const native=process.env.ZGY_TEST_BLENDER
 if(native)assert.ok(isAbsolute(native),'ZGY_TEST_BLENDER must be absolute')
 const root=fileURLToPath(new URL('../../../', import.meta.url))
@@ -42,10 +44,10 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000)
   await page.goto(url)
   // Exercise the real draft API for fixture setup, not a mock of Vue or execution.
-  await page.evaluate(async ({scene,out})=>{
+  await page.evaluate(async ({scene,out,workspace})=>{
     const token=document.querySelector('meta[name="studio-session"]').content
     const call=async p=>{
-      const r=await fetch('/api/authoring',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Session':token},body:JSON.stringify({api:1,workspace:'blender-report',...p})})
+      const r=await fetch('/api/authoring',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Session':token},body:JSON.stringify({api:1,workspace,...p})})
       const result=await r.json()
       if(!r.ok)throw Error(JSON.stringify(result))
       return result
@@ -55,11 +57,11 @@ try {
       {kind:'params',id:'source',values:{source:scene}},
       {kind:'params',id:'output',values:{directory:out,name:'ui'}}
     ]})
-  },{scene,out})
+  },{scene,out,workspace})
   await page.locator('.topbar').getByRole('combobox').first().click()
   await page.getByRole('option',{name:'Blender',exact:true}).click()
   await page.waitForFunction(()=>document.querySelector('.canvas-toolbar small')?.textContent==='BLENDER')
-  await page.locator('.templates').getByRole('button',{name:'场景检查报告'}).click()
+  await page.locator('.templates').getByRole('button',{name:timing?'动画范围检查':'场景检查报告'}).click()
   await page.getByRole('button',{name:'后台运行',exact:true}).click()
   await page.getByTestId('run-prepare').click()
   await page.getByTestId('run-start').waitFor()
@@ -85,13 +87,20 @@ try {
     assert.ok((await page.getByTestId('run-output').allTextContents()).some(t=>t.includes(files[0])))
     const report=JSON.parse(await readFile(join(out,files[0]),'utf8'))
     assert.equal(report.fps,30)
+    if(timing){
+      assert.deepEqual(report.playback_range,[101,104])
+      assert.equal(report.requested_range,null)
+      assert.equal(report.animation_extent,null)
+      assert.equal(report.advisory_only,true)
+    }else{
     assert.deepEqual(report.timeline.saved,{minTime:101,maxTime:104})
     assert.deepEqual(report.meshes.names,['ReportMesh'])
     assert.deepEqual(report.cameras.names,['ReportCamera'])
+    }
   }
   assert.equal(await hash(scene),before)
   assert.deepEqual(errors,[])
-  console.log(native?'PASS Chromium + actual Blender: verified scene report, explicit start, no replay, source unchanged':'PASS Chromium: scene report JSON preview and abandoned approval; native export not tested')
+  console.log(workspace,native?'PASS Chromium + actual Blender: verified scene report, explicit start, no replay, source unchanged':'PASS Chromium: scene report JSON preview and abandoned approval; native export not tested')
 } finally {
   if(browser)await browser.close()
   if(server && server.exitCode===null && server.signalCode===null){
