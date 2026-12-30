@@ -13,7 +13,7 @@ MAX_REQUEST = 1024 * 1024
 
 
 def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, execution=False,
-               execution_source_root=None, execution_output_root=None, executables=None):
+               execution_source_root=None, execution_output_root=None, executables=None, native_project=False):
     folder = Path(folder).resolve()
     if not (folder / "index.html").is_file():
         raise FileNotFoundError("Web preview build missing. Run tools/build_web_studio.py.")
@@ -73,6 +73,8 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                 # This ephemeral random capability is served only to the exact
                 # localhost origin. Cross-site POSTs are rejected below.
                 meta = ('<meta name="studio-session" content="' + token + '">').encode("ascii")
+                if native_project:
+                    meta += b'<meta name="studio-host" content="local-project">'
                 if execution_service is not None:
                     meta += b'<meta name="studio-execution" content="enabled">'
                 body = body.replace(b"</head>", meta + b"</head>", 1)

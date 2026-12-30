@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.50--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.51--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.50-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.51-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -54,13 +54,13 @@
 | --- | --- | --- |
 | Qt 工作台 / DCC 插件 | 编排、模块管理、预检、当前场景及后台运行、队列 | 独立客户端在线执行当前场景 |
 | Web 编辑模式 | 真实图编辑、自动保存、撤销、子图只读钻取、当前实例一层展开、复合模块入库和跨流程复用、智能连线；显式启用的基础 FBX/指定帧 OBJ/场景与动画范围检查、对象变换采样 JSON 后台运行、串行持久队列、回执核对、失败/取消重新预检、日志尾部、报告概要及历史；分组、注释、连线插入 | 可控并行与更多恢复方式、更多执行能力、子图结构编辑、在线模块管理 |
-| Windows Tauri EXE | 独立原生窗口和内置离线预览 | 新版 Web 编辑链路、Python 核心、签名资源更新 |
+| Windows Tauri EXE | 仓库固定 0.1.28 离线预览；0.1.51 项目模式源码候选（以实际 Windows CI 验收为准） | 签名资源在线切换、DCC 真正执行 |
 
 ## 快速开始
 
 1. 获取 [main 开发源码](https://github.com/zgy-team/Zgy_Workflow_Studio/archive/refs/heads/main.zip)，解压到自己的工作目录，或使用 Git 克隆仓库。
 2. 根据使用环境选择入口：
-   - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，6.88 MiB，壳版本 0.1.28-dev；内置保底预览；正式前端资源更新仍待接入。
+   - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，6.88 MiB，壳版本 0.1.28-dev；内置保底预览；新版项目模式需下载通过原生 CI 的壳，并使用 `StartNativeStudio.cmd`，[原生桌面使用指南](docs/NATIVE_DESKTOP.md)。正式前端资源在线切换仍待接入。
    - **Web 工作台（开发版）**：双击 `launchers/windows/StartWebStudio.cmd`，或运行 `python launch_web_studio.py --authoring` 使用真实编辑和预检；不带参数仅预览。[使用指南](docs/WEB_AUTHORING.md) · [受限后台运行](docs/WEB_EXECUTION.md)。
    - **Windows EXE**：双击 `launchers/windows/ZgyWorkflowStudio.exe`（17 KiB），自动寻找已有 Python/Qt 环境。[启动器使用说明](docs/WINDOWS_LAUNCHER.md)。
    - **独立运行**：Python 3.8+，安装兼容的 PySide2 或 PySide6，运行 `python launch_workflow_studio.py`。
@@ -171,6 +171,7 @@
 
 ## 最近更新
 
+- **0.1.51-dev**：原生项目工作台接入与保底分离；修复 Windows 前端待选更新并发发布。
 - **0.1.50-dev**：P0 已验证前端资源离线待选记录（不激活）；P1 快捷搜索及兼容连线候选收藏。
 - **0.1.49-dev**：P0 真实任务统计与日志跟随；P1 键盘微移即时预览。
 - **0.1.48-dev**：P0 已核对报告结果概要；P1 复合节点展开一层后独立编辑。

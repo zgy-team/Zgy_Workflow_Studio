@@ -20,6 +20,18 @@ with SidecarSession.start() as studio:
 
 可由可信启动者提供已存在的绝对临时草稿目录进行隔离测试；此时不读取项目模块库。会话生命周期由父进程持有的 stdin 管道决定：正常退出、握手失败及超时清理自有子进程，父进程结束后关闭本地编辑入口；管道不是任意命令通道。此版本只实现独立 Python 真实编辑入口，未接入 Tauri WebView、后台 DCC 执行或独立签名资源热更新，现有 Windows EXE 二进制不变。
 
+## 本机项目工作台（0.1.51-dev 壳源码）
+
+新的原生壳增加独立的 **显式项目模式**。它从 EXE 所在的固定项目目录读取当前 Python 核心版本，启动该项目 `.venv/Scripts/python.exe -I -S -B tools/studio_native_authoring.py`，通过私有 stdin/stdout 随机挑战、协议和版本握手。服务仅监听 127.0.0.1，实际 HTTP 首页核对当前构建版本及 authoring-only 会话。WebView 仅导航至这个环回地址；项目页面无任何 Tauri 本机能力、不允许新窗口或外部导航。渲染实际工作台标记及版本后才确认就绪；退出或失败关闭私有管道并回收自己的子进程。项目目录须为用户自己信任并维护的本机源码，绝不用于运行不可信下载的项目。
+
+- 下载并保留完整源码。旧固定仓库 EXE 仍是经过验证的 **0.1.28-dev**；不能只更新源码后指望旧二进制变成新版。
+- 在新版 Windows 原生 CI 的成功运行中下载 `ZgyWorkflowStudio-Windows-x64` artifact，核对其中的 `SHA256SUMS.txt` 和来源提交；将 EXE 放到项目固定 `launchers/windows/native/ZgyWorkflowStudio.exe`。候选源码和已上传二进制保持明确区别，未验收产物不使用。
+- 双击 `launchers/windows/StartNativeStudio.cmd`（检查壳支持项目模式，缺少本地虚拟环境时可从已安装 Python 创建无 pip 的项目环境），或先运行 `python -m venv --without-pip .venv`，再显式运行 `launchers/windows/native/ZgyWorkflowStudio.exe --project-authoring`。
+- 界面左上显示真实 **项目版本 · 本机项目工作台**，右下显示 Web UI Kit 构建版本与本机工作流核心连接状态。从同一可信项目更新源码及完整 Web dist 后，重新打开项目模式即可使用相匹配的新版，无需重建原生壳。此阶段不是已签名前端在线激活；不提供无重启热切换。
+- 直接双击原生 EXE（不带参数）仍打开离线内置预览 0.1.28-dev；项目启动失败会显式显示错误与离线回退，不冒充最新项目。DCC 在线连接及后台执行授权仍未接入此项目模式。
+
+Windows 原生 CI 对保底窗口、缺固定解释器拒绝、真实当前项目 WebView2 渲染及再次启动分别验收；GitHub artifact 仅在全部原生 smoke 成功后生成，Windows 用户仍须实际体验。普通 Web hook、原生壳和核心版本仍独立。
+
 ## 构建与下载
 
 - Windows MSVC Build Tools、WebView2 Runtime、Rust stable。
@@ -31,4 +43,4 @@ with SidecarSession.start() as studio:
 
 不包含 WebView2 Runtime；Windows 10/11 上已有 Runtime 即可运行。开发阶段不创建 Tag 或 Release。
 
-壳版本 0.1.28-dev 与 Web/Python 工程修订号分开。原生 CI 只对 native 源码和原生构建流程变更触发；Web 发布包走单独 CI。[Web 更新契约](WEB_UPDATE_CONTRACT.md)。
+已验证仓库固定二进制壳版本 0.1.28-dev；候选壳源码 0.1.51-dev，与 Web/Python 工程修订号分开。原生 CI 只对 native 源码和原生构建流程变更触发；Web 发布包走单独 CI。[Web 更新契约](WEB_UPDATE_CONTRACT.md)。

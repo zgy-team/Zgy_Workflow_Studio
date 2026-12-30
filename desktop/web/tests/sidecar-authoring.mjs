@@ -1,8 +1,9 @@
 // 通过真实父进程启动编辑服务；用两个独立浏览器上下文验证磁盘草稿，而不是浏览器缓存。
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
+import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
-import {mkdtemp, readFile, rm} from 'node:fs/promises'
+import {cp, mkdir, mkdtemp, readFile, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createInterface} from 'node:readline'
@@ -18,30 +19,62 @@ with SidecarSession.start(draft_directory=sys.argv[1]) as session:
     print(session.origin, flush=True)
     sys.stdin.buffer.read(1)
 `
+const native = process.argv.includes('--native-project')
+const project = join(folder, 'trusted checkout')
+const draftRoot = native ? join(project, 'config/workflow_studio/web_graph') : folder
+async function stageProject() {
+  for (const item of ['tools/studio_native_authoring.py', 'launch_web_studio.py', 'workflow_studio', 'desktop/web/dist', 'registry']) {
+    await mkdir(join(project, item, '..'), {recursive: true})
+    await cp(join(root, item), join(project, item), {recursive: true})
+  }
+}
 let owner, browser
 
 async function withEditor(run) {
-  owner = spawn(process.env.STUDIO_PYTHON || 'python', ['-B', '-c', ownerCode, folder], {
-    cwd: root, stdio: ['pipe', 'pipe', 'inherit'],
+  owner = spawn(process.env.STUDIO_PYTHON || 'python', native ? ['-I', '-S', '-B', join(project, 'tools/studio_native_authoring.py')] : ['-B', '-c', ownerCode, folder], {
+    cwd: native ? folder : root, stdio: ['pipe', 'pipe', 'inherit'],
   })
   const ended = once(owner, 'exit')
   const lines = createInterface({input: owner.stdout})
-  let timer, context
+  const nonce = randomBytes(16).toString('hex')
+  let timer, context, origin
   try {
-    const origin = await Promise.race([
+    const waiting = Promise.race([
       once(lines, 'line').then(([line]) => line),
       ended.then(([code]) => {throw Error('编辑服务未就绪，退出码: ' + code)}),
       new Promise((_, reject) => {timer = setTimeout(() => reject(Error('编辑服务握手超时')), 15000)}),
     ])
+    if (native) owner.stdin.write(JSON.stringify({kind:'native-hello', protocol:1, nonce}) + '\n')
+    const line = await waiting
+    if (native) {
+      const ready = JSON.parse(line)
+      assert.deepEqual(Object.keys(ready).sort(), ['kind','mode','nonce','port','protocol','version'])
+      assert.equal(ready.kind, 'native-ready')
+      assert.equal(ready.mode, 'authoring')
+      assert.equal(ready.protocol, 1)
+      assert.equal(ready.nonce, nonce)
+      assert.ok(Number.isInteger(ready.port) && ready.port > 0 && ready.port < 65536)
+      origin = 'http://127.0.0.1:' + ready.port
+      const html = await (await fetch(origin)).text()
+      assert.ok(html.includes('name="studio-product-version" content="' + ready.version + '"'))
+    } else origin = line
     clearTimeout(timer)
     assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
     context = await browser.newContext({viewport: {width: 1440, height: 900}})
+    if (native) await context.addInitScript(() => {
+      window.__unexpectedNativeInvoke = 0
+      window.__TAURI__ = {core:{invoke() { window.__unexpectedNativeInvoke++; throw Error('unexpected IPC') }}}
+    })
     const page = await context.newPage()
     page.setDefaultTimeout(15000)
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(origin)
     await page.waitForFunction(() => document.querySelector('.statusbar')?.innerText.includes('本机工作流基座已连接'))
+    if (native) {
+      assert.match(await page.locator('.brand small').innerText(), /本机项目工作台/)
+      assert.equal(await page.evaluate(() => window.__unexpectedNativeInvoke), 0)
+    }
     await page.getByRole('button', {name: /空白工作流/}).click()
     await run(page)
     assert.deepEqual(errors, [])
@@ -51,12 +84,13 @@ async function withEditor(run) {
     if (context) await context.close()
     owner.stdin.end()
     const watchdog = setTimeout(() => owner?.kill(), 9000)
-    try {assert.deepEqual(await ended, [0, null])}
+    try {assert.deepEqual(await ended, [0, null]); if (native && origin) await assert.rejects(fetch(origin))}
     finally {clearTimeout(watchdog); owner = undefined}
   }
 }
 
 try {
+  if (native) await stageProject()
   browser = await chromium.launch({headless: true, ...(process.env.STUDIO_BROWSER_EXECUTABLE ?
     {executablePath: process.env.STUDIO_BROWSER_EXECUTABLE} : process.env.STUDIO_BROWSER_CHANNEL ?
     {channel: process.env.STUDIO_BROWSER_CHANNEL} : {})})
@@ -65,7 +99,7 @@ try {
     await page.getByRole('button', {name: '添加 打开源场景', exact: true}).click()
     await page.getByText('草稿已保存', {exact: true}).waitFor()
   })
-  const draft = join(folder, 'maya-blank', 'workspace.json')
+  const draft = join(draftRoot, 'maya-blank', 'workspace.json')
   const saved = await readFile(draft, 'utf8')
   assert.equal(JSON.parse(saved).graph.nodes.length, 1)
   await withEditor(async page => {

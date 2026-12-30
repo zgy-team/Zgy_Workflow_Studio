@@ -3,6 +3,7 @@ import json
 import os
 import stat
 import tempfile
+import time
 
 from . import web_candidate as candidate
 from . import web_release
@@ -59,6 +60,25 @@ def read_selected_version(*, cache_root, trusted_public_key, native_api=web_rele
     return _verified(cache_root, data["version"], data["manifestSha256"], trusted_public_key, native_api)
 
 
+def _publish_pending(tmp, target):
+    """Retry only Windows sharing/access errors during the final atomic swap.
+
+    An ordinary open reader on Windows can deny delete-sharing briefly.
+    Never remove the destination or retry a write, fsync, verification, or
+    other failure. Permanent permission failures propagate unchanged.
+    """
+    delays = (0.01, 0.02, 0.04, 0.08, 0.16)
+    for attempt in range(len(delays) + 1):
+        try:
+            os.replace(tmp, target)
+            return
+        except PermissionError as exc:
+            if (getattr(exc, "winerror", None) not in (5, 32, 33)
+                    or attempt == len(delays)):
+                raise
+            time.sleep(delays[attempt])
+
+
 def select_prepared_version(*, cache_root, expected_version, expected_manifest_sha256,
                             trusted_public_key, native_api=web_release.NATIVE_API):
     """Record an exact pending preference; cooperating writers use last publication wins.
@@ -79,7 +99,7 @@ def select_prepared_version(*, cache_root, expected_version, expected_manifest_s
             out.write(web_release.canonical(dict(chosen, schema=1)))
             out.flush()
             os.fsync(out.fileno())
-        os.replace(tmp, store / "pending.json")
+        _publish_pending(tmp, store / "pending.json")
     finally:
         if os.path.lexists(tmp):
             os.unlink(tmp)

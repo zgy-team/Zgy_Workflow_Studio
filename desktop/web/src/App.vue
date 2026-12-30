@@ -41,7 +41,11 @@ function submitAnnotation(value){
 }
 function removeAnnotation(){const d=annotationDraft.value;if(d?.existing)saveAnnotation({kind:'remove-'+d.type,id:d.id})}
 const host=ref('maya'), theme=ref('liquid-dark'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
-const nativeHost=Boolean(window.__TAURI__?.core?.invoke)
+// Trust the served project identity for presentation, not an injected IPC object.
+const localProject=canAuthor&&document.querySelector('meta[name=studio-host]')?.content==='local-project'
+const shellOrigin=location.origin==='http://tauri.localhost'||location.origin==='https://tauri.localhost'||(location.protocol==='tauri:'&&location.hostname==='localhost')
+const embeddedPreview=!canAuthor&&shellOrigin&&Boolean(window.__TAURI__?.core?.invoke)
+const modeLabel=localProject?'本机项目工作台':canAuthor?'Web 工作流编辑':embeddedPreview?'内置离线预览':'Web 预览'
 const executionEnabled=document.querySelector('meta[name=studio-execution]')?.content==='enabled'
 const catalog=new Map(data.modules.map(m=>[m.ref,m]))
 const installedModules=ref([]), installedNotice=ref(''), embeddedModules=ref([]), libraryConfigured=ref(false)
@@ -278,7 +282,7 @@ function measureEdges(){
    const a=sockets.get(e.source+'|output|'+e.output),b=sockets.get(e.target+'|input|'+e.input)
    return a&&b?[{id:'edge-'+i,key:JSON.stringify([e.source,e.output,e.target,e.input]),link:e,revision:revision.value,x1:a.x,y1:a.y,x2:b.x,y2:b.y}]:[]
  })
- if(!nativeReady && window.__TAURI__?.core?.invoke && graph.value.nodes.length===4 && edges.value.length===5){
+ if(!nativeReady && embeddedPreview && graph.value.nodes.length===4 && edges.value.length===5){
    nativeReady=true
    nextTick(()=>window.__TAURI__.core.invoke('studio_ready',{
      productVersion:data.productVersion,kitVersion:kit.version,
@@ -359,13 +363,13 @@ watch([page,browsing,active],clearGesture,{flush:'sync'})
 watch([composing,theme,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
-onMounted(()=>{window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);observer=new ResizeObserver(scheduleEdges);observer.observe(viewport.value);load(choices.value[0].id);if(nativeHost)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
+onMounted(()=>{window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);observer=new ResizeObserver(scheduleEdges);observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
 onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
 <ZThemeProvider :theme="theme">
 <div class="studio-shell">
-  <header class="topbar"><div class="brand-mark">Z</div><div class="brand"><strong>Workflow Studio</strong><small>{{data.productVersion}} · {{nativeHost?'原生桌面':canAuthor?'Web 工作流编辑':'Web 预览'}}</small></div><div class="spacer"/>
+  <header class="topbar"><div class="brand-mark">Z</div><div class="brand"><strong>Workflow Studio</strong><small>{{data.productVersion}} · {{modeLabel}}</small></div><div class="spacer"/>
   <ZSelect :disabled="busy" :model-value="host" :options="[{value:'maya',label:'Maya'},{value:'blender',label:'Blender'}]" @update:model-value="switchHost"/>
   <ZSelect v-model="theme" :options="[{value:'liquid-dark',label:'液态玻璃'},{value:'daiqing-dark',label:'黛青 · 扁平'},{value:'heritage',label:'国风 · 扁平'}]"/>
   <ZButton v-if="executionEnabled" @click="page=page==='run'?'graph':'run'">{{page==='run'?'返回画布':'后台运行'}}</ZButton><ZButton @click="page=page==='updates'?'graph':'updates'">更新管理</ZButton></header>

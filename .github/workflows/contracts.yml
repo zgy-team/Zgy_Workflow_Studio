@@ -145,6 +145,10 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/sidecar-authoring.mjs --native-project
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/retry-authoring.mjs
         working-directory: desktop/web
         env:

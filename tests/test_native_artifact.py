@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 import unittest
 
@@ -20,7 +21,15 @@ class NativeArtifactTests(unittest.TestCase):
         self.assertEqual(binary[pe:pe+4], b"PE\0\0")
         self.assertEqual(struct.unpack_from("<H", binary, pe+24+68)[0], 2)
         conf = json.loads((ROOT / "desktop/native/tauri.conf.json").read_text(encoding="utf8"))
-        self.assertEqual(conf["version"], info["shell_version"])
+        # BUILD_INFO identifies the binary already shipped, not an unbuilt shell.
+        self.assertEqual((info["shell_version"], info["embedded_web_version"]),
+                         ("0.1.28-dev", "0.1.28-dev"))
+        self.assertEqual(info["sha256"], "1d124b4329367ec63106ae995ab2fa7e077ba662a16b6d08688173cc86158ea5")
+        cargo = (ROOT / "desktop/native/Cargo.toml").read_text(encoding="utf8").split("[build-dependencies]")[0]
+        self.assertEqual(re.search(r'^version = "([^"]+)"$', cargo, re.M)[1], conf["version"])
+        version_key = lambda value: tuple(map(int, re.fullmatch(r"(\d+)\.(\d+)\.(\d+)-dev", value).groups()))
+        self.assertGreaterEqual(version_key(conf["version"]), version_key(info["shell_version"]))
+        self.assertIn(info["shell_version"], (folder / "README.md").read_text(encoding="utf8"))
         self.assertEqual(conf["build"]["frontendDist"], "embedded")
         self.assertTrue((ROOT / "desktop/native/embedded/index.html").is_file())
         workflow = (ROOT / ".github/workflows/native-desktop.yml").read_text(encoding="utf8")

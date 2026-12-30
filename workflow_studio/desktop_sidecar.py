@@ -61,7 +61,7 @@ def _check_frame(frame, ready=False, nonce=None):
         raise SidecarError("Invalid authoring session")
 
 
-def _verify_home(port, timeout):
+def _verify_home(port, timeout, expected_version=None):
     # HTTPConnection uses neither system proxies nor redirects. Check the
     # actual authoring page, not a bare listening port; never return its token.
     connection = HTTPConnection("127.0.0.1", port, timeout=min(timeout, 2.0))
@@ -74,6 +74,10 @@ def _verify_home(port, timeout):
             if (not closing or not re.search(rb'<meta name="studio-session" content="[0-9a-f]{64}">', head)
                     or b'name="studio-execution"' in head):
                 raise SidecarError("Sidecar did not serve an authoring-only page")
+            if expected_version is not None:
+                versions = re.findall(rb'<meta name="studio-product-version" content="([^"]+)"\s*/?>', head)
+                if versions != [expected_version.encode("ascii")]:
+                    raise SidecarError("Built Web assets do not match this core version")
     finally:
         connection.close()
 
@@ -87,20 +91,27 @@ def _draft_directory(value):
     return path
 
 
-def serve_sidecar(draft_directory, reader, writer):
+def serve_sidecar(draft_directory, reader, writer, *, native=False):
     """Private child entry: bind only after validating the owner's handshake."""
     from launch_web_studio import server_for
 
     directory = _draft_directory(draft_directory)
     hello = _read_frame(reader)
+    if native:
+        if set(hello) != {"kind", "protocol", "nonce"} or hello["kind"] != "native-hello":
+            raise SidecarError("Invalid native authoring handshake")
+        hello = dict(hello, kind="hello", version=__version__)
     _check_frame(hello)
     config = _ROOT / "config" / "workflow_studio"
     with server_for(authoring_directory=directory or safe_path(config / "web_graph"),
-                    module_directory=None if directory else safe_path(config)) as server:
+                    module_directory=None if directory else safe_path(config), native_project=native) as server:
         worker = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
         worker.start()
         try:
-            _write_frame(writer, dict(hello, kind="ready", mode="authoring", port=server.server_port))
+            if native:
+                _verify_home(server.server_port, 2, expected_version=__version__)
+            _write_frame(writer, dict(hello, kind="native-ready" if native else "ready",
+                                      mode="authoring", port=server.server_port))
             if reader.read(1):
                 raise SidecarError("Unexpected data after hello")
         finally:

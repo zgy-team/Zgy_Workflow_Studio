@@ -15,6 +15,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Rust toolchain
         run: |
           rustup toolchain install stable --profile minimal
@@ -39,11 +42,57 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru -WindowStyle Hidden
           if (!$p.WaitForExit(35000)) { $p.Kill(); throw 'Native UI startup timed out' }
           if ($p.ExitCode -ne 0) { throw "Native UI smoke failed: $($p.ExitCode)" }
+      - name: Smoke test actual project workbench in WebView2
+        shell: pwsh
+        run: |
+          $sourceExe = (Resolve-Path desktop/native/target/release/zgy-workflow-studio.exe).Path
+          $testRoot = Join-Path $env:RUNNER_TEMP "Studio native project smoke"
+          New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
+          $archive = Join-Path $env:RUNNER_TEMP "studio-project-smoke.zip"
+          git archive --format=zip -o $archive HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to archive isolated project' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $testRoot -Force
+          $exe = Join-Path $testRoot "launchers/windows/native/ZgyWorkflowStudio.exe"
+          Copy-Item -LiteralPath $sourceExe -Destination $exe -Force
+          $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+          if ([version]::new($v.FileMajorPart,$v.FileMinorPart,$v.FileBuildPart) -lt [version]"0.1.51") { throw "Project launcher expects a new shell version" }
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-webview-project-smoke"
+          # Missing fixed interpreter must fail explicitly, not report a rendered old preview.
+          $p = Start-Process -FilePath $exe -ArgumentList '--project-authoring-smoke' -WorkingDirectory $env:RUNNER_TEMP -PassThru
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw 'Missing Python smoke timed out' }
+          if ($p.ExitCode -ne 4) { throw "Missing Python must reject: $($p.ExitCode)" }
+          python -m venv --without-pip (Join-Path $testRoot ".venv")
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to create isolated Python environment' }
+          $p = Start-Process -FilePath $exe -ArgumentList '--project-authoring-smoke' -WorkingDirectory $env:RUNNER_TEMP -PassThru
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw 'Native project workbench timed out' }
+          if ($p.ExitCode -ne 0) { throw "Native project workbench smoke failed: $($p.ExitCode)" }
+          # A distinct fresh WebView run protects restart/cleanup.
+          $p = Start-Process -FilePath $exe -ArgumentList '--project-authoring-smoke' -WorkingDirectory $env:RUNNER_TEMP -PassThru
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw 'Native project relaunch timed out' }
+          if ($p.ExitCode -ne 0) { throw "Native project relaunch failed: $($p.ExitCode)" }
+          Write-Host 'Project-authoring WebView2 first render and relaunch passed'
+      - name: Package only after both native smoke tests pass
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path desktop/native/target/release/zgy-workflow-studio.exe).Path
           New-Item -ItemType Directory -Path native-artifact -Force | Out-Null
           Copy-Item -LiteralPath $exe -Destination native-artifact/ZgyWorkflowStudio.exe
           Copy-Item desktop/native/Cargo.lock native-artifact/Cargo.lock
           Get-FileHash native-artifact/ZgyWorkflowStudio.exe -Algorithm SHA256 | ForEach-Object { $_.Hash.ToLower() + "  ZgyWorkflowStudio.exe" } | Set-Content native-artifact/SHA256SUMS.txt -Encoding ascii
           git rev-parse HEAD | Set-Content native-artifact/COMMIT.txt -Encoding ascii
+          $conf = Get-Content desktop/native/tauri.conf.json -Raw | ConvertFrom-Json
+          $built = Get-Item native-artifact/ZgyWorkflowStudio.exe
+          $info = [ordered]@{
+            shell_version = $conf.version
+            embedded_web_version = "0.1.28-dev"
+            ui_kit = "1.13.5"
+            native_api = 1
+            commit = (git rev-parse HEAD)
+            sha256 = (Get-FileHash $built.FullName -Algorithm SHA256).Hash.ToLower()
+            size = $built.Length
+            actions_run = [long]$env:GITHUB_RUN_ID
+          }
+          $info | ConvertTo-Json | Set-Content native-artifact/BUILD_INFO.json -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: ZgyWorkflowStudio-Windows-x64

@@ -187,6 +187,39 @@ class WebSelectionTests(unittest.TestCase):
                 self.assertEqual(self.read(), self.selection(self.first, first))
                 self.assertEqual({p.name for p in self.pointer.parent.iterdir()}, {"pending.json"})
 
+    def test_windows_replace_retry_is_bounded_and_preserves_previous_selection(self):
+        first, second = self.install(self.first), self.install(self.second)
+        self.select(self.first, first)
+        real_replace = os.replace
+        for winerror in (5, 32, 33):
+            with self.subTest(winerror=winerror):
+                self.select(self.first, first)
+                failures = []
+                def transient(src, dst):
+                    if len(failures) < 2:
+                        self.assertEqual(self.read(), self.selection(self.first, first))
+                        exc = PermissionError("injected Windows sharing or access denial")
+                        exc.winerror = winerror
+                        failures.append(exc)
+                        raise exc
+                    return real_replace(src, dst)
+                with patch("os.replace", side_effect=transient) as swaps, patch("time.sleep"):
+                    self.select(self.second, second)
+                    self.assertEqual(swaps.call_count, 3)
+                self.assertEqual(self.read(), self.selection(self.second, second))
+        before = self.pointer.read_bytes()
+        for error_code, expected_calls in [(5, 6), (32, 6), (33, 6), (65, 1), (None, 1)]:
+            exc = PermissionError("permanent access denial")
+            if error_code is not None:
+                exc.winerror = error_code
+            with self.subTest(error_code=error_code), patch("os.replace", side_effect=exc) as swaps, patch("time.sleep"):
+                with self.assertRaises(PermissionError) as caught:
+                    self.select(self.first, first)
+                self.assertIs(caught.exception, exc)
+                self.assertEqual(swaps.call_count, expected_calls)
+                self.assertEqual(self.pointer.read_bytes(), before)
+                self.assertEqual({p.name for p in self.pointer.parent.iterdir()}, {"pending.json"})
+
     def test_racing_publications_are_complete_and_fixed_to_each_manifest(self):
         versions = [self.first, self.second, self.third]
         digests = {v: self.install(v) for v in versions}
@@ -195,26 +228,11 @@ class WebSelectionTests(unittest.TestCase):
         gate = Barrier(len(writes))
         def publish(version):
             gate.wait(timeout=15)
-            try:
-                return self.select(version, digests[version])
-            except PermissionError as error:
-                # On Windows an open file handle may prevent atomic replacement.
-                # Only a genuine OS sharing/lock violation is an allowed failed
-                # publication; every other exception remains a failing test.
-                if os.name == "nt" and getattr(error, "winerror", None) in (32, 33):
-                    return None
-                raise
+            return self.select(version, digests[version])
         with ThreadPoolExecutor(max_workers=len(writes)) as pool:
             results = list(pool.map(publish, writes))
-        if os.name != "nt":
-            self.assertEqual(results, [self.selection(v, digests[v]) for v in writes])
-        completed = []
-        for version, result in zip(writes, results):
-            if result is not None:
-                self.assertEqual(result, self.selection(version, digests[version]))
-                completed.append(result)
-        self.assertTrue(completed, "At least one concurrent selection must complete")
+        self.assertEqual(results, [self.selection(v, digests[v]) for v in writes])
         last = self.read()
-        self.assertIn(last, completed)
+        self.assertIn(last, results)
         self.assertEqual(json.loads(self.pointer.read_bytes()), dict(last, schema=1))
         self.assertEqual({p.name for p in self.pointer.parent.iterdir()}, {"pending.json"})
