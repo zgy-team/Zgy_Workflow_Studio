@@ -1,0 +1,214 @@
+"""Read-only, bounded projections from report outputs witnessed at native receipt time."""
+import hashlib
+import math
+import os
+import stat
+from pathlib import Path
+
+from .module_paths import decode_json, safe_path
+from .runtime.model import ValidationError
+from .runtime.task_profile import _bytes, _replace
+from .web_run_history import _read, _run_id
+
+LIMIT = 256 * 1024
+MAX_REPORTS = 8
+KINDS = {"builtin.%s.inspect.%s@%s" % (host, kind, version): (host, kind)
+         for host in ("maya", "blender")
+         for kind, version in (("scene", "1.1.0"), ("timing", "1.0.0"), ("transform", "1.0.0"))}
+MISSING = "此报告没有可核对的预览凭据（旧记录或未完成核对），不会重新执行"
+
+
+def _require(ok, message="报告字段不完整或类型不符"):
+    if not ok:
+        raise ValidationError(message)
+
+
+def _identity(s):
+    return [s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns]
+
+
+def _read_report(path, root, expected=None):
+    path = safe_path(path)
+    _require(safe_path(root) in path.parents and path.suffix.lower() == ".json", "报告不在本次授权输出目录")
+    initial = path.lstat()
+    _require(stat.S_ISREG(initial.st_mode) and initial.st_nlink == 1, "报告不是独立普通文件")
+    _require(0 < initial.st_size <= LIMIT, "报告为空或超过 256 KiB 预览上限")
+    identity = _identity(initial)
+    _require(expected is None or expected == identity, "报告已变化，未读取内容")
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) |
+                 getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(fd, "rb") as stream:
+        _require(_identity(os.fstat(fd)) == identity, "报告已变化")
+        raw = stream.read(LIMIT + 1)
+        _require(len(raw) == initial.st_size and _identity(os.fstat(fd)) == identity
+                 and _identity(safe_path(path).lstat()) == identity, "读取时报告已变化")
+    return identity, raw
+
+
+def capture(entries, index, node, root):
+    """Called immediately after poll verifies this exact task. Never changes run status."""
+    if node.ref not in KINDS or len(entries) >= MAX_REPORTS or index in entries:
+        return
+    try:
+        _require(len(node.artifacts) == 1)
+        path = node.artifacts[0].path
+        ident, raw = _read_report(path, root)
+        entries[index] = dict(path=str(path), ref=node.ref, identity=ident,
+                              sha256=hashlib.sha256(raw).hexdigest())
+    except (ValueError, OSError):
+        entries[index] = {"error": "文件不可安全读取，或超过 256 KiB 预览上限"}
+
+
+def _digest(value):
+    return hashlib.sha256(_bytes(value)).hexdigest()
+
+
+def seal(directory, run_id, entries, ledger, output_root):
+    if not entries or ledger.get("state") != "succeeded":
+        return
+    folder = safe_path(directory / run_id)
+    journal = _read(folder / "web.json")
+    _require(journal.get("runId") == run_id and _read(folder / "ledger.json") == ledger, MISSING)
+    target = safe_path(folder / "report-preview.json")
+    _require(not os.path.lexists(target), MISSING)
+    _replace(target, _bytes(dict(schema=1, runId=run_id, journal=_digest(journal),
+                                 ledger=_digest(ledger), outputRoot=str(output_root), reports=entries)))
+
+
+def _num(v):
+    _require(type(v) in (int, float) and -1e15 <= v <= 1e15 and math.isfinite(v))
+    return v
+
+
+def _count(v):
+    _require(type(v) is int and 0 <= v <= 2**53-1)
+    return v
+
+
+def _interval(v):
+    if v is None:
+        return "未确定"
+    _require(isinstance(v, list) and len(v) == 2)
+    lo, hi = map(_num, v)
+    _require(lo <= hi)
+    return "%s 至 %s" % (lo, hi)
+
+
+def _names(group):
+    count = _count(group["count"])
+    names = group["names"]
+    _require(isinstance(names, list) and len(names) == min(count, 1024)
+             and all(isinstance(n, str) and n for n in names)
+             and len(set(names)) == len(names) and group["truncated"] is (count > 1024))
+    return count
+
+
+def _vector(value, length):
+    _require(isinstance(value, list) and len(value) == length)
+    for component in value:
+        _num(component)
+
+
+def _transform_rows(doc, host):
+    targets, samples = doc["targets"], doc["samples"]
+    first, last = doc["first_frame"], doc["last_frame"]
+    _require(doc.get("execution_mode") == "background" and type(first) is int and type(last) is int
+             and -1000000 <= first <= last <= 1000000 and isinstance(targets, list) and targets
+             and all(isinstance(t, str) and t.strip() and (host != "maya" or t.startswith("|")) for t in targets)
+             and len(set(targets)) == len(targets) and isinstance(samples, list)
+             and len(samples) == last-first+1 and len(samples)*len(targets) <= 20000)
+    modes = {"XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX", "QUATERNION", "AXIS_ANGLE"}
+    for frame in samples:
+        _require(isinstance(frame, list) and len(frame) == len(targets))
+        for obj in frame:
+            _require(isinstance(obj, dict) and isinstance(obj.get("channels"), dict))
+            _vector(obj["world_matrix"], 16)
+            channels = obj["channels"]
+            _vector(channels["translate"], 3)
+            _vector(channels["scale"], 3)
+            if host == "maya":
+                order = channels["rotate_order"]
+                _require(type(order) is int and 0 <= order <= 5)
+                _vector(channels["rotate"], 3)
+            else:
+                mode = channels["rotation_mode"]
+                _require(isinstance(mode, str) and mode in modes)
+                _vector(channels["rotate"], 4 if mode in {"QUATERNION", "AXIS_ANGLE"} else 3)
+    return [("采样范围", _interval([first,last])), ("对象数", len(targets)),
+            ("对象帧样本", len(targets)*len(samples))]
+
+
+def _timing_rows(doc, host):
+    _require(doc.get("advisory_only") is True)
+    playback, requested = doc["playback_range"], doc["requested_range"]
+    extent, count = doc["animation_extent"], _count(doc["animation_sources"])
+    status = doc["playback_status"]
+    _require((status == "verified" and playback is not None) or (status == "ambiguous" and playback is None))
+    _interval(requested)
+    playback_text, extent_text = _interval(playback), _interval(extent)
+    comparison = requested if requested is not None else playback
+    _require(_interval(doc["comparison_range"]) == _interval(comparison)
+             and (extent is None) == (count == 0))
+    def outside(a,b):
+        return None if a is None or b is None else (a[0] < b[0] or a[1] > b[1])
+    scope = ("all_nonempty_action_data_blocks_action_local_not_nla_scene_time" if host == "blender"
+             else "all_time_input_anim_curves_including_references_not_evaluated_motion")
+    _require(doc["extent_scope"] == scope and doc["requested_outside_playback"] is outside(requested, playback)
+             and doc["extent_outside_comparison"] is (None if host == "blender" else outside(extent, comparison)))
+    sample = doc["sample"]
+    _require(isinstance(sample,list) and len(sample) == min(1024,count) and doc["truncated"] is (count > 1024))
+    for row in sample:
+        _require(isinstance(row,dict) and isinstance(row.get("name"), str) and row["name"]
+                 and extent[0] <= _num(row["first"]) <= _num(row["last"]) <= extent[1])
+    return [("播放范围", playback_text),
+            ("Action 局部范围（非 NLA 场景时间）" if host == "blender" else "动画曲线范围", extent_text),
+            ("动画源数量", count)]
+
+
+def _rows(doc, host, kind):
+    _require(isinstance(doc, dict) and type(doc.get("schema")) is int and doc["schema"] == 1
+             and doc.get("host") == host)
+    if kind == "transform":
+        rows = _transform_rows(doc, host)
+    else:
+        fps = _num(doc["fps"])
+        _require(fps > 0)
+        rows = [("帧率（FPS）", format(fps, ".8g"))]
+        if kind == "scene":
+            timeline = doc["timeline"]
+            status, bounds = timeline["status"], timeline["saved"]
+            _require((status == "ambiguous" and bounds is None) or (status == "verified" and isinstance(bounds,dict)))
+            rows += [("已保存播放范围", _interval([bounds["minTime"], bounds["maxTime"]]) if bounds is not None else "未确定"),
+                     ("网格数量", _names(doc["meshes"])), ("相机数量", _names(doc["cameras"]))]
+        else:
+            rows += _timing_rows(doc, host)
+    return [dict(label=k,value=str(v)) for k,v in rows]
+
+
+def preview(history, run_id, node_index, output_root):
+    _require(_run_id(run_id) and type(node_index) is int and 0 <= node_index < 65536, "无效的报告节点编号")
+    try:
+        _, _, _, state, _, nodes = history.read(run_id)
+        _require(state == "succeeded" and node_index < len(nodes), MISSING)
+        node = nodes[node_index]
+        _require(node["ref"] in KINDS and node["state"] == "succeeded" and len(node["outputs"]) == 1,
+                 "该节点不是已核对的检查报告")
+        folder = safe_path(history.directory / run_id)
+        target = safe_path(folder / "report-preview.json")
+        _require(target.is_file(), MISSING)
+        proof = _read(target)
+        _require(proof.get("schema") == 1 and proof.get("runId") == run_id
+                 and proof.get("outputRoot") == str(output_root)
+                 and proof.get("ledger") == _digest(_read(folder / "ledger.json"))
+                 and proof.get("journal") == _digest(_read(folder / "web.json")), "报告运行凭据或授权目录已变化")
+        entry = proof["reports"].get(str(node_index))
+        _require(isinstance(entry,dict), MISSING)
+        _require("error" not in entry, "报告不可安全读取，或超过 256 KiB 预览上限")
+        _require(entry["ref"] == node["ref"] and entry["path"] == node["outputs"][0], MISSING)
+        identity, raw = _read_report(Path(entry["path"]), output_root, entry["identity"])
+        _require(identity == entry["identity"] and hashlib.sha256(raw).hexdigest() == entry["sha256"], "报告内容已变化")
+        host, kind = KINDS[node["ref"]]
+        return dict(api=1,ok=True,runId=run_id,nodeIndex=node_index,host=host,kind=kind,
+                    rows=_rows(decode_json(raw), host, kind))
+    except (KeyError, TypeError, AttributeError, IndexError, OSError) as exc:
+        raise ValidationError("报告文件或字段不可核对，预览不可用") from exc

@@ -172,6 +172,37 @@ def project_composite(reg,instance):
     return spec,tuple(reg.normalize(ModuleInstance.parse(row)) for row in children.values())
 
 
+def expand_instance(graph, ident):
+    """Replace one graph instance by its immediate, independently editable children."""
+    original = next((node for node in graph.nodes if node.id == ident), None)
+    if original is None:
+        raise ValidationError("复合节点不存在")
+    spec, children = project_composite(Registry(graph.composites), original.instance)
+    if not children or len(graph.nodes) - 1 + len(children) > MAX_STEPS:
+        raise ValidationError("展开后的节点数超出范围")
+    ids = {child.id: "n_" + uuid.uuid4().hex for child in children}
+    inputs = {port["name"]: port["targets"] for port in spec.raw["inputs"]}
+    outputs = {port["name"]: port["source"] for port in spec.raw["outputs"]}
+    edges = [Edge(ids[e["source"]], e["output"], ids[e["target"]], e["input"]).document()
+             for e in spec.raw["edges"]]
+    for e in graph.edges:
+        if e.target == ident:
+            edges.extend(Edge(e.source, e.output, ids[n], p).document() for n, p in inputs[e.input])
+        elif e.source == ident:
+            n, p = outputs[e.output]
+            edges.append(Edge(ids[n], p, e.target, e.input).document())
+        else:
+            edges.append(e.document())
+    cols = min(4, len(children))
+    x = min(original.x, 100000 - (cols - 1) * 320)
+    y = min(original.y, 100000 - ((len(children) - 1) // cols) * 240)
+    items = [dict(child.document(), id=ids[child.id], x=x+(i % cols)*320, y=y+(i // cols)*240)
+             for i, child in enumerate(children)]
+    nodes = [item for n in graph.nodes for item in (items if n.id == ident else [n.document()])]
+    result = GraphWorkflow.parse(dict(graph.document(), nodes=nodes, edges=edges))
+    return result, list(ids.values())
+
+
 def flatten_graph(graph):
     """Inline graph composites to fully explicit leaf graph edges; map diagnostics to paths."""
     reg=Registry(graph.composites);leaves=[];edges=[];paths={}

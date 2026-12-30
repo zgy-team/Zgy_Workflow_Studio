@@ -10,6 +10,7 @@ from .authoring import RevisionConflict
 from .graph import GraphWorkflow
 from .web_queue import WebQueue, approval_digest, PUBLIC, MAX_ITEMS
 from . import web_queue_recovery as recovery
+from . import web_report_preview as reports
 from .graph_compiler import compile_graph
 from .graph_composite import flatten_graph
 from .model import Registry
@@ -204,6 +205,7 @@ class WebExecution:
         self.workspace, self.revision = ws, rev
         if _signature(self.runner.plan) != signature:
             raise RevisionConflict("准备启动时场景已变，请重新预检")
+        self.report_entries = {}
         self.history.bind(self.run_id, ws, rev, queue_item=queue_item)
 
     def _start_poll(self):
@@ -339,7 +341,8 @@ class WebExecution:
                   "queueReprepare": {"id","queueRevision"},
                   "queueReenqueue": {"id","queueRevision","ticket"},
                   "queueRemove": {"id","queueRevision"}, "queuePause": {"batchId"},
-                  "queueReconcile": {"id","runId","queueRevision"}, "log": {"runId"}}
+                  "queueReconcile": {"id","runId","queueRevision"}, "log": {"runId"},
+                  "reportPreview": {"runId", "nodeIndex"}}
         if not isinstance(req, dict) or type(req.get("api")) is not int or req["api"] != 1:
             raise ValidationError("不支持的执行协议")
         action = req.get("action")
@@ -348,10 +351,12 @@ class WebExecution:
         fields = set(req) - {"api", "action"}
         if not (fields == shapes[action] or action == "history" and fields <= {"limit", "cursor"} or (action == "status" and fields == {"runId"})):
             raise ValidationError("不支持的执行字段")
-        if any(not isinstance(req[k], str) or not 1 <= len(req[k]) <= 256 for k in fields if k != "limit"):
+        if any(not isinstance(req[k], str) or not 1 <= len(req[k]) <= 256 for k in fields if k not in {"limit","nodeIndex"}):
             raise ValidationError("无效执行请求")
         if action == "history":
             return self._history_page(req)
+        if action == "reportPreview":
+            return reports.preview(self.history, req["runId"], req["nodeIndex"], self.output_root)
         if action == "log":
             text, truncated = self.history.log_tail(req["runId"])
             return dict(api=1, ok=True, runId=req["runId"], text=text, truncated=truncated)
@@ -443,7 +448,10 @@ class WebExecution:
                 if self.thread is not owner or self.closed or not self.runner.busy:
                     return
                 try:
+                    index, plan = self.runner.index, self.runner.plan
                     self.runner.poll()
+                    if self.runner.index > index and self.runner.ledger["nodes"][index]["state"] == "succeeded":
+                        reports.capture(self.report_entries, index, plan.nodes[index], self.output_root)
                 except Exception as exc:
                     self._interrupt(exc)
                     return
@@ -464,6 +472,11 @@ class WebExecution:
                               self.runner.ledger, self.source_root, self.output_root, self.programs)
             except (OSError, ValueError, RuntimeError) as exc:
                 state, message = "unknown", "原运行终态未能封存，不会重试：" + str(exc)
+        if state == "succeeded":
+            try:
+                reports.seal(self.history.directory, self.run_id, self.report_entries, self.runner.ledger, self.output_root)
+            except (OSError, ValueError):
+                pass  # Optional inspection proof must never change the execution verdict.
         self._end_claim(state, message)
 
     def _interrupt(self, error):

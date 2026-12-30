@@ -92,6 +92,17 @@ function applyArrangement(event){
 }
 function cancelCompose(){composing.value=false;composeName.value=''}
 function startCompose(){if(!canAuthor||busy.value||browsing.value||!graph.value?.nodes.length)return;clearGesture();wire.value?.cancel();pendingPort.value=null;notice.value='';if(composeIds.value.length<2)selection.set([]);composeName.value='';composing.value=true}
+async function expandCurrent(){
+ if(!canAuthor||busy.value||browsing.value||composing.value||!isComposite(current.value))return
+ busy.value=true;notice.value='';plan.value=null
+ const oldIds=new Set(graph.value.nodes.map(n=>n.id))
+ try{
+   const state=await requestAuthoring('expand',active.value,{revision:revision.value,id:current.value.id})
+   const children=state.graph.nodes.filter(n=>!oldIds.has(n.id)).map(n=>n.id)
+   stateToGraph(state,active.value);selection.set(children)
+   notice.value='已展开一层，可独立编辑；原模块未修改，可撤销'
+ }catch(e){notice.value=e.message}finally{busy.value=false}
+}
 async function commitCompose(){
  if(!composing.value||busy.value||browsing.value||!composeIds.value.length||!composeName.value.trim())return
  busy.value=true;notice.value='';plan.value=null
@@ -404,7 +415,7 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
       <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><template v-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="busy" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="busy" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
-      <ZButton v-if="canAuthor&&isComposite(current)" :disabled="busy" @click="enterComposite(current)">进入复合节点</ZButton><template v-if="canAuthor&&!browsing"><ZButton :disabled="busy" @click="saveOps([{kind:'remove',id:current.id}])">{{composeIds.length>1?'仅删除当前节点':'删除节点'}}</ZButton><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label>{{edge.input}} · 已连接</label><ZButton :disabled="busy" @click="openWireInsert(edges.find(e=>e.link===edge),$event,false)">在线上插入节点</ZButton><ZButton :disabled="busy" @click="disconnect(edge)">断开 {{edge.input}}</ZButton></div></template>
+      <ZButton v-if="canAuthor&&isComposite(current)" :disabled="busy" @click="enterComposite(current)">进入复合节点</ZButton><ZButton v-if="canAuthor&&!browsing&&!composing&&isComposite(current)" data-testid="expand-composite" :disabled="busy" title="将当前实例展开一层，保留连线和参数，不修改模块库" @click="expandCurrent">展开为可编辑节点</ZButton><template v-if="canAuthor&&!browsing"><ZButton :disabled="busy" @click="saveOps([{kind:'remove',id:current.id}])">{{composeIds.length>1?'仅删除当前节点':'删除节点'}}</ZButton><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label>{{edge.input}} · 已连接</label><ZButton :disabled="busy" @click="openWireInsert(edges.find(e=>e.link===edge),$event,false)">在线上插入节点</ZButton><ZButton :disabled="busy" @click="disconnect(edge)">断开 {{edge.input}}</ZButton></div></template>
       <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><div class="property" v-for="b in detail.bindings" :key="b.step_id+'.'+b.field"><label>{{b.parameter}}</label><small>{{b.step_id}}.{{b.field}}</small></div><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
     </aside>
   </div>

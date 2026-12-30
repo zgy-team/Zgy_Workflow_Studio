@@ -15,7 +15,7 @@ from .favorites import favorites
 from .node_search import node_choices
 from workflow_studio.graph import GraphWorkflow
 from workflow_studio.graph_compiler import compile_graph
-from workflow_studio.graph_composite import compose_graph
+from workflow_studio.graph_composite import compose_graph, expand_instance
 from .store import AuthoringStore
 from .layout import empty_layout, edit_layout
 from .inspection import inspect_composite, graph_module_specs
@@ -229,6 +229,7 @@ class GraphAuthoring:
             "save-embedded": ("api", "action", "workspace", "revision", "ref", "sha256"),
             "edit": ("api", "action", "workspace", "revision", "operations"),
             "layout": ("api", "action", "workspace", "revision", "operation"),
+            "expand": ("api", "action", "workspace", "revision", "id"),
             "compose": ("api", "action", "workspace", "revision", "ids", "name"),
             "preflight": ("api", "action", "workspace", "revision"),
             "undo": ("api", "action", "workspace", "revision"),
@@ -299,6 +300,20 @@ class GraphAuthoring:
             current = doc["graph"]
             layout = edit_layout(doc.get("layout", empty_layout()), request["operation"], current)
             candidate = store.transition(doc, host, edited=current, layout=layout)
+        elif action == "expand":
+            ident = request["id"]
+            _node(graph.document(), ident)
+            updated, children = expand_instance(graph, ident)
+            updated = require_host(updated, host)
+            layout = None
+            if "layout" in doc:
+                layout = copy.deepcopy(doc["layout"])
+                for group in layout["groups"]:
+                    group["nodeIds"] = [member for node in group["nodeIds"]
+                                        for member in (children if node == ident else [node])]
+            candidate = store.transition(doc, host, edited=updated.document(), layout=layout)
+            if not candidate["undo"]:
+                raise ValidationError("草稿空间不足，无法保存可撤销的展开操作")
         elif action == "compose":
             ids, name = request["ids"], request["name"]
             if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_STEPS

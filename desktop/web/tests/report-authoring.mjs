@@ -105,6 +105,44 @@ try {
     assert.deepEqual(report.meshes.names,['ReportMesh'])
     assert.deepEqual(report.cameras.names,['ReportCamera'])
     }
+    const artifact=join(out,files[0])
+    const original=await readFile(artifact)
+    const expected=transform ? {'采样范围':'101 至 103','对象数':'1','对象帧样本':'3'}
+      : timing ? {'帧率（FPS）':'30','播放范围':'101 至 104','Action 局部范围（非 NLA 场景时间）':'未确定','动画源数量':String(report.animation_sources)}
+      : {'帧率（FPS）':'30','已保存播放范围':'101 至 104','网格数量':'1','相机数量':'1'}
+    const checkSummary=async scope=>{
+      await scope.getByTestId('report-preview').click()
+      const summary=scope.getByTestId('report-summary')
+      await summary.waitFor()
+      const rows=await summary.evaluate(el=>Object.fromEntries(
+        Array.from(el.querySelectorAll('dt'),dt=>[dt.textContent,dt.nextElementSibling.textContent])))
+      for(const [label,value] of Object.entries(expected))assert.equal(rows[label],value,label)
+    }
+    await checkSummary(page)
+    await page.getByTestId('run-history-toggle').click()
+    const item=page.getByTestId('run-history-item')
+    await item.waitFor()
+    assert.equal(await item.count(),1)
+    const runId=await item.getAttribute('data-run-id')
+    await item.click()
+    const detail=page.getByTestId('run-history-detail')
+    await checkSummary(detail)
+    assert.deepEqual(await readFile(artifact),original)
+    const proof=join(drafts,'.execution',runId,'report-preview.json')
+    const savedProof=await readFile(proof)
+    await rm(proof)
+    await detail.getByTestId('report-preview').click()
+    await detail.getByRole('alert').waitFor()
+    assert.equal(await detail.getByTestId('report-summary').count(),0)
+    await writeFile(proof,savedProof)
+    await checkSummary(detail)
+    await writeFile(artifact,Buffer.concat([original,Buffer.from(' ')]))
+    await detail.getByTestId('report-preview').click()
+    await detail.getByRole('alert').waitFor()
+    assert.equal(await detail.getByTestId('report-summary').count(),0)
+    assert.equal(starts,1)
+    assert.equal(await item.count(),1)
+    assert.deepEqual(await readFile(artifact),Buffer.concat([original,Buffer.from(' ')]))
   }
   assert.equal(await hash(scene),before)
   assert.deepEqual(errors,[])
