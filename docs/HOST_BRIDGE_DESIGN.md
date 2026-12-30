@@ -95,3 +95,17 @@ Rust parent 持有同一 archive 下固定 host child 和两个独立 Python 私
 Windows 新独立 `StartHostViewCompanion.cmd check|build|run`，默认交互仅检查/说明（非自动构建）；显式 build 使用已安装 MSVC Rust 工具链及 locked/offline Cargo，在固定 example 输出位置通过 Cargo compiler-artifact 记录、PE 头与架构和源码/二进制摘要建立本地 freshness stamp。它不是签名和远端发布校验。check/run 不创建解释器、不下载安装、不替换固定 EXE，build/run 使用固定 Windows 独占锁，避免本项目另一次构建替换运行中的产物。直接 native 控制台入口亦在锁内校验构建；browser 模式保持独立。
 
 原生/Chromium 私有查看器 Hello/Ready 及每个固定 projection 都精确核对当前 core/compiled version、nonce/window 和连续序号，旧无版本或错版本一律拒绝，不改变宿主 Bridge、普通P3或fixture协议。可信终端输入改为可取消 Win32 ConsoleInput 或 POSIX canonical select，隐藏配对输入不 echo、不 fallback，恢复模式/丢弃取消时未完成输入。watcher 撤销 owner 后发停信号，所有终端 prompts 可及时退出，不需要用户额外回车。正常 q/EOF 仍要求 viewer 清屏、退出0、私有 close ack、stdout EOF/reader回收；实际原生 OS CloseRequested 事件只能从自己窗口发独立私有 user-closed notice，匹配 scope/version + exit4 + EOF/reader回收后确认为预期窗口关闭。异常导航、崩溃、错scope/私有协议失败仍报失败，不能把强杀或未确认EOF当成功。Chromium 仅在实际 page-close 且浏览器连接仍在时发物理页面关闭通知，歧义断连按异常处理。Windows 新CI从同一独立 archive 显式离线build/check、拒非TTY run，并真实 WebView2 + synthetic host验证实际 owned HWND 的 X 关闭、配对撤销、输入停信号与子进程退出；真实 DCC/Windows TTY 实机边界分别报告。
+
+
+### 单窗口可信本机控制面板（可选开发入口）
+
+新增独立 Python/Tk 面板仅消费既有 `HostViewOwner` 白名单与脱敏
+`validate_view`，无需前端、Tauri、Pipe 或额外 SDK。明确选择 Maya /
+Blender、隐藏输入本机配对码，连接、读取、报告、当前选择 FBX/OBJ 资格、
+清空、断开均通过单个私有 owner 工作线程串行执行。UI 仅显示已验证视图；
+不会将私有 receipt、原始路径、对象名或配对信息交给结果区。每次新读取/
+显式重配先清旧结果，过期/错误须重新读取，清空同时失效私有读取。
+关闭时不再接纳操作、不发布未确认结果、清空输入和展示，实际 owner
+断开且工作线程结束才关闭；异常未确认状态保留可见窗口。旧控制台/
+WebView2 入口、普通 P3/HTTP、正式固定 EXE 不变。此开发面板无在线执行、
+路径操作或其他网络能力，不是最终 UI Kit 外观。参见 [源码启动方式](WORKFLOW_HOSTS.md)。

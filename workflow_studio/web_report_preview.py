@@ -18,6 +18,7 @@ KINDS = {"builtin.%s.inspect.%s@%s" % (host, kind, version): (host, kind)
 KINDS["builtin.blender.inspect.mesh-budget@1.0.0"] = ("blender", "mesh-budget")
 KINDS["builtin.blender.inspect.mesh-topology@1.0.0"] = ("blender", "mesh-topology")
 KINDS["builtin.blender.inspect.mesh-material@1.0.0"] = ("blender", "mesh-material")
+KINDS["builtin.blender.inspect.skin-coverage@1.0.0"] = ("blender", "skin-coverage")
 MISSING = "此报告没有可核对的预览凭据（旧记录或未完成核对），不会重新执行"
 
 
@@ -303,6 +304,81 @@ def _mesh_material_rows(doc, host):
             ("对象级材质槽数", totals["object_link_slots"])]
 
 
+def _skin_coverage_rows(doc, host):
+    from .runtime.mesh_budget_report import MAX_OBJECTS, bounded_name
+    from .runtime.skin_coverage_report import (COUNTS, SCOPE, REASONS, MAX_VERTICES, MAX_MODIFIERS,
+                                               MAX_GROUPS, MAX_BONES, MAX_WEIGHTS, SUM_TOLERANCE,
+                                               INFLUENCE_ADVISORY)
+    _require(set(doc) == {"schema", "host", "source_name", "execution_mode", "scope", "advisory_only",
+                          "sum_tolerance", "influence_advisory", "objects", "mesh_object_count",
+                          "applicable_objects", "status_counts", "applicable_totals"}
+             and host == "blender" and doc["scope"] == SCOPE and doc["advisory_only"] is True
+             and type(doc["sum_tolerance"]) is float and doc["sum_tolerance"] == SUM_TOLERANCE
+             and _count(doc["influence_advisory"]) == INFLUENCE_ADVISORY
+             and doc["execution_mode"] == "background" and isinstance(doc["source_name"], str) and bool(doc["source_name"]))
+    objects = doc["objects"]
+    _require(isinstance(objects, list) and 1 <= len(objects) <= MAX_OBJECTS
+             and _count(doc["mesh_object_count"]) == len(objects))
+
+    def counts(value, keys):
+        _require(isinstance(value, dict) and set(value) == set(keys))
+        return {key: _count(value[key]) for key in keys}
+
+    names, totals, status = set(), {key: 0 for key in COUNTS}, {key: 0 for key in REASONS}
+    vertices, modifiers, groups, bones = 0, 0, 0, 0
+    for row in objects:
+        _require(isinstance(row, dict) and set(row) == {"object", "mesh", "vertices", "modifiers",
+                 "vertex_groups", "status", "armature", "counts", "armature_bones"}
+                 and bounded_name(row["object"]) and bounded_name(row["mesh"]) and row["object"] not in names
+                 and row["status"] in REASONS)
+        names.add(row["object"])
+        reason = row["status"]
+        status[reason] += 1
+        v, m, g, b = (_count(row[key]) for key in ("vertices", "modifiers", "vertex_groups", "armature_bones"))
+        vertices += v
+        modifiers += m
+        groups += g
+        bones += b
+        _require(vertices <= MAX_VERTICES and modifiers <= MAX_MODIFIERS and groups <= MAX_GROUPS and bones <= MAX_BONES)
+        if reason != "no_armature_modifier":
+            _require(m >= (2 if reason == "multiple_armature_modifiers" else 1))
+        if reason != "applicable":
+            _require(row["armature"] is None and row["counts"] is None and (reason == "no_deform_bones" or b == 0))
+            continue
+        _require(bounded_name(row["armature"]))
+        c = counts(row["counts"], COUNTS)
+        matched = c["matched_deform_groups"]
+        weighted = v - c["zero_positive_vertices"]
+        positive = c["positive_deform_entries"]
+        multiple = c["over_four_vertices"]
+        _require(c["vertices"] == v and c["vertex_groups"] == g and c["armature_bones"] == b
+                 and 1 <= c["deform_bones"] <= b and matched <= min(g,c["deform_bones"])
+                 and 0 <= weighted <= v and c["sum_outside_tolerance_vertices"] <= weighted
+                 and multiple <= weighted and (matched > INFLUENCE_ADVISORY or multiple == 0)
+                 and weighted + INFLUENCE_ADVISORY*multiple <= positive
+                 <= (weighted-multiple)*min(matched,INFLUENCE_ADVISORY)+multiple*matched
+                 and positive <= c["weight_entries"] <= v*g)
+        for key in COUNTS:
+            totals[key] += c[key]
+        _require(totals["weight_entries"] <= MAX_WEIGHTS)
+    _require(counts(doc["status_counts"], REASONS) == status
+             and _count(doc["applicable_objects"]) == status["applicable"]
+             and counts(doc["applicable_totals"], COUNTS) == totals)
+    return [("统计范围", "基础顶点变形骨骼正权重（非求值）"),
+            ("网格对象数", len(objects)), ("适用对象数", status["applicable"]),
+            ("不适用对象数", len(objects)-status["applicable"]),
+            ("适用对象顶点数", totals["vertices"]),
+            ("零正权重覆盖顶点数", totals["zero_positive_vertices"]),
+            ("权重和偏离 1 的已覆盖顶点数（待检查）", totals["sum_outside_tolerance_vertices"]),
+            ("超过 4 个正权重影响的顶点数（参考）", totals["over_four_vertices"]),
+            ("无骨架修改器对象数", status["no_armature_modifier"]),
+            ("多骨架修改器对象数", status["multiple_armature_modifiers"]),
+            ("骨架修改器未同时启用对象数", status["disabled_armature_modifier"]),
+            ("缺失骨架目标对象数", status["missing_armature_target"]),
+            ("其他绑定模式对象数", status["unsupported_binding_mode"]),
+            ("无变形骨骼对象数", status["no_deform_bones"])]
+
+
 def _rows(doc, host, kind):
     _require(isinstance(doc, dict) and type(doc.get("schema")) is int and doc["schema"] == 1
              and doc.get("host") == host)
@@ -314,6 +390,8 @@ def _rows(doc, host, kind):
         rows = _mesh_topology_rows(doc, host)
     elif kind == "mesh-material":
         rows = _mesh_material_rows(doc, host)
+    elif kind == "skin-coverage":
+        rows = _skin_coverage_rows(doc, host)
     else:
         fps = _num(doc["fps"])
         _require(fps > 0)

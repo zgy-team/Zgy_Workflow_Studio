@@ -111,7 +111,29 @@ Studio configuration `config/workflow_studio/native_runs/`. The native runner re
 
 除现有 Qt 工作台外，开发源码新增独立**控制台 + 只读结果窗口**。它不依赖 Qt，也不需要自建服务器；这是开发入口，不是固定 EXE 已经支持的功能。
 
-**Windows 原生窗口（独立开发版）**
+**单窗口本机控制面板（可选源码开发版，不需要独立 EXE）**
+
+```powershell
+launchers\windows\StartHostViewCompanion.cmd panel
+```
+
+Linux 等具备桌面及已安装 Python Tk 的环境可直接使用
+`python -I -B tools/host_view_native_panel.py`。不安装依赖、不联网获取资源，
+不启动 WebView2、不改变常规工作台、发布 EXE 或原 TTY 入口。这是独立
+开发控制面板，不是最终 UI Kit 设计。
+
+在 Maya / Blender 内开启本机连接器，选择连接目标，把配对码手动输入或
+粘贴到掩码输入框，点击「连接」。提交立即清空输入，不主动读取或写入剪贴板、
+不将配对码写入日志/参数/环境/配置。每次重新配对（含失败）先撤销旧读取与
+本地连接。用「读取场景」确认最新数据；Blender 支持数量报告及**当前选择**
+FBX/OBJ 资格检查（不导出）。过期/错误清空旧结果，清空操作也撤销当前
+读取凭据；「断开」只清除本地连接，不会停止宿主程序或其连接器。
+只显示已核对的固定脱敏字段，不显示路径、对象名或凭据，不自动重连。
+关闭窗口先禁用操作并清除输入/结果，等待唯一 owner 工作线程完成实际在途
+读取并断开、确认完成后才退出；未确认则保留窗口并明示状态，不强制结束。
+缺少 Tk / 桌面直接报错，不自动下载安装，也不需要提前执行 build。
+
+**Windows 原生结果窗口（保留既有终端开发入口）**
 
 从仓库根目录双击或运行 `launchers/windows/StartHostViewCompanion.cmd`，默认仅检查本地构建状态，交互检查会保留提示直到按 Enter。也可在 terminal 中显式调用：
 

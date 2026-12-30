@@ -16,6 +16,10 @@ if /i "%~1"=="run" (
     set "MODE=run"
     goto choose_python
 )
+if /i "%~1"=="panel" (
+    set "MODE=panel"
+    goto choose_python
+)
 goto usage
 
 :choose_python
@@ -46,6 +50,6 @@ if "%MODE%"=="" pause
 exit /b 2
 
 :usage
-echo Usage: StartHostViewCompanion.cmd [check^|build^|run]
+echo Usage: StartHostViewCompanion.cmd [check^|build^|run^|panel]
 echo Default: check. Build is explicit and offline only.
 exit /b 2

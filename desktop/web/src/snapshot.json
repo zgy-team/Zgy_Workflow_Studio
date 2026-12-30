@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "productVersion": "0.1.74-dev",
+  "productVersion": "0.1.75-dev",
   "modules": [
     {
       "ref": "builtin.scene.source@1.0.0",
@@ -2351,6 +2351,59 @@
       "ref": "builtin.blender.inspect.mesh-material@1.0.0",
       "label": "基础网格材质分配检查",
       "description": "只读每个对象的基础多边形材质槽分配，区分有效材质、空槽、无槽的默认索引、越界和未使用槽；考虑对象级材质覆盖，不是最终求值或导出检查。最多128对象、100万对象面、1024对象槽。",
+      "category": "制作",
+      "visible": true,
+      "enabled": true,
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.inspect.skin-coverage@1.0.0",
+      "label": "基础蒙皮权重覆盖检查",
+      "description": "只读基础顶点对单一有效骨架修改器的变形骨骼正权重，报告零覆盖、权重和偏离1及超过4影响；其他绑定模式标记不适用。不求值变形或验证最终导出。",
       "category": "制作",
       "visible": true,
       "enabled": true,

@@ -3,10 +3,10 @@ import { computed, onUnmounted, ref } from 'vue'
 import { ZButton } from '@zgy-ui/vue'
 
 const props = defineProps({ run: {type:Object,required:true}, request:{type:Function,required:true} })
-const kinds = {'scene@1.1.0':'场景检查','timing@1.0.0':'动画范围','transform@1.0.0':'对象变换','mesh-budget@1.0.0':'基础网格规模','mesh-topology@1.0.0':'基础网格拓扑','mesh-material@1.0.0':'基础网格材质分配'}
+const kinds = {'scene@1.1.0':'场景检查','timing@1.0.0':'动画范围','transform@1.0.0':'对象变换','mesh-budget@1.0.0':'基础网格规模','mesh-topology@1.0.0':'基础网格拓扑','mesh-material@1.0.0':'基础网格材质分配','skin-coverage@1.0.0':'基础蒙皮权重覆盖'}
 const choices = computed(() => (props.run.receipt?.nodes || []).flatMap((node,index) => {
   const match = /^builtin\.(maya|blender)\.inspect\.(.+)$/.exec(node.ref)
-  const label = match && (!['mesh-budget@1.0.0','mesh-topology@1.0.0','mesh-material@1.0.0'].includes(match[2])||match[1]==='blender') && Object.hasOwn(kinds,match[2]) && kinds[match[2]]
+  const label = match && (!['mesh-budget@1.0.0','mesh-topology@1.0.0','mesh-material@1.0.0','skin-coverage@1.0.0'].includes(match[2])||match[1]==='blender') && Object.hasOwn(kinds,match[2]) && kinds[match[2]]
   return label && node.state==='succeeded' ? [{index,label,path:node.path.join(' › ')}] : []
 }))
 const data=ref(null), error=ref(''), selected=ref(null)

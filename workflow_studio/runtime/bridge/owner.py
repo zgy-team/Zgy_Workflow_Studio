@@ -48,6 +48,10 @@ class HostViewOwner:
         if self._connection is not None:self.hub.disconnect(self._connection)
         self._connection=None;self._endpoint=None
 
+    def forget_read(self):
+        """Explicit local display clear; no host call or new transport operation."""
+        self._receipt=None
+
     def close(self):
         self._drop();self.hub.close();self._closed=True
 

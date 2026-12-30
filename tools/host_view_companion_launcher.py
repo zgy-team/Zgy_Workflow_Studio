@@ -209,8 +209,13 @@ def build(root=ROOT):
 def main(argv=None):
     default_interactive=argv is None and len(sys.argv)==1 and sys.stdin.isatty() and sys.stderr.isatty()
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode",nargs="?",choices=("check","build","run"),default="check")
+    parser.add_argument("mode",nargs="?",choices=("check","build","run","panel"),default="check")
     args=parser.parse_args(argv)
+    if args.mode=="panel":
+        # This is source Python + installed Tk only. Do not inspect, build or
+        # start the separate WebView2 companion EXE.
+        from tools.host_view_native_panel import main as native_panel
+        return native_panel([])
     if os.name!="nt":
         status("此独立启动器仅供 Windows source-native 开发版。其他系统请使用 --browser。","This source-native launcher is Windows-only. On other systems use --browser.",stream=sys.stderr);return 2
     try:
@@ -223,6 +228,8 @@ def main(argv=None):
             return launch([])
         status("显式离线构建：launchers\\windows\\StartHostViewCompanion.cmd build","Explicit offline build: launchers\\windows\\StartHostViewCompanion.cmd build")
         status("启动：launchers\\windows\\StartHostViewCompanion.cmd run","Run: launchers\\windows\\StartHostViewCompanion.cmd run")
+        status("独立原生面板：StartHostViewCompanion.cmd panel（无需构建 EXE）",
+               "Native panel: StartHostViewCompanion.cmd panel (no EXE build needed)")
         return 0
     except (LaunchError,OSError,ValueError,subprocess.SubprocessError):
         exc=sys.exc_info()[1]

@@ -1,0 +1,68 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "0d3f7e845734e5634e6fa3b937c64d90df52610280785f236a0f9e641ec4dd8c",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "selection.read",
+      "report.write"
+    ],
+    "category": "制作",
+    "description": "只读基础顶点对单一有效骨架修改器的变形骨骼正权重，报告零覆盖、权重和偏离1及超过4影响；其他绑定模式标记不适用。不求值变形或验证最终导出。",
+    "executor": "export.cli",
+    "format_id": "skin-coverage-report",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      }
+    ],
+    "label": "基础蒙皮权重覆盖检查",
+    "module_id": "builtin.blender.inspect.skin-coverage",
+    "outputs": [
+      {
+        "artifact": "Report",
+        "name": "file",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_skin_coverage",
+    "version": "1.0.0"
+  }
+}

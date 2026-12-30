@@ -15,7 +15,7 @@ from .runtime.model import ValidationError,RESERVED
 from .runtime.geometry_snapshot import verify_obj
 from .runtime.timeline_report import describe
 
-LIVE_FORMATS=frozenset(("scene-report","timing-report","obj-snapshot","fbx","selection-fbx","abc","transform-report","mesh-budget-report","mesh-topology-report","mesh-material-report"))
+LIVE_FORMATS=frozenset(("scene-report","timing-report","obj-snapshot","fbx","selection-fbx","abc","transform-report","mesh-budget-report","mesh-topology-report","mesh-material-report","skin-coverage-report"))
 
 @dataclass(frozen=True)
 class LiveBinding:
@@ -97,6 +97,9 @@ def _resolve(task):
     elif task.format=="mesh-budget-report":
         from .runtime.adapters.blender.mesh_budget_report import resolve_targets
         resolve_targets(task)
+    elif task.format=="skin-coverage-report":
+        from .runtime.adapters.blender.skin_coverage_report import resolve_targets
+        resolve_targets(task)
     elif task.format=="mesh-material-report":
         from .runtime.adapters.blender.mesh_material_report import resolve_targets
         resolve_targets(task)
@@ -176,6 +179,10 @@ def compile_live(workflow,host,*,binding=None,validate_targets=True):
                     frames=(int(frame),int(frame))
                 if frames[0]!=frames[1]:raise ValidationError("OBJ snapshot needs one explicit frame")
                 if host=="maya" and any(not x.startswith("|") for x in targets):raise ValidationError("Maya OBJ requires full DAG transforms")
+            elif fmt=="skin-coverage-report":
+                from .runtime.skin_coverage_report import validate_request
+                if host!="blender":raise ValidationError("Base skin coverage supports Blender only")
+                validate_request(targets,frames)
             elif fmt=="mesh-material-report":
                 from .runtime.mesh_material_report import validate_request
                 if host!="blender":raise ValidationError("Base material assignment supports Blender only")
@@ -285,6 +292,9 @@ def _execute(task,path,binding):
     elif task.format=="mesh-budget-report":
         from .runtime.adapters.blender.mesh_budget_report import inspect_current
         report=inspect_current(task)
+    elif task.format=="skin-coverage-report":
+        from .runtime.adapters.blender.skin_coverage_report import inspect_current
+        report=inspect_current(task)
     elif task.format=="mesh-material-report":
         from .runtime.adapters.blender.mesh_material_report import inspect_current
         report=inspect_current(task)
@@ -299,7 +309,7 @@ def _execute(task,path,binding):
         report=inspect_current(task,describe)
     else:raise ValidationError("Invalid current scene task")
     report.update(schema=1,host=task.host,source_name=binding.source_name,execution_mode="current_scene",unsaved_changes=binding.dirty)
-    if task.format in ("mesh-budget-report","mesh-topology-report","mesh-material-report"):
+    if task.format in ("mesh-budget-report","mesh-topology-report","mesh-material-report","skin-coverage-report"):
         from .runtime.mesh_budget_report import write_report
         write_report(path,report)
     else:

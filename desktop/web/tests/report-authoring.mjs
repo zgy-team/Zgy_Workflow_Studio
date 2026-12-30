@@ -16,8 +16,9 @@ const transform=process.argv.includes('--transform')
 const meshBudget=process.argv.includes('--mesh-budget')
 const meshTopology=process.argv.includes('--mesh-topology')
 const meshMaterial=process.argv.includes('--mesh-material')
-const meshReport=meshBudget||meshTopology||meshMaterial
-assert.ok([transform,timing,meshBudget,meshTopology,meshMaterial].filter(Boolean).length<=1,'Select only one report')
+const skinCoverage=process.argv.includes('--skin-coverage')
+const meshReport=meshBudget||meshTopology||meshMaterial||skinCoverage
+assert.ok([transform,timing,meshBudget,meshTopology,meshMaterial,skinCoverage].filter(Boolean).length<=1,'Select only one report')
 const workspace=transform||meshReport?'blender-transforms':timing?'blender-timing':'blender-report'
 const native=process.env.ZGY_TEST_BLENDER
 if(native)assert.ok(isAbsolute(native),'ZGY_TEST_BLENDER must be absolute')
@@ -32,6 +33,7 @@ try {
   if(native){
   const fixture=spawnSync(blender,['--background','--factory-startup','--disable-autoexec','--threads','1',
     '--python-exit-code','17','--python-expr',
+    skinCoverage?"import bpy,sys;sys.path.insert(0,sys.argv[-2]);from skin_coverage_native_smoke import make_fixture;make_fixture();bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])":
     "import bpy,sys; bpy.ops.wm.read_factory_settings(use_empty=True); " + (meshMaterial?
         "bpy.ops.mesh.primitive_cube_add();a=bpy.context.object;a.name='ReportMesh';m=a.data;m.materials.append(bpy.data.materials.new('Base'));m.materials.append(None);m.materials.append(bpy.data.materials.new('Unused'));[setattr(p,'material_index',i) for p,i in zip(m.polygons,(0,0,1,1,7,0))];"
         : meshTopology?
@@ -40,7 +42,7 @@ try {
         (meshReport?"a.modifiers.new('Subdiv','SUBSURF');b=a.copy();b.name='ReportMeshShared';bpy.context.scene.collection.objects.link(b); ":"")+
         (meshMaterial?"b.material_slots[0].link='OBJECT';b.material_slots[0].material=None;b.material_slots[1].link='OBJECT';b.material_slots[1].material=bpy.data.materials.new('Override');bpy.ops.mesh.primitive_cube_add();c=bpy.context.object;c.name='NoMaterial';c.data.polygons[0].material_index=2;":"")+
         " bpy.ops.object.camera_add(); bpy.context.object.name='ReportCamera'; s=bpy.context.scene; s.frame_start=101; s.frame_end=104; s.render.fps=30; bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])",
-    '--',scene],{cwd:tmp,env:{...process.env,BLENDER_USER_CONFIG:join(tmp,'cfg'),BLENDER_USER_SCRIPTS:join(tmp,'scripts'),BLENDER_USER_DATAFILES:join(tmp,'data')},encoding:'utf8',timeout:90000})
+    '--',...(skinCoverage?[join(root,'tests')]:[]),scene],{cwd:tmp,env:{...process.env,BLENDER_USER_CONFIG:join(tmp,'cfg'),BLENDER_USER_SCRIPTS:join(tmp,'scripts'),BLENDER_USER_DATAFILES:join(tmp,'data')},encoding:'utf8',timeout:90000})
   assert.equal(fixture.status,0,fixture.stdout+'\n'+fixture.stderr)
   }else{await writeFile(blender,'preflight only - not a native executable');await chmod(blender,0o700);await writeFile(scene,'synthetic preflight only')}
   const before=await hash(scene)
@@ -57,7 +59,7 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000)
   await page.goto(url)
   // Exercise the real draft API for fixture setup, not a mock of Vue or execution.
-  await page.evaluate(async ({scene,out,workspace,meshReport,meshTopology,meshMaterial})=>{
+  await page.evaluate(async ({scene,out,workspace,meshReport,meshTopology,meshMaterial,skinCoverage})=>{
     const token=document.querySelector('meta[name="studio-session"]').content
     const call=async p=>{
       const r=await fetch('/api/authoring',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Session':token},body:JSON.stringify({api:1,workspace,...p})})
@@ -69,13 +71,13 @@ try {
     await call({action:'edit',revision:state.revision,operations:[
       {kind:'params',id:'source',values:{source:scene}},
       {kind:'params',id:'output',values:{directory:out,name:'ui'}},
-      ...(workspace==='blender-transforms'?[{kind:'params',id:'selection',values:{targets:meshMaterial?['ReportMesh','ReportMeshShared','NoMaterial']:meshReport?['ReportMesh','ReportMeshShared']:['ReportMesh']}},...(meshReport?[
+      ...(workspace==='blender-transforms'?[{kind:'params',id:'selection',values:{targets:skinCoverage?['SkinA','SkinB','Unskinned','Multi','Disabled','Missing','Envelope','MaskBinding','NoDeform']:meshMaterial?['ReportMesh','ReportMeshShared','NoMaterial']:meshReport?['ReportMesh','ReportMeshShared']:['ReportMesh']}},...(meshReport?[
         {kind:'remove',id:'result'},{kind:'remove',id:'frames'},
-        {kind:'add',id:'result',ref:meshMaterial?'builtin.blender.inspect.mesh-material@1.0.0':meshTopology?'builtin.blender.inspect.mesh-topology@1.0.0':'builtin.blender.inspect.mesh-budget@1.0.0',params:{},x:630,y:80},
+        {kind:'add',id:'result',ref:skinCoverage?'builtin.blender.inspect.skin-coverage@1.0.0':meshMaterial?'builtin.blender.inspect.mesh-material@1.0.0':meshTopology?'builtin.blender.inspect.mesh-topology@1.0.0':'builtin.blender.inspect.mesh-budget@1.0.0',params:{},x:630,y:80},
         ...[['source','scene'],['output','destination'],['selection','selection']].map(([source,port])=>({kind:'connect',source,target:'result',output:port,input:port,replace:false}))
       ]:[{kind:'params',id:'frames',values:{frames:[101,103]}}])]:[])
     ]})
-  },{scene,out,workspace,meshReport,meshTopology,meshMaterial})
+  },{scene,out,workspace,meshReport,meshTopology,meshMaterial,skinCoverage})
   await page.locator('.topbar').getByRole('combobox').first().click()
   await page.getByRole('option',{name:'Blender',exact:true}).click()
   await page.waitForFunction(()=>document.querySelector('.canvas-toolbar small')?.textContent==='BLENDER')
@@ -105,7 +107,13 @@ try {
     assert.ok((await page.getByTestId('run-output').allTextContents()).some(t=>t.includes(files[0])))
     const report=JSON.parse(await readFile(join(out,files[0]),'utf8'))
     if(!transform&&!meshReport)assert.equal(report.fps,30)
-    if(meshMaterial){
+    if(skinCoverage){
+      assert.equal(report.mesh_object_count,9);assert.equal(report.applicable_objects,2);assert.equal(report.advisory_only,true)
+      assert.deepEqual(report.status_counts,{applicable:2,no_armature_modifier:1,multiple_armature_modifiers:1,disabled_armature_modifier:1,missing_armature_target:1,unsupported_binding_mode:2,no_deform_bones:1})
+      assert.deepEqual(report.applicable_totals,{vertices:12,armature_bones:8,deform_bones:6,vertex_groups:12,matched_deform_groups:6,weight_entries:22,positive_deform_entries:10,zero_positive_vertices:7,sum_outside_tolerance_vertices:2,over_four_vertices:1})
+      assert.equal(report.objects[0].mesh,report.objects[1].mesh)
+      assert.notEqual(report.objects[0].armature,report.objects[1].armature)
+    }else if(meshMaterial){
       assert.equal(report.mesh_object_count,3);assert.equal(report.advisory_only,true)
       assert.deepEqual(report.object_material_totals,{polygons:18,assigned_faces:5,empty_slot_faces:5,no_slot_faces:5,out_of_range_faces:3,slots:6,empty_slots:2,unused_slots:2,object_link_slots:2})
       assert.equal(report.objects[0].mesh,report.objects[1].mesh)
@@ -134,7 +142,8 @@ try {
     }
     const artifact=join(out,files[0])
     const original=await readFile(artifact)
-    const expected=meshMaterial ? {'统计范围':'基础面、按对象有效材质槽（非求值）','网格对象数':'3','对象多边形总数':'18','有效非空材质面数':'5','指向空槽的面数':'5','无槽默认索引的面数（可合法）':'5','越界索引面数（待检查）':'3','空材质槽数':'2','未使用槽数':'2','对象级材质槽数':'2'}
+    const expected=skinCoverage ? {'统计范围':'基础顶点变形骨骼正权重（非求值）','网格对象数':'9','适用对象数':'2','不适用对象数':'7','适用对象顶点数':'12','零正权重覆盖顶点数':'7','权重和偏离 1 的已覆盖顶点数（待检查）':'2','超过 4 个正权重影响的顶点数（参考）':'1','无骨架修改器对象数':'1','多骨架修改器对象数':'1','骨架修改器未同时启用对象数':'1','缺失骨架目标对象数':'1','其他绑定模式对象数':'2','无变形骨骼对象数':'1'}
+      : meshMaterial ? {'统计范围':'基础面、按对象有效材质槽（非求值）','网格对象数':'3','对象多边形总数':'18','有效非空材质面数':'5','指向空槽的面数':'5','无槽默认索引的面数（可合法）':'5','越界索引面数（待检查）':'3','空材质槽数':'2','未使用槽数':'2','对象级材质槽数':'2'}
       : meshTopology ? {'统计范围':'基础网格，仅连接参考（非完整流形）','网格对象数':'2','独立网格数据数':'1','孤立顶点数':'1','未被面角引用的边':'1','单面角引用的边（边界）':'6','双面角引用的边':'0','三次及以上面角引用的边（待检查）':'1'}
       : meshBudget ? {'统计范围':'基础网格（非求值或实际导出）','网格对象数':'2','独立网格数据数':'1','对象顶点总数':'16','共享数据去重后顶点数':'8','对象多边形总数':'12','共享数据去重后多边形数':'6'}
       : transform ? {'采样范围':'101 至 103','对象数':'1','对象帧样本':'3'}

@@ -95,6 +95,7 @@ class WebExecution:
             tasks["builtin.blender.inspect.mesh-budget@1.0.0"] = ("export.cli", "mesh-budget-report")
             tasks["builtin.blender.inspect.mesh-topology@1.0.0"] = ("export.cli", "mesh-topology-report")
             tasks["builtin.blender.inspect.mesh-material@1.0.0"] = ("export.cli", "mesh-material-report")
+            tasks["builtin.blender.inspect.skin-coverage@1.0.0"] = ("export.cli", "skin-coverage-report")
         contexts = {
             prefix + "scene.source@1.0.0": "context.scene",
             prefix + "context.frames@1.0.0": "context.frames",
@@ -138,6 +139,9 @@ class WebExecution:
                     raise ValidationError("后台导出计划含未授权格式或选项")
                 if fmt == "scene-report" and (d["targets"] or d["frames"] is not None):
                     raise ValidationError("场景检查报告只能读取整个已保存的场景，不接受对象或帧范围")
+                if fmt == "skin-coverage-report":
+                    from .runtime.skin_coverage_report import validate_request
+                    validate_request(d["targets"], d["frames"])
                 if fmt == "mesh-material-report":
                     from .runtime.mesh_material_report import validate_request
                     validate_request(d["targets"], d["frames"])

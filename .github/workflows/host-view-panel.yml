@@ -1,0 +1,44 @@
+name: Native host panel proof
+on:
+  push:
+    paths:
+      - 'tools/host_view_native_panel.py'
+      - 'tools/host_view_companion_launcher.py'
+      - 'launchers/windows/StartHostViewCompanion.cmd'
+      - 'tools/companion_status.py'
+      - 'workflow_studio/runtime/bridge/**'
+      - 'tests/test_host_view_native_panel_authoring.py'
+      - 'tests/test_host_view_panel_controller_authoring.py'
+      - 'tests/native_host_panel_smoke.py'
+      - '.github/workflows/host-view-panel.yml'
+  pull_request:
+    paths:
+      - 'tools/host_view_native_panel.py'
+      - 'tools/host_view_companion_launcher.py'
+      - 'launchers/windows/StartHostViewCompanion.cmd'
+      - 'tools/companion_status.py'
+      - 'workflow_studio/runtime/bridge/**'
+      - 'tests/test_host_view_native_panel_authoring.py'
+      - 'tests/test_host_view_panel_controller_authoring.py'
+      - 'tests/native_host_panel_smoke.py'
+      - '.github/workflows/host-view-panel.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual-tk-synthetic-bridge:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exercise native Tk with real read-only loopback and owned window close
+        shell: pwsh
+        run: |
+          python -B -m unittest discover -s tests -p "test_host_view*panel*authoring.py"
+          if ($LASTEXITCODE -ne 0) { throw 'Native panel worker contract failed' }
+          $output = python -B tests/native_host_panel_smoke.py --synthetic
+          if ($LASTEXITCODE -ne 0 -or $output -notcontains 'HOST_VIEW_NATIVE_PANEL_TK_SYNTHETIC_PASS' -or $output -notcontains 'HOST_VIEW_NATIVE_PANEL_SOURCE_ENTRY_PASS') { throw 'Actual Tk panel widget or close proof failed' }
+          Write-Host 'Actual Windows Tk controls and owned WM_CLOSE during an in-flight read passed against synthetic DCC loopback.'
