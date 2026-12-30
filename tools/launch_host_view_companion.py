@@ -12,6 +12,7 @@ from workflow_studio.runtime.bridge.protocol import new_id,MAX_TARGET_CHECKS
 from workflow_studio.runtime.bridge.view_projection import ViewerError,validate_view,read_frame,write_frame,ack,user_closed
 from workflow_studio.version import __version__
 from workflow_studio.runtime.bridge.terminal_input import read_terminal,TerminalCancelled
+from tools.companion_status import status as show_status
 
 ERRORS={
     "scene_changed":"场景状态已变化，请重新读取。",
@@ -245,10 +246,10 @@ def menu_prompt(console,text):
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--browser",action="store_true",help="独立 Playwright 浏览器视图（开发用）")
+    parser.add_argument("--browser",action="store_true",help="Independent Playwright browser viewer (developer mode)")
     args=parser.parse_args(argv)
     if not sys.stdin.isatty() or not sys.stderr.isatty():
-        print("请使用真实交互终端启动。",file=sys.stderr);return 2
+        show_status("请使用真实交互终端启动。","Start this companion in a real interactive terminal.",stream=sys.stderr);return 2
     kind="browser" if args.browser or os.name!="nt" else "native"
     try:
         if kind=="native":
@@ -257,7 +258,7 @@ def main(argv=None):
         else:lock=nullcontext()
         with lock:return interactive(kind)
     except (OSError,RuntimeError,ValueError):
-        print("独立查看器本地构建未就绪或正在使用，请执行 StartHostViewCompanion.cmd check。",file=sys.stderr)
+        show_status("独立查看器本地构建未就绪或正在使用，请执行 StartHostViewCompanion.cmd check。","Companion build not ready or already in use; run StartHostViewCompanion.cmd check.",stream=sys.stderr)
         return 2
 
 
@@ -265,14 +266,14 @@ def interactive(kind):
     console=None;status=0
     try:
         console=HostViewConsole(kind)
-        print("宿主只读查看器已启动。仅控制台可发起只读操作。",flush=True)
+        show_status("宿主只读查看器已启动。仅控制台可发起只读操作。","Read-only host viewer started. Only the console can request read-only operations.",flush=True)
         while not console.closed:
             action=menu_prompt(console,"c连接 r读取 i报告 f检查FBX o检查OBJ d断开 q退出 > ").strip().lower()
             if action=="q":break
             if console.closed:break
             if action=="c":
                 host=menu_prompt(console,"blender / maya > ").strip().lower()
-                if host not in ("blender","maya"):print("请选择 Blender 或 Maya。");continue
+                if host not in ("blender","maya"):show_status("请选择 Blender 或 Maya。","Choose Blender or Maya.");continue
                 code=read_pairing(console.stop)
                 try:console.pair(host,code)
                 finally:del code
@@ -284,28 +285,28 @@ def interactive(kind):
                 if use=="s":console.check(fmt)
                 elif use=="e":
                     names=[]
-                    print("逐行输入精确对象名，空行结束（最多128项）。名称不发送到查看窗口。")
+                    show_status("逐行输入精确对象名，空行结束（最多128项）。名称不发送到查看窗口。","Enter exact object names, one per line (max 128); blank line ends. Names are not sent to the viewer.")
                     for _ in range(MAX_TARGET_CHECKS):
                         name=menu_prompt(console,"对象名 > ")
                         if not name:break
                         names.append(name)
                     console.check(fmt,names)
-                else:print("请选择 s 或 e。");continue
+                else:show_status("请选择 s 或 e。","Choose s or e.");continue
             elif action=="d":console.disconnect()
-            else:print("未知操作。");continue
-            print(console.status,flush=True)
+            else:show_status("未知操作。","Unknown action.");continue
+            show_status(console.status,flush=True)
     except TerminalCancelled:
-        print("\n查看窗口已关闭，正在结束本机只读连接。",flush=True)
+        show_status("\n查看窗口已关闭，正在结束本机只读连接。","\nViewer closed; ending the local read-only connection.",flush=True)
     except (KeyboardInterrupt,EOFError):
-        print("\n正在关闭只读连接。",flush=True)
+        show_status("\n正在关闭只读连接。","\nClosing read-only connection.",flush=True)
     except ViewerError as exc:
-        print(str(exc),file=sys.stderr);status=2
+        show_status(str(exc),stream=sys.stderr);status=2
     except Exception:
-        print("只读查看器停止。",file=sys.stderr);status=2
+        show_status("只读查看器停止。","Read-only viewer stopped.",stream=sys.stderr);status=2
     finally:
         if console:
             try:console.close()
-            except ViewerError as exc:print(str(exc),file=sys.stderr);status=2
+            except ViewerError as exc:show_status(str(exc),stream=sys.stderr);status=2
     return status
 
 if __name__=="__main__":raise SystemExit(main())

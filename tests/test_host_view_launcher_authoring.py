@@ -55,6 +55,57 @@ class LocalLauncherTests(unittest.TestCase):
                 launcher.subprocess,"Popen",return_value=Child(exe.parent/"wrong.exe")):
                 with self.assertRaises(launcher.LaunchError):launcher.build(root)
 
+    def test_human_streams_with_strict_windows_codepage(self):
+        # Actual print-equivalent output streams, not a mock of the status writer.
+        # CP1252 is common for redirected Windows Python; UTF-8 keeps Chinese.
+        for encoding in ("cp1252","utf-8"):
+            with self.subTest(encoding=encoding),tempfile.TemporaryDirectory() as td:
+                root,exe=self.fixture(td)
+                out_bytes,err_bytes=io.BytesIO(),io.BytesIO()
+                out=io.TextIOWrapper(out_bytes,encoding=encoding,errors="strict")
+                err=io.TextIOWrapper(err_bytes,encoding=encoding,errors="strict")
+                class Child:
+                    def __init__(self):
+                        self.stdout=io.StringIO(json.dumps({"reason":"compiler-message",
+                            "message":{"rendered":"warning: 编译诊断\n"}})+"\n"+
+                            json.dumps(dict(reason="compiler-artifact",
+                            target=dict(name=launcher.NAME,kind=["example"]),executable=str(exe)))+"\n")
+                    def wait(self):return 0
+                    def poll(self):return 0
+                with patch.object(sys,"stdout",out),patch.object(sys,"stderr",err),patch.object(
+                    launcher,"ROOT",root),patch.object(launcher.os,"name","nt"),patch.object(
+                    launcher,"validate_build",return_value={"version":launcher.__version__}):
+                    self.assertEqual(launcher.main([]),0)
+                    with self.assertRaises(SystemExit) as help_exit:console_launcher.main(["--help"])
+                    self.assertEqual(help_exit.exception.code,0)
+                    # Actual console entry must reject redirected stdin, not throw on reporting.
+                    with patch.object(sys,"stdin",io.StringIO("")),patch.object(console_launcher,"HostViewConsole") as viewer:
+                        self.assertEqual(launcher.main(["run"]),2)
+                        viewer.assert_not_called()
+                with patch.object(sys,"stdout",out),patch.object(sys,"stderr",err),patch.object(
+                    launcher,"installed_cargo",return_value=["installed-cargo"]),patch.object(
+                    launcher.subprocess,"Popen",return_value=Child()):
+                    launcher.build(root)
+                with patch.object(sys,"stdout",out),patch.object(sys,"stderr",err),patch.object(
+                    launcher.os,"name","nt"),patch.object(launcher,"validate_build",
+                    side_effect=launcher.LaunchError("独立查看器构建记录无效。","Companion build record is invalid.")):
+                    self.assertEqual(launcher.main([]),2)
+                out.flush();err.flush()
+                stdout=out_bytes.getvalue().decode(encoding);stderr=err_bytes.getvalue().decode(encoding)
+                self.assertIn("Independent Playwright browser viewer",stdout)
+                if encoding=="cp1252":
+                    self.assertIn("Companion build check passed: "+launcher.__version__,stdout)
+                    self.assertIn("Explicit offline companion build",stdout)
+                    self.assertIn("Start this companion in a real interactive terminal.",stderr)
+                    self.assertIn("Companion build record is invalid.",stderr)
+                    self.assertIn(r"warning: \u7f16\u8bd1\u8bca\u65ad",stderr)
+                else:
+                    self.assertIn("独立宿主查看器构建检查通过",stdout)
+                    self.assertIn("显式离线构建独立查看器",stdout)
+                    self.assertIn("请使用真实交互终端启动。",stderr)
+                    self.assertIn("独立查看器构建记录无效。",stderr)
+                    self.assertIn("warning: 编译诊断",stderr)
+
     @unittest.skipUnless(os.name=="nt","Windows file lock")
     def test_windows_companion_lock_prevents_other_process_and_releases(self):
         with tempfile.TemporaryDirectory() as td:

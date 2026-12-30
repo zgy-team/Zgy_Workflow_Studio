@@ -1,8 +1,9 @@
 """独立进程验收: 握手、管道生命期、编辑权限和草稿恢复."""
-from http.client import HTTPConnection
+from http.client import HTTPConnection, IncompleteRead
 import json
 import queue
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,29 @@ def http(origin, path, payload=None, token=None, browser_origin=None):
         return response.status, response.read()
     finally:
         conn.close()
+
+
+def listener_released(origin, timeout=8):
+    """An interrupted response is not proof that the old socket stopped listening."""
+    addr = urlsplit(origin)
+    if (addr.scheme, addr.hostname) != ("http", "127.0.0.1") or not addr.port:
+        raise AssertionError("编辑入口不是固定回环地址")
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            with socket.create_connection(("127.0.0.1", addr.port), timeout=min(3, remaining)):
+                pass
+        except ConnectionRefusedError:
+            # Only positive evidence of a refused new TCP connection passes.
+            return True
+        except socket.timeout:
+            # An unresponsive/backlogged listener is still not proven closed.
+            pass
+        time.sleep(min(0.08, max(0, end - time.monotonic())))
+    return False
 
 
 def editor_token(case, origin):
@@ -245,15 +269,57 @@ with HTTPServer(("127.0.0.1", 0), Page) as server:
         editor_token(self, origin)
         owner.stdin.close()
         self.assertEqual(owner.wait(8), 23)
-        end = time.monotonic() + 8
-        while time.monotonic() < end:
+        self.assertTrue(listener_released(origin), "父进程退出后仍能连接旧端口或端口未明确拒绝新连接")
+
+    def test_port_release_requires_refusal_after_partial_http_response(self):
+        # Deterministic local server: a truncated HTTP body occurs while its
+        # listener remains available. The next new TCP probe is accepted; only
+        # then is the listener closed. That one accepted probe cannot pass.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(4)
+            listener.settimeout(3)
+            origin = "http://127.0.0.1:{}".format(listener.getsockname()[1])
+            done = queue.Queue(1)
+
+            def partial_then_close():
+                try:
+                    with listener.accept()[0] as conn:
+                        conn.settimeout(3)
+                        request = b""
+                        while b"\r\n\r\n" not in request and len(request) <= 4096:
+                            chunk = conn.recv(1024)
+                            if not chunk:
+                                break
+                            request += chunk
+                        if b"\r\n\r\n" not in request:
+                            raise AssertionError("Fixture did not receive HTTP headers")
+                        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 722\r\nConnection: close\r\n\r\n")
+                    # The first subsequent probe reaches the still-live port.
+                    with listener.accept()[0]:
+                        pass
+                    listener.close()
+                    done.put(None)
+                except Exception as exc:
+                    done.put(exc)
+
+            worker = threading.Thread(target=partial_then_close, daemon=True)
+            worker.start()
             try:
-                http(origin, "/")
-            except OSError:
-                break
-            time.sleep(0.08)
-        else:
-            self.fail("父进程退出后仍能连接旧端口")
+                with self.assertRaises(IncompleteRead):
+                    http(origin, "/")
+                self.assertTrue(listener_released(origin), "端口未明确拒绝后续连接")
+                self.assertIsNone(done.get(timeout=3), "未实际连接到仍存活的监听器")
+            finally:
+                worker.join(timeout=4)
+            self.assertFalse(worker.is_alive())
+
+    def test_port_release_does_not_accept_a_still_open_listener(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(16)
+            origin = "http://127.0.0.1:{}".format(listener.getsockname()[1])
+            self.assertFalse(listener_released(origin, timeout=0.2))
 
 
 if __name__ == "__main__":
