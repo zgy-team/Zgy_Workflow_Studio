@@ -29,9 +29,10 @@ fn probe(app: &AppHandle) -> Result<&'static str, &'static str> {
     let exe = std::env::current_exe().and_then(std::fs::canonicalize).map_err(|_| "no fixture executable")?;
     let root = exe.ancestors().nth(4).ok_or("no fixture root")?;
     let fixture=std::fs::read_to_string(root.join(".p4-owner-window-fixture")).map_err(|_|"missing isolated archive marker")?;
-    let checkpoint_mode=match fixture.as_str(){
-        "isolated-ci"=>false,
-        "isolated-checkpoint"=>true,
+    let (checkpoint_mode,negative_mode)=match fixture.as_str(){
+        "isolated-ci"=>(false,false),
+        "isolated-checkpoint"=>(true,false),
+        "isolated-negative-checkpoint"=>(false,true),
         _=>return Err("only enabled in the isolated archive"),
     };
     let attempt = project::Attempt::new(false);
@@ -55,14 +56,57 @@ fn probe(app: &AppHandle) -> Result<&'static str, &'static str> {
     window.show().map_err(|_| "window unavailable")?;
     window.close().map_err(|_| "close request failed")?;
     let started = receive.recv_timeout(Duration::from_secs(5)).map_err(|_| "no native close request")?;
-    let deadline = started + Duration::from_secs(if checkpoint_mode {25} else {10});
+    let deadline = started + Duration::from_secs(if checkpoint_mode||negative_mode {25} else {10});
     // A second request before the owner has even armed cannot create another intent.
     window.close().map_err(|_| "second close request failed")?;
     wait_for(|| requests.load(Ordering::SeqCst) == 2, deadline)?;
     let mut random = [0u8; 16];
     getrandom::fill(&mut random).map_err(|_| "could not create native challenge")?;
     let close_id = random.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    let marker=if checkpoint_mode {
+    let marker=if negative_mode {
+        let port=attempt.port.lock().map_err(|_|"port unavailable")?.ok_or("port unknown")?;
+        let home=format!("http://127.0.0.1:{port}/");
+        // Runtime of the deliberately expired challenge is independent of the
+        // outer fixture liveness deadline and never extends an owner command.
+        let expiry=started+Duration::from_secs(10);
+        let retained=||window.url().ok().is_some_and(|u|u.as_str()==home)
+            && !attempt.destroyed.load(Ordering::Acquire) && Instant::now()<deadline
+            && app.get_webview_window(attempt.label).is_some()
+            && app.state::<project::Session>().running()==Some(true)
+            && attempt.checkpoint.lock().ok().is_some_and(|c|c.as_ref().is_none_or(|c|c.same_document()));
+        if !retained(){return Err("negative fixture lost its current page")}
+        *attempt.checkpoint.lock().map_err(|_|"fixture state unavailable")?=Some(project::FixtureCheckpoint::new(close_id.clone(),expiry));
+        window.eval(format!(r#"(()=>{{if(window.top===window&&location.href==={home:?})window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT__?.({close_id:?},'negative')}})()"#))
+            .map_err(|_|"negative challenge unavailable")?;
+        wait_for(||attempt.checkpoint.lock().ok().is_some_and(|c|c.as_ref().is_some_and(|c|c.wrong_count()==1)),expiry)?;
+        let wrong_pair=attempt.checkpoint.lock().map_err(|_|"fixture state unavailable")?.as_ref()
+            .and_then(|c|c.wrong_observation()).ok_or("wrong challenge observation absent")?;
+        if !retained() || attempt.checkpoint.lock().map_err(|_|"fixture state unavailable")?.as_ref()
+            .and_then(|c|c.result()).is_some(){return Err("wrong challenge was accepted")}
+        window.close().map_err(|_|"close after wrong challenge failed")?;
+        wait_for(||requests.load(Ordering::SeqCst)==3,expiry)?;
+        // Deliberately request the held, exact candidate only after the
+        // challenge expires. Its navigation is real; timeout is not simulated.
+        wait_for(||Instant::now()>=expiry,deadline)?;
+        if !retained(){return Err("page lost during challenge expiry")}
+        window.eval(format!(r#"(()=>{{if(window.top===window&&location.href==={home:?})window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT___LATE?.({close_id:?})}})()"#))
+            .map_err(|_|"late challenge unavailable")?;
+        wait_for(||attempt.checkpoint.lock().ok().is_some_and(|c|c.as_ref().is_some_and(|c|c.expired_observation().is_some())),deadline)?;
+        {
+            let c=attempt.checkpoint.lock().map_err(|_|"fixture state unavailable")?;
+            let c=c.as_ref().ok_or("negative state disappeared")?;
+            if c.valid()||c.result().is_some()||c.expired_observation()!=Some(wrong_pair.clone())||c.wrong_count()!=1 {
+                return Err("late or wrong challenge accepted")
+            }
+        }
+        // A test-only read-only probe, with the outer fixture deadline, checks
+        // that the private owner never armed this challenge. Do not prepare,
+        // cancel, unfreeze, or treat an expired observation as current proof.
+        let owner=app.state::<project::Session>();
+        if owner.checkpoint_fixture(CloseAction::Status,close_id.clone(),wrong_pair.1,deadline)?!=CloseStatus::Blocked
+            || !retained(){return Err("rejected challenge acquired owner authority")}
+        "P4_WINDOW_WRONG_EXPIRED_HELD"
+    }else if checkpoint_mode {
         let port=attempt.port.lock().map_err(|_|"port unavailable")?.ok_or("port unknown")?;
         let home=format!("http://127.0.0.1:{port}/");
         // Narrow test-only challenge: our current window's known homepage,
@@ -105,11 +149,13 @@ fn probe(app: &AppHandle) -> Result<&'static str, &'static str> {
     };
     // Neither known nor unknown proof can authorize destruction in this trial.
     window.close().map_err(|_| "final close request failed")?;
-    wait_for(|| requests.load(Ordering::SeqCst) == if checkpoint_mode {4} else {3}, deadline)?;
+    wait_for(|| requests.load(Ordering::SeqCst) == if checkpoint_mode||negative_mode {4} else {3}, deadline)?;
     if !matches!(receive.recv_timeout(Duration::from_millis(100)), Err(RecvTimeoutError::Timeout))
         || Instant::now() >= deadline || attempt.destroyed.load(Ordering::Acquire)
         || app.get_webview_window(attempt.label).is_none()
         || app.state::<project::Session>().running() != Some(true)
+        || ((checkpoint_mode||negative_mode) &&
+            !attempt.checkpoint.lock().ok().is_some_and(|c|c.as_ref().is_some_and(|c|c.same_document())))
     {
         return Err("unknown page was not retained, or intent was replayed");
     }

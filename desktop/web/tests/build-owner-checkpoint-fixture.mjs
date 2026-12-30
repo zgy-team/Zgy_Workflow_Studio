@@ -9,16 +9,16 @@ import config from '../vite.config.js'
 
 const web=fileURLToPath(new URL('../',import.meta.url))
 const root=resolve(web,'../..')
-assert.equal(await readFile(join(root,'.p4-owner-window-fixture'),'utf8'),'isolated-checkpoint')
+assert(['isolated-checkpoint','isolated-negative-checkpoint'].includes(await readFile(join(root,'.p4-owner-window-fixture'),'utf8')))
 const marker='__STUDIO_TEST_ONLY_OWNER_CHECKPOINT__'
 const needle='function warnClose(e){'
 // The fixture deliberately enqueues one synthetic fixed translate into the
 // real actor, not a fake HTTP reply or a user pointer event. Pending is sampled
 // synchronously before that actor's first await; exactly one operation drains.
 const fixture=`
-let ownerFixtureUsed=false,ownerFixtureChallenge=null,ownerFixtureDrained=false
-Object.defineProperty(window,'${marker}',{value:async(challenge)=>{
- if(ownerFixtureUsed||window.top!==window||!/^[a-f0-9]{32}$/.test(challenge))return
+let ownerFixtureUsed=false,ownerFixtureChallenge=null,ownerFixtureDrained=false,ownerFixtureHeldQuery=null
+Object.defineProperty(window,'${marker}',{value:async(challenge,variant='checkpoint')=>{
+ if(!['checkpoint','negative'].includes(variant)||ownerFixtureUsed||window.top!==window||!/^[a-f0-9]{32}$/.test(challenge))return
  ownerFixtureUsed=true
  ownerFixtureChallenge=challenge
  const clean=s=>s.workspace==='maya-fbx'&&s.mode==='memory'&&/^(stored|new):[a-f0-9]{64}$/.test(s.revision)&&
@@ -34,6 +34,19 @@ Object.defineProperty(window,'${marker}',{value:async(challenge)=>{
  if(!clean(after)||after.revision===before.revision||!after.revision.startsWith('stored:'))return
  ownerFixtureDrained=true
  const query=new URLSearchParams({workspace:after.workspace,old:before.revision,revision:after.revision})
+ if(variant==='negative'){
+  // Emit a real wrong-challenge navigation with the true drained checkpoint.
+  // Hold the correctly bound receipt; native alone decides when to ask for
+  // its deliberately late delivery. Never produce a fake clean checkpoint.
+  ownerFixtureHeldQuery=query.toString()
+  const wrong=(challenge[0]==='0'?'1':'0')+challenge.slice(1)
+  location.assign('/__studio_fixture_checkpoint_'+wrong+'?'+query)
+ }else location.assign('/__studio_fixture_checkpoint_'+challenge+'?'+query)
+},configurable:false,writable:false})
+Object.defineProperty(window,'${marker}_LATE',{value:(challenge)=>{
+ if(!ownerFixtureDrained||challenge!==ownerFixtureChallenge||ownerFixtureHeldQuery===null||
+    !authoringAdmission.snapshot().frozen)return
+ const query=ownerFixtureHeldQuery;ownerFixtureHeldQuery=null
  location.assign('/__studio_fixture_checkpoint_'+challenge+'?'+query)
 },configurable:false,writable:false})
 Object.defineProperty(window,'${marker}_RELEASE',{value:(challenge)=>{

@@ -26,29 +26,54 @@ pub(crate) struct FixtureCheckpoint {
     result:Option<(String,String)>,
     releasing:bool,
     released:bool,
+    // Diagnostic observations are not accepted checkpoint evidence. Used only
+    // by the intentional negative WebView fixture.
+    wrong:usize,
+    wrong_pair:Option<(String,String)>,
+    expired:Option<(String,String)>,
 }
 #[cfg(feature="owner-window-fixture")]
 impl FixtureCheckpoint {
-    pub(crate) fn new(challenge:String,deadline:Instant)->Self { Self{challenge,deadline,invalidated:false,result:None,releasing:false,released:false} }
-    pub(crate) fn valid(&self)->bool{!self.invalidated&&Instant::now()<self.deadline}
+    pub(crate) fn new(challenge:String,deadline:Instant)->Self {
+        Self{challenge,deadline,invalidated:false,result:None,releasing:false,released:false,wrong:0,wrong_pair:None,expired:None}
+    }
+    pub(crate) fn same_document(&self)->bool{!self.invalidated}
+    pub(crate) fn valid(&self)->bool{self.same_document()&&Instant::now()<self.deadline}
     pub(crate) fn result(&self)->Option<(String,String)>{if self.valid(){self.result.clone()}else{None}}
     pub(crate) fn expect_release(&mut self){self.releasing=true}
     pub(crate) fn released(&self)->bool{self.valid()&&self.released}
+    pub(crate) fn wrong_count(&self)->usize{self.wrong}
+    pub(crate) fn wrong_observation(&self)->Option<(String,String)>{self.wrong_pair.clone()}
+    pub(crate) fn expired_observation(&self)->Option<(String,String)>{self.expired.clone()}
     fn receive(&mut self, dest:&tauri::Url) {
         // A reload/replacement of the current document invalidates evidence.
         if dest.path()=="/"{self.invalidated=true;return}
-        if !self.valid(){return}
-        if self.releasing && self.result.is_some() && dest.path()==format!("/__studio_fixture_released_{}",self.challenge)
+        if self.invalidated{return}
+        if self.valid() && self.releasing && self.result.is_some()
+            && dest.path()==format!("/__studio_fixture_released_{}",self.challenge)
             && dest.query().is_none() && dest.fragment().is_none(){self.released=true;return}
-        if self.result.is_some() || dest.path()!=format!("/__studio_fixture_checkpoint_{}",self.challenge)
-            || dest.fragment().is_some(){return}
+        let Some(challenge)=dest.path().strip_prefix("/__studio_fixture_checkpoint_") else{return};
+        if dest.fragment().is_some()||challenge.len()!=32
+            || !challenge.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)){return}
         let rows=dest.query_pairs().collect::<Vec<_>>();
         let [workspace,old,new]=rows.as_slice() else{return};
         let rev=|s:&str,prefix:&str|s.strip_prefix(prefix).is_some_and(|h|
             h.len()==64&&h.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)));
         if workspace.0!="workspace"||workspace.1!="maya-fbx"||old.0!="old"||new.0!="revision"
             || !(rev(&old.1,"stored:")||rev(&old.1,"new:"))||!rev(&new.1,"stored:")||old.1==new.1{return}
-        self.result=Some((old.1.to_string(),new.1.to_string()));
+        let pair=(old.1.to_string(),new.1.to_string());
+        if challenge!=self.challenge {
+            if self.valid(){
+                self.wrong=self.wrong.saturating_add(1);
+                if self.wrong_pair.is_none(){self.wrong_pair=Some(pair)}
+            }
+            return
+        }
+        if !self.valid(){
+            if self.expired.is_none(){self.expired=Some(pair)}
+            return
+        }
+        if self.result.is_none(){self.result=Some(pair)}
     }
 }
 impl Attempt {

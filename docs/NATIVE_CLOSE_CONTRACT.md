@@ -184,3 +184,27 @@ CI 检查实际持久图只移动 source (17,9)、单 undo/gesture receipt、布
 Linux Chromium 测试使用实际相同 fixture bundle、Python P4 与持久图；仅通过
 204 响应模拟拦截导航，不宣称 WebView2 实测。Windows native CI 真实窗口结论须
 在提交后独立核实。
+
+### 隔离真实错误 challenge / 过期 checkpoint 保窗试验
+
+新增第三个临时归档 `isolated-negative-checkpoint`，复用第二阶段由固定
+Kit 产生的**同一测试 bundle**，但 Python 草稿、WebView2 profile 与进程独立。
+实际 App 仍真实 enqueue 一笔 synthetic translate、freeze、barrier/receipt/load，
+取得真实当前 checkpoint。测试 hook 首先发送错误 challenge 的**真实同源导航**，
+仅暂存正确 challenge 对应的同一 checkpoint。native 记录严格解析后的错误
+challenge 观察，却不能将它作为 checkpoint 结果，之后真实 close 仍必须保窗。
+
+在独立 10 秒 challenge deadline 到期后，native 才要求测试 hook 发出迟到的
+正确 challenge 导航。native 记录迟到观察，验证与此前错误 challenge 的
+workspace/revision tuple 一致，但 accepted checkpoint 仍为空。外层 25 秒
+测试 liveness deadline 独立、不延长或绕过原 owner 命令 5 秒期限。该负例不发
+arm、prepare、cancel/解冻；仅在当前试验中使用外层期限做只读诊断 status，
+实际 Python P4 必须返回 blocked（未建立当前 owner arm）；绝不把观察值当作
+可信当前 checkpoint。真实 sidecar、原窗口保持存活，再次原生 close 仍被阻止。
+
+CI 成功要求第三种专用 marker、退出码 0、真实自有进程回收、单次持久 graph
+变化/undo/receipt 且 layout 不变；退出只属于 disposable fixture 清理，并非
+正常关闭。Linux Chromium 使用相同 test-only hook 的真实导航 + 204 保留测试页，
+实际 Python private status blocked、仍冻结、原图仅一笔，不冒称 native window
+测试。正式原生仍 P3；没有新增正式 remote IPC/HTTP、生产 hook 或关窗命令。
+Windows 实际第三阶段结果待推送后核对；旧两阶段必须继续通过。

@@ -1,0 +1,49 @@
+<!doctype html>
+<!-- Isolated fixture only. Not production Studio assets. -->
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>宿主只读结果验证</title>
+<style>body{background:#18212b;color:#edf2f4;font:15px system-ui;margin:32px}main{max-width:600px;margin:auto;border:1px solid #66788a;border-radius:12px;padding:20px}h1{font-size:20px}li{padding:6px 0}p{color:#b4c3cd}</style></head>
+<body><main><h1>宿主 · 只读结果验证</h1><p>隔离测试界面，不执行工作流。</p><ul id="view"></ul></main>
+<script>
+"use strict";
+// Only receives the owner's narrow view, not the private envelope.
+const rows=document.getElementById("view");
+const exact=(obj,keys)=>obj && typeof obj === "object" && !Array.isArray(obj) &&
+  Object.keys(obj).sort().join(",")===keys.slice().sort().join(",");
+const host=v=>v==="blender"||v==="maya";
+const num=v=>typeof v==="number"&&Number.isFinite(v);
+const int=v=>Number.isSafeInteger(v)&&v>=0;
+const flag=v=>typeof v==="boolean";
+const text=(parts)=>parts.forEach(item=>{const li=document.createElement("li");li.textContent=item;rows.append(li);});
+window.projectHostView=function(value) {
+  rows.replaceChildren(); // Never keep old data on unsupported/stale responses.
+  if(!value||typeof value.kind!=="string")return false;
+  if(value.kind==="disconnected"&&exact(value,["kind"])){text(["已断开连接"]);return true;}
+  if(value.kind==="paired"&&exact(value,["kind","host","report","targets"])&&host(value.host)&&flag(value.report)&&flag(value.targets)){
+    text([value.host==="blender"?"Blender":"Maya","已配对 · 只读"]);return true;
+  }
+  if(value.kind==="snapshot"&&exact(value,["kind","host","mode","saved","dirty","frame","playback","fps","selection_count","selection_truncated"])&&
+      host(value.host)&&["object","other"].includes(value.mode)&&flag(value.saved)&&(value.dirty===null||flag(value.dirty))&&
+      num(value.frame)&&Array.isArray(value.playback)&&value.playback.length===2&&value.playback.every(num)&&value.playback[0]<=value.playback[1]&&
+      num(value.fps)&&value.fps>0&&value.fps<=1000000&&int(value.selection_count)&&value.selection_count<=100000000&&flag(value.selection_truncated)){
+    text([value.host==="blender"?"Blender":"Maya","当前帧："+value.frame,
+          "播放范围："+value.playback[0]+" – "+value.playback[1],"FPS："+value.fps,
+          "选择对象："+value.selection_count+(value.selection_truncated?"（部分名称）":""),
+          value.saved?"已保存场景":"未保存场景",value.dirty===null?"修改状态未知":value.dirty?"有未保存修改":"无未保存修改"]);return true;
+  }
+  if(value.kind==="report"&&exact(value,["kind","host","meshes","cameras","armatures","libraries"])&&value.host==="blender"&&
+      [value.meshes,value.cameras,value.armatures,value.libraries].every(n=>int(n)&&n<=100000)){
+    text(["Blender","网格："+value.meshes,"相机："+value.cameras,"骨架："+value.armatures,"文件外部库："+value.libraries]);return true;
+  }
+  if(value.kind==="targets"&&exact(value,["kind","host","checks"])&&value.host==="blender"&&Array.isArray(value.checks)&&
+      value.checks.length>0&&value.checks.length<=128){
+    const labels={eligible:"当前资格通过",missing:"视图层不存在",hidden:"不可见",unselectable:"禁止选择",not_mesh:"不是网格"};
+    if(value.checks.every((r,i)=>exact(r,["index","format","status"])&&r.index===i+1&&["fbx","obj-snapshot"].includes(r.format)&&
+         Object.hasOwn(labels,r.status)&&(r.status!=="not_mesh"||r.format==="obj-snapshot"))){
+      text(["Blender",...value.checks.map(r=>"目标 "+r.index+" · "+(r.format==="fbx"?"FBX":"OBJ")+"："+labels[r.status])]);return true;
+    }
+  }
+  text(["结果不可用，请重新读取。"]);return false;
+};
+</script></body></html>

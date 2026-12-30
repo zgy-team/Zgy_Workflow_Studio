@@ -12,7 +12,9 @@ import {createInterface} from 'node:readline'
 import {chromium} from '@playwright/test'
 
 const root=fileURLToPath(new URL('../../../',import.meta.url))
-assert.equal(await readFile(join(root,'.p4-owner-window-fixture'),'utf8'),'isolated-checkpoint')
+const fixtureMarker=await readFile(join(root,'.p4-owner-window-fixture'),'utf8')
+assert(['isolated-checkpoint','isolated-negative-checkpoint'].includes(fixtureMarker))
+const negative=process.argv.includes('--negative')
 const tmp=await mkdtemp(join(tmpdir(),'studio-owner-browser-fixture-')),fixture=join(tmp,'isolated project')
 const python=process.env.STUDIO_PYTHON||'python'
 let browser,proc,ended
@@ -25,7 +27,7 @@ try{
    await mkdir(join(fixture,item,'..'),{recursive:true});await cp(join(root,item),join(fixture,item),{recursive:true})
  }
  await cp(join(root,'desktop/web/owner-checkpoint-test-dist'),join(fixture,'desktop/web/dist'),{recursive:true})
- await writeFile(join(fixture,'.p4-owner-window-fixture'),'isolated-checkpoint')
+ await writeFile(join(fixture,'.p4-owner-window-fixture'),negative?'isolated-negative-checkpoint':'isolated-checkpoint')
  const nonce=randomBytes(16).toString('hex'),closeId=randomBytes(16).toString('hex')
  proc=spawn(python,['-I','-S','-B',join(fixture,'tools/studio_native_authoring.py')],{cwd:tmp,stdio:['pipe','pipe','inherit']})
  ended=once(proc,'exit')
@@ -40,33 +42,54 @@ try{
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url().endsWith('/api/authoring'))requests.push(r.postDataJSON())})
  assert.equal((await page.goto(origin)).status(),200)
  await page.waitForFunction(()=>document.querySelector('.statusbar')?.innerText.includes('本机工作流基座已连接')&&document.querySelector('.workspace .zgy-gnode'))
- let checkpoint,release
- await page.route('**/__studio_fixture_checkpoint_*',async route=>{assert(!checkpoint);checkpoint=new URL(route.request().url());await route.fulfill({status:204})})
+ const checkpoints=[];let release
+ await page.route('**/__studio_fixture_checkpoint_*',async route=>{checkpoints.push(new URL(route.request().url()));await route.fulfill({status:204})})
  await page.route('**/__studio_fixture_released_*',async route=>{assert(!release);release=new URL(route.request().url());await route.fulfill({status:204})})
  // Do not wait for page navigation in the evaluate itself.
- await page.evaluate(challenge=>{void window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT__(challenge)},closeId)
- for(let i=0;!checkpoint&&i<300;i++)await new Promise(r=>setTimeout(r,50))
+ const expiry=performance.now()+6000
+ await page.evaluate(({challenge,variant})=>{void window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT__(challenge,variant)},{challenge:closeId,variant:negative?'negative':'checkpoint'})
+ for(let i=0;!checkpoints.length&&i<300;i++)await new Promise(r=>setTimeout(r,50))
+ const checkpoint=checkpoints[0]
  assert(checkpoint,'actual actor did not provide a checkpoint')
- assert.equal(checkpoint.pathname,'/__studio_fixture_checkpoint_'+closeId)
+ const wrong=(closeId[0]==='0'?'1':'0')+closeId.slice(1)
+ assert.equal(checkpoint.pathname,'/__studio_fixture_checkpoint_'+(negative?wrong:closeId))
  const {workspace,old,revision}=Object.fromEntries(checkpoint.searchParams)
  assert.equal(workspace,'maya-fbx');assert.match(old,/^(new|stored):[a-f0-9]{64}$/);assert.match(revision,/^stored:[a-f0-9]{64}$/);assert.notEqual(old,revision)
  assert.equal(requests.filter(p=>p.action==='gesture-commit').length,1)
  assert(await page.getByTestId('create-canvas-note').isDisabled())
  const call=async(action,expected,who=closeId)=>{const frame={kind:'native-close-control',protocol:1,nonce,action,closeId:who,...(action==='arm'?{}:{workspace,revision})}
   const result=await send(frame);assert.deepEqual(result,{...frame,kind:'native-close-result',status:expected})}
- await call('arm','armed');await call('prepare','sealed');await call('status','sealed')
- await call('prepare','blocked');await call('cancel','released');await call('status','released')
- await call('prepare','blocked')
- await page.evaluate(challenge=>window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT___RELEASE(challenge),closeId)
- for(let i=0;!release&&i<100;i++)await new Promise(r=>setTimeout(r,50))
- assert(release);assert.equal(release.pathname,'/__studio_fixture_released_'+closeId)
- assert(!(await page.getByTestId('create-canvas-note').isDisabled()))
+ if(negative){
+  // Actual same challenge held until this test's independent deadline.
+  assert(performance.now()<expiry)
+  await new Promise(r=>setTimeout(r,Math.ceil(expiry-performance.now())+20))
+  assert(performance.now()>=expiry)
+  await page.evaluate(challenge=>window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT___LATE(challenge),closeId)
+  for(let i=0;checkpoints.length<2&&i<100;i++)await new Promise(r=>setTimeout(r,50))
+  assert.equal(checkpoints.length,2)
+  assert.equal(checkpoints[1].pathname,'/__studio_fixture_checkpoint_'+closeId)
+  assert.equal(checkpoints[1].search,checkpoint.search)
+  // Read-only diagnostic only; neither navigation was an owner arm.
+  await call('status','blocked')
+  assert(await page.getByTestId('create-canvas-note').isDisabled())
+  assert.equal(release,undefined)
+ }else{
+  await call('arm','armed');await call('prepare','sealed');await call('status','sealed')
+  await call('prepare','blocked');await call('cancel','released');await call('status','released')
+  await call('prepare','blocked')
+  await page.evaluate(challenge=>window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT___RELEASE(challenge),closeId)
+  for(let i=0;!release&&i<100;i++)await new Promise(r=>setTimeout(r,50))
+  assert(release);assert.equal(release.pathname,'/__studio_fixture_released_'+closeId)
+  assert(!(await page.getByTestId('create-canvas-note').isDisabled()))
+  assert.equal(checkpoints.length,1)
+ }
+ assert.equal(requests.filter(p=>p.action==='gesture-commit').length,1)
  assert.equal(page.url(),origin)
  assert.deepEqual(errors,[])
  proc.stdin.end();assert.deepEqual(await wait(ended,9000),[0,null]);proc=null
  const check=spawn(python,['-B',join(fixture,'tools/check_owner_checkpoint_fixture.py')],{stdio:'inherit'})
  assert.deepEqual(await wait(once(check,'exit'),5000),[0,null])
- console.log('PASS: actual Chromium actor drain, exact isolated P4 seal/status/cancel, release and persisted single gesture')
+ console.log(negative?'PASS: actual Chromium held wrong and late fixture navigations, P4 unarmed status blocked, same document frozen and persisted single gesture':'PASS: actual Chromium actor drain, exact isolated P4 seal/status/cancel, release and persisted single gesture')
 }finally{
  if(proc&&proc.exitCode===null&&proc.signalCode===null){proc.kill();await ended}
  if(browser)await browser.close()

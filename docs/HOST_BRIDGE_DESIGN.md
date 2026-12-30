@@ -58,3 +58,12 @@
 | B4 Web 独立客户端 | 统一工作台 UI、可视化节点和查询/执行接口；Python 核心独立运行 | Web 和 Qt 对同一工作流产生相同编译计划，Maya/Blender 无需加载完整 PySide 工作台 |
 
 各阶段均先在隔离临时配置及合成文件中验收，不触碰正式场景。新的命令、版本和公共模块遵守既有模块标准。只读连接通过之前不开放宿主修改；当前场景执行真实回读通过之前不宣称在线桥接可用。
+
+
+### 可信桌面 owner 隔离验证（尚未接入原生生产启动）
+
+独立桌面工作台下一步需让受信 launcher 自己持有配对凭据、Pipe 和窗口身份，不允许 Web 读取配对码、任意发起网络调用或成为授权方。当前先实现可复用的单窗口 `runtime/bridge/owner.py::HostViewOwner`：**只接受可信宿主已有的私有、串行 transport**，并非浏览器鉴权协议。每个 owner 固定 nonce/window，逐次使用独立请求 ID，精确 schema 白名单 pair/read/report/check/disconnect；配对和绑定仅由 trusted owner 发起。配对码仅显式输入私有通道，不进入日志/argv/env/资源。读取返回 30 秒内有效的私有 receipt，绑定当前连接、endpoint 和精确快照摘要。重新读取、配对、断开、过期、失去会话/错配均不沿用旧 receipt；同一 endpoint 被另一 window 配对后旧会话不能继续读取。场景变化由现有 Blender 主线程前后核对，摘要不代表完整场景修改版本。这里没有新增 DCC 协议能力、写入入口、公共 HTTP 或 renderer RPC。
+
+只有固定投影字段可交给 Web：宿主类型、播放范围/FPS/当前帧、是否保存和修改/选择数量、Blender 数量报告、FBX/OBJ 对象资格序号与固定状态；不投影路径、名称、凭据、owner/window/scene/endpoint ID 或私有 receipt。隔离测试 `tests/bridge_owner_fixture.py` 通过私有 stdin/stdout 和真实配对 Blender 读事件，`tests/bridge_owner_native_web_smoke.py` 中可信测试 driver 仅将真实回执的 view 字段送入无网络/无控制入口的 `tests/bridge_owner_web_view.html` Chromium 结果视图。Web 不能自己授权、枚举或向 owner 请求；不是实际生产 Tauri/WebView2 IPC。Maya 在现有只读快照能力之外依然不具检查资格。
+
+此小切片仅确认实际宿主读回执与最小安全结果视图链路。生产 P3、固定 EXE、普通 Web dist/HTTP 均不接入。后续必须在真实 native owner 授权窗口、受信输入、生命周期和断开保护下验证，才可作为用户正式功能。

@@ -161,6 +161,36 @@ jobs:
           }
           python "$root/tools/check_owner_checkpoint_fixture.py"
           if ($LASTEXITCODE -ne 0) { throw 'Persisted gesture verification failed' }
+      - name: Reject actual wrong and expired page checkpoint navigations without closing window
+        shell: pwsh
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP "Studio isolated owner checkpoint"
+          $root = Join-Path $env:RUNNER_TEMP "Studio isolated owner negative checkpoint"
+          $zip = Join-Path $env:RUNNER_TEMP "studio-owner-negative-checkpoint-fixture.zip"
+          if (!(Test-Path -LiteralPath "$source/desktop/web/dist/index.html")) { throw 'Missing exact previous test bundle' }
+          git archive --format=zip -o $zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to archive negative checkpoint source' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $root
+          [IO.File]::WriteAllText((Join-Path $root ".p4-owner-window-fixture"), "isolated-negative-checkpoint")
+          # Reuse the exact isolated test build from the pinned Kit step for
+          # this fresh archive only. Do not copy its drafts/profile/child.
+          Move-Item -LiteralPath "$root/desktop/web/dist" -Destination "$root/desktop/web/normal-fixture-dist"
+          Copy-Item -LiteralPath "$source/desktop/web/dist" -Destination "$root/desktop/web/dist" -Recurse
+          python -m venv --without-pip (Join-Path $root ".venv")
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to create negative fixture Python' }
+          $exe = Join-Path $root "launchers/windows/native/ZgyWorkflowStudio.exe"
+          Copy-Item "desktop/native/target/release/examples/owner-window-fixture.exe" $exe -Force
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-webview-p4-negative-checkpoint"
+          $log = Join-Path $env:RUNNER_TEMP "p4-negative-checkpoint-stdout.log"
+          $err = Join-Path $env:RUNNER_TEMP "p4-negative-checkpoint-stderr.log"
+          $p = Start-Process $exe -PassThru -WorkingDirectory $root -RedirectStandardOutput $log -RedirectStandardError $err
+          if (!$p.WaitForExit(110000)) { $p.Kill($true); throw 'P4 negative checkpoint fixture timed out' }
+          if ($p.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Pattern '^P4_WINDOW_WRONG_EXPIRED_HELD$' -Quiet)) {
+            Get-Content -LiteralPath $err
+            throw "Wrong or expired P4 checkpoint fixture failed: $($p.ExitCode)"
+          }
+          python "$root/tools/check_owner_checkpoint_fixture.py"
+          if ($LASTEXITCODE -ne 0) { throw 'Negative persisted gesture verification failed' }
       - name: Package only after both native smoke tests pass
         shell: pwsh
         run: |
