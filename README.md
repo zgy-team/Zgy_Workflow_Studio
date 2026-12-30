@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.36--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.37--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.36-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.37-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -53,7 +53,7 @@
 | 当前入口 | 可用能力 | 尚待接入 |
 | --- | --- | --- |
 | Qt 工作台 / DCC 插件 | 编排、模块管理、预检、当前场景及后台运行、队列 | 独立客户端在线执行当前场景 |
-| Web 编辑模式 | 真实图编辑、自动保存、撤销、子图只读钻取、复合模块入库和跨流程复用、预检 | 实际运行、子图结构编辑、在线模块管理 |
+| Web 编辑模式 | 真实图编辑、自动保存、撤销、子图只读钻取、复合模块入库和跨流程复用、智能连线；显式启用的基础 FBX 后台运行 | 完整队列、更多执行能力、子图结构编辑、在线模块管理 |
 | Windows Tauri EXE | 独立原生窗口和内置离线预览 | 新版 Web 编辑链路、Python 核心、签名资源更新 |
 
 ## 快速开始
@@ -61,7 +61,7 @@
 1. 获取 [main 开发源码](https://github.com/zgy-team/Zgy_Workflow_Studio/archive/refs/heads/main.zip)，解压到自己的工作目录，或使用 Git 克隆仓库。
 2. 根据使用环境选择入口：
    - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，6.88 MiB，壳版本 0.1.28-dev；内置保底预览；正式前端资源更新仍待接入。
-   - **Web 工作台（开发版）**：双击 `launchers/windows/StartWebStudio.cmd`，或运行 `python launch_web_studio.py --authoring` 使用真实编辑和预检；不带参数仅预览。[使用指南](docs/WEB_AUTHORING.md)。
+   - **Web 工作台（开发版）**：双击 `launchers/windows/StartWebStudio.cmd`，或运行 `python launch_web_studio.py --authoring` 使用真实编辑和预检；不带参数仅预览。[使用指南](docs/WEB_AUTHORING.md) · [受限后台运行](docs/WEB_EXECUTION.md)。
    - **Windows EXE**：双击 `launchers/windows/ZgyWorkflowStudio.exe`（17 KiB），自动寻找已有 Python/Qt 环境。[启动器使用说明](docs/WINDOWS_LAUNCHER.md)。
    - **独立运行**：Python 3.8+，安装兼容的 PySide2 或 PySide6，运行 `python launch_workflow_studio.py`。
    - **Maya**：将 `install_workflow_studio.py` 拖入 Maya，安装工具架快捷入口。无需复制整个项目到 Maya 用户目录。同一目录、UI Kit 未变的代码迭代可拖入 `reload_workflow_studio.py` 安全重载；切换安装或 Kit 仍需重启。窗口异常超高时使用「工具 → 恢复窗口大小」；也可复制窗口诊断。
@@ -116,14 +116,16 @@
 
 - [ ] 将原生 EXE 接入真实 Web 编辑和 Python 核心；离线启动、草稿和模块库可恢复。[原生桌面](docs/NATIVE_DESKTOP.md)
 - [ ] Web 前端独立签名更新、版本选择、下载进度、兼容校验、无重建切换与回滚。[更新契约](docs/WEB_UPDATE_CONTRACT.md)
-- [ ] Web 预检后可运行真实后台任务；逐节点状态、日志、错误定位、取消、队列与回执一致。
+- [x] Web 已保存基础 FBX 工作流显式预检与确认、单后台运行、逐节点状态、取消与回执记录。[受限运行](docs/WEB_EXECUTION.md)
+- [ ] 扩展 Web 真实后台任务到完整队列、运行历史与日志、更多可信节点和可控恢复。
 - [ ] 已连接 DCC 的当前场景类型化执行；场景绑定、确认与撤销、任务去重、不误写场景。[宿主连接](docs/HOST_BRIDGE_DESIGN.md)
 
 **验收：** 独立 EXE 能从空白工作流完成两种 DCC 的真实任务并回读产物；失败时可取消、恢复，界面升级不丢草稿。
 
 ### P1 · ComfyUI 式编辑体验
 
-- [ ] 双击/右键快速搜索、节点分类与收藏、拖线到空白智能过滤兼容节点并一次连接；断开、替换、插入与快速复制。
+- [x] 双向拖线到空白筛选兼容节点（内置及本草稿固定模块），一次添加并连线，明确确认替换，无效释放自动取消。
+- [ ] 画布双击/右键搜索、节点分类与收藏、连线插入、快速复制和已安装库候选。
 - [ ] 画布框选、分组、注释、对齐、缩放定位、快捷键与上下文菜单；减少全图刷新，逐轮验证大图拖动/缩放性能。
 - [ ] 真实可编辑子图、公开端口和参数、子图版本管理、复制/展开及可视化依赖；现有工作流不被隐式改版。
 - [ ] 参数控件内联与属性面板、中文节点说明、必填缺失标记、模板搜索；导入/导出、保存为新工作流与恢复草稿。
@@ -154,6 +156,7 @@
 
 ## 最近更新
 
+- **0.1.37-dev**：P0 基础 FBX 受限后台运行；P1 Web 双向拖线兼容节点选择及原子替换。
 - **0.1.36-dev**：明确 ComfyUI 式产品路线及 Qt/Web/Tauri 当前能力边界（文档与版本同步）。
 - **0.1.35-dev**：Web 复合模块显式入库，固定版本跨工作流复用。
 - **0.1.34-dev**：Web 多选封装、自动保存、嵌套只读检查及单步撤销。

@@ -4,8 +4,12 @@ import {ZThemeProvider,ZButton,ZBadge,ZGraphNode,ZGraphPort,ZGraphEdge,ZSearchFi
 import data from './snapshot.json'
 import kit from '../kit-lock.json'
 import UpdateManager from './UpdateManager.vue'
+import WireInteraction from './WireInteraction.vue'
+import RunPanel from './RunPanel.vue'
+const wire=ref(null)
 const host=ref('maya'), theme=ref('liquid-dark'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
 const nativeHost=Boolean(window.__TAURI__?.core?.invoke)
+const executionEnabled=document.querySelector('meta[name=studio-execution]')?.content==='enabled'
 const catalog=new Map(data.modules.map(m=>[m.ref,m]))
 const installedModules=ref([]), installedNotice=ref(''), embeddedModules=ref([]), libraryConfigured=ref(false)
 const filteredEmbedded=computed(()=>embeddedModules.value.filter(m=>[m.label,m.ref,m.category,m.dcc].join(' ').toLowerCase().includes(search.value.toLowerCase())))
@@ -49,6 +53,7 @@ async function saveOps(operations){
    const state=await requestAuthoring('edit',active.value,{revision:revision.value,operations})
    stateToGraph(state,active.value)
    notice.value='草稿已保存'
+   return true
  }catch(e){
    if(lastSaved)graph.value=copyGraph(lastSaved)
    fieldDrafts.value={}
@@ -126,14 +131,8 @@ function finishMove(id){
  const n=graph.value.nodes.find(n=>n.id===id), before=lastSaved?.nodes.find(n=>n.id===id)
  if(n&&before&&(n.x!==before.x||n.y!==before.y))saveOps([{kind:'move',id,x:n.x,y:n.y}])
 }
-function socketPress(node,port,direction){
- if(!canAuthor||busy.value||browsing.value||composing.value)return
- const item={id:node.id,port:port.name,direction}
- const before=pendingPort.value
- if(!before||before.direction===direction){pendingPort.value=item;notice.value='请选择另一方向的端口';return}
- pendingPort.value=null
- const out=direction==='output'?item:before, inp=direction==='input'?item:before
- saveOps([{kind:'connect',source:out.id,output:out.port,target:inp.id,input:inp.port,replace:false}])
+function socketPress(node,port,direction,event){
+ wire.value?.begin({id:node.id,port:port.name,direction,artifact:port.artifact},event)
 }
 function disconnect(e){saveOps([{kind:'disconnect',...e}])}
 function editParameter(spec,event){
@@ -217,7 +216,7 @@ function fit(){
 function wheel(e){const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
  const z=Math.max(.25,Math.min(2.5,old*Math.exp(-e.deltaY*.0015)))
  pan.value={x:px-(px-pan.value.x)*z/old,y:py-(py-pan.value.y)*z/old};zoom.value=z;nextTick(scheduleEdges)}
-function startPan(e){if(e.target===viewport.value&&e.button===0)pendingPort.value=null;if(e.button!==1&&!(e.button===0&&e.target===viewport.value))return;e.preventDefault();drag={x:e.clientX,y:e.clientY,px:pan.value.x,py:pan.value.y};viewport.value.setPointerCapture(e.pointerId)}
+function startPan(e){if(e.target===viewport.value&&e.button===0)wire.value?.cancel();if(e.button!==1&&!(e.button===0&&e.target===viewport.value))return;e.preventDefault();drag={x:e.clientX,y:e.clientY,px:pan.value.x,py:pan.value.y};viewport.value.setPointerCapture(e.pointerId)}
 function movePan(e){if(drag)pan.value={x:drag.px+e.clientX-drag.x,y:drag.py+e.clientY-drag.y}}
 function endPan(){drag=null}
 function exportGraph(){
@@ -234,7 +233,7 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);obser
   <header class="topbar"><div class="brand-mark">Z</div><div class="brand"><strong>Workflow Studio</strong><small>{{data.productVersion}} · {{nativeHost?'原生桌面':canAuthor?'Web 工作流编辑':'Web 预览'}}</small></div><div class="spacer"/>
   <ZSelect :disabled="busy" :model-value="host" :options="[{value:'maya',label:'Maya'},{value:'blender',label:'Blender'}]" @update:model-value="switchHost"/>
   <ZSelect v-model="theme" :options="[{value:'liquid-dark',label:'液态玻璃'},{value:'daiqing-dark',label:'黛青 · 扁平'},{value:'heritage',label:'国风 · 扁平'}]"/>
-  <ZButton @click="page=page==='updates'?'graph':'updates'">更新管理</ZButton></header>
+  <ZButton v-if="executionEnabled" @click="page=page==='run'?'graph':'run'">{{page==='run'?'返回画布':'后台运行'}}</ZButton><ZButton @click="page=page==='updates'?'graph':'updates'">更新管理</ZButton></header>
   <div v-show="page==='graph'" class="workbench">
     <aside class="library pane"><div class="pane-heading"><small>WORKSPACE</small><h2>工作流</h2></div>
       <div class="templates"><button v-for="t in choices" :key="t.id" :class="{active:active===t.id}" :disabled="busy" @click="load(t.id)"><span>{{t.name}}</span><small>{{t.nodes}} 节点</small></button></div>
@@ -261,18 +260,22 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);obser
     </aside>
     <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><ZButton v-if="browsing" :disabled="busy" @click="leaveComposite">返回上一级</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canUndo" title="Ctrl+Z" @click="applyHistory('undo')">撤销</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</ZButton><ZButton v-if="canAuthor&&!browsing&&!composing" :disabled="busy||!graph?.nodes.length" @click="startCompose">封装节点</ZButton><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy||browsing||composing" @click="exportGraph">导出 JSON</ZButton></div>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><ZButton :disabled="busy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</ZButton><ZButton :disabled="busy" @click="cancelCompose">取消</ZButton></div>
-    <div ref="viewport" class="viewport" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan">
+    <div ref="viewport" class="viewport" @click.capture="wire?.keyClick($event)" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan">
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <svg class="wires"><ZGraphEdge v-for="e in edges" :key="e.id" v-bind="e"/></svg>
         <div v-for="n in graph.nodes" :key="n.id" :data-node-id="n.id" class="node-anchor" @dblclick="enterComposite(n,$event)">
           <ZGraphNode :id="n.id" :title="specFor(n.ref)?.label||n.ref" :subtitle="specFor(n.ref)?.category" :x="n.x" :y="n.y" :width="width" :scale="zoom" :selected="composing?composeIds.includes(n.id):selected===n.id" :draggable="!busy&&!browsing&&!composing" @select="selected=n.id" @drag-start="selected=n.id" @drag="move" @drag-end="finishMove">
             <label v-if="composing" class="compose-choice" @pointerdown.stop @click.stop><input type="checkbox" :checked="composeIds.includes(n.id)" :disabled="busy" :aria-label="'选择 '+(specFor(n.ref)?.label||n.ref)" @change="toggleCompose(n.id)"/> 加入复合节点</label>
-            <div class="ports"><div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.inputs||[]" :key="p.name" :id="p.name" direction="input" :label="p.name" :type-label="p.artifact" :disabled="browsing||composing" :connected="connected(n.id,p.name,'input')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='input'" @connect-start="socketPress(n,p,'input')"/></div>
-            <div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.outputs||[]" :key="p.name" :id="p.name" direction="output" :label="p.name" :type-label="p.artifact" :disabled="browsing||composing" :connected="connected(n.id,p.name,'output')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='output'" @connect-start="socketPress(n,p,'output')"/></div></div>
+            <div class="ports"><div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.inputs||[]" :key="p.name" :id="p.name" direction="input" :label="p.name" :type-label="p.artifact" :disabled="browsing||composing" :connected="connected(n.id,p.name,'input')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='input'" @connect-start="(_,event)=>socketPress(n,p,'input',event)"/></div>
+            <div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.outputs||[]" :key="p.name" :id="p.name" direction="output" :label="p.name" :type-label="p.artifact" :disabled="browsing||composing" :connected="connected(n.id,p.name,'output')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='output'" @connect-start="(_,event)=>socketPress(n,p,'output',event)"/></div></div>
           </ZGraphNode>
         </div>
       </div>
-    </div><footer class="canvas-footer"><span>{{notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"中键平移 · 点击两个端口连线 · 拖动自动保存":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>
+      <WireInteraction ref="wire" :viewport="viewport" :workspace="active" :revision="revision"
+        :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps"
+        :enabled="Boolean(canAuthor&&graph&&!busy&&!browsing&&!composing&&page==='graph')"
+        @pending="pendingPort=$event" @notice="notice=$event" @created="selected=$event"/>
+    </div><footer class="canvas-footer"><span>{{notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"中键平移 · 拖线到空白处添加兼容节点 · Esc 取消":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
       <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><template v-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="busy" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="busy" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
@@ -280,6 +283,7 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);obser
       <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><div class="property" v-for="b in detail.bindings" :key="b.step_id+'.'+b.field"><label>{{b.parameter}}</label><small>{{b.step_id}}.{{b.field}}</small></div><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
     </aside>
   </div>
+  <div v-if="executionEnabled" v-show="page==='run'" class="update-panel"><RunPanel :workspace="active" :revision="revision" :disabled="busy||browsing||composing||!active"/></div>
   <UpdateManager v-if="page==='updates'" @close="page='graph'"/>
   <footer class="statusbar"><span class="status-dot"/>Web UI Kit {{kit.version}} <span>·</span> Python 核心目录 <strong>{{data.modules.filter(m=>m.visible&&m.enabled).length}} 节点 / {{data.templates.length}} 模板</strong><div class="spacer"/>{{canAuthor?"本机工作流基座已连接 · 未连接 DCC":"独立渲染预览 · 未连接 DCC"}}</footer>
 </div>

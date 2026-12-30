@@ -8,6 +8,7 @@ import copy
 import hashlib
 from pathlib import Path
 from dataclasses import asdict
+from contextlib import contextmanager
 
 from workflow_studio import templates
 from workflow_studio.compiler import PlanError
@@ -153,6 +154,17 @@ class GraphAuthoring:
         graph = require_host(GraphWorkflow.parse(doc["graph"]), host)
         return host, store, doc, graph
 
+    @contextmanager
+    def execution_snapshot(self, workspace, revision):
+        """Pin one persisted graph while a separately authorized runner validates it."""
+        host, store, doc, graph = self._load(workspace)
+        if store.signature is None or _revision(store, doc) != revision:
+            raise RevisionConflict("草稿尚未保存或已经更改，请重新读取后再预检")
+        with store.locked_snapshot() as current:
+            if not current:
+                raise RevisionConflict("草稿已更改，请重新预检")
+            yield host, graph
+
     def _state(self, host, store, doc, graph):
         registry = Registry(graph.composites)
         return dict(api=API, host=host, revision=_revision(store, doc), graph=graph.document(),
@@ -213,7 +225,7 @@ class GraphAuthoring:
             row = _node(graph.document(), request["id"])
             reg = authoring_registry(graph.composites)
             return {"api": API, "revision": request["revision"], "choices": [
-                asdict(choice) for choice in compatible_connections(reg, row["ref"], request["port"], request["output"], host)
+                dict(asdict(choice), label=reg.get(choice.ref).label) for choice in compatible_connections(reg, row["ref"], request["port"], request["output"], host)
             ]}
         if action == "preflight":
             try:

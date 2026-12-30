@@ -7,3 +7,15 @@
 .module-store{display:block;margin-top:6px;padding:4px 8px;border:1px solid rgba(134,171,163,.4);border-radius:6px;background:rgba(117,157,144,.12);color:inherit;font:inherit;font-size:11px;cursor:pointer}
 .module-store:hover:not(:disabled),.module-store:focus-visible{background:rgba(117,157,144,.25)}
 .module-store:disabled{opacity:.5;cursor:default}
+
+/* The wire preview never participates in canvas hit testing. */
+.wire-preview{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+.wire-preview path{fill:none;stroke:var(--zgy-accent,#83bba8);stroke-width:2;stroke-linecap:round}
+.wire-panel{z-index:4;position:absolute;display:flex;flex-direction:column;gap:7px;overflow:auto;padding:12px;border-radius:11px;border:1px solid var(--zgy-border,#465260);background:var(--zgy-bg,#20252c);color:inherit;box-shadow:0 6px 22px #0005;font-size:13px;touch-action:pan-y}
+.wire-panel input,.wire-panel button{font:inherit;color:inherit;border:1px solid var(--zgy-border,#465260);background:transparent;border-radius:6px;padding:6px 8px}
+.wire-panel input:focus-visible,.wire-panel button:focus-visible{outline:2px solid var(--zgy-accent,#83bba8);outline-offset:-2px}
+.wire-panel .wire-options{min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:2px}
+.wire-options button{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border-color:transparent;cursor:pointer}
+.wire-options button.highlight,.wire-actions button:last-child{background:rgba(126,171,153,.17)}
+.wire-options small{overflow-wrap:anywhere}.wire-panel p{margin:4px 0;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.wire-actions{display:flex;gap:8px;justify-content:flex-end}.wire-actions button{cursor:pointer}

@@ -1,0 +1,204 @@
+<script setup>
+// Transient controller: pointer movement updates only this overlay, never a draft.
+import {computed,nextTick,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue'
+import {requestAuthoring} from './authoringClient.js'
+
+const props=defineProps({
+  viewport:Object, workspace:String, revision:String, graph:Object, zoom:Number, pan:Object,
+  enabled:Boolean, describe:Function, commit:Function
+})
+const emit=defineEmits(['pending','notice','created'])
+const panel=shallowRef(null), preview=shallowRef(null), panelEl=ref(null), searchEl=ref(null)
+const query=ref(''), highlight=ref(0)
+let gesture=null, pending=null, token=0, frame=0, lastPoint=null
+const origin=(id,port,direction,artifact)=>({id,port,direction,artifact})
+const snapshot=()=>({workspace:props.workspace,revision:props.revision})
+const valid=s=>props.enabled&&s&&s.workspace===props.workspace&&s.revision===props.revision
+function setPending(o){pending=o;emit('pending',o)}
+function clear(){
+  const g=gesture
+  ++token;gesture=null;lastPoint=null;cancelAnimationFrame(frame);frame=0
+  if(g?.button.hasPointerCapture(g.pointer))g.button.releasePointerCapture(g.pointer)
+  preview.value=null;panel.value=null;setPending(null)
+}
+function cancel(focus=false){
+  const button=gesture?.button||panel.value?.button
+  const active=Boolean(gesture||panel.value||pending)
+  clear()
+  if(active)emit('notice','')
+  if(focus&&button?.isConnected)button.focus({preventScroll:true})
+}
+watch(()=>[props.workspace,props.revision,props.enabled,props.zoom,props.pan?.x,props.pan?.y],()=>clear(),{flush:'sync'})
+
+function begin(o,e){
+  if(!props.enabled||e.button!==0||e.isPrimary===false||gesture||!props.viewport)return
+  if(panel.value)clear()
+  const button=e.currentTarget, r=button.getBoundingClientRect(), view=props.viewport.getBoundingClientRect()
+  // Keep receiving release outside the viewport; actual drop target comes from hit testing.
+  button.setPointerCapture(e.pointerId)
+  gesture={...snapshot(),o,button,pointer:e.pointerId,down:{x:e.clientX,y:e.clientY},
+    anchor:{x:r.left+r.width/2-view.left,y:r.top+r.height/2-view.top},view,moved:false}
+}
+function motion(e){
+  const g=gesture
+  if(!g||g.pointer!==e.pointerId)return
+  if(!valid(g)||(e.pointerType==='mouse'&&(e.buttons&1)===0)){clear();return}
+  if(!g.moved&&Math.hypot(e.clientX-g.down.x,e.clientY-g.down.y)<5)return
+  if(!g.moved){g.moved=true;setPending(g.o)}
+  lastPoint={x:e.clientX-g.view.left,y:e.clientY-g.view.top}
+  if(!frame)frame=requestAnimationFrame(()=>{
+    frame=0
+    if(g!==gesture||!lastPoint)return
+    const [a,b]=g.o.direction==='output'?[g.anchor,lastPoint]:[lastPoint,g.anchor]
+    const d=Math.max(34,Math.abs(b.x-a.x)*.43)
+    preview.value='M '+a.x+' '+a.y+' C '+(a.x+d)+' '+a.y+', '+(b.x-d)+' '+b.y+', '+b.x+' '+b.y
+  })
+}
+function socketAt(el){
+  const button=el?.closest('button'), port=button?.closest('[data-port-direction]'), node=port?.closest('[data-node-id]')
+  if(!node||!props.viewport.contains(node)||button.disabled)return null
+  const id=node.dataset.nodeId,d=port.dataset.portDirection,name=port.dataset.portId
+  const spec=props.describe(props.graph.nodes.find(n=>n.id===id)?.ref)
+  const p=spec?.[d==='input'?'inputs':'outputs']?.find(p=>p.name===name)
+  return p?origin(id,name,d,p.artifact):null
+}
+function tap(o,button,point){
+  if(!props.enabled)return
+  const old=pending
+  if(!old||o.direction===old.direction){setPending(o);emit('notice','点选另一方向的端口，或拖至空白处添加节点');return}
+  clear();link(old,o,snapshot(),point,button)
+}
+function keyClick(e){
+  if(!props.enabled||e.detail!==0)return
+  const port=socketAt(e.target)
+  if(!port)return
+  const btn=e.target.closest('button'),r=btn.getBoundingClientRect()
+  tap(port,btn,{x:r.left+r.width/2,y:r.bottom})
+}
+function release(e){
+  const g=gesture
+  if(!g||g.pointer!==e.pointerId)return
+  const pt={x:e.clientX,y:e.clientY}
+  if(!valid(g)){clear();return}
+  const hit=document.elementFromPoint(pt.x,pt.y)
+  if(!g.moved&&Math.hypot(pt.x-g.down.x,pt.y-g.down.y)<5){
+    gesture=null
+    if(hit&&g.button.contains(hit)){tap(g.o,g.button,pt);return}
+    clear();return
+  }
+  clear()
+  const other=socketAt(hit)
+  if(other){link(g.o,other,g,pt,g.button);return}
+  if(hit!==props.viewport)return
+  showChoices(g,pt)
+}
+function locate(pt){
+  const r=props.viewport.getBoundingClientRect(), px=pt.x-r.left,py=pt.y-r.top
+  const w=Math.max(0,Math.min(310,r.width-12)),h=Math.max(0,Math.min(302,r.height-12))
+  return {x:Math.round((px-props.pan.x)/props.zoom),y:Math.round((py-props.pan.y)/props.zoom),
+    style:{width:w+'px',maxHeight:h+'px',left:Math.max(6,Math.min(px+6,r.width-w-6))+'px',
+      top:Math.max(6,Math.min(py+6,r.height-h-6))+'px'}}
+}
+async function showChoices(g,pt){
+  const t=++token
+  const state={...snapshot(),button:g.button,o:g.o,pt,...locate(pt),type:'pick',choices:[],loading:true}
+  query.value='';highlight.value=0;panel.value=state;setPending(g.o)
+  await nextTick()
+  if(token!==t||!valid(state))return
+  searchEl.value?.focus({preventScroll:true})
+  try{
+    const response=await requestAuthoring('choices',state.workspace,{revision:state.revision,id:g.o.id,port:g.o.port,output:g.o.direction==='output'})
+    if(token!==t||!valid(state))return
+    if(response.revision!==state.revision)throw Error('候选已过期，请重新连线')
+    panel.value={...state,loading:false,choices:response.choices.map(c=>({...c,label:c.label||props.describe(c.ref)?.label||c.ref}))}
+  }catch(e){if(token===t){clear();emit('notice',e.message)}}
+}
+const options=computed(()=>{
+  const q=query.value.trim().toLowerCase()
+  return (panel.value?.choices||[]).filter(c=>[c.label,c.port,c.artifact,c.ref].some(s=>String(s).toLowerCase().includes(q)))
+})
+function choose(c){
+  const s=panel.value
+  if(!valid(s)||!c||!s.choices.includes(c))return
+  const id='n_'+crypto.randomUUID().replaceAll('-','')
+  const add={kind:'add',id,ref:c.ref,params:{},x:s.x,y:s.y}
+  const other=origin(id,c.port,c.output?'output':'input',c.artifact)
+  link(s.o,other,s,s.pt,s.button,add)
+}
+function link(a,b,state,pt,button,add=null){
+  if(!valid(state)){clear();return}
+  if(a.id===b.id||a.direction===b.direction||a.artifact!==b.artifact){
+    clear();emit('notice','未连接：请选择方向相反、类型相同的端口');return
+  }
+  const [src,dst]=a.direction==='output'?[a,b]:[b,a]
+  const edge={kind:'connect',source:src.id,output:src.port,target:dst.id,input:dst.port,replace:false}
+  const old=props.graph.edges.find(e=>e.target===dst.id&&e.input===dst.port)
+  if(old?.source===src.id&&old.output===src.port){clear();emit('notice','这两个端口已连接');return}
+  const ops=add?[add]:[]
+  if(old)ops.push({kind:'disconnect',...old})
+  ops.push(edge)
+  const action={...snapshot(),ops,newId:add?.id,button}
+  if(old){
+    const label=id=>props.describe(props.graph.nodes.find(n=>n.id===id)?.ref||(id===add?.id?add.ref:null))?.label||id
+    panel.value={...action,type:'replace',...locate(pt),
+      previous:label(old.source)+' · '+old.output,next:label(src.id)+' · '+src.port,target:label(dst.id)+' · '+dst.port}
+    setPending(null)
+    nextTick(()=>panelEl.value?.querySelector('[data-cancel]')?.focus({preventScroll:true}))
+  }else commit(action)
+}
+async function commit(s){
+  if(!valid(s)){clear();return}
+  clear()
+  if(await props.commit(s.ops)&&s.newId)emit('created',s.newId)
+}
+function onKeys(e){
+  if(e.key==='Escape'&&(gesture||panel.value||pending)){e.preventDefault();cancel(true);return}
+  if(panel.value?.type!=='pick'||!panelEl.value?.contains(e.target))return
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();highlight.value=Math.max(0,Math.min(options.value.length-1,highlight.value+(e.key==='ArrowDown'?1:-1)))
+    const option=panelEl.value.querySelectorAll('[data-choice-ref]')[highlight.value]
+    if(e.target!==searchEl.value)option?.focus({preventScroll:true})
+    option?.scrollIntoView({block:'nearest'})
+  }else if(e.key==='Enter'&&e.target===searchEl.value){e.preventDefault();choose(options.value[highlight.value])}
+}
+function outside(e){if(panel.value&&!panelEl.value?.contains(e.target))cancel()}
+function pointerCancel(e){if(gesture?.pointer===e.pointerId)clear()}
+function visibility(){if(document.hidden)clear()}
+function setup(on){
+  const fn=on?'addEventListener':'removeEventListener'
+  for(const [event,cb] of [['pointermove',motion],['pointerup',release],['pointercancel',pointerCancel],
+    ['lostpointercapture',pointerCancel],['pointerdown',outside],['focusin',outside],['keydown',onKeys],['blur',clear],['resize',clear]])
+    window[fn](event,cb,event!=='blur'&&event!=='resize')
+  document[fn]('visibilitychange',visibility)
+}
+onMounted(()=>setup(true))
+onBeforeUnmount(()=>{setup(false);clear()})
+defineExpose({begin,keyClick,cancel})
+</script>
+<template>
+  <svg v-if="preview" data-wire-preview class="wire-preview" aria-hidden="true"><path :d="preview"/></svg>
+  <section v-if="panel" ref="panelEl" class="wire-panel" :style="panel.style"
+    :data-wire-picker="panel.type==='pick'?'':null" :data-wire-replace="panel.type==='replace'?'':null"
+    role="dialog" :aria-label="panel.type==='pick'?'添加兼容节点':'替换连线'"
+    @pointerdown.stop @click.stop @wheel.stop @dblclick.stop>
+    <template v-if="panel.type==='pick'">
+      <strong>{{panel.o.direction==='output'?'连接到新节点':'从新节点接入'}}</strong>
+      <small>{{panel.o.port}} · {{panel.o.artifact}} · 仅列出兼容端口</small>
+      <input ref="searchEl" v-model="query" aria-label="搜索兼容节点" placeholder="搜索节点或端口" @input="highlight=0">
+      <div class="wire-options">
+        <span v-if="panel.loading" role="status">正在查找兼容节点…</span>
+        <span v-else-if="!options.length" role="status">没有匹配的兼容端口</span>
+        <button v-for="(c,i) in options" :key="c.ref+'|'+c.port" type="button" :data-choice-ref="c.ref" :data-choice-port="c.port"
+          :class="{highlight:i===highlight}" @pointerenter="highlight=i" @focus="highlight=i" @click="choose(c)">
+          <span>{{c.label}}</span><small>{{c.port}} · {{c.artifact}}</small>
+        </button>
+      </div>
+    </template>
+    <template v-else>
+      <strong>替换已有连线？</strong><small>{{panel.target}} 已有输入。取消会保留原线。</small>
+      <p>原来源：{{panel.previous}}<br>新来源：{{panel.next}}</p>
+      <div class="wire-actions"><button data-cancel type="button" @click="cancel(true)">取消</button>
+        <button type="button" aria-label="确认替换连线" @click="commit(panel)">确认替换</button></div>
+    </template>
+  </section>
+</template>

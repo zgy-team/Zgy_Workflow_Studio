@@ -12,7 +12,8 @@ DIST = Path(__file__).resolve().parent / "desktop" / "web" / "dist"
 MAX_REQUEST = 1024 * 1024
 
 
-def server_for(folder=DIST, authoring_directory=None, *, module_directory=None):
+def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, execution=False,
+               execution_source_root=None, execution_output_root=None, executables=None):
     folder = Path(folder).resolve()
     if not (folder / "index.html").is_file():
         raise FileNotFoundError("Web preview build missing. Run tools/build_web_studio.py.")
@@ -26,6 +27,15 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None):
         from workflow_studio.authoring import GraphAuthoring
         service = GraphAuthoring(authoring_directory, module_directory=module_directory)
         token = secrets.token_hex(32)
+
+    execution_service = None
+    if execution:
+        if service is None:
+            raise ValueError("后台执行必须与本地编辑模式一起显式启用")
+        from workflow_studio.web_execution import WebExecution
+        execution_service = WebExecution(service, execution_source_root, execution_output_root, executables)
+    elif any(v is not None for v in (execution_source_root, execution_output_root, executables)):
+        raise ValueError("执行配置需要显式启用后台执行")
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def allowed_host(self):
@@ -63,6 +73,8 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None):
                 # This ephemeral random capability is served only to the exact
                 # localhost origin. Cross-site POSTs are rejected below.
                 meta = ('<meta name="studio-session" content="' + token + '">').encode("ascii")
+                if execution_service is not None:
+                    meta += b'<meta name="studio-execution" content="enabled">'
                 body = body.replace(b"</head>", meta + b"</head>", 1)
             self.write_body(200, mimetypes.guess_type(item.name)[0] or "application/octet-stream", body, head)
 
@@ -73,7 +85,8 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None):
             self.respond(head=True)
 
         def do_POST(self):
-            if self.path != "/api/authoring" or service is None:
+            endpoint = {"/api/authoring": service, "/api/execution": execution_service}.get(self.path)
+            if endpoint is None:
                 self.send_error(404)
                 return
             origin = "http://127.0.0.1:" + str(self.server.server_port)
@@ -104,7 +117,7 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None):
                     raise ValidationError("Incomplete request")
                 request = json.loads(body.decode("utf8"), object_pairs_hook=_pairs,
                                      parse_constant=lambda _: (_ for _ in ()).throw(ValidationError("Invalid constant")))
-                result = service.dispatch(request)
+                result = endpoint.dispatch(request)
                 self.json_reply(200, result)
             except RevisionConflict as exc:
                 self.json_reply(409, {"error": "revision_conflict", "message": str(exc)})
@@ -116,7 +129,15 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None):
         def log_message(self, fmt, *args):
             pass
 
-    return http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    class LocalServer(http.server.ThreadingHTTPServer):
+        def server_close(self):
+            try:
+                if execution_service is not None:
+                    execution_service.close()
+            finally:
+                super().server_close()
+
+    return LocalServer(("127.0.0.1", 0), Handler)
 
 
 def main():
@@ -125,14 +146,27 @@ def main():
     parser.add_argument("--authoring", action="store_true", help="Enable local validated graph editing; no execution")
     parser.add_argument("--draft-directory", type=Path, help="Override authoring draft directory")
     parser.add_argument("--module-directory", type=Path, help="Override installed module configuration directory")
+    parser.add_argument("--execution", action="store_true", help="Enable explicitly confirmed local background FBX export")
+    parser.add_argument("--execution-source-root", type=Path, help="Trusted existing source scene directory")
+    parser.add_argument("--execution-output-root", type=Path, help="Separate existing export directory")
+    parser.add_argument("--blender-program", type=Path, help="Trusted absolute path to Blender")
+    parser.add_argument("--maya-program", type=Path, help="Trusted absolute path to mayapy")
     args = parser.parse_args()
+    programs = {host: exe for host, exe in (("blender", args.blender_program), ("maya", args.maya_program)) if exe}
+    if args.execution:
+        if not (args.authoring and args.execution_source_root and args.execution_output_root and programs):
+            parser.error("--execution requires --authoring, both execution roots, and a trusted host program")
+    elif args.execution_source_root or args.execution_output_root or programs:
+        parser.error("Execution options require --execution")
     if (args.draft_directory is not None or args.module_directory is not None) and not args.authoring:
         parser.error("Directory overrides require --authoring")
     directory = args.draft_directory or (DIST.parents[2] / "config/workflow_studio/web_graph")
     module_directory = args.module_directory if args.module_directory is not None else (DIST.parents[2] / "config/workflow_studio" if args.draft_directory is None else None)
-    with server_for(authoring_directory=directory if args.authoring else None, module_directory=module_directory) as server:
+    with server_for(authoring_directory=directory if args.authoring else None, module_directory=module_directory,
+                    execution=args.execution, execution_source_root=args.execution_source_root,
+                    execution_output_root=args.execution_output_root, executables=programs or None) as server:
         url = "http://127.0.0.1:" + str(server.server_port) + "/"
-        print("Web Studio " + ("authoring" if args.authoring else "preview") + ": " + url, flush=True)
+        print("Web Studio " + ("execution" if args.execution else "authoring" if args.authoring else "preview") + ": " + url, flush=True)
         if not args.no_browser:
             webbrowser.open(url)
         try:
