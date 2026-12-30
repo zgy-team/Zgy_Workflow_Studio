@@ -16,6 +16,9 @@ const active = computed(() => ['running','cancelling'].includes(run.value?.statu
 const labels = {idle:'尚未运行',running:'正在后台运行',cancelling:'正在取消',succeeded:'已验证成功',failed:'运行失败',cancelled:'已取消',unknown:'结果待核实'}
 const historyOpen = ref(false), history = ref([]), nextCursor = ref(null), loadingHistory = ref(false)
 const historyError = ref(''), selectedId = ref(null), detail = ref(null), detailError = ref('')
+const queue = ref(null), queueError = ref(''), queueBusy = ref(false)
+const queuedCount = computed(() => queue.value?.items.filter(i => i.status === 'pending').length || 0)
+let queueSequence = 0
 let timer, disposed = false, sequence = 0, pageSequence = 0, detailSequence = 0
 
 async function request(action, fields = {}) {
@@ -31,6 +34,41 @@ async function request(action, fields = {}) {
     throw err
   }
   return value
+}
+async function readQueue() {
+  if (!enabled || disposed || queueBusy.value) return
+  const id = ++queueSequence
+  try {
+    const value = await request('queue')
+    if (!disposed && id === queueSequence) { queue.value = value; queueError.value = '' }
+  } catch (e) {
+    if (!disposed && id === queueSequence) { queue.value = null; queueError.value = e.message }
+  }
+}
+async function queueAction(action, item) {
+  if (!enabled || disposed || pending.value || queueBusy.value) return
+  const approval = plan.value
+  if (action === 'enqueue' && (!approval || props.disabled || approval.revision !== props.revision ||
+                               approval.workspace !== props.workspace)) return
+  if (action !== 'enqueue' && !queue.value) return
+  const fields = action === 'enqueue' ? {workspace:approval.workspace, revision:approval.revision, ticket:approval.ticket}
+    : action === 'queuePause' ? {batchId:queue.value.batchId}
+      : {queueRevision:queue.value.queueRevision, ...(item ? {id:item.id} : {})}
+  ++queueSequence
+  queueBusy.value = true; queueError.value = ''
+  if (action === 'enqueue') plan.value = null
+  try {
+    const result = await request(action, fields)
+    if (!disposed) queue.value = result
+  } catch (e) {
+    if (!disposed) {
+      queue.value = null
+      queueError.value = e.rejected ? e.message : '未收到确认。请刷新队列核实，不要重复提交。'
+    }
+  } finally {
+    queueBusy.value = false
+    if (['queueStart','queuePause'].includes(action) && !disposed) await reconcile()
+  }
 }
 // History reads never touch the live status, its confirmation ticket, polling,
 // or its cancellation target. Late replies to a closed view are discarded.
@@ -70,13 +108,15 @@ async function readDetail(id) {
 }
 function later() {
   clearTimeout(timer)
-  if (!disposed && (active.value || uncertain.value)) timer = setTimeout(reconcile, 1000)
+  if (!disposed && (active.value || uncertain.value || queue.value?.active)) timer = setTimeout(reconcile, 1000)
 }
 async function reconcile() {
   if (!enabled || disposed || pending.value) return
   const id = ++sequence
   try {
     const value = await request('status')
+    if (disposed || id !== sequence) return
+    if (active.value || queue.value?.active || value.status === 'running') await readQueue()
     if (disposed || id !== sequence) return
     const previousStatus = run.value?.status
     run.value = value
@@ -119,7 +159,7 @@ async function perform(action) {
   }
 }
 watch(() => [props.workspace, props.revision, props.disabled], () => { plan.value = null })
-onMounted(() => { if (enabled) reconcile() })
+onMounted(() => { if (enabled) { readQueue(); reconcile() } })
 onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
 </script>
 
@@ -127,11 +167,12 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
   <section v-if="enabled" class="local-run" aria-label="后台运行">
     <header><strong>后台运行</strong><small>独立进程 · FBX / 指定帧 OBJ</small></header>
     <p v-if="!active && !plan">仅执行已保存的工作流，不修改打开的场景或覆盖已有文件。</p>
-    <ZButton data-testid="run-prepare" :disabled="disabled || pending || active || uncertain || run?.blocked || !revision" @click="perform('prepare')">预检后台运行</ZButton>
+    <ZButton data-testid="run-prepare" :disabled="disabled || pending || queueBusy || uncertain || run?.blocked || !revision" @click="perform('prepare')">预检后台运行</ZButton>
     <div v-if="plan" class="confirm">
       <strong>{{ plan.host }} · {{ plan.taskCount }} 个导出任务</strong>
       <div v-for="p in plan.outputs" :key="p">{{ p }}</div>
-      <ZButton data-testid="run-start" :disabled="pending || disabled" @click="perform('start')">确认开始导出</ZButton>
+      <ZButton data-testid="run-start" :disabled="pending || queueBusy || disabled || active || queue?.active" @click="perform('start')">确认开始导出</ZButton>
+      <ZButton data-testid="queue-add" :disabled="pending || queueBusy || disabled" @click="queueAction('enqueue')">加入队列</ZButton>
       <ZButton @click="plan=null">放弃</ZButton>
     </div>
     <div data-testid="run-status" :data-state="run?.status || 'idle'" role="status">
@@ -152,6 +193,23 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
     </template>
     <small v-if="error" role="alert">{{ error }}</small>
     <ZButton v-if="uncertain || run?.runId || run?.blocked" data-testid="run-reconcile" :disabled="pending" @click="reconcile">读取运行状态</ZButton>
+    <div class="history" aria-label="导出队列">
+      <header><strong>导出队列</strong><small>{{ queuedCount }} 项待运行</small>
+        <ZButton :disabled="queueBusy" @click="readQueue">刷新队列</ZButton>
+      </header>
+      <small>入队保存预检时的工作流，不会立即导出。启动后依次运行本次已确认的项目；失败、取消或重启后不会自动继续。</small>
+      <small v-if="queueError" role="alert">{{ queueError }}</small>
+      <ul data-testid="queue-list">
+        <li v-for="item in queue?.items || []" :key="item.id" :data-state="item.status" class="queue-row">
+          <strong>{{ item.workspace }} · {{ nodeLabels[item.status] || item.status }}</strong>
+          <small v-for="out in item.outputs" :key="out">{{ out }}</small>
+          <small v-if="item.message && ['unknown','failed','cancelled'].includes(item.status)">{{ item.message }}</small>
+          <ZButton v-if="!['running','unknown'].includes(item.status)" data-testid="queue-remove" :disabled="queueBusy || pending" @click="queueAction('queueRemove',item)">移除</ZButton>
+        </li>
+      </ul>
+      <ZButton data-testid="queue-start" :disabled="!queuedCount || queueBusy || pending || queue?.active || active || uncertain || run?.blocked" @click="queueAction('queueStart')">启动队列（{{ queuedCount }}）</ZButton>
+      <ZButton v-if="queue?.active" data-testid="queue-pause" :disabled="queueBusy || pending" @click="queueAction('queuePause')">取消当前项并暂停本批次</ZButton>
+    </div>
     <div class="history">
       <ZButton data-testid="run-history-toggle" :aria-expanded="historyOpen" @click="toggleHistory">最近运行</ZButton>
       <template v-if="historyOpen">
@@ -197,5 +255,6 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
 .history ul{display:grid;gap:.2rem;list-style:none;margin:0;padding:0}
 .history li button{display:flex;width:100%;gap:.45rem;align-items:baseline;justify-content:space-between;flex-wrap:wrap;text-align:left;font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:.4rem;padding:.35rem .45rem;cursor:pointer}
 .history li button:hover,.history li button[aria-pressed="true"]{border-color:var(--border,#575b66)}
+.queue-row{display:grid;gap:.18rem;padding:.35rem 0;border-bottom:1px solid var(--border,#575b66)}
 .history li span{font-size:.75rem;opacity:.78}
 </style>

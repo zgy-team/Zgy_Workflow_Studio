@@ -52,6 +52,9 @@ async function blankWorkflow(){
   await page.getByRole('button',{name:/空白工作流/}).click()
   await page.waitForFunction(()=>document.querySelector('.canvas-toolbar')?.innerText.includes('空白工作流'))
   await page.getByRole('button',{name:'刷新模块库'}).waitFor()
+  // Loading the graph changes the title before the module catalog is ready.
+  // Gestures are intentionally disabled until that operation finishes.
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='刷新模块库'&&!b.disabled))
 }
 try{
   const fixture=spawnSync(python,['-B',join(root,'tests','web_composite_fixture.py'),drafts,modules],{cwd:root,encoding:'utf8'})

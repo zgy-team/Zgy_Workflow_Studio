@@ -1,11 +1,12 @@
 <script setup>
-import {computed, nextTick, onMounted, onBeforeUnmount, ref} from 'vue'
+import {computed, nextTick, onMounted, onBeforeUnmount, ref, watch} from 'vue'
 import {ZThemeProvider,ZButton,ZBadge,ZGraphNode,ZGraphPort,ZGraphEdge,ZSearchField,ZSelect,ZCard} from '@zgy-ui/vue'
 import data from './snapshot.json'
 import kit from '../kit-lock.json'
 import UpdateManager from './UpdateManager.vue'
 import WireInteraction from './WireInteraction.vue'
 import RunPanel from './RunPanel.vue'
+import {useCanvasSelection} from './useCanvasSelection.js'
 const wire=ref(null)
 const host=ref('maya'), theme=ref('liquid-dark'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
 const nativeHost=Boolean(window.__TAURI__?.core?.invoke)
@@ -24,10 +25,14 @@ const selectedSpec=computed(()=>current.value?specFor(current.value.ref):null)
 function isComposite(n){return Boolean(n&&(detail.value?specFor(n.ref)?.composite:graph.value?.composites?.some(m=>m.schema===2&&m.module_id+'@'+m.version===n.ref)))}
 import {canAuthor,requestAuthoring} from './authoringClient.js'
 const busy=ref(false), revision=ref(''), notice=ref(''), pendingPort=ref(null), plan=ref(null), canUndo=ref(false), canRedo=ref(false)
-const composing=ref(false), composeIds=ref([]), composeName=ref('')
-function cancelCompose(){composing.value=false;composeIds.value=[];composeName.value=''}
-function startCompose(){if(!canAuthor||busy.value||browsing.value||!graph.value?.nodes.length)return;pendingPort.value=null;notice.value='';composeIds.value=[];composeName.value='';composing.value=true}
-function toggleCompose(id){if(!composing.value||busy.value)return;composeIds.value=composeIds.value.includes(id)?composeIds.value.filter(x=>x!==id):[...composeIds.value,id]}
+const composing=ref(false), composeName=ref(''), edges=ref([])
+const editable=()=>Boolean(canAuthor&&graph.value&&!busy.value&&!browsing.value&&!composing.value&&page.value==='graph')
+const selection=useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,
+ preview:()=>!canAuthor&&page.value==='graph',commit:saveOps,measure:scheduleEdges,notice})
+const {ids:composeIds,marquee}=selection
+function cancelCompose(){composing.value=false;composeName.value=''}
+function startCompose(){if(!canAuthor||busy.value||browsing.value||!graph.value?.nodes.length)return;clearGesture();wire.value?.cancel();pendingPort.value=null;notice.value='';if(composeIds.value.length<2)selection.set([]);composeName.value='';composing.value=true}
+function toggleCompose(id){if(!composing.value||busy.value)return;selection.toggle(id)}
 async function commitCompose(){
  if(!composing.value||busy.value||browsing.value||!composeIds.value.length||!composeName.value.trim())return
  busy.value=true;notice.value='';plan.value=null
@@ -35,15 +40,15 @@ async function commitCompose(){
  try{
    const state=await requestAuthoring('compose',active.value,{revision:revision.value,ids:composeIds.value,name:composeName.value})
    const created=state.graph.nodes.find(n=>!oldIds.has(n.id))
-   stateToGraph(state,active.value);if(created)selected.value=created.id
+   stateToGraph(state,active.value);if(created)selection.only(created.id)
    notice.value='复合节点已封装并保存';nextTick(fit)
  }catch(e){notice.value=e.message}finally{busy.value=false}
 }
 let lastSaved=null
 const copyGraph=value=>JSON.parse(JSON.stringify(value))
 function stateToGraph(state,id,reset=false){
-  cancelCompose();detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];libraryConfigured.value=Boolean(state.moduleLibraryConfigured);graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
-  if(!graph.value.nodes.some(n=>n.id===selected.value))selected.value=graph.value.nodes[0]?.id||''
+  clearGesture();cancelCompose();detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];libraryConfigured.value=Boolean(state.moduleLibraryConfigured);graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
+  selection.reconcile(reset)
   if(reset){zoom.value=1;pan.value={x:36,y:40};nextTick(fit)}else nextTick(scheduleEdges)
 }
 async function saveOps(operations){
@@ -61,7 +66,7 @@ async function saveOps(operations){
  }finally{busy.value=false}
 }
 async function applyHistory(action){
- if(!canAuthor||busy.value||!active.value||browsing.value||composing.value||drag||!(action==='undo'?canUndo.value:canRedo.value))return
+ if(!canAuthor||busy.value||!active.value||browsing.value||composing.value||drag||selection.active()||!(action==='undo'?canUndo.value:canRedo.value))return
  busy.value=true;notice.value='';plan.value=null;pendingPort.value=null
  try{
    stateToGraph(await requestAuthoring(action,active.value,{revision:revision.value}),active.value)
@@ -70,9 +75,15 @@ async function applyHistory(action){
  finally{busy.value=false}
 }
 function historyShortcut(event){
- if(!canAuthor||page.value!=='graph'||event.defaultPrevented||event.altKey||!(event.ctrlKey||event.metaKey))return
- if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox]'))return
+ if(!canAuthor||page.value!=='graph'||event.defaultPrevented||event.isComposing||event.altKey)return
+ if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox],[role=dialog]'))return
+ if(event.key==='Escape'&&selection.active()){event.preventDefault();selection.cancel();return}
+ if(!(event.ctrlKey||event.metaKey))return
  const key=event.key.toLowerCase()
+ const inCanvas=event.target?.closest?.('.viewport,.selection-tools')
+ if(inCanvas&&editable()&&!pendingPort.value&&!viewport.value?.querySelector('[role=dialog]')&&(key==='a'||key==='d')){
+   event.preventDefault();if(!event.repeat){if(key==='a')selection.selectAll();else selection.duplicate()}return
+ }
  if(key==='z'||key==='y'){event.preventDefault();applyHistory(key==='y'||event.shiftKey?'redo':'undo')}
 }
 async function readInstalled(){
@@ -105,15 +116,15 @@ async function enterComposite(n,event){
  busy.value=true;notice.value='';pendingPort.value=null
  try{
    const result=await requestAuthoring('inspect',active.value,{revision:revision.value,path:[...(detail.value?.path||[]),n.id]})
-   detailStack.push({graph:graph.value,detail:detail.value,selected:selected.value,zoom:zoom.value,pan:{...pan.value},plan:plan.value})
-   detail.value=result;graph.value=copyGraph(result.graph);selected.value=graph.value.nodes[0]?.id||''
+   detailStack.push({graph:graph.value,detail:detail.value,selected:selected.value,ids:[...composeIds.value],zoom:zoom.value,pan:{...pan.value},plan:plan.value})
+   detail.value=result;graph.value=copyGraph(result.graph);selection.only(graph.value.nodes[0]?.id)
    plan.value=null;nextTick(fit)
  }catch(e){notice.value=e.message}
  finally{busy.value=false}
 }
 function leaveComposite(){
  if(busy.value||!detailStack.length)return
- const parent=detailStack.pop();graph.value=parent.graph;detail.value=parent.detail;selected.value=parent.selected
+ const parent=detailStack.pop();graph.value=parent.graph;detail.value=parent.detail;selection.set(parent.ids,parent.selected)
  zoom.value=parent.zoom;pan.value=parent.pan;plan.value=parent.plan;notice.value='';pendingPort.value=null
  nextTick(scheduleEdges)
 }
@@ -124,12 +135,7 @@ function newModule(m,embedded=false){
  const y=graph.value.nodes.length?Math.min(...graph.value.nodes.map(n=>n.y)):0
  const op={kind:!embedded&&m.sha256?'add-installed':'add',id,ref:m.ref,params:{},x,y}
  if(op.kind==='add-installed')op.sha256=m.sha256
- saveOps([op]).then(()=>{if(graph.value?.nodes.some(n=>n.id===id)){selected.value=id;fit()}})
-}
-function finishMove(id){
- if(!canAuthor||!graph.value||browsing.value)return
- const n=graph.value.nodes.find(n=>n.id===id), before=lastSaved?.nodes.find(n=>n.id===id)
- if(n&&before&&(n.x!==before.x||n.y!==before.y))saveOps([{kind:'move',id,x:n.x,y:n.y}])
+ saveOps([op]).then(()=>{if(graph.value?.nodes.some(n=>n.id===id)){selection.only(id);fit()}})
 }
 function socketPress(node,port,direction,event){
  wire.value?.begin({id:node.id,port:port.name,direction,artifact:port.artifact},event)
@@ -164,11 +170,10 @@ async function runPreflight(){
 }
 
 const width=248
-const edges=ref([])
 let observer, frame=0, drag=null, nativeReady=false
 async function load(id){
   if(busy.value||!id)return
-  pendingPort.value=null;plan.value=null;notice.value=''
+  clearGesture();pendingPort.value=null;plan.value=null;notice.value=''
   if(canAuthor){
     busy.value=true
     try{stateToGraph(await requestAuthoring('load',id),id,true);await readInstalled()}
@@ -177,15 +182,14 @@ async function load(id){
     return
   }
   const t=data.templates.find(x=>x.id===id);if(!t)return
-  host.value=t.host;graph.value=copyGraph(t.graph);active.value=id;selected.value=graph.value.nodes[0]?.id||'';zoom.value=1;pan.value={x:36,y:40};nextTick(fit)
+  host.value=t.host;graph.value=copyGraph(t.graph);active.value=id;selection.only(graph.value.nodes[0]?.id);zoom.value=1;pan.value={x:36,y:40};nextTick(fit)
 }
 function switchHost(value){load(data.templates.find(t=>t.host===value)?.id)}
-function move(id,delta){if(browsing.value||composing.value)return;const n=graph.value.nodes.find(n=>n.id===id);if(n){n.x+=delta.dx;n.y+=delta.dy;scheduleEdges()}}
 function scheduleEdges(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;measureEdges()})}
 function measureEdges(){
- if(!workspace.value||!graph.value)return
+ if(selection.active()||!workspace.value||!graph.value)return
  const root=workspace.value.getBoundingClientRect(), sockets=new Map()
- workspace.value.querySelectorAll('[data-node-id]').forEach(el=>{
+ workspace.value.querySelectorAll('article[data-node-id]').forEach(el=>{
    el.querySelectorAll('[data-port-id]').forEach(port=>{
      const socket=port.querySelector('button');if(!socket)return;const r=socket.getBoundingClientRect()
      sockets.set(el.dataset.nodeId+'|'+port.dataset.portDirection+'|'+port.dataset.portId,{x:(r.left+r.width/2-root.left)/zoom.value,y:(r.top+r.height/2-root.top)/zoom.value})
@@ -213,32 +217,36 @@ function fit(){
  zoom.value=Math.max(.25,Math.min(1,(rect.width-65)/(x-minX),(rect.height-65)/(y-minY)))
  pan.value={x:Math.max(32,(rect.width-(x-minX)*zoom.value)/2)-minX*zoom.value,y:Math.max(32,(rect.height-(y-minY)*zoom.value)/2)-minY*zoom.value};nextTick(scheduleEdges)
 }
-function wheel(e){const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
+function wheel(e){if(selection.active())return;const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
  const z=Math.max(.25,Math.min(2.5,old*Math.exp(-e.deltaY*.0015)))
  pan.value={x:px-(px-pan.value.x)*z/old,y:py-(py-pan.value.y)*z/old};zoom.value=z;nextTick(scheduleEdges)}
 // Ignore a double-click synthesized from a drag, never a fresh pair of clicks
 // immediately after panning. Middle-button movements are not left clicks.
 const lastLeftDrags=[]
 function showNodeSearch(e){
- if(drag||e.type==='dblclick'&&lastLeftDrags.some(Boolean))return
+ if(e.shiftKey||drag||selection.active()||e.type==='dblclick'&&lastLeftDrags.some(Boolean))return
  wire.value?.openPalette(e)
 }
 function startPan(e){
- if(e.target===viewport.value&&e.button===0)wire.value?.cancel()
+ if(e.target===viewport.value&&e.button===0){viewport.value.focus({preventScroll:true});wire.value?.cancel()}
+ if(selection.beginBox(e)||selection.active())return
  if(drag||e.button!==1&&!(e.button===0&&e.target===viewport.value))return
  e.preventDefault()
  drag={pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,px:pan.value.x,py:pan.value.y}
  viewport.value.setPointerCapture(e.pointerId)
 }
 function movePan(e){
+ if(selection.updateBox(e))return
  if(!drag||e.pointerId!==drag.pointer)return
  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
  if(Math.hypot(dx,dy)>=5)drag.moved=true
  pan.value={x:drag.px+dx,y:drag.py+dy}
 }
 function endPan(e){
+ if(selection.finishBox(e)){lastLeftDrags.push(true);if(lastLeftDrags.length>2)lastLeftDrags.shift();return}
  if(!drag||e.pointerId!==drag.pointer)return
  if(drag.button===0){
+   if(!drag.moved&&e.type==='pointerup'&&!browsing.value&&!composing.value)selection.set([])
    lastLeftDrags.push(e.type==='pointercancel'||drag.moved||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=5)
    if(lastLeftDrags.length>2)lastLeftDrags.shift()
  }
@@ -248,9 +256,12 @@ function exportGraph(){
  if(browsing.value)return
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
-function connected(id,port,dir){return graph.value.edges.some(e=>dir==='input'?e.target===id&&e.input===port:e.source===id&&e.output===port)}
-onMounted(()=>{window.addEventListener('keydown',historyShortcut);observer=new ResizeObserver(scheduleEdges);observer.observe(viewport.value);load(choices.value[0].id);if(nativeHost)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
-onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);observer?.disconnect();cancelAnimationFrame(frame)})
+function clearGesture(){selection.cancel();drag=null}
+watch([page,browsing,active],clearGesture,{flush:'sync'})
+const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
+function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
+onMounted(()=>{window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);observer=new ResizeObserver(scheduleEdges);observer.observe(viewport.value);load(choices.value[0].id);if(nativeHost)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
+onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
 <ZThemeProvider :theme="theme">
@@ -284,12 +295,14 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);obser
 
     </aside>
     <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><ZButton v-if="browsing" :disabled="busy" @click="leaveComposite">返回上一级</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canUndo" title="Ctrl+Z" @click="applyHistory('undo')">撤销</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</ZButton><ZButton v-if="canAuthor&&!browsing&&!composing" :disabled="busy||!graph?.nodes.length" @click="startCompose">封装节点</ZButton><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy||browsing||composing" @click="exportGraph">导出 JSON</ZButton></div>
+    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 拖动空白处框选</small><button data-testid="duplicate-selection" :disabled="busy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</button></div>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><ZButton :disabled="busy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</ZButton><ZButton :disabled="busy" @click="cancelCompose">取消</ZButton></div>
-    <div ref="viewport" class="viewport" tabindex="-1" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="wire?.keyClick($event)" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan">
+    <div ref="viewport" class="viewport" tabindex="-1" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="wire?.keyClick($event)" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="selection.captureLost($event)">
+      <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <svg class="wires"><ZGraphEdge v-for="e in edges" :key="e.id" v-bind="e"/></svg>
         <div v-for="n in graph.nodes" :key="n.id" :data-node-id="n.id" class="node-anchor" @dblclick="enterComposite(n,$event)">
-          <ZGraphNode :id="n.id" :title="specFor(n.ref)?.label||n.ref" :subtitle="specFor(n.ref)?.category" :x="n.x" :y="n.y" :width="width" :scale="zoom" :selected="composing?composeIds.includes(n.id):selected===n.id" :draggable="!busy&&!browsing&&!composing" @select="selected=n.id" @drag-start="selected=n.id" @drag="move" @drag-end="finishMove">
+          <ZGraphNode :id="n.id" :title="specFor(n.ref)?.label||n.ref" :subtitle="specFor(n.ref)?.category" :x="n.x" :y="n.y" :width="width" :scale="zoom" :selected="composeIds.includes(n.id)" :draggable="!busy&&!browsing&&!composing" @select="(id,e)=>{if(!composing)selection.select(id,e)}" @drag-start="selection.start" @drag="selection.move" @drag-end="selection.finish">
             <label v-if="composing" class="compose-choice" @pointerdown.stop @click.stop><input type="checkbox" :checked="composeIds.includes(n.id)" :disabled="busy" :aria-label="'选择 '+(specFor(n.ref)?.label||n.ref)" @change="toggleCompose(n.id)"/> 加入复合节点</label>
             <div class="ports"><div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.inputs||[]" :key="p.name" :id="p.name" direction="input" :label="p.name" :type-label="p.artifact" :disabled="browsing||composing" :connected="connected(n.id,p.name,'input')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='input'" @connect-start="(_,event)=>socketPress(n,p,'input',event)"/></div>
             <div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.outputs||[]" :key="p.name" :id="p.name" direction="output" :label="p.name" :type-label="p.artifact" :disabled="browsing||composing" :connected="connected(n.id,p.name,'output')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='output'" @connect-start="(_,event)=>socketPress(n,p,'output',event)"/></div></div>
@@ -299,12 +312,13 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);obser
       <WireInteraction ref="wire" :viewport="viewport" :workspace="active" :revision="revision"
         :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps"
         :enabled="Boolean(canAuthor&&graph&&!busy&&!browsing&&!composing&&page==='graph')"
-        @pending="pendingPort=$event" @notice="notice=$event" @created="selected=$event"/>
+        @pending="pendingPort=$event" @notice="notice=$event" @created="selection.only($event)"/>
     </div><footer class="canvas-footer"><span>{{notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"空白处双击或右键添加节点 · 拖线到空白处筛选兼容节点 · 中键平移":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
+      <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
       <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><template v-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="busy" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="busy" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
-      <ZButton v-if="canAuthor&&isComposite(current)" :disabled="busy" @click="enterComposite(current)">进入复合节点</ZButton><template v-if="canAuthor&&!browsing"><ZButton :disabled="busy" @click="saveOps([{kind:'remove',id:current.id}])">删除节点</ZButton><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label>{{edge.input}} · 已连接</label><ZButton :disabled="busy" @click="disconnect(edge)">断开 {{edge.input}}</ZButton></div></template>
+      <ZButton v-if="canAuthor&&isComposite(current)" :disabled="busy" @click="enterComposite(current)">进入复合节点</ZButton><template v-if="canAuthor&&!browsing"><ZButton :disabled="busy" @click="saveOps([{kind:'remove',id:current.id}])">{{composeIds.length>1?'仅删除当前节点':'删除节点'}}</ZButton><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label>{{edge.input}} · 已连接</label><ZButton :disabled="busy" @click="disconnect(edge)">断开 {{edge.input}}</ZButton></div></template>
       <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><div class="property" v-for="b in detail.bindings" :key="b.step_id+'.'+b.field"><label>{{b.parameter}}</label><small>{{b.step_id}}.{{b.field}}</small></div><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
     </aside>
   </div>

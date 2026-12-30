@@ -66,7 +66,8 @@ try {
   assert.equal(await page.getByTestId('run-cancel').count(),0)
   await page.getByTestId('run-history-toggle').click()
   assert.equal(await detail.count(),0)
-  assert.ok(requests.every(r=>r.action==='status'||r.action==='history'))
+  // The run panel now reads the queue as well; none of these actions can write or execute.
+  assert.ok(requests.every(r=>['status','history','queue'].includes(r.action)))
   assert.ok(requests.some(r=>r.action==='history'&&r.cursor===ids[10]))
   assert.deepEqual(await readdir(out),[])
   assert.deepEqual(errors,[])

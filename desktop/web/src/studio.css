@@ -19,3 +19,11 @@
 .wire-options button.highlight,.wire-actions button:last-child{background:rgba(126,171,153,.17)}
 .wire-options small{overflow-wrap:anywhere}.wire-panel p{margin:4px 0;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
 .wire-actions{display:flex;gap:8px;justify-content:flex-end}.wire-actions button{cursor:pointer}
+
+/* 选区工具与视区分开，框选层不接管平移、节点端口或键盘焦点。 */
+.selection-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:5px 14px;font-size:12px;border-bottom:1px solid var(--zgy-soft-border)}
+.selection-tools small{color:var(--zgy-muted)}
+.selection-tools button{margin-left:auto;padding:3px 9px;color:var(--zgy-text);background:var(--zgy-control-bg);border:1px solid var(--zgy-soft-border);border-radius:5px;cursor:pointer}
+.selection-tools button:disabled{opacity:.45;cursor:default}
+.selection-marquee{position:absolute;z-index:35;pointer-events:none;border:1px solid var(--zgy-accent);background:color-mix(in srgb,var(--zgy-accent) 14%,transparent)}
+.inspector-scope{margin:8px 0 12px;color:var(--zgy-muted);font-size:12px;line-height:1.55}

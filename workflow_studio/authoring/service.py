@@ -46,6 +46,40 @@ def _node(raw, ident):
     return node
 
 
+def _group_edit(raw, op):
+    """Apply one relative move or induced-subgraph copy to the private candidate."""
+    duplicate = op["kind"] == "duplicate"
+    _shape(op, ("kind", "ids", "dx", "dy") + (("newIds",) if duplicate else ()))
+    ids = op["ids"]
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_STEPS
+            or not all(isinstance(i, str) for i in ids) or len(set(ids)) != len(ids)):
+        raise ValidationError("请选择不重复的有效节点")
+    if any(type(op[k]) not in (int, float) or not -200000 <= op[k] <= 200000 for k in ("dx", "dy")):
+        raise ValidationError("无效的画布位移")
+    nodes = {n["id"]: n for n in raw["nodes"]}
+    if any(i not in nodes for i in ids):
+        raise ValidationError("选区包含不存在的节点")
+    if duplicate:
+        dest = op["newIds"]
+        if (len(nodes) + len(ids) > MAX_STEPS or not isinstance(dest, list) or len(dest) != len(ids)
+                or not all(isinstance(i, str) for i in dest) or len(set(dest)) != len(dest)
+                or any(i in nodes for i in dest)):
+            raise ValidationError("无法复制选区：检查节点数量与新节点标识")
+        mapping = dict(zip(ids, dest))
+        # The validated original retains the exact ref, instance values and pinned manifests.
+        raw["edges"] += [dict(e, source=mapping[e["source"]], target=mapping[e["target"]])
+                         for e in raw["edges"] if e["source"] in mapping and e["target"] in mapping]
+    for i in ids:
+        row = nodes[i]
+        if duplicate:
+            row = dict(copy.deepcopy(row), id=mapping[i])
+            raw["nodes"].append(row)
+        if any(type(row[k]) not in (int, float) for k in ("x", "y")):
+            raise ValidationError("无效的节点位置")
+        row["x"] += op["dx"]
+        row["y"] += op["dy"]
+
+
 def edit_graph(graph, operations, host, *, installed=None):
     """Validate all edits as one transaction; input graph remains untouched."""
     if host not in ("maya", "blender"):
@@ -65,6 +99,8 @@ def edit_graph(graph, operations, host, *, installed=None):
             _shape(op, ("kind", "id", "x", "y"))
             row = _node(raw, op["id"])
             row.update(x=op["x"], y=op["y"])
+        elif kind in ("translate", "duplicate"):
+            _group_edit(raw, op)
         elif kind == "params":
             _shape(op, ("kind", "id", "values"))
             if not isinstance(op["values"], dict):
