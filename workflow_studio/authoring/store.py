@@ -11,6 +11,7 @@ from workflow_studio.runtime.task_profile import _bytes
 from workflow_studio.storage import _module_lock
 
 from .layout import empty_layout, validate_layout, prune_layout
+from .gesture_receipts import append_receipt, validate_receipts
 
 HISTORY_LIMIT = 40
 
@@ -28,11 +29,14 @@ class AuthoringStore(GraphStore):
 
     @staticmethod
     def validate(doc):
-        if isinstance(doc, dict) and doc.get("schema") in (2, 3) and type(doc["schema"]) is int:
-            v3 = doc["schema"] == 3
+        if isinstance(doc, dict) and doc.get("schema") in (2, 3, 4) and type(doc["schema"]) is int:
+            v4 = doc["schema"] == 4
+            v3 = doc["schema"] >= 3
             keys = {"schema", "graph", "executables", "pending", "generation", "undo", "redo"}
-            if set(doc) != (keys | {"layout"} if v3 else keys):
+            if set(doc) != keys | ({"layout"} if v3 else set()) | ({"receipts"} if v4 else set()):
                 raise ValidationError("Invalid authoring workspace")
+            if v4:
+                validate_receipts(doc["receipts"])
             generation = doc["generation"]
             if not isinstance(generation, str) or len(generation) != 32 or any(c not in "0123456789abcdef" for c in generation):
                 raise ValidationError("Invalid authoring generation")
@@ -55,16 +59,19 @@ class AuthoringStore(GraphStore):
         return GraphStore.validate(doc)
 
     @staticmethod
-    def transition(doc, host, *, edited=None, layout=None, action="edit"):
+    def transition(doc, host, *, edited=None, layout=None, action="edit", gesture=None):
         """Create a new envelope in memory. Never write partial history."""
         undo = list(doc.get("undo", []))
         redo = list(doc.get("redo", []))
         # Ordinary schema-1/2 drafts keep their old representation until the
         # first explicit annotation edit. Promotion and history are a single CAS.
-        v3 = doc.get("schema") == 3 or layout is not None
+        v4 = doc.get("schema") == 4 or gesture is not None
+        v3 = v4 or doc.get("schema") == 3 or layout is not None
+        if gesture is not None and action != "edit":
+            raise ValidationError("手势回执仅用于新编辑")
         current_graph = doc["graph"]
         current_layout = doc.get("layout", empty_layout())
-        if v3 and doc.get("schema") != 3:
+        if v3 and doc.get("schema") not in (3, 4):
             undo = [dict(graph=g, layout=empty_layout()) for g in undo]
             redo = [dict(graph=g, layout=empty_layout()) for g in redo]
         current = dict(graph=current_graph, layout=current_layout) if v3 else current_graph
@@ -73,6 +80,8 @@ class AuthoringStore(GraphStore):
             if v3:
                 target = dict(graph=edited, layout=prune_layout(current_layout, edited) if layout is None else layout)
             if target == current:
+                if gesture is not None:
+                    raise ValidationError("手势没有实际修改")
                 return doc
             undo.append(current)
             redo.clear()
@@ -90,10 +99,13 @@ class AuthoringStore(GraphStore):
         target_graph = target["graph"] if v3 else target
         # A change to canvas furniture must not clear unapplied parameters.
         pending = doc["pending"] if target_graph == current_graph else None
-        result = dict(schema=3 if v3 else 2, graph=target_graph, executables=doc["executables"], pending=pending,
+        result = dict(schema=4 if v4 else 3 if v3 else 2, graph=target_graph, executables=doc["executables"], pending=pending,
                       generation=uuid4().hex, undo=undo[-HISTORY_LIMIT:], redo=redo[-HISTORY_LIMIT:])
         if v3:
             result["layout"] = target["layout"]
+        if v4:
+            result["receipts"] = (append_receipt(doc, gesture, result["generation"]) if gesture is not None
+                                  else [dict(row) for row in doc["receipts"]])
         # The atomic workspace writer and reader both enforce a 1 MiB limit.
         # Trim oldest snapshots instead of losing the user's new graph.
         while True:
@@ -101,8 +113,16 @@ class AuthoringStore(GraphStore):
                 _bytes(result)
                 return result
             except ValidationError:
+                # Preserve the newest durable receipt and the newly created
+                # undo/redo step. Evict only old receipt evidence or history;
+                # if the current edit cannot fit with both, reject atomically.
+                if v4 and len(result["receipts"]) > 1:
+                    result["receipts"].pop(0)
+                    continue
                 histories = (result["undo"], result["redo"])
-                candidates = [history for history in histories if history]
+                protected = result["redo"] if action == "undo" else result["undo"]
+                candidates = [history for history in histories
+                              if len(history) > (1 if v4 and history is protected else 0)]
                 if not candidates:
                     raise
                 max(candidates, key=len).pop(0)

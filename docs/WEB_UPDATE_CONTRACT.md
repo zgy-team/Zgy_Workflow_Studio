@@ -30,7 +30,23 @@
 
 构建时核对固定 Kit 源提交、包版本和官方发布运行时 JS/CSS 的逐文件摘要；发布工具核对 dist 中实际构建的 Web/Kit 版本和 Kit 提交，防止旧 dist 被重新标记为新版。这是构建一致性门禁，不代替发行签名。
 
-工作台 Web 资源现在使用固定的 UI Kit 1.16.0；更新管理只显示上游发版说明，不把组件库 tgz/Qt ZIP 当作完整应用。现阶段项目模式从完整最新源码及 dist 加载，不需要重建 0.1.51 原生壳。
+工作台 Web 资源现在使用固定的 UI Kit 1.18.2；更新管理只显示上游发版说明，不把组件库 tgz/Qt ZIP 当作完整应用。现阶段项目模式从完整最新源码及 dist 加载，不需要重建 0.1.51 原生壳。
+
+## 已实现：可信本机选中快照（0.1.55-dev）
+
+`runtime/web_resource_snapshot.py` 仅由可信本机启动者传入固定缓存、公钥、
+本机 native API 和实际核心版本，重验选中身份、原签名清单、ZIP 内容以及 prepared 全树。
+签名清单和 HTML 构建身份须匹配当前核心/Kit 版本；真正 Kit commit 作为受签名文件摘要
+保护的 HTML 40 位身份，不能误用清单的 Studio 源码 commit。拒绝重复/额外
+Studio session/host/core 等标记、head 闭合歧义、外部 script/link、未声明引用、base
+与 refresh。最终从已验签 ZIP 原始 bytes 构建不可变内存映射，后续缓存修改不会改变已
+冻结页面。属于信任发行者的可执行 Web 资源，不承诺对受信签名 JS 的行为作沙盒隔离。
+
+`launch_web_studio.server_for(...,native_project=True,signed_resources=...)` 仅内部
+显式可信配置可用；签名候选和原项目资源不混用，未配置/未选/不兼容/损坏时使用原项目
+dist。HTTP 仍保持固定 localhost host、session/Origin 校验、现有 CSP、禁止任意路径、
+未授权执行和动态代码路由。状态为本机服务诊断，尚无生产公钥、网络下载、用户可点击
+的安装或正在运行的原生窗口热切换，不修改永久选择、不假称已发布签名资源。
 
 ## 激活协议（后续实现）
 

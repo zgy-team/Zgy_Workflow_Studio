@@ -46,6 +46,11 @@ try {
    await page.waitForFunction(v=>document.querySelector('.zgy-root')?.getAttribute('data-zgy-theme')===v,value)
    assert.equal(await page.locator('.zgy-root--ambient').count(),0)
    assert.ok(await page.locator('.zgy-gnode').first().isVisible())
+   const layer=await page.locator('.zgy-gnode').first().evaluate(el=>({
+     transform:el.style.transform,willChange:getComputedStyle(el).willChange
+   }))
+   assert.match(layer.transform,/^translate3d\(/,'preserve Studio compositor-backed node coordinates')
+   assert.equal(layer.willChange,'transform')
    if(value==='liquid-dark'){
      const optics=await page.locator('.zgy-gnode').first().evaluate(el=>{
        const style=getComputedStyle(el)

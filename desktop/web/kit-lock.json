@@ -1,14 +1,14 @@
 {
-  "version": "1.16.0",
-  "commit": "f8990734b2f3effe1d1d2a2cd6555c695cf9e473",
+  "version": "1.18.2",
+  "commit": "e16895752a5550a5c357c33757b55c2f65e74af7",
   "repository": "https://github.com/zgy-team/Zgy_UI_Kit.git",
   "runtimeSha256": {
-    "tokens/dist/generated.js": "655ff19dd1d9187bbcbd803c76a7785ade6b344d7b6a52f3c368cd117a6e3f4a",
+    "tokens/dist/generated.js": "69b8e2ceaba445c50a6ed6da6b3e4f9b58aab06148f92cc29c26242aefa4a00a",
     "tokens/dist/icons.js": "6b1d29c84b35c91457ca24047c716edef0a1463be42f1f0fd64897f784ea12db",
     "tokens/dist/index.js": "66e63d8384908fb5a36d4810762d524508c8b08d365f5121b26488ab9226138d",
-    "vue/dist/geometry-D24vGHSq.js": "57aa95541890e25634ed6d6207d250ba179d893c4d6688323e88262203e887d6",
-    "vue/dist/graph/index.js": "cc2d0ddb8fd9ecde54e2c3754e66592c86ed52aa79200360a55c154a89c2ffb9",
-    "vue/dist/index.js": "f5e900c74663a9f89993bd326233fee409ba7b05147e0b8fa0bb651756c50fc3",
-    "vue/dist/zgy-ui.css": "d6c33a6e5cd7a909c704a22a742e1b7af4dfafe48efefdb708628416ec2a395a"
+    "vue/dist/geometry-CyXt9nnM.js": "d0ce7dd2f43eb7c234464fa480d17f0c4fa834450e7ac8d1a25e99a3ff5ed94c",
+    "vue/dist/graph/index.js": "6a76dcbacb656b59d646841e9faa60788a4fbbe4e134cd58b25c5b423fce7bbf",
+    "vue/dist/index.js": "d38a48bab5d7ce40afed03d78b1644bc2ddc1576d78e31ba4d7cbe22a3d23db0",
+    "vue/dist/zgy-ui.css": "bead6e7c7e185b153ec65060e32d8289668d15f86d934e44239261c3a01a55cf"
   }
 }

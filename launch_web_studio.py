@@ -13,7 +13,7 @@ MAX_REQUEST = 1024 * 1024
 
 
 def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, execution=False,
-               execution_source_root=None, execution_output_root=None, executables=None, native_project=False):
+               execution_source_root=None, execution_output_root=None, executables=None, native_project=False, signed_resources=None):
     folder = Path(folder).resolve()
     if not (folder / "index.html").is_file():
         raise FileNotFoundError("Web preview build missing. Run tools/build_web_studio.py.")
@@ -28,6 +28,18 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
         from workflow_studio.version import __version__ as core_version
         service = GraphAuthoring(authoring_directory, module_directory=module_directory)
         token = secrets.token_hex(32)
+
+    snapshot = None
+    resource_status = "project"
+    if signed_resources is not None:
+        if not native_project or service is None or execution:
+            raise ValueError("Signed resource serving requires an explicit native authoring launcher")
+        from workflow_studio.runtime.web_resource_snapshot import load_selected_snapshot
+        try:
+            snapshot = load_selected_snapshot(signed_resources, core_version=core_version)
+            resource_status = "verified_snapshot" if snapshot is not None else "no_selection"
+        except (ValueError, OSError, RuntimeError):
+            resource_status = "selection_unavailable"
 
     execution_service = None
     if execution:
@@ -65,11 +77,22 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
             if not self.allowed_host():
                 self.send_error(403)
                 return
-            item = paths.get(self.path)
-            if item is None:
-                self.send_error(404)
-                return
-            body = item.read_bytes()
+            if snapshot is not None:
+                name = "index.html" if self.path == "/" else self.path.lstrip("/")
+                # Never mix project assets and selected assets, and expose
+                # only exact canonical paths from the verified snapshot.
+                body = snapshot.files.get(name) if self.path == "/" or self.path == "/" + name else None
+                if body is None:
+                    self.send_error(404)
+                    return
+                content_type = mimetypes.guess_type(name)[0]
+            else:
+                item = paths.get(self.path)
+                if item is None:
+                    self.send_error(404)
+                    return
+                body = item.read_bytes()
+                content_type = mimetypes.guess_type(item.name)[0]
             if self.path in ("/", "/index.html") and token is not None:
                 # This ephemeral random capability is served only to the exact
                 # localhost origin. Cross-site POSTs are rejected below.
@@ -80,7 +103,7 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                 if execution_service is not None:
                     meta += b'<meta name="studio-execution" content="enabled">'
                 body = body.replace(b"</head>", meta + b"</head>", 1)
-            self.write_body(200, mimetypes.guess_type(item.name)[0] or "application/octet-stream", body, head)
+            self.write_body(200, content_type or "application/octet-stream", body, head)
 
         def do_GET(self):
             self.respond()
@@ -141,7 +164,9 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
             finally:
                 super().server_close()
 
-    return LocalServer(("127.0.0.1", 0), Handler)
+    server = LocalServer(("127.0.0.1", 0), Handler)
+    server.resource_status = resource_status
+    return server
 
 
 def main():

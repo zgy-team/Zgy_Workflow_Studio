@@ -1,6 +1,6 @@
 # Studio independent UI Kit update channel
 
-This document describes the **Qt** updater. The independent Web/Tauri interface uses the pinned Web library and complete Studio resource package; see [Web update contract](WEB_UPDATE_CONTRACT.md). The Web consumer is pinned to 1.16.0; browsing upstream component releases does not install a Studio update.
+This document describes the **Qt** updater. The independent Web/Tauri interface uses the pinned Web library and complete Studio resource package; see [Web update contract](WEB_UPDATE_CONTRACT.md). The Web consumer is pinned to 1.18.2; browsing upstream component releases does not install a Studio update.
 
 The newly structured Studio bundles the verified Zgy UI Kit 1.6.1 runtime
 with Apache-2.0 license/notice. The legacy ABC updater is not needed.

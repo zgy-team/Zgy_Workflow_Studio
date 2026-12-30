@@ -17,12 +17,13 @@ from workflow_studio.graph import GraphWorkflow
 from workflow_studio.graph_compiler import compile_graph
 from workflow_studio.graph_composite import compose_graph, expand_instance
 from .store import AuthoringStore
-from .layout import empty_layout, edit_layout
+from .gesture_receipts import find_receipt, receipt_status, request_digest
+from .layout import IDENT as NOTE_ID, empty_layout, edit_layout
 from .inspection import inspect_composite, graph_module_specs
 from .installed import (installed_registry, catalog_entries, pinned_manifests,
                         embedded_closure, save_local_closure)
 from workflow_studio.host_context import require_host
-from workflow_studio.model import ModuleInstance, Registry, ValidationError, MAX_STEPS
+from workflow_studio.model import ModuleInstance, Registry, ValidationError, MAX_STEPS, INSTANCE_ID
 from workflow_studio.runtime.task_profile import _bytes
 from workflow_studio.sample_composites import authoring_registry
 
@@ -176,6 +177,40 @@ def _revision(store, doc):
     return "stored:" + store.signature.hex() if store.signature is not None else "new:" + hashlib.sha256(_bytes(doc)).hexdigest()
 
 
+
+def _gesture_digest(request):
+    """Validate immutable wire data without depending on the *current* nodes."""
+    op = request["operation"]
+    kind = op.get("kind") if isinstance(op, dict) else None
+    if kind == "translate":
+        _shape(op, ("kind", "ids", "dx", "dy"))
+        ids = op["ids"]
+        if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_STEPS
+                or not all(isinstance(i, str) and INSTANCE_ID.fullmatch(i) for i in ids)
+                or len(ids) != len(set(ids))):
+            raise ValidationError("手势选区无效")
+        coords, bound = ("dx", "dy"), 200000
+    elif kind == "move-note":
+        _shape(op, ("kind", "id", "x", "y"))
+        if not isinstance(op["id"], str) or not NOTE_ID.fullmatch(op["id"]):
+            raise ValidationError("注释标识无效")
+        coords, bound = ("x", "y"), 100000
+    else:
+        raise ValidationError("手势仅支持移动节点或注释")
+    if any(type(op[k]) not in (int, float) or not -bound <= op[k] <= bound for k in coords):
+        raise ValidationError("无效的手势坐标")
+    if kind == "translate" and op["dx"] == 0 and op["dy"] == 0:
+        raise ValidationError("手势没有实际修改")
+    return request_digest(request["workspace"], request["gestureId"], request["revision"], op)
+
+
+def _gesture_result(request, digest, store, doc):
+    row = find_receipt(doc, request["gestureId"], digest)
+    return dict(api=API, workspace=request["workspace"], revision=_revision(store, doc),
+                gestureId=request["gestureId"], requestDigest=digest,
+                status=receipt_status(doc, row) if row else "unknown", receipt=row)
+
+
 class GraphAuthoring:
     def __init__(self, directory, *, module_directory=None):
         self.directory = Path(directory)
@@ -211,6 +246,41 @@ class GraphAuthoring:
                     embedded=[dict(entry, canSave=registry.composites[entry["ref"]].raw["visibility"] == "private")
                               for entry in catalog_entries(registry, host) if registry.composites[entry["ref"]].graph])
 
+
+    def _gesture(self, request, host, store, doc, graph):
+        digest = _gesture_digest(request)
+        # A query describes one pinned snapshot, including negative/evicted evidence.
+        # The lock is released *before* save: the normal CAS must still win.
+        with store.locked_snapshot() as current:
+            if not current:
+                raise RevisionConflict("工作流已更改，请重新核对手势回执")
+            result = _gesture_result(request, digest, store, doc)
+            if request["action"] == "gesture-receipt" or result["receipt"] is not None:
+                return result
+            if request["revision"] != result["revision"]:
+                raise RevisionConflict("手势基础版本已改变，不会重新应用位移")
+
+        op = request["operation"]
+        gesture = dict(id=request["gestureId"], baseRevision=request["revision"], requestDigest=digest)
+        if op["kind"] == "translate":
+            updated = edit_graph(graph, [op], host).document()
+            candidate = store.transition(doc, host, edited=updated, gesture=gesture)
+        else:
+            layout = edit_layout(doc.get("layout", empty_layout()), op, doc["graph"])
+            candidate = store.transition(doc, host, edited=doc["graph"], layout=layout, gesture=gesture)
+        try:
+            store.save(candidate)
+        except RuntimeError as exc:
+            # A concurrent identical commit may already have won. Never retry a write.
+            _, fresh, latest, _ = self._load(request["workspace"])
+            with fresh.locked_snapshot() as current:
+                if current:
+                    result = _gesture_result(request, digest, fresh, latest)
+                    if result["receipt"] is not None:
+                        return result
+            raise RevisionConflict("手势保存未确认，请查询原手势回执") from exc
+        return _gesture_result(request, digest, store, candidate)
+
     def dispatch(self, request):
         if not isinstance(request, dict) or type(request.get("api")) is not int or request.get("api") != API:
             raise ValidationError("Unsupported authoring API")
@@ -222,6 +292,8 @@ class GraphAuthoring:
             _shape(request, ("api", "action", "pin", "selected"))
             return dict(api=API, pins=favorites(self.directory, selection=(request["pin"], request["selected"])))
         variants = {
+            "gesture-commit": ("api", "action", "workspace", "revision", "gestureId", "operation"),
+            "gesture-receipt": ("api", "action", "workspace", "revision", "gestureId", "operation"),
             "load": ("api", "action", "workspace"),
             "inspect": ("api", "action", "workspace", "revision", "path"),
             "palette": ("api", "action", "workspace", "revision"),
@@ -241,6 +313,8 @@ class GraphAuthoring:
             raise ValidationError("Unsupported authoring action")
         _shape(request, variants[action])
         host, store, doc, graph = self._load(request["workspace"])
+        if action in ("gesture-commit", "gesture-receipt"):
+            return self._gesture(request, host, store, doc, graph)
         if action == "load":
             return self._state(host, store, doc, graph)
         if request["revision"] != _revision(store, doc):

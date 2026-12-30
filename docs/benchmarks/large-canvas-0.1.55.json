@@ -1,0 +1,1234 @@
+{
+  "description": "固定同一真实 Chromium、当前相同实际 Python authoring 后端、独立临时草稿，100 节点 150 边；0.1.54官方Kit1.16.0与0.1.55候选Kit1.18.2旧/新交错各三轮，无主动并行构建、全量测试。未经消费者节点合成层修复的两个诊断对功能均通过但累计主线程任务明显增多，第三对提前中止且不纳入统计。最终消费者恢复节点translate3d及will-change:transform，实际浏览器采样确认静态节点材质 backdrop-filter:none 仍保持，未改变上游Kit源码。原P95≤16.7ms全手势门槛保持；累计renderer task非单帧耗时或CPU占比，不将局部变化推断为普遍提速。",
+  "baseline_commit": "6752152d77b09dc943a3bc555ba27c3c84ad99e7",
+  "baseline_version": "0.1.54-dev",
+  "baseline_kit": "1.16.0",
+  "baseline_dist": [
+    "index-DOSHDAAS.css",
+    "index-Dl5jfzQB.js"
+  ],
+  "candidate_version": "0.1.55-dev",
+  "candidate_kit": "1.18.2",
+  "candidate_dist": [
+    "index-Do2qL0PP.css",
+    "index-C71Yvc6d.js"
+  ],
+  "preOptimizationDist": [
+    "index-gYw9qjMV.css",
+    "index-Ddmu2pvC.js"
+  ],
+  "summary": {
+    "baseline": {
+      "medianP95Ms": {
+        "drag": 33.4,
+        "pan": 100,
+        "zoom": 33.4,
+        "wire": 16.8,
+        "groupDrag": 50
+      },
+      "medianRendererMainThreadTaskMs": {
+        "drag": 1450.92,
+        "pan": 1739.65,
+        "zoom": 863.29,
+        "wire": 339.57,
+        "groupDrag": 1987.04
+      },
+      "thresholdMetRuns": 0,
+      "functionalPassRuns": 3
+    },
+    "optimized": {
+      "medianP95Ms": {
+        "drag": 50,
+        "pan": 66.7,
+        "zoom": 33.4,
+        "wire": 16.8,
+        "groupDrag": 33.4
+      },
+      "medianRendererMainThreadTaskMs": {
+        "drag": 1625.04,
+        "pan": 1218.18,
+        "zoom": 722.22,
+        "wire": 403.31,
+        "groupDrag": 1623.3
+      },
+      "thresholdMetRuns": 0,
+      "functionalPassRuns": 3
+    },
+    "preOptimizationBaseline": {
+      "medianP95Ms": {
+        "drag": 58.35,
+        "pan": 66.65,
+        "zoom": 41.75,
+        "wire": 25.05,
+        "groupDrag": 41.65
+      },
+      "medianRendererMainThreadTaskMs": {
+        "drag": 1430.87,
+        "pan": 1282.18,
+        "zoom": 768.92,
+        "wire": 416.44,
+        "groupDrag": 1433.43
+      },
+      "thresholdMetRuns": 0,
+      "functionalPassRuns": 2
+    },
+    "preOptimizationCandidate": {
+      "medianP95Ms": {
+        "drag": 50.05,
+        "pan": 99.9,
+        "zoom": 50.05,
+        "wire": 16.8,
+        "groupDrag": 58.3
+      },
+      "medianRendererMainThreadTaskMs": {
+        "drag": 2809.93,
+        "pan": 3834.87,
+        "zoom": 1693.69,
+        "wire": 681.56,
+        "groupDrag": 2959.97
+      },
+      "thresholdMetRuns": 0,
+      "functionalPassRuns": 2
+    }
+  },
+  "baseline": [
+    {
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 144,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.400000000000546,
+          "maxMs": 83.40000000000009,
+          "over16_7": 39,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1428.72,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 65,
+          "p50Ms": 33.30000000000018,
+          "p95Ms": 100,
+          "maxMs": 250,
+          "over16_7": 48,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1534.67,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 119,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 33.400000000001455,
+          "over16_7": 13,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 697.75,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 59,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 16.80000000000109,
+          "over16_7": 3,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 338.57,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 132,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 50,
+          "over16_7": 15,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1050.44,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1558.91
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 355.2
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 375.27
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 536.58
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 1.52587890625e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "edit",
+        "edit",
+        "undo"
+      ],
+      "draftAtomicReplacements": 3,
+      "thresholdMet": false
+    },
+    {
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 154,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.400000000000546,
+          "maxMs": 66.59999999999945,
+          "over16_7": 40,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1450.92,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 70,
+          "p50Ms": 33.399999999999636,
+          "p95Ms": 116.70000000000073,
+          "maxMs": 283.2999999999993,
+          "over16_7": 48,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 2088.67,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 125,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "maxMs": 66.70000000000073,
+          "over16_7": 37,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 863.29,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 85,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 100,
+          "over16_7": 8,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 546.38,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 151,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50,
+          "maxMs": 250,
+          "over16_7": 60,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1987.04,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1941.81
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 382.6
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 657.28
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 1140.78
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 1.52587890625e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "edit",
+        "edit",
+        "undo"
+      ],
+      "draftAtomicReplacements": 3,
+      "thresholdMet": false
+    },
+    {
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 164,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.400000000000546,
+          "maxMs": 50.100000000000364,
+          "over16_7": 38,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1542.84,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 64,
+          "p50Ms": 33.30000000000109,
+          "p95Ms": 50.100000000000364,
+          "maxMs": 83.39999999999964,
+          "over16_7": 55,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1739.65,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 117,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 83.29999999999927,
+          "over16_7": 22,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 872.47,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 71,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 16.799999999999272,
+          "over16_7": 2,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 339.57,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 131,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50.10000000000218,
+          "maxMs": 116.60000000000218,
+          "over16_7": 65,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 2277.34,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1800.06
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 443.99
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 557.29
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 917.9
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 1.52587890625e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "edit",
+        "edit",
+        "undo"
+      ],
+      "draftAtomicReplacements": 3,
+      "thresholdMet": false
+    }
+  ],
+  "candidate": [
+    {
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 137,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 50,
+          "maxMs": 66.69999999999982,
+          "over16_7": 40,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1289.54,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 68,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50,
+          "maxMs": 116.69999999999982,
+          "over16_7": 33,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1133.17,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 109,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.30000000000109,
+          "maxMs": 33.399999999999636,
+          "over16_7": 16,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 657.18,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 70,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 33.30000000000109,
+          "over16_7": 4,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 403.31,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 138,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50,
+          "maxMs": 83.30000000000109,
+          "over16_7": 37,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1287.09,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1298.84
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 473.36
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 444.65
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 580.78
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 1.52587890625e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "edit",
+        "edit",
+        "undo"
+      ],
+      "draftAtomicReplacements": 3,
+      "thresholdMet": false
+    },
+    {
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 163,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 100,
+          "over16_7": 39,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1643.46,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 66,
+          "p50Ms": 50,
+          "p95Ms": 116.70000000000073,
+          "maxMs": 233.39999999999964,
+          "over16_7": 59,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 2174.26,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 121,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 50,
+          "over16_7": 30,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 999.85,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 76,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.80000000000109,
+          "maxMs": 50.100000000000364,
+          "over16_7": 9,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 496.61,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 146,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "maxMs": 116.69999999999709,
+          "over16_7": 44,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1623.3,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1752.67
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 514.73
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 633.37
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 1128.9
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 1.52587890625e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "edit",
+        "edit",
+        "undo"
+      ],
+      "draftAtomicReplacements": 3,
+      "thresholdMet": false
+    },
+    {
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 156,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 50,
+          "maxMs": 99.89999999999964,
+          "over16_7": 58,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1625.04,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 66,
+          "p50Ms": 33.399999999999636,
+          "p95Ms": 66.70000000000073,
+          "maxMs": 166.70000000000073,
+          "over16_7": 49,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1218.18,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 115,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 49.899999999999636,
+          "maxMs": 66.70000000000073,
+          "over16_7": 35,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 722.22,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 70,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 16.80000000000109,
+          "over16_7": 5,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 344.96,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 150,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "maxMs": 83.29999999999927,
+          "over16_7": 50,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1746.38,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1646.53
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 379.32
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 429.88
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 553.58
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 1.52587890625e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "edit",
+        "edit",
+        "undo"
+      ],
+      "draftAtomicReplacements": 3,
+      "thresholdMet": false
+    }
+  ],
+  "preOptimization": {
+    "baseline": [
+      {
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          1600,
+          1000
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 162,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 33.400000000000546,
+            "maxMs": 116.69999999999982,
+            "over16_7": 54,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 1527.25,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 67,
+            "p50Ms": 33.30000000000109,
+            "p95Ms": 83.29999999999927,
+            "maxMs": 100,
+            "over16_7": 48,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 1269.02,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 115,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 50.100000000000364,
+            "maxMs": 183.29999999999927,
+            "over16_7": 39,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 828.31,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 74,
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 16.80000000000109,
+            "maxMs": 116.79999999999927,
+            "over16_7": 6,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 385.05,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 141,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 50,
+            "maxMs": 83.5,
+            "over16_7": 44,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 1503.35,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 1435.43
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 414.54
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 566.02
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 777.13
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 1.52587890625e-05,
+          "singleDrag": 1.7059844799040144e-05,
+          "after": 1.52587890625e-05,
+          "groupDrag": 2.1579186437577746e-05
+        },
+        "mutationRequests": [
+          "edit",
+          "edit",
+          "undo"
+        ],
+        "draftAtomicReplacements": 3,
+        "thresholdMet": false
+      },
+      {
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          1600,
+          1000
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 116,
+            "p50Ms": 16.700000000000273,
+            "p95Ms": 83.30000000000018,
+            "maxMs": 133.19999999999982,
+            "over16_7": 46,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 1334.49,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 67,
+            "p50Ms": 33.30000000000109,
+            "p95Ms": 50,
+            "maxMs": 100,
+            "over16_7": 48,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 1295.35,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 110,
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 33.399999999999636,
+            "maxMs": 66.70000000000073,
+            "over16_7": 23,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 709.53,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 58,
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 33.30000000000109,
+            "maxMs": 66.69999999999891,
+            "over16_7": 6,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 447.83,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 148,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 33.29999999999927,
+            "maxMs": 66.69999999999709,
+            "over16_7": 26,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 1363.51,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 1368
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 386.69
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 393.79
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 745.5
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 1.52587890625e-05,
+          "singleDrag": 1.7059844799040144e-05,
+          "after": 1.52587890625e-05,
+          "groupDrag": 2.1579186437577746e-05
+        },
+        "mutationRequests": [
+          "edit",
+          "edit",
+          "undo"
+        ],
+        "draftAtomicReplacements": 3,
+        "thresholdMet": false
+      }
+    ],
+    "candidate": [
+      {
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          1600,
+          1000
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 202,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 50.100000000000364,
+            "maxMs": 133.39999999999964,
+            "over16_7": 66,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 3013.99,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 64,
+            "p50Ms": 66.60000000000036,
+            "p95Ms": 99.89999999999964,
+            "maxMs": 133.29999999999927,
+            "over16_7": 63,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 4078.23,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 166,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 50,
+            "maxMs": 100,
+            "over16_7": 50,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 1597.39,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 82,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 16.799999999999272,
+            "maxMs": 50,
+            "over16_7": 5,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 668.41,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 158,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 66.59999999999854,
+            "maxMs": 150,
+            "over16_7": 61,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 2906.52,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 2010.89
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 773.88
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 572.43
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 796.79
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 1.52587890625e-05,
+          "singleDrag": 1.7059844799040144e-05,
+          "after": 1.52587890625e-05,
+          "groupDrag": 2.1579186437577746e-05
+        },
+        "mutationRequests": [
+          "edit",
+          "edit",
+          "undo"
+        ],
+        "draftAtomicReplacements": 3,
+        "thresholdMet": false
+      },
+      {
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          1600,
+          1000
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 185,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 50,
+            "maxMs": 100,
+            "over16_7": 56,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 2605.86,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 64,
+            "p50Ms": 50,
+            "p95Ms": 99.89999999999964,
+            "maxMs": 166.6999999999989,
+            "over16_7": 62,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 3591.51,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 170,
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 50.099999999998545,
+            "maxMs": 83.39999999999964,
+            "over16_7": 48,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 1789.99,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 78,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 16.799999999999272,
+            "maxMs": 33.400000000001455,
+            "over16_7": 5,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 694.7,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 166,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 50,
+            "maxMs": 100.09999999999854,
+            "over16_7": 65,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 3013.41,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 1564.55
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 618.18
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 587.03
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 745.83
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 1.52587890625e-05,
+          "singleDrag": 1.7059844799040144e-05,
+          "after": 1.52587890625e-05,
+          "groupDrag": 2.1579186437577746e-05
+        },
+        "mutationRequests": [
+          "edit",
+          "edit",
+          "undo"
+        ],
+        "draftAtomicReplacements": 3,
+        "thresholdMet": false
+      }
+    ]
+  }
+}

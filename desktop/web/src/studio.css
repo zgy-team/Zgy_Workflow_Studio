@@ -55,3 +55,7 @@
 /* Temporary position-save lock retains the ready material. Native disabled
    remains reserved for genuinely unavailable actions; StudioAction guards activation. */
 .selection-tools select[data-save-blocked="true"]:disabled {opacity:1;color:var(--zgy-text);-webkit-text-fill-color:var(--zgy-text)}
+
+/* The Studio canvas is a dense moving graph. Keep its prior compositor-backed
+   node positioning when consuming Kit 1.18 (which defaults to 2D text positioning). */
+.workspace .zgy-gnode {will-change:transform}
