@@ -146,6 +146,7 @@ s.serve_forever()`,
   const p=await center(header('source0'))
   await move(p);await page.mouse.down()
   await measure('drag',()=>stroke(p,35,20,64))
+  await settle();endpoints.singleDrag=await endpointError()
   assert.deepEqual(await disk(),before);assert.deepEqual(requests,[]);assert.equal(await diskReplacements(),0)
   const moved=await receipt('edit',()=>page.mouse.up())
   assert.notEqual(moved.graph.nodes.find(n=>n.id==='source0').x,start.x)
@@ -179,6 +180,26 @@ s.serve_forever()`,
   const undone=await receipt('undo',()=>page.getByRole('button',{name:'撤销',exact:true}).click())
   assert.deepEqual(undone.graph,moved.graph);assert.deepEqual(await disk(),moved.graph)
   assert.deepEqual(requests,['edit','edit','undo']);assert.deepEqual(errors,[])
+  // 对同一大图执行双节点拖动并取消。检查预览中连线没有脱节，
+  // 两个选择都跟手、旁边的节点不动，且不会落盘一个取消操作。
+  await header('source0').click();await header('output0').click({modifiers:['Control']})
+  const selected=()=>page.locator('.zgy-gnode[aria-selected="true"]').evaluateAll(es=>es.map(e=>e.dataset.nodeId).sort())
+  assert.deepEqual(await selected(),['output0','source0'])
+  const ids=['source0','output0','frames0']
+  const positions=()=>Promise.all(ids.map(id=>header(id).boundingBox()))
+  const positionsBefore=await positions(),pointer=await center(header('source0'))
+  await move(pointer);await page.mouse.down()
+  await measure('groupDrag',()=>stroke(pointer,28,16,64));await settle()
+  const positionsAfter=await positions()
+  for(let i=0;i<ids.length;i++){
+    assert.ok(Math.abs(positionsAfter[i].x-positionsBefore[i].x-(i<2?28:0))<1)
+    assert.ok(Math.abs(positionsAfter[i].y-positionsBefore[i].y-(i<2?16:0))<1)
+  }
+  endpoints.groupDrag=await endpointError()
+  assert.ok(endpoints.groupDrag<2,'组移动端点误差: '+endpoints.groupDrag)
+  await page.keyboard.press('Escape');await page.mouse.up();await settle()
+  assert.deepEqual(await positions(),positionsBefore);assert.deepEqual(await disk(),moved.graph)
+  assert.equal(await diskReplacements(),3);assert.deepEqual(requests,['edit','edit','undo']);assert.deepEqual(errors,[])
   const result={browser:browser.version(),os:platform(),cpu:cpus()[0]?.model,logicalCpus:cpus().length,
     viewport:[1600,1000],deviceScaleFactor:1,headless:true,nodes:100,edges:150,framesTargetMs:16.7,
     metrics,receipts,endpointErrorPx:endpoints,mutationRequests:requests,draftAtomicReplacements:await diskReplacements(), thresholdMet:Object.values(metrics).every(s=>s.p95Ms<=16.7+1e-6)}

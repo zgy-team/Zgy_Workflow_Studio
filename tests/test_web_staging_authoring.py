@@ -2,7 +2,6 @@
 import errno
 import io
 import json
-import os
 from pathlib import Path
 import stat
 import sys
@@ -12,13 +11,17 @@ import warnings
 import zipfile
 from unittest.mock import patch
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+try:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+except ImportError:
+    Ed25519PrivateKey = None
 
 from workflow_studio.runtime.web_candidate import stage_signed_candidate
 from workflow_studio.runtime.web_release import build, canonical, digest
 
 
+@unittest.skipUnless(Ed25519PrivateKey is not None, "optional Ed25519 backend not installed")
 class SignedStagingTests(unittest.TestCase):
     version = "0.1.42-dev"
     prior = "0.1.41-dev"
@@ -193,8 +196,8 @@ class SignedStagingTests(unittest.TestCase):
                 return original(src, dst, *args, **kwargs)
             return move
 
-        with patch.object(os, "rename", interrupted(os.rename)), \
-                patch.object(os, "replace", interrupted(os.replace)):
+        # Python 3.8 pathlib caches OS accessors; inject at the actual publish call.
+        with patch.object(Path, "rename", interrupted(Path.rename)):
             with self.assertRaises(OSError):
                 self.stage()
         self.assertTrue(attempted)
