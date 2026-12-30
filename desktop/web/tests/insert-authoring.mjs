@@ -1,0 +1,113 @@
+// No DCC or production data: actual Chromium pointer events against an isolated real store.
+import assert from 'node:assert/strict'
+import {spawn, execFileSync} from 'node:child_process'
+import {once} from 'node:events'
+import {mkdtemp,readFile,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {chromium} from '@playwright/test'
+
+const root=fileURLToPath(new URL('../../../',import.meta.url)), python=process.env.STUDIO_PYTHON||'python'
+const temp=await mkdtemp(join(tmpdir(),'studio-insert-wire-')), drafts=join(temp,'drafts')
+const disk=()=>readFile(join(drafts,'maya-blank','workspace.json'),'utf8')
+const ref='builtin.maya.scene.reference-swap@1.1.0', edge={source:'src',output:'scene',target:'dst',input:'scene'}
+const errors=[],actions=[]
+let page,browser,server
+const picker=()=>page.locator('[data-insert-picker]')
+const option=()=>picker().locator('[data-insert-ref="'+ref+'"][data-insert-input="scene"][data-insert-output="scene"]')
+const match=(r,action)=>r.url().endsWith('/api/authoring') && r.request().postDataJSON()?.action===action
+async function receipt(action,op,status=200) {
+  const [r]=await Promise.all([page.waitForResponse(x=>match(x,action)),op()])
+  assert.equal(r.status(),status,await r.text())
+  return {request:r.request().postDataJSON(),state:await r.json()}
+}
+async function openBlank() {
+  await page.getByRole('button',{name:/空白工作流/}).click()
+  await page.waitForFunction(()=>document.querySelector('.canvas-toolbar')?.innerText.includes('空白工作流'))
+  await page.locator('article[data-node-id="dst"]').waitFor()
+  await page.getByRole('button',{name:'适应画布',exact:true}).click()
+}
+async function openEdge(right=false) {
+  const path=page.locator('[data-insert-edge="edge-0"] .zgy-gedge__hit')
+  await path.waitFor({state:'attached'})
+  const point=await path.evaluate(el=>{
+    const matrix=el.getScreenCTM(), length=el.getTotalLength()
+    for(const fraction of [.50,.38,.62,.25,.75]) {
+      const p=el.getPointAtLength(length*fraction).matrixTransform(matrix)
+      if(document.elementFromPoint(p.x,p.y)===el)return {x:p.x,y:p.y}
+    }
+    throw Error('真实鼠标不能命中连线，两端之间没有可交互路径')
+  })
+  const result=await receipt('insert-choices',()=>right
+    ?page.mouse.click(point.x,point.y,{button:'right'})
+    :page.mouse.dblclick(point.x,point.y))
+  assert.deepEqual(result.request.edge,edge)
+  await option().waitFor()
+  return result
+}
+try {
+  execFileSync(python,['-B','-c',[
+    'import sys','from pathlib import Path',"sys.path.insert(0,'tests')",
+    'from test_insert_authoring import seed_graph,GraphAuthoring',
+    "seed_graph(GraphAuthoring(Path(sys.argv[1]),module_directory=Path(sys.argv[2])))"
+  ].join(';'),drafts,join(temp,'modules')],{cwd:root})
+  const initial=await disk(), original=JSON.parse(initial).graph
+  server=spawn(python,['-B','launch_web_studio.py','--no-browser','--authoring','--draft-directory',drafts,
+    '--module-directory',join(temp,'modules')],{cwd:root,stdio:['ignore','pipe','pipe']})
+  const url=await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('本机服务启动超时')),15000)
+    server.stdout.on('data',c=>{const u=String(c).match(/http:\/\/127\.0\.0\.1:\d+\//);if(u){clearTimeout(timer);resolve(u[0])}})
+    server.on('error',e=>{clearTimeout(timer);reject(e)})
+    server.on('exit',n=>{clearTimeout(timer);reject(Error('服务退出：'+n))})
+  })
+  browser=await chromium.launch({headless:true,...(process.env.STUDIO_BROWSER_EXECUTABLE?
+    {executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}:process.env.STUDIO_BROWSER_CHANNEL?{channel:process.env.STUDIO_BROWSER_CHANNEL}:{})})
+  page=await browser.newPage({viewport:{width:1500,height:920}})
+  page.setDefaultTimeout(7000)
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('request',r=>{if(r.url().endsWith('/api/authoring'))actions.push(r.postDataJSON().action)})
+  await page.goto(url);await openBlank()
+  await openEdge()
+  assert.equal(await picker().locator('[data-insert-ref*=".blender."]').count(),0)
+  assert.equal(await picker().locator('[data-insert-ref="builtin.context.output@1.0.0"]').count(),0)
+  await picker().getByRole('textbox').fill('不存在的-synthetic-fixture-search')
+  await picker().getByText('没有同时匹配两端的节点，原连线未改变').waitFor()
+  assert.equal(await picker().locator('[data-insert-ref]').count(),0)
+  await page.keyboard.press('Escape');await picker().waitFor({state:'hidden'})
+  assert.equal(await disk(),initial)
+  assert.equal(actions.filter(a=>a==='edit').length,0)
+  const candidate=await openEdge(true)
+  const saved=await receipt('edit',()=>option().click())
+  assert.equal(saved.request.revision,candidate.state.revision)
+  assert.equal(actions.filter(a=>a==='edit').length,1)
+  const ops=saved.request.operations
+  assert.equal(ops.length,4)
+  assert.deepEqual(ops.find(op=>op.kind==='disconnect'),{kind:'disconnect',...edge})
+  assert.ok(ops.filter(op=>op.kind==='connect').every(op=>op.replace===false))
+  const graph=saved.state.graph, middle=graph.nodes.find(n=>n.ref===ref)?.id
+  assert.ok(middle)
+  assert.deepEqual(new Set(graph.edges.map(e=>JSON.stringify([e.source,e.output,e.target,e.input]))),new Set([
+    ['src','scene','sibling','scene'],['src','scene',middle,'scene'],[middle,'scene','dst','scene']].map(e=>JSON.stringify(e))))
+  assert.deepEqual(JSON.parse(await disk()).graph,graph)
+  await page.reload();await openBlank()
+  assert.deepEqual((await receipt('undo',()=>page.getByRole('button',{name:'撤销',exact:true}).click())).state.graph,original)
+  assert.deepEqual((await receipt('redo',()=>page.getByRole('button',{name:'重做',exact:true}).click())).state.graph,graph)
+  await receipt('undo',()=>page.getByRole('button',{name:'撤销',exact:true}).click())
+  const stale=await openEdge()
+  const token=await page.locator('meta[name="studio-session"]').getAttribute('content')
+  const changed=await page.request.post(new URL('/api/authoring',url).href,{
+    headers:{Origin:new URL(url).origin,'X-Studio-Session':token},data:{api:1,action:'edit',workspace:'maya-blank',
+    revision:stale.state.revision,operations:[{kind:'move',id:'sibling',x:590,y:284}]}})
+  assert.equal(changed.status(),200,await changed.text())
+  const external=await disk()
+  await receipt('edit',()=>option().click(),409)
+  assert.equal(await disk(),external)
+  assert.deepEqual(JSON.parse(external).graph.edges,original.edges)
+  assert.deepEqual(errors,[])
+  console.log('PASS: real SVG double/right click; typed chooser/cancel; one CAS; fanout, undo/redo/reload; competing editor preserves wire.')
+}finally{
+  if(browser)await browser.close()
+  if(server && server.exitCode===null && server.signalCode===null){const done=once(server,'exit');server.kill();await done.catch(()=>{})}
+  await rm(temp,{recursive:true,force:true})
+}

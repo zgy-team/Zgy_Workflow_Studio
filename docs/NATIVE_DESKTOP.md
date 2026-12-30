@@ -4,6 +4,22 @@
 
 当前原生界面保留 0.1.27 的节点布局与真实目录能力，未接入生产 DCC 执行和正式工作流编辑。旧 PySide 入口继续保留。原生应用更新、Python 核心、前端资源的生命周期不同；由后续更新管理统一展示，当前不提供未验证热更新。
 
+## Python 侧进程基座（0.1.41-dev）
+
+独立桌面接入的首个可运行切片：Python 监督器 `workflow_studio.desktop_sidecar.SidecarSession` 以受信任的当前解释器启动本项目中固定的 `tools/studio_sidecar.py`，通过私有标准输入/输出管道核对协议、核心版本、随机挑战与就绪端口。父进程自行构造 `http://127.0.0.1:<port>`，复用已有 Web authoring 服务与其工作区，不接收任意 URL、程序或脚本。通过直接、有界的首页读取核对编辑会话标记（无执行权限）后才返回就绪；这不是原生 WebView 渲染验收。
+
+开发者试验（在项目根目录启动，复制打印地址到浏览器，不启动 DCC）：
+
+```python
+from workflow_studio.desktop_sidecar import SidecarSession
+
+with SidecarSession.start() as studio:
+    print(studio.origin)
+    input("按回车关闭本地编辑进程：")
+```
+
+可由可信启动者提供已存在的绝对临时草稿目录进行隔离测试；此时不读取项目模块库。会话生命周期由父进程持有的 stdin 管道决定：正常退出、握手失败及超时清理自有子进程，父进程结束后关闭本地编辑入口；管道不是任意命令通道。此版本只实现独立 Python 真实编辑入口，未接入 Tauri WebView、后台 DCC 执行或独立签名资源热更新，现有 Windows EXE 二进制不变。
+
 ## 构建与下载
 
 - Windows MSVC Build Tools、WebView2 Runtime、Rust stable。

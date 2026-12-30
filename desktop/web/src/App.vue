@@ -227,7 +227,7 @@ function measureEdges(){
  nodeHeights.value=heights
  edges.value=graph.value.edges.flatMap((e,i)=>{
    const a=sockets.get(e.source+'|output|'+e.output),b=sockets.get(e.target+'|input|'+e.input)
-   return a&&b?[{id:'edge-'+i,x1:a.x,y1:a.y,x2:b.x,y2:b.y}]:[]
+   return a&&b?[{id:'edge-'+i,link:e,revision:revision.value,x1:a.x,y1:a.y,x2:b.x,y2:b.y}]:[]
  })
  if(!nativeReady && window.__TAURI__?.core?.invoke && graph.value.nodes.length===4 && edges.value.length===5){
    nativeReady=true
@@ -258,6 +258,15 @@ const lastLeftDrags=[]
 function showNodeSearch(e){
  if(e.shiftKey||drag||selection.active()||e.type==='dblclick'&&lastLeftDrags.some(Boolean))return
  wire.value?.openPalette(e)
+}
+function openWireInsert(line,event,atPointer=true){
+ if(!editable()||selection.active()||drag||!line||line.revision!==revision.value)return
+ event.preventDefault()
+ const rect=viewport.value.getBoundingClientRect()
+ const pt=atPointer?{x:event.clientX,y:event.clientY}:{
+   x:rect.left+pan.value.x+zoom.value*(line.x1+line.x2)/2,
+   y:rect.top+pan.value.y+zoom.value*(line.y1+line.y2)/2}
+ wire.value?.openInsert(line.link,pt,event.currentTarget)
 }
 function startPan(e){
  if(e.target===viewport.value&&e.button===0){viewport.value.focus({preventScroll:true});wire.value?.cancel()}
@@ -334,7 +343,8 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
       <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="!busy&&!composing&&page==='graph'" @move="saveAnnotation" @open="openAnnotation"/>
-        <svg class="wires"><ZGraphEdge v-for="e in edges" :key="e.id" v-bind="e"/></svg>
+        <svg class="wires"><ZGraphEdge v-for="e in edges" :key="e.id" :id="e.id" :x1="e.x1" :x2="e.x2" :y1="e.y1" :y2="e.y2"
+          :data-insert-edge="editable()?e.id:null" @dblclick.stop="openWireInsert(e,$event)" @contextmenu.stop="openWireInsert(e,$event)"/></svg>
         <div v-for="n in graph.nodes" :key="n.id" :data-node-id="n.id" class="node-anchor" @dblclick="enterComposite(n,$event)">
           <ZGraphNode :id="n.id" :title="specFor(n.ref)?.label||n.ref" :subtitle="specFor(n.ref)?.category" :x="n.x" :y="n.y" :width="width" :scale="zoom" :selected="composeIds.includes(n.id)" :draggable="!busy&&!browsing&&!composing" @select="(id,e)=>{if(!composing)selection.select(id,e)}" @drag-start="selection.start" @drag="selection.move" @drag-end="selection.finish">
             <label v-if="composing" class="compose-choice" @pointerdown.stop @click.stop><input type="checkbox" :checked="composeIds.includes(n.id)" :disabled="busy" :aria-label="'选择 '+(specFor(n.ref)?.label||n.ref)" @change="toggleCompose(n.id)"/> 加入复合节点</label>
@@ -347,12 +357,12 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
         :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps"
         :enabled="Boolean(canAuthor&&graph&&!busy&&!browsing&&!composing&&page==='graph')"
         @pending="pendingPort=$event" @notice="notice=$event" @created="selection.only($event)"/>
-    </div><footer class="canvas-footer"><span>{{notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"空白处双击或右键添加节点 · 拖线到空白处筛选兼容节点 · 中键平移":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>
+    </div><footer class="canvas-footer"><span>{{notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"双击空白添加节点 · 拖线筛选节点 · 右键连线插入节点 · 中键平移":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
       <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><template v-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="busy" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="busy" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
-      <ZButton v-if="canAuthor&&isComposite(current)" :disabled="busy" @click="enterComposite(current)">进入复合节点</ZButton><template v-if="canAuthor&&!browsing"><ZButton :disabled="busy" @click="saveOps([{kind:'remove',id:current.id}])">{{composeIds.length>1?'仅删除当前节点':'删除节点'}}</ZButton><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label>{{edge.input}} · 已连接</label><ZButton :disabled="busy" @click="disconnect(edge)">断开 {{edge.input}}</ZButton></div></template>
+      <ZButton v-if="canAuthor&&isComposite(current)" :disabled="busy" @click="enterComposite(current)">进入复合节点</ZButton><template v-if="canAuthor&&!browsing"><ZButton :disabled="busy" @click="saveOps([{kind:'remove',id:current.id}])">{{composeIds.length>1?'仅删除当前节点':'删除节点'}}</ZButton><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label>{{edge.input}} · 已连接</label><ZButton :disabled="busy" @click="openWireInsert(edges.find(e=>e.link===edge),$event,false)">在线上插入节点</ZButton><ZButton :disabled="busy" @click="disconnect(edge)">断开 {{edge.input}}</ZButton></div></template>
       <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><div class="property" v-for="b in detail.bindings" :key="b.step_id+'.'+b.field"><label>{{b.parameter}}</label><small>{{b.step_id}}.{{b.field}}</small></div><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
     </aside>
   </div>

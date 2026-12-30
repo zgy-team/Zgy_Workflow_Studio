@@ -1,0 +1,195 @@
+"""Owned Python sidecar for standalone graph authoring; no DCC execution.
+
+The trusted desktop launcher owns both pipes. stdout is only a handshake,
+never a command, URL or log channel. Closing stdin ends the editing session.
+"""
+from http.client import HTTPConnection, HTTPException
+import json
+from pathlib import Path
+import queue
+import re
+import secrets
+import subprocess
+import sys
+import threading
+
+from .module_paths import safe_path
+from .runtime.model import _pairs
+from .version import __version__
+
+
+_ROOT = Path(__file__).resolve().parents[1]
+_ENTRY = _ROOT / "tools" / "studio_sidecar.py"
+_LIMIT = 1024
+_PROTOCOL = 1
+_HELLO_KEYS = {"kind", "protocol", "version", "nonce"}
+
+
+class SidecarError(RuntimeError):
+    """Could not establish the private authoring session."""
+
+
+def _read_frame(stream):
+    raw = stream.readline(_LIMIT + 1)
+    if not raw.endswith(b"\n") or len(raw) > _LIMIT:
+        raise SidecarError("Missing or incomplete sidecar handshake")
+    try:
+        frame = json.loads(raw.decode("utf-8"), object_pairs_hook=_pairs)
+    except (UnicodeError, ValueError, RecursionError):
+        raise SidecarError("Invalid sidecar handshake") from None
+    if not isinstance(frame, dict):
+        raise SidecarError("Invalid sidecar handshake")
+    return frame
+
+
+def _write_frame(stream, frame):
+    stream.write(json.dumps(frame, allow_nan=False, separators=(",", ":")).encode("ascii") + b"\n")
+    stream.flush()
+
+
+def _check_frame(frame, ready=False, nonce=None):
+    keys = _HELLO_KEYS | ({"port", "mode"} if ready else set())
+    if (set(frame) != keys or frame["kind"] != ("ready" if ready else "hello")
+            or type(frame["protocol"]) is not int or frame["protocol"] != _PROTOCOL
+            or frame["version"] != __version__):
+        raise SidecarError("Sidecar protocol or version mismatch")
+    challenge = frame["nonce"]
+    if not isinstance(challenge, str) or not re.fullmatch(r"[0-9a-f]{32}", challenge):
+        raise SidecarError("Invalid handshake nonce")
+    if ready and (challenge != nonce or frame["mode"] != "authoring"
+                  or type(frame["port"]) is not int or not 1 <= frame["port"] <= 65535):
+        raise SidecarError("Invalid authoring session")
+
+
+def _verify_home(port, timeout):
+    # HTTPConnection uses neither system proxies nor redirects. Check the
+    # actual authoring page, not a bare listening port; never return its token.
+    connection = HTTPConnection("127.0.0.1", port, timeout=min(timeout, 2.0))
+    try:
+        connection.request("GET", "/")
+        with connection.getresponse() as response:
+            if response.status != 200 or response.getheader("Content-Type", "").split(";")[0] != "text/html":
+                raise SidecarError("Authoring page is unavailable")
+            head, closing, _ = response.read(32768).partition(b"</head>")
+            if (not closing or not re.search(rb'<meta name="studio-session" content="[0-9a-f]{64}">', head)
+                    or b'name="studio-execution"' in head):
+                raise SidecarError("Sidecar did not serve an authoring-only page")
+    finally:
+        connection.close()
+
+
+def _draft_directory(value):
+    if value is None:
+        return None
+    path = Path(value)
+    if not path.is_absolute() or not safe_path(path).is_dir():
+        raise SidecarError("Draft directory must be an existing absolute directory")
+    return path
+
+
+def serve_sidecar(draft_directory, reader, writer):
+    """Private child entry: bind only after validating the owner's handshake."""
+    from launch_web_studio import server_for
+
+    directory = _draft_directory(draft_directory)
+    hello = _read_frame(reader)
+    _check_frame(hello)
+    config = _ROOT / "config" / "workflow_studio"
+    with server_for(authoring_directory=directory or safe_path(config / "web_graph"),
+                    module_directory=None if directory else safe_path(config)) as server:
+        worker = threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True)
+        worker.start()
+        try:
+            _write_frame(writer, dict(hello, kind="ready", mode="authoring", port=server.server_port))
+            if reader.read(1):
+                raise SidecarError("Unexpected data after hello")
+        finally:
+            server.shutdown()
+            worker.join()
+
+
+def _reap(process):
+    """EOF first; never signal a process we did not start."""
+    try:
+        try:
+            process.stdin.close()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+    finally:
+        process.stdout.close()
+
+
+class SidecarSession:
+    """Owned local authoring server. Use as a context manager or call close()."""
+
+    def __init__(self, process, port):
+        self._process = process
+        self.pid = process.pid
+        self.origin = "http://127.0.0.1:%d" % port
+
+    @classmethod
+    def start(cls, draft_directory=None, *, timeout=8):
+        """Launch only this checkout's fixed entry in an isolated interpreter."""
+        if type(timeout) not in (int, float) or not 0 < timeout <= 60:
+            raise ValueError("Startup timeout must be between 0 and 60 seconds")
+        directory = _draft_directory(draft_directory)
+        interpreter = Path(sys.executable)
+        if not interpreter.is_absolute() or not interpreter.is_file():
+            raise SidecarError("Trusted local Python interpreter is unavailable")
+        argv = [str(interpreter), "-I", "-S", "-B", str(_ENTRY)]
+        if directory is not None:
+            argv.extend(["--draft-directory", str(directory)])
+        nonce = secrets.token_hex(16)
+        process = subprocess.Popen(
+            argv, cwd=str(_ROOT), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, shell=False, close_fds=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        try:
+            replies = queue.Queue(1)
+
+            def receive():
+                try:
+                    result = _read_frame(process.stdout)
+                    _check_frame(result, ready=True, nonce=nonce)
+                    _verify_home(result["port"], timeout)
+                except (HTTPException, OSError, ValueError, SidecarError) as exc:
+                    result = exc
+                replies.put_nowait(result)
+
+            threading.Thread(target=receive, daemon=True).start()
+            try:
+                _write_frame(process.stdin, {"kind": "hello", "protocol": _PROTOCOL,
+                                              "version": __version__, "nonce": nonce})
+            except OSError:
+                raise SidecarError("Sidecar exited before handshake") from None
+            try:
+                ready = replies.get(timeout=timeout)
+            except queue.Empty:
+                raise SidecarError("Timed out waiting for sidecar readiness") from None
+            if isinstance(ready, SidecarError):
+                raise ready
+            if isinstance(ready, Exception):
+                raise SidecarError("Sidecar exited or its authoring page is unavailable") from None
+            if process.poll() is not None:
+                raise SidecarError("Sidecar exited before the session started")
+            return cls(process, ready["port"])
+        except BaseException:
+            _reap(process)
+            raise
+
+    def close(self):
+        if self._process is not None:
+            _reap(self._process)
+            self._process = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()

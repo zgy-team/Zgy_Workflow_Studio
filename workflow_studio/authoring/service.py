@@ -226,6 +226,7 @@ class GraphAuthoring:
             "preflight": ("api", "action", "workspace", "revision"),
             "undo": ("api", "action", "workspace", "revision"),
             "redo": ("api", "action", "workspace", "revision"),
+            "insert-choices": ("api", "action", "workspace", "revision", "edge"),
             "choices": ("api", "action", "workspace", "revision", "id", "port", "output"),
         }
         if not isinstance(action, str) or action not in variants:
@@ -257,14 +258,22 @@ class GraphAuthoring:
                 return dict(api=API, revision=request["revision"], available=False, modules=[], message=str(exc))
         if action == "inspect":
             return dict(api=API, revision=request["revision"], **inspect_composite(graph, request["path"]))
-        if action in ("palette", "choices"):
-            origin = None
+        if action in ("palette", "choices", "insert-choices"):
+            origin = destination = None
             if action == "choices":
                 if type(request["output"]) is not bool or not isinstance(request["port"], str):
                     raise ValidationError("Invalid port selector")
                 row = _node(graph.document(), request["id"])
                 origin = row["ref"], request["port"], request["output"]
-            choices, message = node_choices(graph, host, self.module_directory, origin)
+            elif action == "insert-choices":
+                edge = request["edge"]
+                _shape(edge, ("source", "output", "target", "input"))
+                raw = graph.document()
+                if edge not in raw["edges"]:
+                    raise ValidationError("原连线已不存在，请重新选择")
+                origin = _node(raw, edge["source"])["ref"], edge["output"], True
+                destination = _node(raw, edge["target"])["ref"], edge["input"], False
+            choices, message = node_choices(graph, host, self.module_directory, origin, destination)
             return dict(api=API, revision=request["revision"], choices=choices, message=message)
         if action == "preflight":
             try:

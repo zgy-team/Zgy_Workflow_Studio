@@ -106,9 +106,14 @@ function openPalette(event){
   clear()
   showChoices({button:props.viewport,o:null},{x:event.clientX,y:event.clientY})
 }
+function openInsert(edge,pt,button){
+  if(!props.enabled||gesture||!edge||!props.viewport)return
+  clear()
+  showChoices({button,o:null,edge:{...edge}},pt)
+}
 async function showChoices(g,pt){
   const t=++token
-  const state={...snapshot(),button:g.button,o:g.o,pt,...locate(pt),type:g.o?'pick':'palette',choices:[],loading:true,message:''}
+  const state={...snapshot(),button:g.button,o:g.o,edge:g.edge,pt,...locate(pt),type:g.edge?'insert':g.o?'pick':'palette',choices:[],loading:true,message:''}
   query.value='';highlight.value=0;panel.value=state;setPending(g.o)
   await nextTick()
   if(token!==t||!valid(state))return
@@ -116,7 +121,8 @@ async function showChoices(g,pt){
   try{
     const args={revision:state.revision}
     if(g.o)Object.assign(args,{id:g.o.id,port:g.o.port,output:g.o.direction==='output'})
-    const response=await requestAuthoring(g.o?'choices':'palette',state.workspace,args)
+    if(g.edge)args.edge=g.edge
+    const response=await requestAuthoring(g.edge?'insert-choices':g.o?'choices':'palette',state.workspace,args)
     if(token!==t||!valid(state))return
     if(response.revision!==state.revision)throw Error('候选已过期，请重新打开节点搜索')
     panel.value={...state,loading:false,message:response.message||'',choices:response.choices.map(c=>({...c,label:c.label||props.describe(c.ref)?.label||c.ref}))}
@@ -124,7 +130,7 @@ async function showChoices(g,pt){
 }
 const options=computed(()=>{
   const q=query.value.trim().toLowerCase()
-  return (panel.value?.choices||[]).filter(c=>[c.label,c.port,c.artifact,c.ref,c.category].some(s=>String(s??'').toLowerCase().includes(q)))
+  return (panel.value?.choices||[]).filter(c=>[c.label,c.port,c.input,c.output,c.artifact,c.ref,c.category].some(s=>String(s??'').toLowerCase().includes(q)))
 })
 function choose(c){
   const s=panel.value
@@ -132,6 +138,15 @@ function choose(c){
   const id='n_'+crypto.randomUUID().replaceAll('-','')
   const add={kind:'add',id,ref:c.ref,params:{},x:s.x,y:s.y}
   if(c.source==='installed'){add.kind='add-installed';add.sha256=c.sha256}
+  if(s.type==='insert'){
+    const e=s.edge
+    // The server checks the exact old edge, both new links, and the pinned
+    // module before saving the entire batch as a single undoable revision.
+    commit({...s,newId:id,ops:[{kind:'disconnect',...e},add,
+      {kind:'connect',source:e.source,output:e.output,target:id,input:c.input,replace:false},
+      {kind:'connect',source:id,output:c.output,target:e.target,input:e.input,replace:false}]})
+    return
+  }
   if(s.type==='palette'){
     // Do not fit() here: preserve the user's camera and the point they picked.
     commit({...s,ops:[add],newId:id});return
@@ -169,10 +184,10 @@ function onKeys(e){
   // Let a Chinese/Japanese IME finish or cancel its own composition first.
   if(e.isComposing||e.keyCode===229)return
   if(e.key==='Escape'&&(gesture||panel.value||pending)){e.preventDefault();cancel(true);return}
-  if(!['pick','palette'].includes(panel.value?.type)||!panelEl.value?.contains(e.target))return
+  if(!['pick','palette','insert'].includes(panel.value?.type)||!panelEl.value?.contains(e.target))return
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
     e.preventDefault();highlight.value=Math.max(0,Math.min(options.value.length-1,highlight.value+(e.key==='ArrowDown'?1:-1)))
-    const option=panelEl.value.querySelectorAll('[data-choice-ref],[data-node-choice]')[highlight.value]
+    const option=panelEl.value.querySelectorAll('[data-choice-ref],[data-node-choice],[data-insert-ref]')[highlight.value]
     if(e.target!==searchEl.value)option?.focus({preventScroll:true})
     option?.scrollIntoView({block:'nearest'})
   }else if(e.key==='Enter'&&e.target===searchEl.value){e.preventDefault();choose(options.value[highlight.value])}
@@ -189,26 +204,27 @@ function setup(on){
 }
 onMounted(()=>setup(true))
 onBeforeUnmount(()=>{setup(false);clear()})
-defineExpose({begin,keyClick,cancel,openPalette})
+defineExpose({begin,keyClick,cancel,openPalette,openInsert})
 </script>
 <template>
   <svg v-if="preview" data-wire-preview class="wire-preview" aria-hidden="true"><path :d="preview"/></svg>
   <section v-if="panel" ref="panelEl" class="wire-panel" :style="panel.style"
-    :data-node-picker="panel.type==='palette'?'':null" :data-wire-picker="panel.type==='pick'?'':null" :data-wire-replace="panel.type==='replace'?'':null"
-    role="dialog" :aria-label="panel.type==='palette'?'添加节点':panel.type==='pick'?'添加兼容节点':'替换连线'"
+    :data-insert-picker="panel.type==='insert'?'':null" :data-node-picker="panel.type==='palette'?'':null" :data-wire-picker="panel.type==='pick'?'':null" :data-wire-replace="panel.type==='replace'?'':null"
+    role="dialog" :aria-label="panel.type==='insert'?'在连线上插入节点':panel.type==='palette'?'添加节点':panel.type==='pick'?'添加兼容节点':'替换连线'"
     @pointerdown.stop @click.stop @wheel.stop @dblclick.stop>
     <template v-if="panel.type!=='replace'">
-      <strong>{{panel.type==='palette'?'添加节点':panel.o.direction==='output'?'连接到新节点':'从新节点接入'}}</strong>
+      <strong>{{panel.type==='insert'?'在连线上插入节点':panel.type==='palette'?'添加节点':panel.o.direction==='output'?'连接到新节点':'从新节点接入'}}</strong>
       <small v-if="panel.type==='palette'">在此处添加 · ↑↓ 选择 · Enter 添加 · Esc 取消</small>
+      <small v-else-if="panel.type==='insert'">{{panel.edge.output}} → {{panel.edge.input}} · 仅显示两端都兼容的节点，取消保留原连线。</small>
       <small v-else>{{panel.o.port}} · {{panel.o.artifact}} · 仅列出兼容端口</small>
       <input ref="searchEl" v-model="query" :aria-label="panel.type==='palette'?'搜索节点':'搜索兼容节点'" placeholder="搜索名称、分类或编号" @input="highlight=0">
       <small v-if="panel.message" role="status">{{panel.message}}</small>
       <div class="wire-options">
         <span v-if="panel.loading" role="status">正在查找节点…</span>
-        <span v-else-if="!options.length" role="status">{{panel.type==='palette'?'没有匹配的节点':'没有匹配的兼容端口'}}</span>
-        <button v-for="(c,i) in options" :key="c.ref+'|'+c.port" type="button" :data-choice-ref="panel.type==='pick'?c.ref:null" :data-node-choice="panel.type==='palette'?c.ref:null" :data-source="c.source" :data-choice-port="c.port"
+        <span v-else-if="!options.length" role="status">{{panel.type==='insert'?'没有同时匹配两端的节点，原连线未改变':panel.type==='palette'?'没有匹配的节点':'没有匹配的兼容端口'}}</span>
+        <button v-for="(c,i) in options" :key="[c.ref,c.port,c.input,c.output].join('|')" type="button" :data-insert-ref="panel.type==='insert'?c.ref:null" :data-insert-input="c.input" :data-insert-output="panel.type==='insert'?c.output:null" :data-choice-ref="panel.type==='pick'?c.ref:null" :data-node-choice="panel.type==='palette'?c.ref:null" :data-source="c.source" :data-choice-port="c.port"
           :class="{highlight:i===highlight}" @pointerenter="highlight=i" @focus="highlight=i" @click="choose(c)">
-          <span>{{c.label}}</span><small>{{panel.type==='pick'?c.port+' · '+c.artifact:c.category}} · {{c.source==='installed'?'已安装':c.source==='embedded'?'草稿':'内置'}} {{c.ref.split('@').at(-1)}}</small>
+          <span>{{c.label}}</span><small>{{panel.type==='insert'?c.input+' → '+c.output+' · '+c.artifact:panel.type==='pick'?c.port+' · '+c.artifact:c.category}} · {{c.source==='installed'?'已安装':c.source==='embedded'?'草稿':'内置'}} {{c.ref.split('@').at(-1)}}</small>
         </button>
       </div>
     </template>
