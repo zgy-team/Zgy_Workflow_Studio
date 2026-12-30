@@ -165,6 +165,10 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/visual-continuity-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/recovery-authoring.mjs
         working-directory: desktop/web
         env:

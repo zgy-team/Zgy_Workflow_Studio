@@ -1,7 +1,7 @@
 // Build-only input check. Never loads or installs a network package.
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
-import {readFileSync, readdirSync, realpathSync} from 'node:fs'
+import {readFileSync, readdirSync} from 'node:fs'
 import {join} from 'node:path'
 
 function runtimeFiles(root, prefix, hashes) {
@@ -19,7 +19,9 @@ function runtimeFiles(root, prefix, hashes) {
 
 export function verifyKitBuild(cache, lock) {
   const git = (...args) => execFileSync('git', ['-C', cache, ...args], {encoding: 'utf8'}).trim()
-  if (realpathSync(git('rev-parse', '--show-toplevel')) !== realpathSync(cache) || git('rev-parse', 'HEAD') !== lock.commit) {
+  // Ask Git whether -C selected the worktree root. Windows and Git may spell
+  // the same directory differently (drive case, junctions or short names).
+  if (git('rev-parse', '--is-inside-work-tree') !== 'true' || git('rev-parse', '--show-prefix') !== '' || git('rev-parse', 'HEAD') !== lock.commit) {
     throw new Error('UI Kit checkout differs from kit-lock.json; preserve local changes and use the pinned checkout.')
   }
   const root = join(cache, 'web', 'packages'), actual = {}

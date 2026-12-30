@@ -1,5 +1,14 @@
 # 当前框架验证记录
 
+## Unreleased · 画布注释回跳 / 布局回执与 Windows 构建根检查（0.1.53-dev）
+
+- 用户实机报告 0.1.52-dev 节点移动整界面闪烁、注释更明显。隔离 Chromium158 对 0.1.51/0.1.52 连续采样真实服务转发但暂扣 HTTP ACK：普通节点位置连续；注释 before(821,532.375)→moving(849,556.375)→held 4帧(821,532.375)→ACK(849,556.375) 两版均复现。原因是 CanvasAnnotations.finish 在 CAS 回执前撤去 ghost；纯 layout 成功又走全图 clone/重测。用户 Windows WebView2 整屏光学闪烁未在 Linux 无头 Chromium 复现，不宣称其已经完全解决。
+- 注释拖动合并到 rAF，note/group 使用 translate3d，完整分组平移不重排 left/top；释放位置保存为独立 pending 直至真实回执完成。期间不退出预览，当前拖动时禁相机位移/缩放，取消无 CAS；真实409只重新读取权威工作区/修订，不重发；编辑弹窗保存本地输入和明确提示。纯布局响应只在完整 graph/lastSaved/modules/嵌套/host/library 等严格相同时保留原节点与边对象，更新布局及修订/历史，首次分组才量高，其余差异走原全量权威路径。
+- 新 `visual-continuity-authoring.mjs` 真实服务/浏览器严格四轮通过：节点 x382→410→held410×4→ACK410；注释 x821→849→held849×4→ACK849；真实争用409 note849→867→held867×4→权威907，未自动重提。编辑注释真实另一客户端成功、原请求409，明确提示并保留输入，取消后显示赢家文本，写请求恰一次。固定左上180×400 PNG字节哈希每组7帧只1个、外部控件与未选节点几何/可见性稳定，无 JS 异常；CI强制几何/ACK检查，像素恒等可选严格，不把 Linux 无头采样冒充真实 Windows GPU。新增测试入Windows Edge CI。
+- 上游固定1.16.0 原样 CSS 独立三主题三质量计算样式证实 reduced 模式误对 daiqing-dark/heritage 启用 blur(8px)，full/minimal 为 none，三轮复现。上游[Issue #1](https://github.com/zgy-team/Zgy_UI_Kit/issues/1)已提交；1.18.0 官方 CI 10/10、main仍有同规则。这不是用户 full 模式整屏闪烁的确定根因；未修改上游，Studio 继续固定1.16.0。
+- 0.1.52 远端 Web资源 CI 52723998763成功；合同 CI 52723998772 的 Linux/Windows 四矩阵、Qt及实际已交付 EXE WebView2 固定项目模式全部成功，Edge 前置 Kit guard 在 Windows真实 fixture根目录字符串比较失败。改用 Git 本身确认位于工作树且前缀为空，再验证固定commit及7文件摘要（不放宽）；目录别名接受、子目录及.git拒绝；Linux 三轮专项通过，Windows候选 CI 待复验。原生 EXE 无改动。
+- 冻结 Python3.12 全量432项通过（280.034秒，真实Blender4.3.2）；19组正常Chromium、2项实际timing/transform、2项丢ACK、3项无Blender预检、native-project真实进程与浏览器重启、确定性canvas-frame与Kit guard均通过。独立连续性测试四轮及普通annotation/group另验；Qt6五组、46+4清单通过。最终完整Web包114782字节6文件。未重新宣称大图性能目标。
+
 ## Unreleased · P0 UI Kit 1.16.0 实际消费和前端更新识别（0.1.52-dev）
 
 - 官方非预发布 v1.16.0 tag 指向 `f8990734b2f3effe1d1d2a2cd6555c695cf9e473`，核对 Web manifest、两份 tgz（13004 / 99200 字节、SHA256 对应）、独立源码构建和官方包中实际 7 个 JS/CSS 运行时文件规范化 SHA 全部一致。官方 CI 52715444972 Web Design System、四组 updater 与三组 Qt 成功；两个独立 Tauri Starter（缺图标、Windows tar 盘符）失败，Studio 不消费该示例壳。0.1.51 最终 main 的三项 CI 52715380956/52715380987/52715381042 全部成功。

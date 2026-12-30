@@ -26,12 +26,32 @@ function openAnnotation(type,row=null){
 }
 async function saveAnnotation(operation){
  if(!editable())return
+ const id=active.value,basis=revision.value,draft=annotationDraft.value
+ const stillCurrent=()=>id===active.value&&basis===revision.value
  busy.value=true;notice.value=''
  try{
-   const state=await requestAuthoring('layout',active.value,{revision:revision.value,operation})
-   stateToGraph(state,active.value);plan.value=null;notice.value='画布标注已保存'
+   const state=await requestAuthoring('layout',id,{revision:basis,operation})
+   if(!stillCurrent())throw Error('工作区已切换，请重新读取以确认保存结果')
+   applyLayoutReceipt(state,id);plan.value=null;notice.value='画布标注已保存'
  }catch(e){
-   notice.value=e.message;if(annotationDraft.value)annotationDraft.value.error=e.message
+   let message=e.message
+   if(e.status===409&&stillCurrent()){
+     try{
+       const state=await requestAuthoring('load',id)
+       if(!stillCurrent())throw Error('工作区已切换')
+       stateToGraph(state,id)
+       message='画布已被另一个窗口更改，已重新读取，未重复提交。'
+       if(draft){
+         const exists=(draft.type==='group'?layout.value.groups:layout.value.notes).some(row=>row.id===draft.id)
+         if(draft.existing&&!exists)message+='当前标注已被删除，请复制输入后取消。'
+         else message+='请核对当前画布后决定是否再次保存。'
+         // The modal remains mounted during this synchronous replacement;
+         // its locally edited text is not reset to the original value.
+         annotationDraft.value=draft
+       }
+     }catch(loadError){message+='；重新读取失败：'+loadError.message}
+   }
+   notice.value=message;if(annotationDraft.value===draft&&draft)draft.error=message
  }finally{busy.value=false}
 }
 function submitAnnotation(value){
@@ -126,6 +146,24 @@ function stateToGraph(state,id,reset=false){
   clearGesture();cancelCompose();annotationDraft.value=null;layout.value=state.layout||{groups:[],notes:[]};detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];libraryConfigured.value=Boolean(state.moduleLibraryConfigured);graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
   selection.reconcile(reset)
   if(reset){zoom.value=1;pan.value={x:36,y:40};nextTick(fit)}else nextTick(scheduleEdges)
+}
+// Layout-only receipts still carry the full authoritative graph. Preserve
+// node/edge objects only if the entire executable graph and metadata match.
+function applyLayoutReceipt(state,id){
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+ if(!same(state.graph,lastSaved)||!same(state.graph,graph.value)||
+    !same(state.modules||[],rootSpecs.value)||!same(state.embedded||[],embeddedModules.value)||
+    Boolean(state.moduleLibraryConfigured)!==libraryConfigured.value||state.host!==host.value||
+    id!==active.value||browsing.value||composing.value){
+   stateToGraph(state,id);return
+ }
+ const hadGroups=Boolean(layout.value.groups.length)
+ clearGesture();annotationDraft.value=null;fieldDrafts.value={}
+ layout.value=state.layout||{groups:[],notes:[]}
+ revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo)
+ for(const edge of edges.value)edge.revision=state.revision
+ // The first group needs node heights; no other layout-only receipt changes ports.
+ if(!hadGroups&&layout.value.groups.length)nextTick(scheduleEdges)
 }
 async function saveOps(operations){
  if(!canAuthor||busy.value||!active.value||browsing.value||composing.value)return
@@ -302,7 +340,7 @@ function fit(){
  zoom.value=Math.max(.25,Math.min(1,(rect.width-65)/(x-minX),(rect.height-65)/(y-minY)))
  pan.value={x:Math.max(32,(rect.width-(x-minX)*zoom.value)/2)-minX*zoom.value,y:Math.max(32,(rect.height-(y-minY)*zoom.value)/2)-minY*zoom.value};nextTick(scheduleEdges)
 }
-function wheel(e){if(selection.active())return;const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
+function wheel(e){if(selection.active()||annotationMoving.value)return;const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
  const z=Math.max(.25,Math.min(2.5,old*Math.exp(-e.deltaY*.0015)))
  if(z===old)return
  // 缩放和平移共同作用于端口及 SVG；端点已经是逻辑坐标，不重测。
@@ -324,6 +362,7 @@ function openWireInsert(line,event,atPointer=true){
  wire.value?.openInsert(line.link,pt,event.currentTarget)
 }
 function startPan(e){
+ if(annotationMoving.value)return
  if(e.target===viewport.value&&e.button===0){viewport.value.focus({preventScroll:true});wire.value?.cancel()}
  if(selection.beginBox(e)||selection.active())return
  if(drag||e.button!==1&&!(e.button===0&&e.target===viewport.value))return
@@ -410,7 +449,7 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
     <div ref="viewport" class="viewport" tabindex="0" @keydown="keyboard.down" @keyup="keyboard.up" @blur="keyboard.cancel" @pointerdown.capture="keyboard.cancel()" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="wire?.keyClick($event);focusNodeCanvas($event)" @wheel.prevent="keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
       <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
-        <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="!busy&&!composing&&page==='graph'" @gesture="annotationMoving=$event" @move="saveAnnotation" @open="openAnnotation"/>
+        <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="!busy&&!composing&&page==='graph'" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>
         <CanvasGraphItems :nodes="graph.nodes" :edges="edges" :enabled="editable()" :busy="busy" :browsing="browsing"
           :composing="composing" :compose-ids="composeIds" :pending-port="pendingPort" :width="width"
           :spec-for="specFor" :connected="connected" :selection="selection"

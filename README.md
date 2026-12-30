@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.52--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.53--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.52-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.53-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -171,6 +171,7 @@
 
 ## 最近更新
 
+- **0.1.53-dev**：修复注释拖动等待回执时位置回跳，减少纯布局操作对节点图的重绘；修复 Windows Kit 构建身份检查。
 - **0.1.52-dev**：实际 Web 消费升级至 UI Kit 1.16.0；更新管理区分工作台与组件库，修复新版节点拖拽/点击兼容，新增离线待选状态核验。
 - **0.1.51-dev**：原生项目工作台接入与保底分离（Windows WebView2 CI 已验证）；修复 Windows 前端待选更新并发发布。
 - **0.1.50-dev**：P0 已验证前端资源离线待选记录（不激活）；P1 快捷搜索及兼容连线候选收藏。

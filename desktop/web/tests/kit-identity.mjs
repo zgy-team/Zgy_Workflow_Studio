@@ -2,13 +2,15 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
-import {mkdtempSync, mkdirSync, writeFileSync, rmSync} from 'node:fs'
+import {mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {verifyKitBuild} from '../build/kit-identity.mjs'
 
-const cache = mkdtempSync(join(tmpdir(), 'studio-kit-identity-'))
+const fixture = mkdtempSync(join(tmpdir(), 'studio-kit-identity-'))
+const cache = join(fixture, 'checkout')
 try {
+  mkdirSync(cache)
   const git = (...args) => execFileSync('git', ['-C', cache, ...args], {encoding:'utf8'}).trim()
   git('init', '--quiet')
   git('-c', 'user.email=fixture@invalid.local', '-c', 'user.name=Fixture', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'fixture')
@@ -22,6 +24,11 @@ try {
   }
   const lock = {version, commit:git('rev-parse','HEAD'),runtimeSha256:entries}
   verifyKitBuild(cache, lock)
+  const alias = join(fixture, 'checkout-alias')
+  symlinkSync(cache, alias, process.platform === 'win32' ? 'junction' : 'dir')
+  verifyKitBuild(alias, lock)
+  assert.throws(()=>verifyKitBuild(root, lock), /checkout differs/)
+  assert.throws(()=>verifyKitBuild(join(cache, '.git'), lock), /checkout differs/)
   assert.throws(()=>verifyKitBuild(cache,{...lock,commit:'0'.repeat(40)}),/checkout differs/)
   assert.throws(()=>verifyKitBuild(cache,{...lock,version:'1.0.0'}),/source version differs/)
   assert.throws(()=>verifyKitBuild(cache,{...lock,runtimeSha256:{}}),/runtime files differ/)
@@ -33,4 +40,4 @@ try {
   rmSync(join(root,'vue','dist','index.js'))
   assert.throws(()=>verifyKitBuild(cache,lock),/runtime files differ/)
   console.log('Kit identity: clean/CRLF accepted; wrong checkout, version, count, extra, stale and missing runtime rejected')
-} finally {rmSync(cache,{recursive:true, force:true})}
+} finally {rmSync(fixture,{recursive:true, force:true})}
