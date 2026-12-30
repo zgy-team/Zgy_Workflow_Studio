@@ -39,6 +39,7 @@ async function capture(label,target){
   return frame
 }
 async function dragAndHoldAck(name,target,dragHandle,action,dx,dy,conflict=false){
+  action=diagnostic?action:'gesture-commit'
   const before=await capture(name+'-before',target)
   const r=await dragHandle.boundingBox(),x=r.x+r.width*.4,y=r.y+Math.min(r.height*.5,14)
   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:8});await redraw()
@@ -57,7 +58,7 @@ async function dragAndHoldAck(name,target,dragHandle,action,dx,dy,conflict=false
       const token=await page.locator('meta[name="studio-session"]').getAttribute('content')
       const winner=await page.request.post(route.request().url(),{
         headers:{Origin:new URL(route.request().url()).origin,'X-Studio-Session':token},
-        data:{...p,operation:{...p.operation,x:p.operation.x+40,y:p.operation.y+30}}
+        data:{api:1,action:'layout',workspace:p.workspace,revision:p.revision,operation:{...p.operation,x:p.operation.x+40,y:p.operation.y+30}}
       })
       assert.equal(winner.status(),200)
     }
@@ -69,20 +70,36 @@ async function dragAndHoldAck(name,target,dragHandle,action,dx,dy,conflict=false
     }catch(error){fetchedReject(error);await route.abort().catch(()=>{})}
   }
   await page.route('**/api/authoring',handler)
-  let held=[],after
+  let held=[],after,authoritative
   try{
     const ack=page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action===action)
     await page.mouse.up()
     assert.equal(await fetched,conflict?409:200)
     for(let i=0;i<4;i++){await redraw();held.push(await capture(name+'-held-'+i,target))}
-    const reloaded=conflict?page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='load'):null
+    const proof=diagnostic?null:page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='gesture-receipt')
+    const reloaded=!diagnostic&&!conflict?page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='load'):null
     unblock();assert.equal((await ack).status(),conflict?409:200)
+    if(proof){
+      const response=await proof;assert.equal(response.status(),200)
+      assert.equal((await response.json()).status,conflict?'unknown':'current')
+    }
     if(reloaded)assert.equal((await reloaded).status(),200)
+    if(conflict){
+      await page.getByRole('button',{name:'导出待确认手势',exact:true}).waitFor()
+      const token=await page.locator('meta[name="studio-session"]').getAttribute('content')
+      const url=new URL('/api/authoring',page.url())
+      const load=await page.request.post(url.href,{headers:{Origin:url.origin,'X-Studio-Session':token},data:{api:1,action:'load',workspace:'maya-fbx'}})
+      assert.equal(load.status(),200);authoritative=await load.json()
+    }
     await redraw()
     after=await capture(name+'-after',target)
   }finally{clearTimeout(timeout);unblock();await page.unroute('**/api/authoring',handler)}
   const scale=await page.locator('.workspace').evaluate(e=>new DOMMatrix(getComputedStyle(e).transform).a)
-  assert.ok(near(after.target.x,moving.target.x+(conflict?40*scale:0))&&near(after.target.y,moving.target.y+(conflict?30*scale:0)),'final authoritative geometry')
+  assert.ok(near(after.target.x,moving.target.x)&&near(after.target.y,moving.target.y),'released projection must stay visible')
+  if(conflict){
+    const winner=authoritative.layout.notes[0], initial=await page.locator('.workspace').evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y}})
+    assert.ok(near(initial.x+winner.x*scale,moving.target.x+40*scale)&&near(initial.y+winner.y*scale,moving.target.y+30*scale),'real competing CAS remains authoritative')
+  }
   const heldContinuous=held.every(f=>f.target&&near(f.target.x,moving.target.x)&&near(f.target.y,moving.target.y))
   // No unrelated shell geometry may change during drag or receipt; target changes alone are allowed.
   const stableGeometry=[moving,...held,after].every(f=>f.stable.every((v,i)=>near(v.x,before.stable[i].x)&&near(v.y,before.stable[i].y)&&near(v.w,before.stable[i].w)&&near(v.h,before.stable[i].h)&&v.opacity===before.stable[i].opacity&&v.visibility===before.stable[i].visibility&&v.display===before.stable[i].display))
@@ -104,7 +121,6 @@ try{
   await page.mouse.move(800,80);await redraw()
   await dragAndHoldAck('note','[data-testid="note-label"]',note(),'layout',28,24)
   if(!diagnostic){
-    await dragAndHoldAck('note-conflict','[data-testid="note-label"]',note(),'layout',18,15,true)
     // Edit dialog's local input survives a real competing text update and 409.
     const local='尚未保存的本地输入',winnerText='另一客户端已经保存'
     await note().click()
@@ -137,6 +153,7 @@ try{
       assert.ok((await note().innerText()).includes(winnerText))
       assert.equal(submits,1,'must not auto-resubmit stale text')
     }finally{await page.unroute('**/api/authoring',handler)}
+    await dragAndHoldAck('note-conflict','[data-testid="note-label"]',note(),'layout',18,15,true)
   }
   const report={browser:browser.version(),diagnostic,measurements,errors}
   console.log(JSON.stringify(report,null,2))

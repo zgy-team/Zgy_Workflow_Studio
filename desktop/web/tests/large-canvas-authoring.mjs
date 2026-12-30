@@ -40,11 +40,40 @@ const audit=join(temp,'draft-replacements.log')
 await writeFile(audit,'')
 const diskReplacements=async()=>(await readFile(audit,'utf8')).length
 let server,browser,page,cdp
-const requests=[],errors=[],metrics={},receipts=[],endpoints={}
+const requests=[],errors=[],metrics={},receipts=[],endpoints={},gestureRequests=[]
 function receipt(action,op){
   const start=performance.now()
   return Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/authoring') && r.request().postDataJSON().action===action),op()])
     .then(async ([r])=>{assert.equal(r.status(),200,await r.text());const value=await r.json(); receipts.push({action,roundTripMs:+(performance.now()-start).toFixed(2)}); return value})
+}
+// The FIFO writes the exact gesture once, independently queries its durable
+// receipt, then reads the authoritative checkpoint. Register all waits before
+// mouse release so even an immediate local reply cannot be missed.
+async function gestureReceipt(op){
+  const start=performance.now()
+  const isAction=(r,action)=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action===action
+  const commit=page.waitForResponse(r=>isAction(r,'gesture-commit'))
+  const proof=page.waitForResponse(r=>isAction(r,'gesture-receipt'))
+  const loaded=page.waitForResponse(r=>isAction(r,'load'))
+  await op()
+  const [c,p,l]=await Promise.all([commit,proof,loaded])
+  for(const response of [c,p,l])assert.equal(response.status(),200,await response.text())
+  const sent=c.request().postDataJSON(),query=p.request().postDataJSON()
+  const committed=await c.json(),verified=await p.json(),state=await l.json()
+  assert.equal(sent.operation.kind,'translate')
+  assert.equal(sent.workspace,'maya-fbx')
+  assert.match(sent.gestureId,/^[a-f0-9]{32}$/)
+  assert.deepEqual({...query,action:'gesture-commit'},sent,'receipt queries exact immutable gesture')
+  assert.equal(committed.status,'current');assert.equal(verified.status,'current')
+  assert.equal(committed.gestureId,sent.gestureId);assert.equal(verified.gestureId,sent.gestureId)
+  assert.equal(committed.receipt.baseRevision,sent.revision)
+  assert.deepEqual(verified.receipt,committed.receipt);assert.equal(verified.requestDigest,committed.requestDigest)
+  assert.match(committed.requestDigest,/^[a-f0-9]{64}$/)
+  assert.equal(state.revision,committed.revision);assert.equal(state.revision,verified.revision)
+  assert.notEqual(state.revision,sent.revision)
+  receipts.push({action:'gesture-commit+receipt+load',roundTripMs:+(performance.now()-start).toFixed(2)})
+  await settle()
+  return state
 }
 const settle=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
 async function center(loc){
@@ -135,7 +164,8 @@ s.serve_forever()`,
   })
   page.on('pageerror',err=>errors.push(err.message))
   page.on('request',r=>{if(r.url().endsWith('/api/authoring')){
-    const a=r.postDataJSON().action;if(['edit','layout','undo','redo'].includes(a))requests.push(a)
+    const a=r.postDataJSON().action;if(['edit','layout','undo','redo','gesture-commit'].includes(a))requests.push(a)
+    if(['gesture-commit','gesture-receipt'].includes(a))gestureRequests.push(a)
   }})
   const load=await receipt('load',()=>page.goto(url))
   assert.equal(load.graph.nodes.length,100);assert.equal(load.graph.edges.length,150)
@@ -148,7 +178,7 @@ s.serve_forever()`,
   await measure('drag',()=>stroke(p,35,20,64))
   await settle();endpoints.singleDrag=await endpointError()
   assert.deepEqual(await disk(),before);assert.deepEqual(requests,[]);assert.equal(await diskReplacements(),0)
-  const moved=await receipt('edit',()=>page.mouse.up())
+  const moved=await gestureReceipt(()=>page.mouse.up())
   assert.notEqual(moved.graph.nodes.find(n=>n.id==='source0').x,start.x)
   assert.equal(moved.graph.edges.length,150);assert.deepEqual(await disk(),moved.graph); assert.equal(await diskReplacements(),1)
   await settle()
@@ -168,7 +198,7 @@ s.serve_forever()`,
   })
   await settle();endpoints.after=await endpointError()
   assert.ok(Math.max(...Object.values(endpoints))<2,'连线端点偏离: '+JSON.stringify(endpoints))
-  assert.ok(peakScale>oldScale);assert.deepEqual(requests,['edit'])
+  assert.ok(peakScale>oldScale);assert.deepEqual(requests,['gesture-commit']);assert.deepEqual(gestureRequests,['gesture-commit','gesture-receipt'])
   const a=await center(port('source0','output')),b=await center(port('output0','input'))
   await move(a);await page.mouse.down()
   await measure('wire',()=>page.mouse.move(b.x,b.y,{steps:48}))
@@ -179,7 +209,7 @@ s.serve_forever()`,
   assert.deepEqual(await disk(),connected.graph); assert.equal(await diskReplacements(),2)
   const undone=await receipt('undo',()=>page.getByRole('button',{name:'撤销',exact:true}).click())
   assert.deepEqual(undone.graph,moved.graph);assert.deepEqual(await disk(),moved.graph)
-  assert.deepEqual(requests,['edit','edit','undo']);assert.deepEqual(errors,[])
+  assert.deepEqual(requests,['gesture-commit','edit','undo']);assert.deepEqual(gestureRequests,['gesture-commit','gesture-receipt']);assert.deepEqual(errors,[])
   // 对同一大图执行双节点拖动并取消。检查预览中连线没有脱节，
   // 两个选择都跟手、旁边的节点不动，且不会落盘一个取消操作。
   await header('source0').click();await header('output0').click({modifiers:['Control']})
@@ -199,10 +229,10 @@ s.serve_forever()`,
   assert.ok(endpoints.groupDrag<2,'组移动端点误差: '+endpoints.groupDrag)
   await page.keyboard.press('Escape');await page.mouse.up();await settle()
   assert.deepEqual(await positions(),positionsBefore);assert.deepEqual(await disk(),moved.graph)
-  assert.equal(await diskReplacements(),3);assert.deepEqual(requests,['edit','edit','undo']);assert.deepEqual(errors,[])
+  assert.equal(await diskReplacements(),3);assert.deepEqual(requests,['gesture-commit','edit','undo']);assert.deepEqual(gestureRequests,['gesture-commit','gesture-receipt']);assert.deepEqual(errors,[])
   const result={browser:browser.version(),os:platform(),cpu:cpus()[0]?.model,logicalCpus:cpus().length,
     viewport:[1600,1000],deviceScaleFactor:1,headless:true,nodes:100,edges:150,framesTargetMs:16.7,
-    metrics,receipts,endpointErrorPx:endpoints,mutationRequests:requests,draftAtomicReplacements:await diskReplacements(), thresholdMet:Object.values(metrics).every(s=>s.p95Ms<=16.7+1e-6)}
+    metrics,receipts,endpointErrorPx:endpoints,mutationRequests:requests,gestureRequests,draftAtomicReplacements:await diskReplacements(), thresholdMet:Object.values(metrics).every(s=>s.p95Ms<=16.7+1e-6)}
   assert.equal(result.draftAtomicReplacements,3)
   console.log(JSON.stringify(result,null,2))
 } finally{

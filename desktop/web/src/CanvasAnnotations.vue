@@ -1,6 +1,6 @@
 <script setup>
 // Canvas furniture is a Web workspace view, never a workflow node or port.
-import {computed,ref,shallowRef,watch,onBeforeUnmount,onMounted} from 'vue'
+import {computed,ref,watch,onBeforeUnmount,onMounted} from 'vue'
 const props=defineProps({layout:Object,nodes:Array,heights:Object,zoom:Number,enabled:Boolean,revision:String,commit:Function})
 const emit=defineEmits(['open','gesture'])
 const positions=computed(()=>new Map(props.nodes.map(node=>[node.id,node])))
@@ -12,7 +12,7 @@ const groups=computed(()=>props.layout.groups.flatMap(group=>{
  const bottom=Math.max(...members.map(n=>n.y+(props.heights[n.id]||130)))+14
  return [{group,style:{transform:'translate3d('+x+'px,'+y+'px,0)',width:(right-x)+'px',height:(bottom-y)+'px'}}]
 }))
-const ghost=ref(null),pending=shallowRef(null)
+const ghost=ref(null)
 let motion=null,skip='',frame=null
 function cancel(){
  if(frame!==null){cancelAnimationFrame(frame);frame=null}
@@ -20,7 +20,7 @@ function cancel(){
  if(m?.el.hasPointerCapture(m.p))m.el.releasePointerCapture(m.p)
 }
 function start(note,e){
- if(e.button!==0||!e.isPrimary||!props.enabled||pending.value)return
+ if(e.button!==0||!e.isPrimary||!props.enabled)return
  cancel();skip='';e.stopPropagation()
  motion={id:note.id,p:e.pointerId,el:e.currentTarget,x:note.x,y:note.y,px:e.clientX,py:e.clientY,z:props.zoom}
  emit('gesture',true);motion.el.setPointerCapture(e.pointerId)
@@ -37,25 +37,20 @@ async function finish(e){
  const m=motion
  if(!m||m.p!==e.pointerId)return
  move(e);const pos=m.position
- // Preserve the release location while waiting for the authoritative layout.
- // A failed request reveals the old layout, never silently saves a local move.
- if(pos){skip=m.id;if(pos.x!==m.x||pos.y!==m.y)pending.value=pos}
+ if(pos)skip=m.id
  cancel()
- if(pending.value===pos){
-  try{await props.commit({kind:'move-note',...pos})}
-  finally{if(pending.value===pos)pending.value=null}
- }
+ if(pos&&(pos.x!==m.x||pos.y!==m.y))props.commit({kind:'move-note',...pos})
 }
 function openNote(note,e){
  if(e.detail!==0&&skip===note.id){skip='';return}
  if(props.enabled)emit('open','note',note)
 }
 function escape(e){if(e.key==='Escape'&&motion){skip=motion.id;cancel()}}
-watch(()=>[props.revision,props.enabled,props.zoom],cancel,{flush:'sync'})
+watch(()=>[props.enabled,props.zoom],cancel,{flush:'sync'})
 onMounted(()=>{window.addEventListener('blur',cancel);window.addEventListener('keydown',escape)})
 onBeforeUnmount(()=>{cancel();window.removeEventListener('blur',cancel);window.removeEventListener('keydown',escape)})
 function notePosition(n){
- const pos=ghost.value?.id===n.id?ghost.value:pending.value?.id===n.id?pending.value:n
+ const pos=ghost.value?.id===n.id?ghost.value:n
  return {transform:'translate3d('+pos.x+'px,'+pos.y+'px,0)'}
 }
 </script>

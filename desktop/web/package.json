@@ -1,7 +1,7 @@
 {
   "name": "zgy-workflow-studio-web",
   "private": true,
-  "version": "0.1.55-dev",
+  "version": "0.1.56-dev",
   "type": "module",
   "scripts": {
     "build": "vite build",

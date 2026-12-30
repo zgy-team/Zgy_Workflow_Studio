@@ -45,6 +45,19 @@ function isAction(r, action) {
   return r.url().endsWith('/api/authoring') && r.request().postDataJSON()?.action === action
 }
 async function receipt(action, fn) {
+  if(action==='gesture-commit'){
+    const [commit,proof,loaded]=await Promise.all([
+      page.waitForResponse(r=>isAction(r,'gesture-commit')),
+      page.waitForResponse(r=>isAction(r,'gesture-receipt')),
+      page.waitForResponse(r=>isAction(r,'load')),fn()])
+    assert.equal(commit.status(),200);assert.equal(proof.status(),200);assert.equal(loaded.status(),200)
+    const request=commit.request().postDataJSON(),accepted=await commit.json(),confirmed=await proof.json(),state=await loaded.json()
+    assert.deepEqual(proof.request().postDataJSON(),{...request,action:'gesture-receipt'})
+    assert.equal(accepted.status,'current');assert.deepEqual(confirmed,accepted)
+    assert.equal(state.revision,accepted.revision)
+    await redraw()
+    return state
+  }
   const [res] = await Promise.all([page.waitForResponse(r => isAction(r,action)), fn()])
   assert.equal(res.status(),200, await res.text())
   const state = await res.json()
@@ -77,7 +90,7 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   page.on('request', r => {if(r.url().endsWith('/api/authoring')) {
     const p = r.postDataJSON()
-    if (['layout','edit','undo','redo'].includes(p?.action)) writes.push(p)
+    if (['layout','edit','gesture-commit','undo','redo'].includes(p?.action)) writes.push(p)
   }})
   const initial = await receipt('load', () => page.goto(url))
   await ready()
@@ -122,7 +135,7 @@ try {
   near(cancelledPosition.x,initialPosition.x); near(cancelledPosition.y,initialPosition.y)
   await dragNote(28,24)
   assert.equal(writes.length,beforeMove,'拖动中的标注不能逐帧写入磁盘')
-  const moved = await receipt('layout', () => page.mouse.up())
+  const moved = await receipt('gesture-commit', () => page.mouse.up())
   assert.equal(writes.length,beforeMove+1)
   assert.equal(writes.at(-1).operation.kind,'move-note')
   near(moved.layout.notes[0].x-startNote.x,28/scale)
@@ -156,7 +169,7 @@ try {
   await page.mouse.move(qx,qy); await page.mouse.down(); await page.mouse.move(qx+24,qy+16,{steps:6}); await redraw()
   const moving = await el('group-label').boundingBox()
   near(moving.x-rect.x,24); near(moving.y-rect.y,16)
-  const dragged = await receipt('edit', () => page.mouse.up())
+  const dragged = await receipt('gesture-commit', () => page.mouse.up())
   assert.deepEqual(dragged.layout,renamed.layout)
   const reverted = await receipt('undo', () => page.getByRole('button',{name:'撤销',exact:true}).click())
   assert.deepEqual(reverted.graph,initial.graph); assert.deepEqual(reverted.layout,renamed.layout)

@@ -1,0 +1,956 @@
+{
+  "description": "隔离性能实验：仅移除 CanvasNodeItem 重复 x/y 定位 props，保留消费层 translate3d 与 will-change。本实验不建议合并，采样波动及缩放/连线回归抵消单拖帧时间改善；无普遍性能提升。严格五手势 p95≤16.7ms 仍未达。",
+  "baseline_commit": "022bdbde416ce28ea674ec79ede10539a869106d",
+  "product_version": "0.1.55-dev",
+  "kit_version": "1.18.2",
+  "kit_commit": "e16895752a5550a5c357c33757b55c2f65e74af7",
+  "baseline_assets": {
+    "index-C71Yvc6d.js": "6213696b035d2bbab8dd1682d1aa896a145a3c8929223cb3a60b6fff32fb787e",
+    "index-Do2qL0PP.css": "399b8053e4ecd0455959faec7378c8cd9fea0dcb64d0fab68166eaa14eaa4952"
+  },
+  "candidate_assets": {
+    "index-DET9jtm_.js": "cb6386ce5dfbabc259115766ed9afbe21ec2dc94a7c2a652f0ff042cfb4f2a16",
+    "index-Do2qL0PP.css": "399b8053e4ecd0455959faec7378c8cd9fea0dcb64d0fab68166eaa14eaa4952"
+  },
+  "method": "同云环境 Chromium 158.0.8127.0，Python 3.12.16，Node 24.24.0，同一 pin 官方 Kit 资源门禁、同一 Vite builder，基线重建与仓库提交 JS/CSS SHA 完全一致，候选与基线 CSS 完全一致。真实 Python authoring API、隔离100节点150边、Playwright rAF 与 CDP 累计 TaskDuration。旧/新/新/旧/旧/新串行，团队协调暂停其他浏览器/全量负载；不能控制底层云调度或 warm-up，loadavg在每轮首尾记录。renderer累计task非单帧耗时或CPU占比。",
+  "execution_order": [
+    "baseline-1",
+    "candidate-1",
+    "candidate-2",
+    "baseline-2",
+    "baseline-3",
+    "candidate-3"
+  ],
+  "load_observations": [
+    "2026-12-30T11:20:56Z baseline-1 before load 0.91 0.61 0.25 1/252 8",
+    "2026-12-30T11:21:10Z baseline-1 after load 0.93 0.63 0.26 1/245 109",
+    "2026-12-30T11:21:10Z candidate-1 before load 0.93 0.63 0.26 1/245 113",
+    "2026-12-30T11:21:25Z candidate-1 after load 1.08 0.68 0.29 1/256 213",
+    "2026-12-30T11:21:25Z candidate-2 before load 1.08 0.68 0.29 1/256 217",
+    "2026-12-30T11:21:37Z candidate-2 after load 1.20 0.73 0.31 1/244 316",
+    "2026-12-30T11:21:37Z baseline-2 before load 1.20 0.73 0.31 1/244 320",
+    "2026-12-30T11:21:50Z baseline-2 after load 1.32 0.77 0.33 1/244 419",
+    "2026-12-30T11:21:50Z baseline-3 before load 1.32 0.77 0.33 1/244 423",
+    "2026-12-30T11:22:03Z baseline-3 after load 1.53 0.85 0.36 1/243 522",
+    "2026-12-30T11:22:03Z candidate-3 before load 1.53 0.85 0.36 1/243 526",
+    "2026-12-30T11:22:15Z candidate-3 after load 2.00 0.97 0.40 1/251 629"
+  ],
+  "functional_additional": "独立候选 group-authoring 全套通过：选择、多选、平移缩放、实时成组拖动、Esc回滚、单次提交、内部连线复制、undo/redo、真实服务重启。",
+  "summary": {
+    "baseline": {
+      "count": 3,
+      "functionalPassRuns": 3,
+      "thresholdMetRuns": 0,
+      "drag": {
+        "p95Ms": {
+          "median": 33.3,
+          "min": 16.800000000000182,
+          "max": 33.40000000000009
+        },
+        "rendererMainThreadTaskMs": {
+          "median": 727.58,
+          "min": 675.4,
+          "max": 752.49
+        },
+        "rectReads": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "svgPathChanges": {
+          "median": 960,
+          "min": 960,
+          "max": 960
+        }
+      },
+      "pan": {
+        "p95Ms": {
+          "median": 33.3,
+          "min": 16.800000000000182,
+          "max": 49.90000000000009
+        },
+        "rendererMainThreadTaskMs": {
+          "median": 587.76,
+          "min": 415.52,
+          "max": 1194.21
+        },
+        "rectReads": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "svgPathChanges": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        }
+      },
+      "zoom": {
+        "p95Ms": {
+          "median": 16.8,
+          "min": 16.700000000000728,
+          "max": 16.800000000000182
+        },
+        "rendererMainThreadTaskMs": {
+          "median": 498.56,
+          "min": 436.14,
+          "max": 616.81
+        },
+        "rectReads": {
+          "median": 32,
+          "min": 32,
+          "max": 32
+        },
+        "svgPathChanges": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        }
+      },
+      "wire": {
+        "p95Ms": {
+          "median": 16.8,
+          "min": 16.700000000000728,
+          "max": 16.800000000000182
+        },
+        "rendererMainThreadTaskMs": {
+          "median": 214.04,
+          "min": 205.48,
+          "max": 450.75
+        },
+        "rectReads": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "svgPathChanges": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        }
+      },
+      "groupDrag": {
+        "p95Ms": {
+          "median": 33.3,
+          "min": 16.799999999999272,
+          "max": 33.400000000001455
+        },
+        "rendererMainThreadTaskMs": {
+          "median": 697.41,
+          "min": 537.9,
+          "max": 708.91
+        },
+        "rectReads": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "svgPathChanges": {
+          "median": 1180,
+          "min": 1180,
+          "max": 1180
+        }
+      }
+    },
+    "candidate": {
+      "count": 3,
+      "functionalPassRuns": 3,
+      "thresholdMetRuns": 0,
+      "drag": {
+        "p95Ms": {
+          "median": 16.8,
+          "min": 16.700000000000273,
+          "max": 33.299999999999955
+        },
+        "rendererMainThreadTaskMs": {
+          "median": 735.64,
+          "min": 572.69,
+          "max": 850.63
+        },
+        "rectReads": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "svgPathChanges": {
+          "median": 960,
+          "min": 960,
+          "max": 960
+        }
+      },
+      "pan": {
+        "p95Ms": {
+          "median": 16.8,
+          "min": 16.700000000000273,
+          "max": 50
+        },
+        "rendererMainThreadTaskMs": {
+          "median": 504.91,
+          "min": 491.4,
+          "max": 671.73
+        },
+        "rectReads": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "svgPathChanges": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        }
+      },
+      "zoom": {
+        "p95Ms": {
+          "median": 33.3,
+          "min": 16.800000000000182,
+          "max": 33.30000000000018
+        },
+        "rendererMainThreadTaskMs": {
+          "median": 403.93,
+          "min": 373.42,
+          "max": 659.76
+        },
+        "rectReads": {
+          "median": 32,
+          "min": 32,
+          "max": 32
+        },
+        "svgPathChanges": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        }
+      },
+      "wire": {
+        "p95Ms": {
+          "median": 16.8,
+          "min": 16.700000000000728,
+          "max": 33.30000000000018
+        },
+        "rendererMainThreadTaskMs": {
+          "median": 283.18,
+          "min": 229.53,
+          "max": 338.39
+        },
+        "rectReads": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "svgPathChanges": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        }
+      },
+      "groupDrag": {
+        "p95Ms": {
+          "median": 33.3,
+          "min": 33.30000000000109,
+          "max": 50
+        },
+        "rendererMainThreadTaskMs": {
+          "median": 596.74,
+          "min": 571.99,
+          "max": 902.22
+        },
+        "rectReads": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "svgPathChanges": {
+          "median": 1180,
+          "min": 1180,
+          "max": 1180
+        }
+      }
+    }
+  },
+  "raw": {
+    "baseline": [
+      {
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          1600,
+          1000
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 88,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 33.30000000000018,
+            "maxMs": 33.40000000000009,
+            "over16_7": 9,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 675.4,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 64,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 33.29999999999973,
+            "maxMs": 50,
+            "over16_7": 5,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 587.76,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 104,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.700000000000728,
+            "maxMs": 50,
+            "over16_7": 5,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 498.56,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 65,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.800000000000182,
+            "maxMs": 66.69999999999982,
+            "over16_7": 7,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 450.75,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 90,
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 33.29999999999927,
+            "maxMs": 150,
+            "over16_7": 10,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 708.91,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 831.82
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 157.54
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 359.34
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 250.39
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 1.52587890625e-05,
+          "singleDrag": 1.7059844799040144e-05,
+          "after": 1.52587890625e-05,
+          "groupDrag": 2.1579186437577746e-05
+        },
+        "mutationRequests": [
+          "edit",
+          "edit",
+          "undo"
+        ],
+        "draftAtomicReplacements": 3,
+        "thresholdMet": false
+      },
+      {
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          1600,
+          1000
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 98,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 33.40000000000009,
+            "maxMs": 50,
+            "over16_7": 23,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 752.49,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 63,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.800000000000182,
+            "maxMs": 16.800000000000182,
+            "over16_7": 6,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 415.52,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 106,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.800000000000182,
+            "maxMs": 33.30000000000018,
+            "over16_7": 8,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 436.14,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 49,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.700000000000728,
+            "maxMs": 50,
+            "over16_7": 1,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 214.04,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 84,
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 16.799999999999272,
+            "maxMs": 100,
+            "over16_7": 5,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 697.41,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 881.72
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 125.78
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 217.42
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 362.13
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 1.52587890625e-05,
+          "singleDrag": 1.7059844799040144e-05,
+          "after": 1.52587890625e-05,
+          "groupDrag": 2.1579186437577746e-05
+        },
+        "mutationRequests": [
+          "edit",
+          "edit",
+          "undo"
+        ],
+        "draftAtomicReplacements": 3,
+        "thresholdMet": false
+      },
+      {
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          1600,
+          1000
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 118,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.800000000000182,
+            "maxMs": 50,
+            "over16_7": 7,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 727.58,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 63,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 49.90000000000009,
+            "maxMs": 50,
+            "over16_7": 18,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 1194.21,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 110,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.799999999999272,
+            "maxMs": 33.19999999999982,
+            "over16_7": 6,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 616.81,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 48,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.800000000000182,
+            "maxMs": 16.800000000000182,
+            "over16_7": 4,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 205.48,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 77,
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 33.400000000001455,
+            "maxMs": 100.10000000000036,
+            "over16_7": 13,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 537.9,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 688.32
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 232.57
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 143.1
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 211.03
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 1.52587890625e-05,
+          "singleDrag": 1.7059844799040144e-05,
+          "after": 1.52587890625e-05,
+          "groupDrag": 2.1579186437577746e-05
+        },
+        "mutationRequests": [
+          "edit",
+          "edit",
+          "undo"
+        ],
+        "draftAtomicReplacements": 3,
+        "thresholdMet": false
+      }
+    ],
+    "candidate": [
+      {
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          1600,
+          1000
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 113,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 33.299999999999955,
+            "maxMs": 100,
+            "over16_7": 14,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 850.63,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 64,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 50,
+            "maxMs": 133.30000000000018,
+            "over16_7": 12,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 671.73,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 115,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 33.30000000000018,
+            "maxMs": 66.69999999999982,
+            "over16_7": 15,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 659.76,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 51,
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 16.700000000000728,
+            "maxMs": 16.799999999999272,
+            "over16_7": 1,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 229.53,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 109,
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 33.30000000000109,
+            "maxMs": 100.10000000000036,
+            "over16_7": 14,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 902.22,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 654.61
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 181.08
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 195.23
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 253.37
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 1.52587890625e-05,
+          "singleDrag": 1.7059844799040144e-05,
+          "after": 1.52587890625e-05,
+          "groupDrag": 2.1579186437577746e-05
+        },
+        "mutationRequests": [
+          "edit",
+          "edit",
+          "undo"
+        ],
+        "draftAtomicReplacements": 3,
+        "thresholdMet": false
+      },
+      {
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          1600,
+          1000
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 105,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.800000000000182,
+            "maxMs": 100,
+            "over16_7": 13,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 735.64,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 63,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.799999999999727,
+            "maxMs": 33.399999999999636,
+            "over16_7": 4,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 504.91,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 103,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.800000000000182,
+            "maxMs": 49.899999999999636,
+            "over16_7": 8,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 373.42,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 54,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.799999999999272,
+            "maxMs": 33.399999999999636,
+            "over16_7": 3,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 338.39,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 78,
+            "p50Ms": 16.69999999999891,
+            "p95Ms": 50,
+            "maxMs": 66.70000000000073,
+            "over16_7": 12,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 596.74,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 674.66
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 138.63
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 169.69
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 236.21
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 1.52587890625e-05,
+          "singleDrag": 1.7059844799040144e-05,
+          "after": 1.52587890625e-05,
+          "groupDrag": 2.1579186437577746e-05
+        },
+        "mutationRequests": [
+          "edit",
+          "edit",
+          "undo"
+        ],
+        "draftAtomicReplacements": 3,
+        "thresholdMet": false
+      },
+      {
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          1600,
+          1000
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 78,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.700000000000273,
+            "maxMs": 33.40000000000009,
+            "over16_7": 3,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 572.69,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 64,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 16.700000000000273,
+            "maxMs": 50,
+            "over16_7": 2,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 491.4,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 97,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 33.30000000000018,
+            "maxMs": 83.40000000000055,
+            "over16_7": 8,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 403.93,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 59,
+            "p50Ms": 16.699999999999818,
+            "p95Ms": 33.30000000000018,
+            "maxMs": 50.099999999999454,
+            "over16_7": 11,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 283.18,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 74,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 33.30000000000109,
+            "maxMs": 99.90000000000146,
+            "over16_7": 17,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 571.99,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 622
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 146.27
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 135.58
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 385.28
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 1.52587890625e-05,
+          "singleDrag": 1.7059844799040144e-05,
+          "after": 1.52587890625e-05,
+          "groupDrag": 2.1579186437577746e-05
+        },
+        "mutationRequests": [
+          "edit",
+          "edit",
+          "undo"
+        ],
+        "draftAtomicReplacements": 3,
+        "thresholdMet": false
+      }
+    ]
+  },
+  "recommendation": "不要合并实验变更：单拖p95中位33.3→16.8ms，但累计task+1.1%；组拖累计-14.4%，P95无变化；平移改善、缩放P95 16.8→33.3ms、连线累计+32.3%；未改变几何读取与SVG更新次数，不能据此声称普遍提速。继续保留已验证0.1.55消费者定位方式，后续需更直接识别DOM更新或画布分层瓶颈。"
+}

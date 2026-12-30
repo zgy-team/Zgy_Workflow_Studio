@@ -4,7 +4,7 @@ All inputs are supplied by the launcher, never by a release or a Web page.
 The projection deliberately has no "active", serving path, or install action:
 an intact local choice does not prove the WebView loaded that choice.
 """
-from typing import Literal, Optional, TypedDict
+from typing import Literal, Optional, TypedDict, Union
 
 from . import web_release
 from .web_selection import read_selected_version
@@ -16,6 +16,15 @@ class VerifiedChoice(TypedDict):
     nativeApi: int
 
 
+class VerifiedResourceChoice(VerifiedChoice):
+    coreVersion: str
+    kitVersion: str
+    kitCommit: str
+
+
+Choice = Union[VerifiedChoice, VerifiedResourceChoice]
+
+
 UpdateState = Literal["publisher_unconfigured", "no_selection", "selection_unverified",
                       "verification_unavailable", "core_mismatch", "verified_pending"]
 
@@ -23,7 +32,7 @@ UpdateState = Literal["publisher_unconfigured", "no_selection", "selection_unver
 class UpdateStatus(TypedDict):
     state: UpdateState
     coreVersion: str
-    selection: Optional[VerifiedChoice]
+    selection: Optional[Choice]
 
 
 def inspect_selected_update(*, cache_root, core_version, trusted_public_key=None,
@@ -39,7 +48,7 @@ def inspect_selected_update(*, cache_root, core_version, trusted_public_key=None
     if type(native_api) is not int or native_api < 1:
         raise ValueError("A positive native API is required")
 
-    def result(state: UpdateState, selected: Optional[VerifiedChoice] = None) -> UpdateStatus:
+    def result(state: UpdateState, selected: Optional[Choice] = None) -> UpdateStatus:
         return {"state": state, "coreVersion": core_version, "selection": selected}
 
     if trusted_public_key is None:
@@ -59,6 +68,6 @@ def inspect_selected_update(*, cache_root, core_version, trusted_public_key=None
         return result("verification_unavailable")
     if chosen is None:
         return result("no_selection")
-    if chosen["version"] != core_version:
+    if chosen.get("coreVersion", chosen["version"]) != core_version:
         return result("core_mismatch", chosen)
     return result("verified_pending", chosen)

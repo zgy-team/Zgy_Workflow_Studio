@@ -37,3 +37,6 @@ desktop/native/gen/
 native-artifact/
 
 web-artifact/
+
+# Local trusted Web publisher deployment (never commit keys/configuration).
+.studio-publisher/

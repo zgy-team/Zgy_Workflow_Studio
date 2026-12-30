@@ -15,7 +15,7 @@ const disk = () => readFile(join(drafts, 'maya-fbx', 'workspace.json'), 'utf8')
 let server, browser, page
 let url
 const requests = [], errors = []
-const edits = () => requests.filter(req => req.action === 'edit').length
+const edits = () => requests.filter(req => ['edit','gesture-commit'].includes(req.action)).length
 const redraw = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
 const header = id => page.locator('article[data-node-id="'+id+'"] header')
 const area = () => page.locator('.viewport')
@@ -28,6 +28,19 @@ function actionOf(response) {
   return response.url().endsWith('/api/authoring') && response.request().postDataJSON()?.action
 }
 async function receipt(action, fn) {
+  if(action==='gesture-commit'){
+    const [commit,proof,loaded]=await Promise.all([
+      page.waitForResponse(r=>actionOf(r)==='gesture-commit'),
+      page.waitForResponse(r=>actionOf(r)==='gesture-receipt'),
+      page.waitForResponse(r=>actionOf(r)==='load'),fn()])
+    assert.equal(commit.status(),200);assert.equal(proof.status(),200);assert.equal(loaded.status(),200)
+    const request=commit.request().postDataJSON(),accepted=await commit.json(),confirmed=await proof.json(),state=await loaded.json()
+    assert.deepEqual(proof.request().postDataJSON(),{...request,action:'gesture-receipt'})
+    assert.equal(accepted.status,'current');assert.deepEqual(confirmed,accepted)
+    assert.equal(state.revision,accepted.revision)
+    await redraw()
+    return {op:[request.operation],state}
+  }
   const [res] = await Promise.all([page.waitForResponse(r=>actionOf(r)===action), fn()])
   assert.equal(res.status(), 200, await res.text())
   const state=await res.json()
@@ -148,7 +161,7 @@ try {
 
   // 短步进先低于组件拖动阈值；消费者也必须保留真实按下坐标。
   await beginDrag('source',36,22,60);assert.equal(edits(),baseline)
-  const {state:moved,op}=await receipt('edit',()=>page.mouse.up())
+  const {state:moved,op}=await receipt('gesture-commit',()=>page.mouse.up())
   assert.equal(edits(),baseline+1);assert.equal(op.length,1);assert.equal(op[0].kind,'translate')
   assert.deepEqual(op[0].ids.slice().sort(),['frames','source'])
   for(const id of ['frames','source']) {
@@ -207,7 +220,7 @@ try {
   assert.equal(await disk(),previousBytes)
   await selectIs('source','frames')
 
-  // 第二个真实客户端先提交后，当前窗口松开鼠标必须回滚预览而不是覆盖它。
+  // 第二个真实客户端先提交后，当前窗口保留待恢复投影、停止FIFO，不覆盖权威。
   const beforeConflict=await location('source')
   await beginDrag('source',29,18)
   const token=await page.locator('meta[name="studio-session"]').getAttribute('content')
@@ -218,11 +231,13 @@ try {
   })
   assert.equal(winner.status(),200,await winner.text())
   const winnerDisk=await disk()
-  const [conflict]=await Promise.all([page.waitForResponse(r=>actionOf(r)==='edit'),page.mouse.up()])
+  const [conflict,proof]=await Promise.all([page.waitForResponse(r=>actionOf(r)==='gesture-commit'),page.waitForResponse(r=>actionOf(r)==='gesture-receipt'),page.mouse.up()])
   assert.equal(conflict.status(),409)
-  await page.locator('.canvas-footer').getByText(/另一个窗口/).waitFor()
+  await page.locator('.canvas-footer').getByText(/待保存手势已暂停/).waitFor()
+  assert.equal((await proof.json()).status,'unknown')
   assert.equal(await disk(),winnerDisk)
-  assert.deepEqual(await location('source'),beforeConflict)
+  const preserved=await location('source');near(preserved.x-beforeConflict.x,29);near(preserved.y-beforeConflict.y,18)
+  assert.equal(await page.getByRole('button',{name:'撤销',exact:true}).isDisabled(),true)
   assert.deepEqual(errors,[])
   console.log('PASS: toggle/marquee/select-all, middle-pan + zoom, live group drag, Escape rollback, one translated transaction, duplicate/internal edges, undo/redo and actual server restart')
 } finally {

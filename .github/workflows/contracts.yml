@@ -170,6 +170,12 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/gesture-queue-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/gesture-fifo-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/gesture-toolbar-authoring.mjs
         working-directory: desktop/web
         env:

@@ -17,12 +17,16 @@ def _validate_trust(key, api):
 def _verified(cache_root, version, digest, key, api):
     if type(digest) is not str or not web_release.SHA.fullmatch(digest):
         raise ValueError("An exact manifest SHA-256 is required")
-    _, rows, identity = candidate._verified_payload(cache_root, version, key, api)
+    _, rows, identity, manifest = candidate._verified_payload(cache_root, version, key, api, include_manifest=True)
     if identity != digest:
         raise ValueError("Prepared version does not match the selected manifest")
     store = candidate._prepare_store(cache_root, "prepared", create=False)
     candidate._check_tree(store / version, identity, rows)
-    return {"version": version, "manifestSha256": identity, "nativeApi": api}
+    result = {"version": version, "manifestSha256": identity, "nativeApi": api}
+    if manifest["schema"] == web_release.RESOURCE_SCHEMA:
+        result.update(coreVersion=manifest["core_version"], kitVersion=manifest["kit_version"],
+                      kitCommit=manifest["kit_commit"])
+    return result
 
 
 def read_selected_version(*, cache_root, trusted_public_key, native_api=web_release.NATIVE_API):
@@ -52,12 +56,22 @@ def read_selected_version(*, cache_root, trusted_public_key, native_api=web_rele
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=candidate._unique_keys)
     except (UnicodeError, RecursionError) as exc:
         raise ValueError("Invalid desktop frontend selection") from exc
-    if (not isinstance(data, dict) or set(data) != {"schema", "version", "nativeApi", "manifestSha256"}
-            or type(data["schema"]) is not int or data["schema"] != 1
-            or type(data["nativeApi"]) is not int or data["nativeApi"] != native_api
+    if (not isinstance(data, dict) or type(data.get("schema")) is not int
+            or data["schema"] not in (1, 2)):
+        raise ValueError("Invalid desktop frontend selection schema")
+    fields = {"schema", "version", "nativeApi", "manifestSha256"}
+    if data["schema"] == 2:
+        fields |= {"coreVersion", "kitVersion", "kitCommit"}
+    if (set(data) != fields or type(data["nativeApi"]) is not int or data["nativeApi"] != native_api
             or web_release.canonical(data) != raw):
         raise ValueError("Invalid or incompatible desktop frontend selection")
-    return _verified(cache_root, data["version"], data["manifestSha256"], trusted_public_key, native_api)
+    checked = _verified(cache_root, data["version"], data["manifestSha256"], trusted_public_key, native_api)
+    # Prevent relabeling resource/core/Kit or using a legacy selection schema
+    # to drop signed identity fields. Identity is always read from the bundle.
+    expected = dict(checked, schema=2 if "coreVersion" in checked else 1)
+    if data != expected:
+        raise ValueError("Desktop selection identity differs from authenticated resources")
+    return checked
 
 
 def _publish_pending(tmp, target):
@@ -80,7 +94,7 @@ def _publish_pending(tmp, target):
 
 
 def select_prepared_version(*, cache_root, expected_version, expected_manifest_sha256,
-                            trusted_public_key, native_api=web_release.NATIVE_API):
+                            trusted_public_key, native_api=web_release.NATIVE_API, expected_core_version=None):
     """Record an exact pending preference; cooperating writers use last publication wins.
 
     Only an already prepared bundle is eligible. Verify the current selection too
@@ -89,6 +103,10 @@ def select_prepared_version(*, cache_root, expected_version, expected_manifest_s
     """
     _validate_trust(trusted_public_key, native_api)
     chosen = _verified(cache_root, expected_version, expected_manifest_sha256, trusted_public_key, native_api)
+    if ("coreVersion" in chosen or expected_core_version is not None) and (
+            type(expected_core_version) is not str or not web_release.VERSION.fullmatch(expected_core_version)
+            or chosen.get("coreVersion", chosen["version"]) != expected_core_version):
+        raise ValueError("Selected Web resource does not match the expected core version")
     old = read_selected_version(cache_root=cache_root, trusted_public_key=trusted_public_key, native_api=native_api)
     if chosen == old:
         return chosen
@@ -96,7 +114,7 @@ def select_prepared_version(*, cache_root, expected_version, expected_manifest_s
     fd, tmp = tempfile.mkstemp(prefix=".pending-", dir=str(store))
     try:
         with os.fdopen(fd, "wb") as out:
-            out.write(web_release.canonical(dict(chosen, schema=1)))
+            out.write(web_release.canonical(dict(chosen, schema=2 if "coreVersion" in chosen else 1)))
             out.flush()
             os.fsync(out.fileno())
         _publish_pending(tmp, store / "pending.json")

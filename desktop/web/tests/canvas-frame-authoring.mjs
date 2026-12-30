@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict'
 import {ref} from 'vue'
 import {useCanvasSelection} from '../src/useCanvasSelection.js'
+import {snapshot,position} from '../src/canvasMotion.js'
+import {applyPosition} from '../src/gestureQueue.js'
 
 const callbacks=new Map()
 let serial=0
@@ -19,8 +21,21 @@ const edges=ref([{id:'edge-0',link,x1:20,y1:10,x2:80,y2:24}])
 const commits=[]
 let measurements=0
 const selected=ref('')
+// The FIFO's projector owns the committed optimistic position. Selection
+// rolls its preview back synchronously before handing off the operation;
+// assert that contract so a double-applied drag cannot pass this test.
+function commit(ops){
+  commits.push(ops)
+  assert.deepEqual(ops,[{kind:'translate',ids:['A'],dx:36,dy:20}])
+  assert.deepEqual(graph.value.nodes.find(n=>n.id==='A'),{id:'A',x:0,y:0})
+  assert.equal(edges.value[0].x1,20);assert.equal(edges.value[0].y1,10)
+  const op=ops[0],capture=snapshot(graph.value.nodes,edges.value,op.ids)
+  applyPosition(graph.value,{groups:[],notes:[]},op)
+  position(capture,op.dx,op.dy)
+  return true
+}
 const sel=useCanvasSelection({graph,selected,viewport:ref(null),workspace:ref(null),zoom:ref(2),edges,
-  editable:()=>true,preview:()=>false,commit:ops=>commits.push(ops),measure:()=>++measurements,notice:ref('')})
+  editable:()=>true,preview:()=>false,commit:commit,measure:()=>++measurements,notice:ref('')})
 const input=(x,y=0,type='pointermove',pointerId=2)=>({clientX:x,clientY:y,isPrimary:true,button:0,pointerId,type})
 const xy=id=>{const n=graph.value.nodes.find(n=>n.id===id);return [n.x,n.y]}
 const endpoints=()=>{const e=edges.value[0];return [e.x1,e.y1,e.x2,e.y2]}

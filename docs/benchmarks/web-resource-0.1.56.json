@@ -1,0 +1,47 @@
+{
+  "scope": "isolated Linux Chromium localhost launch; no production trust, online download or native WebView2 reload",
+  "core": "0.1.56-dev",
+  "integrated_source": "c4827792317a7bbdea30ec729f47c80d17a79055",
+  "browser": "Chromium (local headless executable)",
+  "build": "actual Vite with STUDIO_WEB_RESOURCE_VERSION and real build_web_release CLI",
+  "bundles": [
+    {
+      "resource": "web-1",
+      "core": "0.1.56-dev",
+      "kit": "1.18.2",
+      "kit_commit": "e16895752a5550a5c357c33757b55c2f65e74af7",
+      "studio_build_commit": "c4827792317a7bbdea30ec729f47c80d17a79055",
+      "manifest_sha256": "38bf6afff3e9b7a0c35aadd23805ba8a51abcd3f21b8d3b3a4a8529f0a16c080",
+      "archive_sha256": "3ed06e028ae3760213168558c55821254c79d06625b8b9ed18d97a3561d038d1",
+      "archive_bytes": 119563,
+      "file_count": 6
+    },
+    {
+      "resource": "web-2",
+      "core": "0.1.56-dev",
+      "kit": "1.16.0",
+      "kit_commit": "f8990734b2f3effe1d1d2a2cd6555c695cf9e473",
+      "studio_build_commit": "926b59eb2b814bee2fa5b263c1197bd620e52a6f",
+      "manifest_sha256": "29992e5f3884451e751ee0a7e41a8ba02d55f85364785150956e0f6e6d4e6d3a",
+      "archive_sha256": "86f9157fc1b174a2ec300cb8f416acfcb7d2b47dba7ad611118a0f4fc315cef9",
+      "archive_bytes": 117698,
+      "file_count": 6
+    }
+  ],
+  "note": "web-2 build commit 926b59e is an isolated fixture changing only the Kit lock to the exact official 1.16.0 lock from Studio main 76a02fe; not published. Both Kit runtime lock hashes validated by actual Vite. Temporary Ed25519 key generated per test and never persisted as private key.",
+  "results": {
+    "rounds": 2,
+    "scenarios_per_round": 5,
+    "passed": 10,
+    "second_round_http_sha256": "every non-HTML manifest row for each selected resource verified byte-for-byte",
+    "draft": "created on initial web-1; identical bytes across both different Kit resources, explicit rollback and damaged resource fallback",
+    "selection": "unchanged during forced project and corrupt-cache fallback",
+    "cases": [
+      "web-1 signed 1.18.2",
+      "web-2 signed 1.16.0",
+      "web-1 signed rollback",
+      "explicit project fallback",
+      "damaged selected web-2 prepared tree => project fallback"
+    ]
+  }
+}

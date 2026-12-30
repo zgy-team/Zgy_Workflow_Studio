@@ -19,6 +19,21 @@ const readVersion=name=>{
 }
 const coreVersion=props.canAuthor?readVersion('studio-core-version'):''
 const shellVersion=props.localProject?readVersion('studio-shell-version'):''
+const resourceLabels=Object.freeze({
+  verified_snapshot:'已加载本机验签资源',
+  no_selection:'未选择本机资源',
+  selection_unavailable:'资源无效，已使用项目界面',
+  publisher_unconfigured:'未配置发行者信任根',
+  publisher_invalid:'发行者配置无效，已使用项目界面',
+  verification_unavailable:'签名校验不可用，已使用项目界面',
+  project_requested:'本次使用项目界面',
+  readiness_rollback:'资源启动未通过，已回退项目界面',
+})
+const readMeta=name=>document.querySelector('meta[name="'+name+'"]')?.content||''
+const signedState=props.canAuthor?readMeta('studio-resource-status'):''
+const resourceState=Object.hasOwn(resourceLabels,signedState)?resourceLabels[signedState]:''
+const resourceIdentity=readMeta('studio-resource-version')
+const selectedResource=signedState==='verified_snapshot'&&/^web-[1-9]\d{0,8}$/.test(resourceIdentity)?resourceIdentity:''
 let request=null
 onUnmounted(()=>request?.abort())
 async function check(){
@@ -59,11 +74,13 @@ async function check(){
         <div><dt>界面组件库</dt><dd data-testid="kit-version">{{current}}</dd></div>
         <div><dt>运行方式</dt><dd>{{modeLabel}}</dd></div>
         <div><dt>Python 核心</dt><dd>{{coreVersion||(canAuthor?'已连接 · 版本未上报':'未连接')}}</dd></div>
+        <div v-if="selectedResource"><dt>独立界面资源</dt><dd data-testid="studio-resource-version">{{selectedResource}}</dd></div>
         <div v-if="localProject"><dt>原生启动器</dt><dd>{{shellVersion||'版本未上报'}}</dd></div>
       </dl>
     </ZCard>
     <ZCard title="工作台更新">
       <p data-testid="studio-update-status" role="status"><strong>暂无可安装的工作台更新包</strong></p>
+      <p v-if="resourceState" data-testid="studio-resource-status" role="status">{{resourceState}}</p>
       <p class="muted">在线安装需要签名的完整前端包。下方列出的是 UI Kit 组件库，不是工作台安装包。</p>
       <p v-if="localProject">本机项目版：保存当前编辑，关闭工作台，更新项目代码，再运行 <code>launchers/windows/StartNativeStudio.cmd</code>。</p>
       <p v-else-if="embeddedPreview">内置离线预览不能单独更新。要使用新版，请获取完整项目，再运行 <code>launchers/windows/StartNativeStudio.cmd</code>，不要直接打开 EXE。</p>

@@ -8,12 +8,14 @@ import stat
 import zipfile
 
 SCHEMA = 1
+RESOURCE_SCHEMA = 2
 NATIVE_API = 1
 MAX_ARCHIVE = 16 * 1024 * 1024
 MAX_FILE = 8 * 1024 * 1024
 MAX_TOTAL = 32 * 1024 * 1024
 MAX_FILES = 128
 VERSION = re.compile(r"0\.1\.(?:0|[1-9][0-9]{0,5})-dev\Z")
+RESOURCE_VERSION = re.compile(r"web-[1-9][0-9]{0,8}\Z")
 KIT_VERSION = re.compile(r"1\.(?:0|[1-9][0-9]{0,3})\.(?:0|[1-9][0-9]{0,3})\Z")
 SHA = re.compile(r"[0-9a-f]{64}\Z")
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
@@ -33,14 +35,29 @@ def valid_path(name):
     return isinstance(name, str) and (name in ROOT_FILES or ASSET.fullmatch(name) is not None)
 
 
+def valid_resource_version(value):
+    """Recognize disjoint legacy product-version IDs and standalone resources."""
+    return type(value) is str and (VERSION.fullmatch(value) or RESOURCE_VERSION.fullmatch(value)) is not None
+
+
+def core_version(manifest):
+    return manifest["core_version"] if manifest["schema"] == RESOURCE_SCHEMA else manifest["version"]
+
+
 def _validate_manifest(m, native_api):
     keys = {"schema", "native_api", "version", "kit_version", "commit", "archive", "archive_size", "archive_sha256", "files"}
-    if not isinstance(m, dict) or set(m) != keys:
+    if not isinstance(m, dict) or type(m.get("schema")) is not int or m["schema"] not in (SCHEMA, RESOURCE_SCHEMA):
+        raise ValueError("Invalid Web manifest schema")
+    v2 = m["schema"] == RESOURCE_SCHEMA
+    if set(m) != keys | ({"core_version", "kit_commit"} if v2 else set()):
         raise ValueError("Invalid Web manifest shape")
-    if type(m["schema"]) is not int or m["schema"] != SCHEMA or type(m["native_api"]) is not int or m["native_api"] != native_api:
+    if type(m["native_api"]) is not int or m["native_api"] != native_api:
         raise ValueError("Incompatible Web/native protocol")
-    if not isinstance(m["version"], str) or not VERSION.fullmatch(m["version"]):
+    if not isinstance(m["version"], str) or not (RESOURCE_VERSION if v2 else VERSION).fullmatch(m["version"]):
         raise ValueError("Invalid frontend version")
+    if v2 and (type(m["core_version"]) is not str or not VERSION.fullmatch(m["core_version"])
+               or type(m["kit_commit"]) is not str or not COMMIT.fullmatch(m["kit_commit"])):
+        raise ValueError("Invalid core or UI Kit source identity")
     if not isinstance(m["kit_version"], str) or not KIT_VERSION.fullmatch(m["kit_version"]):
         raise ValueError("Invalid UI Kit version")
     if not isinstance(m["commit"], str) or not COMMIT.fullmatch(m["commit"]):
@@ -101,10 +118,19 @@ def verify(manifest, archive, *, expected_manifest_sha256, native_api=NATIVE_API
                 data = stream.read(row["size"] + 1)
             if len(data) != row["size"] or digest(data) != row["sha256"]:
                 raise ValueError("Asset integrity mismatch")
+            if entry.filename == "index.html" and m["schema"] == RESOURCE_SCHEMA:
+                # Schema 2 requires independent resource, core and Kit identities
+                # to agree with the bytes, not only with an advertised version.
+                from .web_identity import check_html
+                check_html(data, m)
     return m
 
 
-def build(folder, version, kit_version, commit):
+def build(folder, version, kit_version, commit, *, core_version=None, kit_commit=None):
+    if (core_version is None) != (kit_commit is None):
+        raise ValueError("Independent Web resources require exact core and Kit source identities")
+    extra = {} if core_version is None else {"core_version": core_version, "kit_commit": kit_commit}
+    schema = SCHEMA if not extra else RESOURCE_SCHEMA
     folder = Path(folder)
     if not folder.is_dir() or folder.is_symlink():
         raise ValueError("Missing Web build")
@@ -134,9 +160,9 @@ def build(folder, version, kit_version, commit):
             z.writestr(entry, data)
     archive = out.getvalue()
     manifest = canonical(dict(
-        schema=SCHEMA, native_api=NATIVE_API, version=version, kit_version=kit_version,
+        schema=schema, native_api=NATIVE_API, version=version, kit_version=kit_version,
         commit=commit, archive="studio-web-" + version + ".zip",
-        archive_size=len(archive), archive_sha256=digest(archive), files=rows
+        archive_size=len(archive), archive_sha256=digest(archive), files=rows, **extra
     ))
     verify(manifest, archive, expected_manifest_sha256=digest(manifest))
     return manifest, archive

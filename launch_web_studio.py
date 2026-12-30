@@ -13,7 +13,7 @@ MAX_REQUEST = 1024 * 1024
 
 
 def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, execution=False,
-               execution_source_root=None, execution_output_root=None, executables=None, native_project=False, signed_resources=None):
+               execution_source_root=None, execution_output_root=None, executables=None, native_project=False, signed_resources=None, resource_deployment_status=None):
     folder = Path(folder).resolve()
     if not (folder / "index.html").is_file():
         raise FileNotFoundError("Web preview build missing. Run tools/build_web_studio.py.")
@@ -31,9 +31,16 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
 
     snapshot = None
     resource_status = "project"
+    if resource_deployment_status is not None:
+        if (service is None or execution or signed_resources is not None
+                or resource_deployment_status not in {
+                    "publisher_unconfigured", "publisher_invalid", "verification_unavailable",
+                    "project_requested", "readiness_rollback"}):
+            raise ValueError("Invalid trusted resource deployment status")
+        resource_status = resource_deployment_status
     if signed_resources is not None:
-        if not native_project or service is None or execution:
-            raise ValueError("Signed resource serving requires an explicit native authoring launcher")
+        if service is None or execution:
+            raise ValueError("Signed resource serving requires an explicit trusted authoring launcher")
         from workflow_studio.runtime.web_resource_snapshot import load_selected_snapshot
         try:
             snapshot = load_selected_snapshot(signed_resources, core_version=core_version)
@@ -98,6 +105,8 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                 # localhost origin. Cross-site POSTs are rejected below.
                 meta = ('<meta name="studio-session" content="' + token + '">').encode("ascii")
                 meta += ('<meta name="studio-core-version" content="' + core_version + '">').encode("ascii")
+                if signed_resources is not None or resource_deployment_status is not None:
+                    meta += ('<meta name="studio-resource-status" content="' + resource_status + '">').encode("ascii")
                 if native_project:
                     meta += b'<meta name="studio-host" content="local-project">'
                 if execution_service is not None:

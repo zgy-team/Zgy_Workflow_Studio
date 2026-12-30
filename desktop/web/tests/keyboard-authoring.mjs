@@ -15,7 +15,7 @@ const disk = () => readFile(join(drafts, 'maya-fbx', 'workspace.json'), 'utf8')
 let server, browser, page
 let url
 const requests = [], errors = []
-const edits = () => requests.filter(req => req.action === 'edit').length
+const edits = () => requests.filter(req => ['edit','gesture-commit'].includes(req.action)).length
 const redraw = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
 const header = id => page.locator('article[data-node-id="'+id+'"] header')
 const area = () => page.locator('.viewport')
@@ -27,6 +27,19 @@ function actionOf(response) {
   return response.url().endsWith('/api/authoring') && response.request().postDataJSON()?.action
 }
 async function receipt(action, fn) {
+  if(action==='gesture-commit'){
+    const [commit,proof,loaded]=await Promise.all([
+      page.waitForResponse(r=>actionOf(r)==='gesture-commit'),
+      page.waitForResponse(r=>actionOf(r)==='gesture-receipt'),
+      page.waitForResponse(r=>actionOf(r)==='load'),fn()])
+    assert.equal(commit.status(),200);assert.equal(proof.status(),200);assert.equal(loaded.status(),200)
+    const request=commit.request().postDataJSON(),accepted=await commit.json(),confirmed=await proof.json(),state=await loaded.json()
+    assert.deepEqual(proof.request().postDataJSON(),{...request,action:'gesture-receipt'})
+    assert.equal(accepted.status,'current');assert.deepEqual(confirmed,accepted)
+    assert.equal(state.revision,accepted.revision)
+    await redraw()
+    return {op:[request.operation],state}
+  }
   const [res] = await Promise.all([page.waitForResponse(r=>actionOf(r)===action), fn()])
   assert.equal(res.status(), 200, await res.text())
   const state=await res.json()
@@ -110,9 +123,9 @@ try {
   for(let i=1;i<=3;i++){await arrow.down('ArrowRight');await moved(initialGeometry,i,0);assert.equal(edits(),start)}
   await arrow.down('Shift');await arrow.down('ArrowUp')
   await arrow.up('ArrowRight');await redraw();assert.equal(edits(),start)
-  const {state:saved,op}=await receipt('edit',()=>arrow.up('ArrowUp'))
+  const {state:saved,op}=await receipt('gesture-commit',()=>arrow.up('ArrowUp'))
   await arrow.up('Shift')
-  assert.equal(edits(),start+1);assert.equal(requests.filter(r=>r.action==='edit').at(-1).revision,baseline.revision)
+  assert.equal(edits(),start+1);assert.equal(requests.filter(r=>r.action==='gesture-commit').at(-1).revision,baseline.revision)
   assert.equal(op.length,1);assert.equal(op[0].kind,'translate')
   assert.deepEqual([...op[0].ids].sort(),[...ids].sort());assert.equal(op[0].dx,3);assert.equal(op[0].dy,-10)
   const expected=structuredClone(baseline.graph)
@@ -181,9 +194,11 @@ try {
   const winner=await external(current.revision,[{kind:'rename',name:'其他客户端的新名称'}])
   assert.equal(winner.status(),200,await winner.text());const winning=await disk()
   const conflictBase=await geometry();await arrow.down('ArrowRight');await moved(conflictBase,1,0)
-  const [res]=await Promise.all([page.waitForResponse(r=>actionOf(r)==='edit'),receipt('load',()=>arrow.up('ArrowRight'))])
-  await moved(conflictBase,0,0)
-  assert.equal(res.status(),409);await redraw();assert.equal(await disk(),winning);assert.deepEqual(errors,[])
+  const [res,proof]=await Promise.all([page.waitForResponse(r=>actionOf(r)==='gesture-commit'),page.waitForResponse(r=>actionOf(r)==='gesture-receipt'),arrow.up('ArrowRight')])
+  assert.equal(res.status(),409);assert.equal((await proof.json()).status,'unknown')
+  await page.getByText(/待保存手势已暂停/).waitFor()
+  await moved(conflictBase,1,0)
+  assert.equal(await disk(),winning);assert.deepEqual(errors,[])
   console.log('PASS: held/chorded arrows, one revision, focus guards, history, framing and concurrent-edit protection')
 } finally {
   if(browser)await browser.close()

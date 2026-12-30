@@ -74,7 +74,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     paint(m)
     skipClick=id
     if(!editable()&&!preview()){position(m,0,0);measure();return}
-    if((m.dx||m.dy)&&editable())commit([{kind:'translate',ids:m.ids,dx:m.dx,dy:m.dy}])
+    if((m.dx||m.dy)&&editable()){position(m,0,0);commit([{kind:'translate',ids:m.ids,dx:m.dx,dy:m.dy}])}
     else measure()
   }
   function cancel(){

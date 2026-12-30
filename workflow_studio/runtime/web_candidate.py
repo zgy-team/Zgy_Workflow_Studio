@@ -89,7 +89,7 @@ def _authenticate(manifest, archive, signature, trusted_public_key, expected_ver
             or type(signature) is not bytes or len(signature) != 64
             or type(trusted_public_key) is not bytes or len(trusted_public_key) != 32):
         raise ValueError("Expected bounded release bytes, a raw signature and a pinned public key")
-    if (type(expected_version) is not str or not web_release.VERSION.fullmatch(expected_version)
+    if (type(expected_version) is not str or not web_release.valid_resource_version(expected_version)
             or type(native_api) is not int or native_api <= 0):
         raise ValueError("An exact frontend version and native API are required")
     _verify_signature(manifest, signature, trusted_public_key)
@@ -185,16 +185,17 @@ def _check_tree(version_dir, identity, rows):
     return folder
 
 
-def _verified_payload(cache_root, expected_version, trusted_public_key, native_api):
-    if type(expected_version) is not str or not web_release.VERSION.fullmatch(expected_version):
+def _verified_payload(cache_root, expected_version, trusted_public_key, native_api, *, include_manifest=False):
+    if type(expected_version) is not str or not web_release.valid_resource_version(expected_version):
         raise ValueError("An exact frontend version is required")
     candidate = _prepare_store(cache_root, create=False) / expected_version
     _names(candidate, {"manifest.json", "manifest.sig", "bundle.zip"})
     manifest = _bounded_file(candidate / "manifest.json", MAX_MANIFEST)
     signature = _bounded_file(candidate / "manifest.sig", 64)
     archive = _bounded_file(candidate / "bundle.zip", web_release.MAX_ARCHIVE)
-    rows = _authenticate(manifest, archive, signature, trusted_public_key,
-                         expected_version, native_api)["files"]
+    verified = _authenticate(manifest, archive, signature, trusted_public_key,
+                             expected_version, native_api)
+    rows = verified["files"]
     # Accept the same portable file names on all hosts. Windows special device
     # names (including e.g. AUX.backup.js) are not ordinary filesystem assets.
     for row in rows:
@@ -203,6 +204,8 @@ def _verified_payload(cache_root, expected_version, trusted_public_key, native_a
                 len(stem) == 4 and stem[:3] in {"COM", "LPT"} and stem[3] in "123456789"):
             raise ValueError("Reserved Web resource file name")
     identity = web_release.digest(manifest)
+    if include_manifest:
+        return archive, rows, identity, verified
     return archive, rows, identity
 
 
