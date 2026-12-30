@@ -15,6 +15,7 @@ import unittest
 from unittest.mock import patch
 
 import test_run_authoring as fixtures
+from artifact_integrity_diagnostics import category, observe_witness_failures, witness_status
 
 
 class ArtifactIntegrityEntryTests(unittest.TestCase):
@@ -51,7 +52,7 @@ class ArtifactIntegrityEntryTests(unittest.TestCase):
             req.args = [str(child), req.token, str(req.receipt), str(int(write_proof)),
                         str(int(oversize)), str(exit_code), str(int(wrong_token)), *map(str, req.outputs)]
             return req
-        with patch("workflow_studio.native_run.prepare_run", side_effect=prepare):
+        with patch("workflow_studio.native_run.prepare_run", side_effect=prepare), observe_witness_failures():
             yield marker
 
     def selector(self, run, index, **fields):
@@ -62,7 +63,10 @@ class ArtifactIntegrityEntryTests(unittest.TestCase):
         self.assertGreaterEqual(code, 400, data)
 
     def checked(self, run, index, output, kind, typ):
-        response = self.w.expect_ok(self.selector(run, index))
+        code,response = self.w.post(self.selector(run,index))
+        if code != 200:
+            self.fail("artifactVerify HTTP %d category=%s %s" % (
+                code,category(response.get("message")),witness_status(self.journal,run,index)))
         self.assertEqual(response, dict(api=1, ok=True, runId=run, nodeIndex=index, kind=kind,
             bytes=output.stat().st_size, sha256=hashlib.sha256(output.read_bytes()).hexdigest(),
             port="file", artifactType=typ, verified=True))
