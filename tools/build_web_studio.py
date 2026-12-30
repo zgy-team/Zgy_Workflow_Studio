@@ -1,10 +1,17 @@
 """Build the Web preview from pinned upstream UI Kit source and locked JS deps."""
+import argparse
+import hashlib
 import os
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+
+if __package__:
+    from .kit_build_release import prepare as prepare_release
+else:
+    from kit_build_release import prepare as prepare_release
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".ui-kit-web-cache"
@@ -17,23 +24,59 @@ def run(args, cwd=ROOT):
     subprocess.run(args, cwd=str(cwd), check=True)
 
 
+def verify_source_bytes(cache):
+    # Git status can report a CRLF checkout as clean even though Vue's content
+    # based chunk hashes change. Never reset a user's existing cache.
+    entries = subprocess.check_output(["git","-C",str(cache),"ls-tree","-r","-l","-z","HEAD","--","web","LICENSE","NOTICE"])
+    for entry in entries.split(b"\0"):
+        if not entry:
+            continue
+        meta,name=entry.split(b"\t",1)
+        mode,kind,blob,size=meta.decode("ascii").split()
+        path=cache/name.decode("utf8")
+        if path.suffix.lower() not in (".vue",".ts",".js",".mjs",".css",".json",".yaml",".yml") and path.name not in ("LICENSE","NOTICE"):
+            continue
+        if kind!="blob" or path.is_symlink() or not path.is_file():
+            raise RuntimeError("Unexpected UI Kit source file: " + str(path))
+        if path.stat().st_size!=int(size) or int(size)>8*1024*1024:
+            raise RuntimeError("UI Kit source checkout size differs from Git objects; preserve the existing cache: " + str(path.relative_to(cache)))
+        data=path.read_bytes()
+        actual=hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()
+        if actual!=blob:
+            raise RuntimeError("UI Kit source checkout bytes differ from Git objects; preserve the existing cache and use a clean LF checkout: " + str(path.relative_to(cache)))
+
+
 def main():
+    parser=argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--kit-runtime", choices=("source","release"), default="source",
+                        help="source build (default), or exact official build-time release inputs")
+    parser.add_argument("--kit-release-dir", type=Path,
+                        help="Optional offline folder of the exact three pinned release assets")
+    args=parser.parse_args()
+    if args.kit_release_dir is not None and args.kit_runtime!="release":
+        parser.error("--kit-release-dir requires --kit-runtime release")
     pnpm = shutil.which("pnpm.cmd" if os.name == "nt" else "pnpm")
     npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
-    if not pnpm or not npm:
-        raise RuntimeError("Build requires Node.js, npm and pnpm 11.7.0")
+    if not npm or (args.kit_runtime=="source" and not pnpm):
+        raise RuntimeError("Build requires Node.js and npm; source mode also requires pnpm 11.7.0")
     if not CACHE.exists():
-        run(["git", "clone", "--depth", "1", "--branch", "v" + KIT["version"], KIT_URL, str(CACHE)])
+        run(["git","clone","--config","core.autocrlf=false","--config","core.eol=lf",
+             "--depth","1","--branch","v"+KIT["version"],KIT_URL,str(CACHE)])
     actual = subprocess.check_output(["git", "-C", str(CACHE), "rev-parse", "HEAD"], text=True).strip()
-    if actual != KIT_COMMIT:
-        raise RuntimeError("UI Kit cache commit differs from the pinned release")
+    tag=subprocess.check_output(["git","-C",str(CACHE),"rev-parse","refs/tags/v"+KIT["version"]+"^{commit}"],text=True).strip()
+    if actual != KIT_COMMIT or tag != KIT_COMMIT:
+        raise RuntimeError("UI Kit cache commit/tag differs from the pinned release")
     status = subprocess.check_output(["git", "-C", str(CACHE), "status", "--porcelain", "--untracked-files=no"], text=True)
     if status.strip():
         raise RuntimeError("UI Kit source has local modifications")
-    web = CACHE / "web"
-    run([pnpm, "install", "--frozen-lockfile", "--ignore-scripts"], web)
-    run([pnpm, "--filter", "@zgy-ui/tokens", "build"], web)
-    run([pnpm, "--filter", "@zgy-ui/vue", "build"], web)
+    verify_source_bytes(CACHE)
+    if args.kit_runtime=="release":
+        prepare_release(CACHE,KIT,args.kit_release_dir)
+    else:
+        web = CACHE / "web"
+        run([pnpm, "install", "--frozen-lockfile", "--ignore-scripts"], web)
+        run([pnpm, "--filter", "@zgy-ui/tokens", "build"], web)
+        run([pnpm, "--filter", "@zgy-ui/vue", "build"], web)
     app = ROOT / "desktop/web"
     run([sys.executable, str(ROOT / "tools/export_web_snapshot.py"), str(app / "src/snapshot.json")])
     run([npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], app)

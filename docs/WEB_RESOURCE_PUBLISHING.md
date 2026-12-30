@@ -45,7 +45,9 @@ dist，不允许其他 tracked 源码变化。原始 npm 归档按 package-lock 
 
 审核 ZIP 和 JSON 是单独证据，不能被运行时下载、安装、签名或当作正式发布。
 源码身份和可追溯构建说明不是字节级可重复编译证明，也不替代其他构建依赖
-及实际许可条款审核。正式发行仍需要维护者审批、受控发行者和对应源码交付；
+及实际许可条款审核。本手动审核工作流明确采用 `--kit-runtime source`；Windows 开发/测试可另选
+`--kit-runtime release` 固定官方预构建输入，但不能将该证据冒称源码构建，
+也不会直接用于正式独立资源发行。正式发行仍需要维护者审批、受控发行者和对应源码交付；
 不要把开发 artifact 当成可安装发行。原始项目 AGPL、Kit Apache LICENSE/NOTICE、
 Vue 原始 npm LICENSE 与官方源码 LICENSE 分别保存，不互相代替。
 

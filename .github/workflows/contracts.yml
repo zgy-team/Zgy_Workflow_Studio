@@ -32,6 +32,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_canvas_trace_summary.py
       - run: python -m unittest discover -s tests -p "test_*authoring*.py"
       - run: python -m unittest discover -s tests -p test_web_release.py
+      - run: python -m unittest discover -s tests -p test_kit_build_release.py
       - run: python -m unittest discover -s tests -p test_native_artifact.py
       - run: python -m unittest discover -s tests -p test_workflow.py
       - run: python -m unittest discover -s tests -p test_workflow_library.py
@@ -179,6 +180,10 @@ jobs:
         working-directory: desktop/web
       - run: node tests/canvas-layer-diagnostic-contract.mjs
         working-directory: desktop/web
+      - run: node tests/canvas-wire-visibility-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/close-admission-contract.mjs
         working-directory: desktop/web
       - run: node tests/durable-gesture-authoring.mjs
@@ -292,8 +297,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm install --global pnpm@11.7.0 --ignore-scripts --no-audit --no-fund
-      - run: python tools/build_web_studio.py
+      - run: python tools/build_web_studio.py --kit-runtime release
       - run: node tests/close-admission-authoring.mjs
         working-directory: desktop/web
         env:

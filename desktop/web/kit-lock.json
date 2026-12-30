@@ -10,5 +10,22 @@
     "vue/dist/graph/index.js": "ee9eaf2749033dea335cb0504ef10216c60def2bb28f5f48c9f7b42d6fb01c18",
     "vue/dist/index.js": "30c9f1124f255d857a5ed90071f48f7331b6bb08d65770ffd5ad7c972de96a6b",
     "vue/dist/ZCommandSearch-DU7dUI0s.js": "4ee5af40df02e626b219b53c28679e584cea61ffabb5a56890787f51cc154fa1"
+  },
+  "buildRelease": {
+    "manifest": {
+      "name": "zgy-ui-web-manifest.json",
+      "size": 472,
+      "sha256": "62f175a487d16dbc55b5f89d3e159176ac231452dc20a7daee531fc9ce5c53a4"
+    },
+    "tokens": {
+      "name": "zgy-ui-tokens-1.19.1.tgz",
+      "size": 13010,
+      "sha256": "627c6fd9b9c79919a632c24bf153d159b3825d65c454eb1ca752350d27241bb7"
+    },
+    "vue": {
+      "name": "zgy-ui-vue-1.19.1.tgz",
+      "size": 111870,
+      "sha256": "6d4d25e5404acc9552ebcdbcdac681dee500269b44e8e34ab8733e7613295615"
+    }
   }
 }

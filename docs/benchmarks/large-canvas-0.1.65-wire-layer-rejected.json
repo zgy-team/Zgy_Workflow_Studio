@@ -1,0 +1,3869 @@
+{
+  "sourceCommit": "bd6918220d3b490e30d1a0c5853d76373da2bbd0",
+  "kit": "1.19.1",
+  "core": "0.1.64-dev (same ordinary backend, close gate disabled)",
+  "baselineAssets": [
+    "index-b_6JivDf.js",
+    "index-OE9Wtf_i.css"
+  ],
+  "candidateAssets": [
+    "index-DJa_Pomt.js",
+    "index-KdaRMTGb.css"
+  ],
+  "candidateOnlyCSS": ".workspace > svg.wires {will-change:transform}",
+  "order": [
+    "O1",
+    "N1",
+    "N2",
+    "O2",
+    "O3",
+    "N3"
+  ],
+  "decision": "REJECTED: root paintCount decrease and isolated wire layer do not imply better latency; actual large graph regression and lower sampled rendering contrast. Production CSS restored. Diagnostics separate from timing comparisons.",
+  "summary": {
+    "stages": {
+      "drag": {
+        "oldP95": 33.5,
+        "candidateP95": 83.39999999999964,
+        "oldRendererTaskMs": 994.8,
+        "candidateRendererTaskMs": 1965.37
+      },
+      "pan": {
+        "oldP95": 66.69999999999982,
+        "candidateP95": 66.60000000000036,
+        "oldRendererTaskMs": 831.13,
+        "candidateRendererTaskMs": 1109.76
+      },
+      "zoom": {
+        "oldP95": 33.399999999999636,
+        "candidateP95": 50,
+        "oldRendererTaskMs": 768.73,
+        "candidateRendererTaskMs": 834.51
+      },
+      "wire": {
+        "oldP95": 33.30000000000109,
+        "candidateP95": 16.799999999999272,
+        "oldRendererTaskMs": 413.08,
+        "candidateRendererTaskMs": 389.39
+      },
+      "groupDrag": {
+        "oldP95": 33.399999999999636,
+        "candidateP95": 116.70000000000073,
+        "oldRendererTaskMs": 1395.18,
+        "candidateRendererTaskMs": 1495.7
+      },
+      "noteDrag": {
+        "oldP95": 33.400000000001455,
+        "candidateP95": 16.799999999999272,
+        "oldRendererTaskMs": 526.33,
+        "candidateRendererTaskMs": 474.83
+      }
+    },
+    "oldTotalTaskMedian": 5052.63,
+    "newTotalTaskMedian": 6345.99,
+    "oldBacklogMedian": 1319.87,
+    "newBacklogMedian": 1639.42,
+    "oldStrictPass": 0,
+    "newStrictPass": 0
+  },
+  "timingRuns": {
+    "O1": {
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 1968.03,
+        "backlogDrainAfterReleaseMs": 1480.81,
+        "backlogDrainAfterUnlockMs": 1352.38,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1978.09,
+            "releaseToProofMs": 2071.17,
+            "releaseToLoadMs": 2161.87,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1467.56,
+            "releaseToProofMs": 1566,
+            "releaseToLoadMs": 1671.02,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1272.51,
+            "releaseToProofMs": 1312.75,
+            "releaseToLoadMs": 1363.97,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1269.32,
+            "releaseToProofMs": 1405.45,
+            "releaseToLoadMs": 1444.56,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 196,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.30000000000291,
+          "maxMs": 150,
+          "over16_7": 22,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1144.08
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 114,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.5,
+          "maxMs": 50.100000000000364,
+          "over16_7": 31,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 994.8,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 70,
+          "p50Ms": 33.30000000000018,
+          "p95Ms": 66.69999999999982,
+          "maxMs": 133.39999999999964,
+          "over16_7": 42,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 925.14,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 118,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.30000000000109,
+          "maxMs": 33.400000000000546,
+          "over16_7": 21,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 816.38,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 62,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.30000000000109,
+          "maxMs": 66.60000000000036,
+          "over16_7": 5,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 367.76,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 136,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.80000000000109,
+          "maxMs": 33.400000000001455,
+          "over16_7": 16,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1320.77,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 82,
+          "p50Ms": 16.69999999999709,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 16.799999999999272,
+          "over16_7": 5,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 627.78,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1067.74
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 368.08,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 211.17
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 294.32
+            },
+            {
+              "action": "load",
+              "elapsedMs": 343.31
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 247.41
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 545.79
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 599.93
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 782.14
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 864.57
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 528.31
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 374.89
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 923.55
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 849.62
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 742.59
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    "N1": {
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 2803.69,
+        "backlogDrainAfterReleaseMs": 1219.14,
+        "backlogDrainAfterUnlockMs": 1040.34,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 2816.42,
+            "releaseToProofMs": 2866.75,
+            "releaseToLoadMs": 2926.38,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1779.61,
+            "releaseToProofMs": 1864.64,
+            "releaseToLoadMs": 1980.99,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1423.39,
+            "releaseToProofMs": 1477.98,
+            "releaseToLoadMs": 1597.49,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1081.76,
+            "releaseToProofMs": 1148.94,
+            "releaseToLoadMs": 1190.4,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 151,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 83.30000000000291,
+          "maxMs": 283.3999999999978,
+          "over16_7": 42,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1611.75
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 112,
+          "p50Ms": 33.30000000000018,
+          "p95Ms": 83.39999999999964,
+          "maxMs": 116.59999999999991,
+          "over16_7": 67,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 2269.76,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 65,
+          "p50Ms": 50,
+          "p95Ms": 83.40000000000146,
+          "maxMs": 133.40000000000055,
+          "over16_7": 57,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 949.57,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 107,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50,
+          "maxMs": 83.30000000000109,
+          "over16_7": 39,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 575.66,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 66,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 16.80000000000109,
+          "maxMs": 33.29999999999927,
+          "over16_7": 5,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 389.39,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 86,
+          "p50Ms": 50.099999999998545,
+          "p95Ms": 150.09999999999854,
+          "maxMs": 250,
+          "over16_7": 56,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1146.22,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 84,
+          "p50Ms": 16.69999999999709,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 33.5,
+          "over16_7": 6,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 342.41,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 722.92
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 332.2,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 255.38
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 256.08
+            },
+            {
+              "action": "load",
+              "elapsedMs": 265.79
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 350.05
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 681.48
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 553.62
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 904.5
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 824.08
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 783.69
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 541.16
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 986.01
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 1032.02
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 615.12
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    "N2": {
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 2436.41,
+        "backlogDrainAfterReleaseMs": 1639.42,
+        "backlogDrainAfterUnlockMs": 1356.19,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 2442.64,
+            "releaseToProofMs": 2550.13,
+            "releaseToLoadMs": 2587.02,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1810.99,
+            "releaseToProofMs": 1884.28,
+            "releaseToLoadMs": 1934.92,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1651.45,
+            "releaseToProofMs": 1737.93,
+            "releaseToLoadMs": 1889.77,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1452.77,
+            "releaseToProofMs": 1504.92,
+            "releaseToLoadMs": 1608.45,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 152,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 83.30000000000291,
+          "maxMs": 116.69999999999709,
+          "over16_7": 46,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1483.56
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 81,
+          "p50Ms": 66.59999999999991,
+          "p95Ms": 100.09999999999991,
+          "maxMs": 166.69999999999982,
+          "over16_7": 62,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1965.37,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 63,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 66.60000000000036,
+          "maxMs": 83.39999999999964,
+          "over16_7": 25,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1120.63,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 115,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 66.69999999999891,
+          "maxMs": 100.09999999999854,
+          "over16_7": 34,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 834.51,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 65,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 50,
+          "over16_7": 4,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 454.95,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 78,
+          "p50Ms": 66.69999999999709,
+          "p95Ms": 100,
+          "maxMs": 133.39999999999964,
+          "over16_7": 59,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1495.7,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 80,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 16.80000000000291,
+          "maxMs": 33.400000000001455,
+          "over16_7": 6,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 474.83,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 603.03
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 330.93,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 95.45
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 176.96
+            },
+            {
+              "action": "load",
+              "elapsedMs": 282.66
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 296.44
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 842.85
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 422.26
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 1380.02
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 1026.64
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 529.13
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 769.72
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 741.11
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 529.98
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 486.51
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    "O2": {
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 1736.83,
+        "backlogDrainAfterReleaseMs": 1254.85,
+        "backlogDrainAfterUnlockMs": 1100.11,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1753.83,
+            "releaseToProofMs": 1788.95,
+            "releaseToLoadMs": 1824.81,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1262.58,
+            "releaseToProofMs": 1330.8,
+            "releaseToLoadMs": 1446.89,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1181.77,
+            "releaseToProofMs": 1242.61,
+            "releaseToLoadMs": 1290.38,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1057.42,
+            "releaseToProofMs": 1144.02,
+            "releaseToLoadMs": 1226.93,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 168,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50,
+          "maxMs": 116.69999999999709,
+          "over16_7": 23,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 816.92
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 90,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.30000000000018,
+          "maxMs": 50.09999999999991,
+          "over16_7": 19,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 566.62,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 68,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 50,
+          "maxMs": 50,
+          "over16_7": 27,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 683.7,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 112,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 66.69999999999982,
+          "over16_7": 19,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 768.73,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 60,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 16.80000000000109,
+          "over16_7": 2,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 413.08,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 142,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 66.59999999999854,
+          "over16_7": 25,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1395.18,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 85,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 49.899999999999636,
+          "maxMs": 100,
+          "over16_7": 16,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 526.33,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 709.38
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 436.01,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 194.34
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 277.57
+            },
+            {
+              "action": "load",
+              "elapsedMs": 414.49
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 300.55
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 519.32
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 766.37
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 929.22
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 803.73
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 769.13
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 539.67
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 745.12
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 763.66
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 796.06
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    "O3": {
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 1511.65,
+        "backlogDrainAfterReleaseMs": 1319.87,
+        "backlogDrainAfterUnlockMs": 1152.5,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1515.87,
+            "releaseToProofMs": 1609.47,
+            "releaseToLoadMs": 1682.63,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1093,
+            "releaseToProofMs": 1234.58,
+            "releaseToLoadMs": 1316.66,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1175.3,
+            "releaseToProofMs": 1307.78,
+            "releaseToLoadMs": 1394.22,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1167.98,
+            "releaseToProofMs": 1240.29,
+            "releaseToLoadMs": 1278.94,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 156,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "maxMs": 83.29999999999927,
+          "over16_7": 22,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 568.39
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 148,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 49.899999999999636,
+          "maxMs": 200,
+          "over16_7": 39,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1809.76,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 65,
+          "p50Ms": 16.800000000000182,
+          "p95Ms": 66.69999999999982,
+          "maxMs": 116.70000000000073,
+          "over16_7": 34,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 831.13,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 103,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "maxMs": 50.100000000000364,
+          "over16_7": 26,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 449.12,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 78,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.30000000000109,
+          "maxMs": 66.70000000000073,
+          "over16_7": 9,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 494.35,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 153,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "maxMs": 100,
+          "over16_7": 34,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1592.13,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 77,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "maxMs": 50,
+          "over16_7": 10,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 440.05,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1357.53
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 577.87,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 361.5
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 435.76
+            },
+            {
+              "action": "load",
+              "elapsedMs": 519.27
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 245.5
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 684.11
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 370.81
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 711.42
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 801.32
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 742.49
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 393.95
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 705.34
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 321.59
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 754.11
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    "N3": {
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 2612.93,
+        "backlogDrainAfterReleaseMs": 2104.75,
+        "backlogDrainAfterUnlockMs": 1884.58,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 2626.46,
+            "releaseToProofMs": 3007.44,
+            "releaseToLoadMs": 3126.61,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 2073.25,
+            "releaseToProofMs": 2159.38,
+            "releaseToLoadMs": 2274.4,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 2232.52,
+            "releaseToProofMs": 2320.49,
+            "releaseToLoadMs": 2406.82,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1874.75,
+            "releaseToProofMs": 1962.76,
+            "releaseToLoadMs": 2062.82,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 193,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 83.30000000000291,
+          "maxMs": 233.29999999999927,
+          "over16_7": 45,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1227.22
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 110,
+          "p50Ms": 33.29999999999973,
+          "p95Ms": 66.70000000000027,
+          "maxMs": 100,
+          "over16_7": 63,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1565.99,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 63,
+          "p50Ms": 33.30000000000018,
+          "p95Ms": 66.60000000000036,
+          "maxMs": 83.40000000000055,
+          "over16_7": 44,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1109.76,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 123,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50,
+          "maxMs": 100,
+          "over16_7": 33,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 885.08,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 56,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 50.100000000000364,
+          "over16_7": 4,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 330.57,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 90,
+          "p50Ms": 50,
+          "p95Ms": 116.70000000000073,
+          "maxMs": 166.59999999999854,
+          "over16_7": 67,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 2062.17,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 82,
+          "p50Ms": 16.69999999999709,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 50,
+          "over16_7": 3,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 503.02,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1087.53
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 295.83,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 93.36
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 185.38
+            },
+            {
+              "action": "load",
+              "elapsedMs": 263.47
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 255.34
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 618.39
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 558.64
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 877.89
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 775.43
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 1388.41
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 516.32
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 547.12
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 940.73
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 1027.52
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    }
+  },
+  "layerDiagnostic": {
+    "baseline": {
+      "rawSha256": "56d17461a00df7c083babba4ab785a8dea580979793c7429820a177ee194e998",
+      "rawBytes": 691419,
+      "stages": {
+        "drag": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 60,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2335061
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        },
+        "pan": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 64,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2348055
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        },
+        "zoom": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 32,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 50,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2348055
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        },
+        "wire": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 23,
+              "drawsContentAtEnd": 20,
+              "created": 1,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 1,
+              "contentLayerAreaAtEnd": 3110915
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 1,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "132",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        },
+        "groupDrag": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2362317
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        },
+        "noteDrag": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2362317
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "candidate": {
+      "rawSha256": "d3b508c66a3dbdf162cc00dee113256c867acd0e4a877fc66c25ad5307fd3fa4",
+      "rawBytes": 701126,
+      "stages": {
+        "drag": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 346,
+              "owner": {
+                "category": "wire-svg",
+                "name": "svg",
+                "nodeId": null
+              },
+              "category": "wire-svg",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 3490,
+              "height": 2440,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                315.60369873046875,
+                209.5,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2335061
+            },
+            "wire-svg": {
+              "layers": 1,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 60,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 8515600
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "wire-svg",
+              "reasonIds": [
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "95",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        },
+        "pan": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 346,
+              "owner": {
+                "category": "wire-svg",
+                "name": "svg",
+                "nodeId": null
+              },
+              "category": "wire-svg",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 3490,
+              "height": 2440,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                347.60369873046875,
+                227.5,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2348055
+            },
+            "wire-svg": {
+              "layers": 1,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 8515600
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "wire-svg",
+              "reasonIds": [
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "95",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        },
+        "zoom": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 346,
+              "owner": {
+                "category": "wire-svg",
+                "name": "svg",
+                "nodeId": null
+              },
+              "category": "wire-svg",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 3490,
+              "height": 2440,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                347.60369873046875,
+                227.5,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 18,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2348055
+            },
+            "wire-svg": {
+              "layers": 1,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 8515600
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "wire-svg",
+              "reasonIds": [
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "95",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        },
+        "wire": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 346,
+              "owner": {
+                "category": "wire-svg",
+                "name": "svg",
+                "nodeId": null
+              },
+              "category": "wire-svg",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 3490,
+              "height": 2440,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                347.60369873046875,
+                227.5,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 24,
+              "drawsContentAtEnd": 20,
+              "created": 1,
+              "removed": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 2,
+              "contentLayerAreaAtEnd": 3110915
+            },
+            "wire-svg": {
+              "layers": 1,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 8515600
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 2,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "133",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "wire-svg",
+              "reasonIds": [
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "95",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        },
+        "groupDrag": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 346,
+              "owner": {
+                "category": "wire-svg",
+                "name": "svg",
+                "nodeId": null
+              },
+              "category": "wire-svg",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 3488,
+              "height": 2440,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                348.1368103027344,
+                227.5,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 59,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 5,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2362317
+            },
+            "wire-svg": {
+              "layers": 1,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 59,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 8510720
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "wire-svg",
+              "reasonIds": [
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "95",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        },
+        "noteDrag": {
+          "rootLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "wireOwnedLayers": [
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 346,
+              "owner": {
+                "category": "wire-svg",
+                "name": "svg",
+                "nodeId": null
+              },
+              "category": "wire-svg",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 3490,
+              "height": 2440,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                347.60369873046875,
+                227.5,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2362317
+            },
+            "wire-svg": {
+              "layers": 1,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 8515600
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "paintEvents": 0,
+          "unmapped": 0,
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "wire-svg",
+              "reasonIds": [
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "95",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "wireVisibility": {
+    "liquid-dark": {
+      "base": {
+        "baselineHits": 36,
+        "candidateHits": 36,
+        "lostHits": 0,
+        "baselineMedianContrast": 56.0,
+        "candidateMedianContrast": 51.0,
+        "lostAbove12": 0,
+        "baselineNegativeVisible": 9,
+        "candidateNegativeVisible": 9,
+        "candidateEdgesWithVisiblePixel": [
+          "edge-0",
+          "edge-1",
+          "edge-2",
+          "edge-3",
+          "edge-4"
+        ]
+      },
+      "panZoom": {
+        "baselineHits": 36,
+        "candidateHits": 36,
+        "lostHits": 0,
+        "baselineMedianContrast": 57.0,
+        "candidateMedianContrast": 52.0,
+        "lostAbove12": 0,
+        "baselineNegativeVisible": 9,
+        "candidateNegativeVisible": 9,
+        "candidateEdgesWithVisiblePixel": [
+          "edge-0",
+          "edge-1",
+          "edge-2",
+          "edge-3",
+          "edge-4"
+        ]
+      }
+    },
+    "daiqing-dark": {
+      "base": {
+        "baselineHits": 36,
+        "candidateHits": 36,
+        "lostHits": 0,
+        "baselineMedianContrast": 70.0,
+        "candidateMedianContrast": 64.0,
+        "lostAbove12": 0,
+        "baselineNegativeVisible": 9,
+        "candidateNegativeVisible": 9,
+        "candidateEdgesWithVisiblePixel": [
+          "edge-0",
+          "edge-1",
+          "edge-2",
+          "edge-3",
+          "edge-4"
+        ]
+      },
+      "panZoom": {
+        "baselineHits": 36,
+        "candidateHits": 36,
+        "lostHits": 0,
+        "baselineMedianContrast": 72.0,
+        "candidateMedianContrast": 65.0,
+        "lostAbove12": 0,
+        "baselineNegativeVisible": 9,
+        "candidateNegativeVisible": 9,
+        "candidateEdgesWithVisiblePixel": [
+          "edge-0",
+          "edge-1",
+          "edge-2",
+          "edge-3",
+          "edge-4"
+        ]
+      }
+    },
+    "heritage": {
+      "base": {
+        "baselineHits": 36,
+        "candidateHits": 36,
+        "lostHits": 0,
+        "baselineMedianContrast": 70.0,
+        "candidateMedianContrast": 64.0,
+        "lostAbove12": 0,
+        "baselineNegativeVisible": 9,
+        "candidateNegativeVisible": 9,
+        "candidateEdgesWithVisiblePixel": [
+          "edge-0",
+          "edge-1",
+          "edge-2",
+          "edge-3",
+          "edge-4"
+        ]
+      },
+      "panZoom": {
+        "baselineHits": 36,
+        "candidateHits": 36,
+        "lostHits": 0,
+        "baselineMedianContrast": 72.0,
+        "candidateMedianContrast": 65.0,
+        "lostAbove12": 0,
+        "baselineNegativeVisible": 9,
+        "candidateNegativeVisible": 9,
+        "candidateEdgesWithVisiblePixel": [
+          "edge-0",
+          "edge-1",
+          "edge-2",
+          "edge-3",
+          "edge-4"
+        ]
+      }
+    }
+  }
+}

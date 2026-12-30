@@ -16,7 +16,13 @@ MAX_REQUEST = 1024 * 1024
 
 def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, execution=False,
                execution_source_root=None, execution_output_root=None, executables=None, native_project=False, signed_resources=None, resource_deployment_status=None, resource_manager=False,
-               durable_gestures=False, native_resource_manager=False):
+               durable_gestures=False, native_resource_manager=False, native_close_gate=None):
+    close_gate = None
+    if native_close_gate is not None:
+        from workflow_studio.authoring.native_close import NativeCloseGate
+        if (native_close_gate is not NativeCloseGate or native_project is not True
+                or authoring_directory is None or execution or durable_gestures):
+            raise ValueError("Native close admission requires a trusted native authoring launcher")
     if type(resource_manager) is not bool or type(native_resource_manager) is not bool:
         raise ValueError("Resource manager capabilities must be explicit booleans")
     if native_resource_manager and not (native_project and resource_manager):
@@ -50,6 +56,8 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
         from workflow_studio.version import __version__ as core_version
         service = GraphAuthoring(authoring_directory, module_directory=module_directory)
         token = secrets.token_hex(32)
+        if native_close_gate is not None:
+            close_gate = native_close_gate(service.verify_close_checkpoint)
 
     snapshot = None
     resource_status = "project"
@@ -79,7 +87,8 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
     manager = None
     if resource_manager:
         from workflow_studio.runtime.web_resource_manager import WebResourceManager
-        manager = WebResourceManager(signed_resources,core_version=core_version,loaded=snapshot)
+        manager = WebResourceManager(signed_resources,core_version=core_version,loaded=snapshot,
+                                     activity=None if close_gate is None else close_gate.activity)
 
     execution_service = None
     if execution:
@@ -207,7 +216,7 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                     or not hmac.compare_digest(self.headers.get("X-Studio-Session", "").encode("utf8"), token.encode("ascii"))):
                 self.reject_post(403)
                 return
-            if (endpoint is manager or (endpoint is service and durable_gestures)) and any(
+            if (endpoint is manager or close_gate is not None or (endpoint is service and durable_gestures)) and any(
                         len(self.headers.get_all(key, [])) != 1 for key in ("Host","Origin","X-Studio-Session")):
                 self.reject_post(403)
                 return
@@ -225,6 +234,22 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
             except (ValueError, TypeError):
                 self.reject_post(400)
                 return
+            if close_gate is None:
+                return self.dispatch_post(endpoint, size)
+            # Count every accepted ordinary request from before body read
+            # until result/response computation completes. The private seal
+            # cannot race a handler which already acquired admission. Static
+            # GET assets have no application action and remain available.
+            from workflow_studio.authoring.native_close import CloseGateConflict
+            try:
+                with close_gate.activity():
+                    self.dispatch_post(endpoint, size)
+            except CloseGateConflict:
+                # Only an admission refusal reaches here; dispatch_post
+                # already normalizes application-level errors separately.
+                self.reject_post(409)
+
+        def dispatch_post(self, endpoint, size):
             from workflow_studio.authoring import RevisionConflict
             from workflow_studio.runtime.model import ValidationError, _pairs
             try:
@@ -273,6 +298,9 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                 super().server_close()
 
     server = LocalServer(("127.0.0.1", 0), Handler)
+    # Only the trusted owning Python sidecar can access this object; no
+    # HTTP action, origin header or request payload can create or manipulate it.
+    server.native_close_gate = close_gate
     server.resource_status = resource_status
     server.resource_identity = None if snapshot is None else {
         "resourceVersion":snapshot.resource_version,"kitVersion":snapshot.kit_version,

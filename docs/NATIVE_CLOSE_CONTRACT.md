@@ -66,6 +66,28 @@ admission/graph 锁，不反向获取资源 manager 锁，避免锁顺序反转�
 这一 factory 仍未接到生产 sidecar 关闭通道；不存在新的 Web API。待选记录
 或普通请求结果未知仍须由未来可信状态分类器明确阻止关闭。
 
+## 私有 HTTP 入场及 owner challenge（仅隔离实际入口）
+
+`server_for(..., native_close_gate=NativeCloseGate)` 只允许受信 native
+authoring、无 execution/durable experiment 的 Python 构建路径。默认
+普通 browser/旧 native 调用不配置；没有新增 POST 关闭路由或 HTML
+能力声明。已通过 Host/Origin/会话核对且请求结构允许的 authoring 和
+resource POST 从读取请求正文前直到响应计算完成持有 activity，sealed
+期间拒绝新入场。静态资源仍可读取；后台 resource worker 使用同一 gate
+的独立租约，不能凭 HTTP 返回即判为空闲。精确 GraphAuthoring revision
+仍在 admission lock 下核对，不写图、不回放、不销毁窗口。
+
+`NativeCloseControl` 是未来已认证 owner 的窄控制合同，当前未在 P1/P2/P3
+broker 注册。固定 startup attempt nonce、单一 closeId、固定 arm/prepare/
+status/cancel 动作及 schema，不接受路径、URL 或通用命令；prepare
+至多一次且有界，过期不自动释放，明确定义 exact cancel/退休、
+状态查询、旧/错身份失败；128 个退休尝试不自动淘汰。隔离测试使用
+真正 `-I -S -B` 子进程、固定私有 stdin/stdout 和实际 localhost
+server_for 检查长 ACK、误序取消、丢回执、旧/错误 revision、活动请求
+与后台资源、sealed 后拒绝、解除后继续编辑，未执行 native 窗口关闭。
+真实 sidecar owner 的协商和可信页面状态/恢复证据仍是后续门禁，当前
+仅 HTTP 入场 + owner adapter 前置合同；并非原生退出功能已经上线。
+
 ## 未来完整串联前的门禁
 
 1. 原生 `WindowEvent::CloseRequested` 在可信当前 window attempt 触发、立即

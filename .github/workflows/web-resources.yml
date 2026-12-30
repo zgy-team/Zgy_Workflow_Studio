@@ -9,6 +9,8 @@ on:
       - 'workflow_studio/runtime/web_release.py'
       - 'workflow_studio/runtime/web_identity.py'
       - 'tools/build_web_studio.py'
+      - 'tools/kit_build_release.py'
+      - 'tests/test_kit_build_release.py'
       - 'tools/build_web_release.py'
       - 'tools/build_web_source_companion.py'
       - 'tests/test_web_source_companion.py'
@@ -23,6 +25,8 @@ on:
       - 'workflow_studio/runtime/web_release.py'
       - 'workflow_studio/runtime/web_identity.py'
       - 'tools/build_web_studio.py'
+      - 'tools/kit_build_release.py'
+      - 'tests/test_kit_build_release.py'
       - 'tools/build_web_release.py'
       - 'tools/build_web_source_companion.py'
       - 'tests/test_web_source_companion.py'
@@ -51,6 +55,7 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_web_release.py
       - run: python -m unittest discover -s tests -p test_web_source_companion.py
+      - run: python -m unittest discover -s tests -p test_kit_build_release.py
       - run: python tools/build_web_release.py --output web-artifact
       - uses: actions/upload-artifact@v4
         with:
@@ -99,7 +104,7 @@ jobs:
           Path("web-build-tools.json").write_text(json.dumps(values, sort_keys=True) + "\n", encoding="utf8")
           print(values)
           PYTHON
-          python tools/build_web_studio.py
+          python tools/build_web_studio.py --kit-runtime source
       - name: Package the exact independent resource
         env:
           STUDIO_WEB_RESOURCE_VERSION: ${{ inputs.resource_version }}
