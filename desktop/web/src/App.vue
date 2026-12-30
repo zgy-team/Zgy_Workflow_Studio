@@ -63,6 +63,25 @@ const selection=useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
  preview:()=>!canAuthor&&page.value==='graph',commit:saveOps,measure:scheduleEdges,notice})
 const {ids:composeIds,marquee}=selection
 const canArrange=()=>editable()&&!selection.active()&&!panning.value&&!pendingPort.value&&!wire.value?.interactionActive&&!annotationDraft.value&&!annotationMoving.value
+import {createCanvasKeyboard,selectionCamera} from './canvasKeyboard.js'
+function focusSelection(){
+ if(!canArrange()||!workspace.value||!viewport.value||!composeIds.value.length)return
+ try{
+   const rect=viewport.value.getBoundingClientRect()
+   const camera=selectionCamera(measureSelection(workspace.value,graph.value.nodes,composeIds.value,zoom.value),rect.width,rect.height)
+   if(camera){pan.value=camera.pan;zoom.value=camera.zoom;viewport.value.focus({preventScroll:true})}
+ }catch(e){notice.value=e.message}
+}
+const keyboardOffset=ref('')
+const keyboard=createCanvasKeyboard({
+ allowed:e=>e.target===viewport.value&&document.activeElement===viewport.value&&canArrange()&&!viewport.value.querySelector('[role=dialog]'),
+ ids:()=>composeIds.value,commit:saveOps,focus:focusSelection,
+ changed:offset=>{keyboardOffset.value=offset?`微移 ΔX ${offset.dx} · ΔY ${offset.dy} · 松开方向键保存 · Esc 取消`:''}
+})
+watch([revision,graph,composeIds,active,page,browsing,busy,composing,annotationDraft],keyboard.cancel,{flush:'sync'})
+function focusNodeCanvas(e){
+ if(e.button===0&&canArrange()&&e.target.closest('article[data-node-id]')&&!e.target.closest('input,textarea,button,select,label,a,[contenteditable=true],[role=button],[data-port-id],[role=dialog],dialog'))viewport.value.focus({preventScroll:true})
+}
 function applyArrangement(event){
  const mode=event.target.value;event.target.value=''
  if(!canArrange()||!workspace.value)return
@@ -317,7 +336,7 @@ function exportGraph(){
  if(browsing.value)return
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
-function clearGesture(){selection.cancel();drag=null;panning.value=false;annotationMoving.value=false}
+function clearGesture(){keyboard.cancel();selection.cancel();drag=null;panning.value=false;annotationMoving.value=false}
 watch([page,browsing,active],clearGesture,{flush:'sync'})
 // 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
 watch([composing,theme,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
@@ -364,10 +383,10 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
 
     </aside>
     <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><ZButton v-if="browsing" :disabled="busy" @click="leaveComposite">返回上一级</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canUndo" title="Ctrl+Z" @click="applyHistory('undo')">撤销</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</ZButton><ZButton v-if="canAuthor&&!browsing&&!composing" :disabled="busy||!graph?.nodes.length" @click="startCompose">封装节点</ZButton><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy||browsing||composing" @click="exportGraph">导出 JSON</ZButton></div>
-    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 拖动空白处框选</small><select data-testid="selection-arrange" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><button data-testid="duplicate-selection" :disabled="busy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</button><button data-testid="create-visual-group" :disabled="busy||!composeIds.length" @click="openAnnotation('group')">创建分组</button><button data-testid="create-canvas-note" :disabled="busy" @click="openAnnotation('note')">添加注释</button></div>
+    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移，松开保存（Shift ×10）</small><select data-testid="selection-arrange" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><button data-testid="focus-selection" :disabled="!composeIds.length||!canArrange()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</button><button data-testid="duplicate-selection" :disabled="busy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</button><button data-testid="create-visual-group" :disabled="busy||!composeIds.length" @click="openAnnotation('group')">创建分组</button><button data-testid="create-canvas-note" :disabled="busy" @click="openAnnotation('note')">添加注释</button></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy" @submit="submitAnnotation" @cancel="annotationDraft=null" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><ZButton :disabled="busy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</ZButton><ZButton :disabled="busy" @click="cancelCompose">取消</ZButton></div>
-    <div ref="viewport" class="viewport" tabindex="-1" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="wire?.keyClick($event)" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
+    <div ref="viewport" class="viewport" tabindex="0" @keydown="keyboard.down" @keyup="keyboard.up" @blur="keyboard.cancel" @pointerdown.capture="keyboard.cancel()" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="wire?.keyClick($event);focusNodeCanvas($event)" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
       <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="!busy&&!composing&&page==='graph'" @gesture="annotationMoving=$event" @move="saveAnnotation" @open="openAnnotation"/>
@@ -380,7 +399,7 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
         :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps"
         :enabled="Boolean(canAuthor&&graph&&!busy&&!browsing&&!composing&&page==='graph')"
         @pending="pendingPort=$event" @notice="notice=$event" @created="selection.only($event)"/>
-    </div><footer class="canvas-footer"><span>{{notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"双击空白添加节点 · 拖线筛选节点 · 右键连线插入节点 · 中键平移":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>
+    </div><footer class="canvas-footer"><span>{{keyboardOffset||notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"双击空白添加节点 · 拖线筛选节点 · 右键连线插入节点 · 中键平移":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>

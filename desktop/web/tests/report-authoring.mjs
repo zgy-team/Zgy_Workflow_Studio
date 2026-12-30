@@ -12,7 +12,9 @@ import {fileURLToPath} from 'node:url'
 import {chromium} from '@playwright/test'
 
 const timing=process.argv.includes('--timing')
-const workspace=timing?'blender-timing':'blender-report'
+const transform=process.argv.includes('--transform')
+assert.ok(!(transform && timing),'Select only one report')
+const workspace=transform?'blender-transforms':timing?'blender-timing':'blender-report'
 const native=process.env.ZGY_TEST_BLENDER
 if(native)assert.ok(isAbsolute(native),'ZGY_TEST_BLENDER must be absolute')
 const root=fileURLToPath(new URL('../../../', import.meta.url))
@@ -55,13 +57,14 @@ try {
     const state=await call({action:'load'})
     await call({action:'edit',revision:state.revision,operations:[
       {kind:'params',id:'source',values:{source:scene}},
-      {kind:'params',id:'output',values:{directory:out,name:'ui'}}
+      {kind:'params',id:'output',values:{directory:out,name:'ui'}},
+      ...(workspace==='blender-transforms'?[{kind:'params',id:'selection',values:{targets:['ReportMesh']}},{kind:'params',id:'frames',values:{frames:[101,103]}}]:[])
     ]})
   },{scene,out,workspace})
   await page.locator('.topbar').getByRole('combobox').first().click()
   await page.getByRole('option',{name:'Blender',exact:true}).click()
   await page.waitForFunction(()=>document.querySelector('.canvas-toolbar small')?.textContent==='BLENDER')
-  await page.locator('.templates').getByRole('button',{name:timing?'动画范围检查':'场景检查报告'}).click()
+  await page.locator('.templates').getByRole('button',{name:transform?'对象变换采样':timing?'动画范围检查':'场景检查报告'}).click()
   await page.getByRole('button',{name:'后台运行',exact:true}).click()
   await page.getByTestId('run-prepare').click()
   await page.getByTestId('run-start').waitFor()
@@ -86,8 +89,13 @@ try {
     assert.match(files[0],/\.json$/)
     assert.ok((await page.getByTestId('run-output').allTextContents()).some(t=>t.includes(files[0])))
     const report=JSON.parse(await readFile(join(out,files[0]),'utf8'))
-    assert.equal(report.fps,30)
-    if(timing){
+    if(!transform)assert.equal(report.fps,30)
+    if(transform){
+      assert.deepEqual(report.targets,['ReportMesh'])
+      assert.deepEqual([report.first_frame,report.last_frame],[101,103])
+      assert.equal(report.samples.length,3)
+      for(const row of report.samples){assert.equal(row.length,1);assert.deepEqual(row[0].channels.translate,[0,0,0])}
+    }else if(timing){
       assert.deepEqual(report.playback_range,[101,104])
       assert.equal(report.requested_range,null)
       assert.equal(report.animation_extent,null)
@@ -100,7 +108,7 @@ try {
   }
   assert.equal(await hash(scene),before)
   assert.deepEqual(errors,[])
-  console.log(workspace,native?'PASS Chromium + actual Blender: verified scene report, explicit start, no replay, source unchanged':'PASS Chromium: scene report JSON preview and abandoned approval; native export not tested')
+  console.log(workspace,native?'PASS Chromium + actual Blender: verified report, explicit start, no replay, source unchanged':'PASS Chromium: report JSON preview and abandoned approval; native export not tested')
 } finally {
   if(browser)await browser.close()
   if(server && server.exitCode===null && server.signalCode===null){

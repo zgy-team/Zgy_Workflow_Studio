@@ -17,6 +17,7 @@ from .native_run import NativeWorkflowRun
 from .web_run_history import RunHistory
 from .runtime.model import ValidationError
 from .runtime.task_profile import resolve_program
+from .runtime.transform_report import validate_request as validate_transform_request
 
 
 def _under(path, root):
@@ -83,6 +84,7 @@ class WebExecution:
         tasks = {
             prefix + "export.fbx@1.0.0": ("export.cli", "fbx"),
             prefix + "export.obj-snapshot@1.0.0": ("export.cli", "obj-snapshot"),
+            prefix + "inspect.transform@1.0.0": ("export.cli", "transform-report"),
             prefix + "inspect.timing@1.0.0": ("export.cli", "timing-report"),
             prefix + "inspect.scene@1.1.0": ("export.cli", "scene-report"),
         }
@@ -99,7 +101,7 @@ class WebExecution:
             if inst.ref in contexts and executor != contexts[inst.ref]:
                 raise ValidationError("内置上下文与授权执行器不一致")
             if inst.ref not in contexts and (executor, getattr(spec, "format_id", None)) != tasks.get(inst.ref):
-                raise ValidationError("当前仅允许基础 FBX、指定帧 OBJ、场景检查、动画范围报告及其上下文节点")
+                raise ValidationError("当前仅允许基础 FBX、指定帧 OBJ、场景检查、动画范围、对象变换采样及其上下文节点")
             if executor == "context.scene":
                 if inst.params["host"] != host:
                     raise ValidationError("场景与工作区宿主不一致")
@@ -129,6 +131,14 @@ class WebExecution:
                     raise ValidationError("后台导出计划含未授权格式或选项")
                 if fmt == "scene-report" and (d["targets"] or d["frames"] is not None):
                     raise ValidationError("场景检查报告只能读取整个已保存的场景，不接受对象或帧范围")
+                if fmt == "transform-report":
+                    frames, targets = d["frames"], d["targets"]
+                    if not (isinstance(frames, (list, tuple)) and len(frames) == 2
+                            and all(type(value) is int and abs(value) <= 1000000 for value in frames)
+                            and isinstance(targets, (list, tuple)) and targets
+                            and all(isinstance(name, str) and name.strip() for name in targets)):
+                        raise ValidationError("对象变换采样需要明确的对象清单与整数起止帧（±1000000）")
+                    validate_transform_request(targets, frames)
                 if fmt == "timing-report":
                     frames = d["frames"]
                     if d["targets"] or (frames is not None and not (

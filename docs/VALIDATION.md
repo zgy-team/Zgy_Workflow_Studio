@@ -1,5 +1,11 @@
 # 当前框架验证记录
 
+## Unreleased · P0 对象变换采样 / P1 键盘微移与选区聚焦（0.1.47-dev）
+
+- P0 固定两宿主 `inspect.transform@1.0.0` → `export.cli/transform-report` 白名单，已展开图与编译计划双层检查，明确不重复对象、整数范围±1000000、最多20000对象帧，空options/无ZIP；保留固定可信宿主、源/输出授权根、源身份、已有文件拒绝、显式确认、队列回执，不新增任意命令和脚本。四项独立实际 HTTP/Blender4.3.2 测试覆盖合法逐帧父子局部TRS、求值世界矩阵、目标排他、帧号与报告数据、单次及重启后队列、源SHA、既有产物保护与无重放；错ref、额外options、根外、超限/无选择/范围及源变化拒绝。真实 Chromium 有 Blender 真实生成与无Blender预检/放弃均通过。Maya 对应既有适配器源码契约，未实机。
+- P1 方向键 1 单位/Shift×10，按住累计位移、显示本地待提交数值（不是逐帧移动节点），释放最后方向键仅一次 translate CAS；Esc、失焦/切换、revision/手势变化清理，文本、端口、按钮、弹窗和只读子图不抢键盘。实际测试发现 Kit 节点 click.stop 阻断了节点选中后的画布 focus，改为捕获阶段且排除交互控件；真实浏览器独立构建和冻结资源均复验通过。F/聚焦选区以选中实际外框计算 camera，改变 pan/zoom 不落草稿。测试多键交叠/重复、Shift、无写入取消、选择和非选/连接/注释不变、撤销重做刷新、双客户端 CAS409保留、焦点正确、不同倍率居中；不修改原指针拖动算法，未重报大图性能。
+- 上版远端CI 52695714304 / 52695714288 全绿。五位 Astra 内部分工开发、独测、审查。Python3.12全量408项通过（最终纯UI焦点修改前；相同后端和测试，最终dist重新构建并完成真实浏览器）。Chromium17组正常+实际timing/transform+2丢ACK+3无Blender报告预检、canvas-frame、Qt6五组、46+4固定清单与最终Web资源包95302字节6文件通过。新增键盘/transform浏览器用例入CI。未修改Kit/原生EXE、用户安装和生产场景；未实测Windows新版Edge、Maya、Tauri。
+
 ## Unreleased · P0 动画范围检查 / P1 选区排列（0.1.46-dev）
 
 - P0 两宿主固定 `inspect.timing@1.0.0` → `export.cli/timing-report` 白名单；空 options、无 ZIP/对象过滤、可选有序整数范围（±1000000），保持源与输出授权根、现有产物拒绝、确认和队列/回执，不加任意执行入口。真实 Blender4.3.2 场景保存范围101–104、FPS=30/1.001、Action局部范围2–8、显式比较范围100–102、真实 NLA 偏移和变速分别核验；不把Action局部范围视作场景时间越界。独测发现真实4.3.2 Action 没有 is_empty 属性导致报告失败，修复保留新版属性优先、旧版通过真实 FCurve.is_empty 判断，独立实测空Action/空FCurve排除。3项真实HTTP测试含单次、队列重开、错ref/授权根/已有产物/源变更/越界拒绝，源SHA和成功产物不变。真实Chromium有Blender实际执行报告及无Blender预检放弃均通过；真实Blender旧原生OBJ/时间范围烟测通过。Maya/Blender5未实机复验。
