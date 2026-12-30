@@ -54,13 +54,13 @@
 | --- | --- | --- |
 | Qt 工作台 / DCC 插件 | 编排、模块管理、预检、当前场景及后台运行、队列 | 独立客户端在线执行当前场景 |
 | Web 编辑模式 | 真实图编辑、自动保存、撤销、子图只读钻取、当前实例一层展开、复合模块入库和跨流程复用、智能连线；显式启用的基础 FBX/指定帧 OBJ/场景与动画范围检查、对象变换采样 JSON 后台运行、串行持久队列、回执核对、失败/取消重新预检、日志尾部、报告概要及历史；分组、注释、连线插入 | 可控并行与更多恢复方式、更多执行能力、子图结构编辑、在线模块管理 |
-| Windows Tauri EXE | 仓库固定 0.1.28 离线预览；0.1.51 项目模式源码候选（以实际 Windows CI 验收为准） | 签名资源在线切换、DCC 真正执行 |
+| Windows Tauri EXE | 0.1.51 原生壳、0.1.28 离线保底；本机项目模式接入当前 Web/Python 编辑 | 签名资源在线切换、DCC 真正执行 |
 
 ## 快速开始
 
 1. 获取 [main 开发源码](https://github.com/zgy-team/Zgy_Workflow_Studio/archive/refs/heads/main.zip)，解压到自己的工作目录，或使用 Git 克隆仓库。
 2. 根据使用环境选择入口：
-   - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，6.88 MiB，壳版本 0.1.28-dev；内置保底预览；新版项目模式需下载通过原生 CI 的壳，并使用 `StartNativeStudio.cmd`，[原生桌面使用指南](docs/NATIVE_DESKTOP.md)。正式前端资源在线切换仍待接入。
+   - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，7.02 MiB，壳版本 0.1.51-dev；内置保底预览0.1.28；打开当前项目请使用 `launchers/windows/StartNativeStudio.cmd`，[原生桌面使用指南](docs/NATIVE_DESKTOP.md)。正式前端资源在线切换仍待接入。
    - **Web 工作台（开发版）**：双击 `launchers/windows/StartWebStudio.cmd`，或运行 `python launch_web_studio.py --authoring` 使用真实编辑和预检；不带参数仅预览。[使用指南](docs/WEB_AUTHORING.md) · [受限后台运行](docs/WEB_EXECUTION.md)。
    - **Windows EXE**：双击 `launchers/windows/ZgyWorkflowStudio.exe`（17 KiB），自动寻找已有 Python/Qt 环境。[启动器使用说明](docs/WINDOWS_LAUNCHER.md)。
    - **独立运行**：Python 3.8+，安装兼容的 PySide2 或 PySide6，运行 `python launch_workflow_studio.py`。
@@ -115,7 +115,7 @@
 ### P0 · 可用独立桌面基座（当前优先）
 
 - [x] 独立 Python 侧进程启动与生命周期握手，真实本机 Web 编辑；不依赖 DCC 或 Qt。
-- [ ] 将原生 EXE 接入真实 Web 编辑和 Python 核心；离线启动、草稿和模块库可恢复。[原生桌面](docs/NATIVE_DESKTOP.md)
+- [x] 原生 EXE 本机项目模式接入真实 Web/Python 编辑入口与离线保底，草稿持久恢复。[原生桌面](docs/NATIVE_DESKTOP.md)
 - [x] Web 资源包可信签名离线验签、候选暂存与重验后完整资源准备（生产签名未配置）。
 - [x] 已准备前端版本的离线待选记录与重验（不激活）。
 - [ ] Web 前端独立签名更新、版本下拉与启用、下载进度、兼容校验、无重建切换与回滚。[更新契约](docs/WEB_UPDATE_CONTRACT.md)
@@ -171,7 +171,7 @@
 
 ## 最近更新
 
-- **0.1.51-dev**：原生项目工作台接入与保底分离；修复 Windows 前端待选更新并发发布。
+- **0.1.51-dev**：原生项目工作台接入与保底分离（Windows WebView2 CI 已验证）；修复 Windows 前端待选更新并发发布。
 - **0.1.50-dev**：P0 已验证前端资源离线待选记录（不激活）；P1 快捷搜索及兼容连线候选收藏。
 - **0.1.49-dev**：P0 真实任务统计与日志跟随；P1 键盘微移即时预览。
 - **0.1.48-dev**：P0 已核对报告结果概要；P1 复合节点展开一层后独立编辑。

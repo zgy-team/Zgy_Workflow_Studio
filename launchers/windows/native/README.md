@@ -1,9 +1,11 @@
 # Windows x64 原生开发版
 
-双击 `ZgyWorkflowStudio.exe` 运行 Tauri 原生窗口。需要 Windows 已有 Microsoft Edge WebView2 Runtime，不需要 Python/Qt 来打开界面。无需安装，保留独立的旧版 Qt 工具。
+当前已验证原生壳 **0.1.51-dev**（内置离线保底 Web 0.1.28-dev / UI Kit 1.13.5）。
 
-此文件是 0.1.28-dev 原生壳，内置 Web 0.1.28-dev / UI Kit 1.13.5，来自 [GitHub Actions](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52560774923)，真实 WebView2 启动测试通过，开发版未签名。来源提交、SHA-256、大小见 BUILD_INFO.json。
+- **打开当前项目工作台**：保留或更新完整仓库后，双击 `launchers/windows/StartNativeStudio.cmd`。首次需要本机 Python 3.8+ 及 Windows 系统 WebView2 Runtime；使用本项目虚拟环境，不需要 PySide。
+- **直接双击此 EXE**：打开内置离线预览 0.1.28-dev，不需要 Python，不代表当前工作台版本。
+- 在已信任的本机项目目录更新 Python / Web 完整源码资源后，重新打开项目工作台即可使用相匹配版本，不需要重新建立原生壳；项目更新服务器和签名资源在线激活仍待完成。
 
-原生壳仅在原生代码/协议改变时升级；普通 Web/Python 修订不替换此文件。当前仍处于图形界面迁移阶段，实际 DCC 执行与在线 Web 资源热切换尚未接入。
+本 EXE 来自 [Windows 原生 CI 52714585907](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52714585907)，实测保底窗口、缺解释器拒绝、当前项目 WebView2 首次实际渲染及退出再次启动均通过。开发版未签名，来源提交、SHA-256、大小、artifact ID 见 BUILD_INFO.json。仅在实际原生变更且验收通过时替换；未接入项目模式 DCC 执行。
 
-0.1.51-dev 原生壳候选源码增加本地项目模式，待原生 CI 验收后的 artifact 可下载测试：详见 [原生桌面运行](../../../docs/NATIVE_DESKTOP.md)。仓库此处固定旧 EXE 的版本和 BUILD_INFO 不会因候选源码版本变化而伪装为新版。正确的新版入口为 `launchers/windows/StartNativeStudio.cmd`；不带参数的 EXE 保留内置离线预览。
+[原生桌面使用指南](../../../docs/NATIVE_DESKTOP.md)

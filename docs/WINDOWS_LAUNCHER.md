@@ -23,4 +23,4 @@ EXE 不包含 Python、Qt 或 DCC，不联网下载、不安装系统组件、�
 
 本开发版使用原 PySide 独立界面；后续 Web/Tauri 桌面版发布独立安装程序，不再依赖 Maya 的 Qt 环境。
 
-**原生项目工作台**与本文 Qt 启动器不同。新版 Tauri 项目模式需经过 Windows 原生 CI 验证的壳并使用 `launchers/windows/StartNativeStudio.cmd`；[原生桌面说明](NATIVE_DESKTOP.md)。从旧原生 EXE 双击看到 0.1.28-dev 是内置离线预览，不是当前项目源码版本。
+**原生项目工作台**与本文 Qt 启动器不同。新版 Tauri 项目模式已通过 Windows 原生 CI 验证，使用 `launchers/windows/StartNativeStudio.cmd`；[原生桌面说明](NATIVE_DESKTOP.md)。从旧原生 EXE 双击看到 0.1.28-dev 是内置离线预览，不是当前项目源码版本。
