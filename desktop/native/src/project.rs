@@ -17,6 +17,8 @@ pub struct Attempt {
     pub label: &'static str,
     #[cfg(feature="owner-window-fixture")]
     pub(crate) checkpoint: Mutex<Option<FixtureCheckpoint>>,
+    #[cfg(feature="owner-window-fixture")]
+    fixture_managed_exit: AtomicBool,
 }
 #[cfg(feature="owner-window-fixture")]
 pub(crate) struct FixtureCheckpoint {
@@ -31,11 +33,17 @@ pub(crate) struct FixtureCheckpoint {
     wrong:usize,
     wrong_pair:Option<(String,String)>,
     expired:Option<(String,String)>,
+    // Only the explicitly successful-close fixture may set these. Page
+    // confirmation alone is not an authorization to dismiss the window.
+    confirm_challenge:Option<String>,
+    confirmed:bool,
+    permit:bool,
+    consumed:bool,
 }
 #[cfg(feature="owner-window-fixture")]
 impl FixtureCheckpoint {
     pub(crate) fn new(challenge:String,deadline:Instant)->Self {
-        Self{challenge,deadline,invalidated:false,result:None,releasing:false,released:false,wrong:0,wrong_pair:None,expired:None}
+        Self{challenge,deadline,invalidated:false,result:None,releasing:false,released:false,wrong:0,wrong_pair:None,expired:None,confirm_challenge:None,confirmed:false,permit:false,consumed:false}
     }
     pub(crate) fn same_document(&self)->bool{!self.invalidated}
     pub(crate) fn valid(&self)->bool{self.same_document()&&Instant::now()<self.deadline}
@@ -45,10 +53,51 @@ impl FixtureCheckpoint {
     pub(crate) fn wrong_count(&self)->usize{self.wrong}
     pub(crate) fn wrong_observation(&self)->Option<(String,String)>{self.wrong_pair.clone()}
     pub(crate) fn expired_observation(&self)->Option<(String,String)>{self.expired.clone()}
+    pub(crate) fn expect_confirmation(&mut self,challenge:String)->bool{
+        if !self.valid()||self.result.is_none()||self.releasing||self.confirm_challenge.is_some(){return false}
+        if challenge==self.challenge{return false}
+        self.confirm_challenge=Some(challenge);true
+    }
+    pub(crate) fn confirmed(&self)->bool{self.valid()&&self.confirmed}
+    fn grant(&mut self,close_id:&str,revision:&str)->bool {
+        if !self.confirmed()||self.releasing||self.released||self.challenge!=close_id
+            || self.result.as_ref().is_none_or(|(_,rev)|rev!=revision)
+            || self.wrong!=0||self.expired.is_some()||self.permit||self.consumed{return false}
+        self.permit=true;true
+    }
+    pub(crate) fn consume(&mut self)->bool{
+        if !self.confirmed()||self.releasing||self.released||!self.permit||self.consumed
+            || self.confirm_challenge.is_none()||self.result.is_none()||self.wrong!=0||self.expired.is_some(){return false}
+        self.permit=false;self.consumed=true;true
+    }
+    pub(crate) fn consumed(&self)->bool{self.consumed}
     fn receive(&mut self, dest:&tauri::Url) {
         // A reload/replacement of the current document invalidates evidence.
         if dest.path()=="/"{self.invalidated=true;return}
         if self.invalidated{return}
+        // A new independent exact challenge confirms actual frozen state
+        // after seal; neither confirmation nor page receipts create a permit.
+        if dest.path().starts_with("/__studio_fixture_confirmed_"){
+            if self.valid() && !self.releasing && !self.confirmed && self.result.is_some(){
+                if let Some(confirm_id)=&self.confirm_challenge {
+                    if dest.path()==format!("/__studio_fixture_confirmed_{}_{}",self.challenge,confirm_id)
+                        && dest.fragment().is_none(){
+                        let rows=dest.query_pairs().collect::<Vec<_>>();
+                        if let [workspace,revision]=rows.as_slice(){
+                            if workspace.0=="workspace"&&workspace.1=="maya-fbx"&&revision.0=="revision"
+                                && self.result.as_ref().is_some_and(|(_,rev)|revision.1.as_ref()==rev){
+                                self.confirmed=true;
+                                return
+                            }
+                        }
+                    }
+                }
+            }
+            // Unknown, malformed or replayed confirmation is not an alternate
+            // path to a permit. Fail closed for this exact document attempt.
+            self.invalidated=true;
+            return
+        }
         if self.valid() && self.releasing && self.result.is_some()
             && dest.path()==format!("/__studio_fixture_released_{}",self.challenge)
             && dest.query().is_none() && dest.fragment().is_none(){self.released=true;return}
@@ -76,13 +125,72 @@ impl FixtureCheckpoint {
         if self.result.is_none(){self.result=Some(pair)}
     }
 }
+#[cfg(all(test,feature="owner-window-fixture"))]
+mod fixture_permit_tests{
+    use super::*;
+    const CLOSE:&str="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const SECOND:&str="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    fn path_url(path:&str)->tauri::Url {
+        tauri::Url::parse(&format!("http://127.0.0.1:12345{path}")).unwrap()
+    }
+    fn revision()->String {format!("stored:{}","d".repeat(64))}
+    fn candidate()->String{format!("/__studio_fixture_checkpoint_{CLOSE}?workspace=maya-fbx&old=new:{}&revision={}","c".repeat(64),revision())}
+    fn confirmation()->String{format!("/__studio_fixture_confirmed_{CLOSE}_{SECOND}?workspace=maya-fbx&revision={}",revision())}
+    fn fixture()->FixtureCheckpoint {FixtureCheckpoint::new(CLOSE.into(),Instant::now()+Duration::from_secs(2))}
+    fn confirmed()->FixtureCheckpoint {
+        let mut c=fixture();
+        c.receive(&path_url(&candidate()));
+        assert!(c.expect_confirmation(SECOND.into()));
+        c.receive(&path_url(&confirmation()));
+        assert!(c.confirmed());
+        c
+    }
+    #[test]
+    fn proof_is_not_permission_and_consumption_is_one_shot(){
+        let mut c=fixture();
+        c.receive(&path_url(&candidate()));
+        assert!(!c.grant(CLOSE,&revision()));assert!(!c.consume());
+        assert!(c.expect_confirmation(SECOND.into()));
+        c.receive(&path_url(&confirmation().replace(SECOND,"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee")));
+        assert!(!c.confirmed());assert!(!c.grant(CLOSE,&revision()));
+        c.receive(&path_url(&confirmation()));
+        assert!(!c.confirmed());assert!(!c.consume());
+        let mut c=confirmed();
+        assert!(c.confirmed());assert!(!c.consume());
+        assert!(!c.grant(CLOSE,"stored:wrong"));
+        assert!(c.grant(CLOSE,&revision()));assert!(c.consume());
+        assert!(!c.consume());assert!(!c.grant(CLOSE,&revision()));
+    }
+    #[test]
+    fn post_grant_wrong_navigation_reload_and_expiry_revoke_permit(){
+        let mut wrong=confirmed();
+        assert!(wrong.grant(CLOSE,&revision()));
+        wrong.receive(&path_url(&candidate().replace(CLOSE,"ffffffffffffffffffffffffffffffff")));
+        assert!(!wrong.consume());
+        let mut replay=confirmed();
+        assert!(replay.grant(CLOSE,&revision()));
+        replay.receive(&path_url(&confirmation()));
+        assert!(!replay.consume());
+        let mut reload=confirmed();
+        assert!(reload.grant(CLOSE,&revision()));
+        reload.receive(&path_url("/"));
+        assert!(!reload.consume());
+        let mut expired=confirmed();
+        assert!(expired.grant(CLOSE,&revision()));
+        expired.deadline=Instant::now();
+        assert!(!expired.consume());
+    }
+}
+
 impl Attempt {
     pub fn new(project_only:bool)->Arc<Self>{
         Arc::new(Self{state:AtomicU8::new(0),signed:AtomicBool::new(false),
             destroyed:AtomicBool::new(false),port:Mutex::new(None),
             label:if project_only {"project-authoring-fallback"}else{"project-authoring"},
             #[cfg(feature="owner-window-fixture")]
-            checkpoint:Mutex::new(None)})
+            checkpoint:Mutex::new(None),
+            #[cfg(feature="owner-window-fixture")]
+            fixture_managed_exit:AtomicBool::new(false)})
     }
     pub fn ready(&self)->bool{self.state.load(Ordering::Acquire)==1}
     pub fn retire(&self)->bool{self.state.compare_exchange(0,2,Ordering::AcqRel,Ordering::Acquire).is_ok()}
@@ -91,6 +199,11 @@ impl Attempt {
 }
 
 impl Session {
+    #[cfg(feature="owner-window-fixture")]
+    pub(crate) fn running_fixture_now(&self)->bool{
+        self.0.try_lock().ok().is_some_and(|mut slot|slot.as_mut().is_some_and(|child|
+            child.1.as_ref().is_some_and(|broker|!broker.failed()) && matches!(child.0.try_wait(),Ok(None))))
+    }
     pub fn running(&self) -> Option<bool> {
         let mut slot = self.0.lock().ok()?;
         let child = slot.as_mut()?;
@@ -99,6 +212,19 @@ impl Session {
 }
 
 impl ChildGuard {
+    #[cfg(feature="owner-window-fixture")]
+    pub(crate) fn shutdown_fixture_gracefully(&mut self,deadline:Instant)->bool {
+        if let Some(broker)=self.1.take(){broker.stop();}
+        drop(self.0.stdin.take());
+        while Instant::now()<deadline {
+            match self.0.try_wait(){
+                Ok(Some(status))=>return status.success(),
+                Ok(None)=>thread::sleep(Duration::from_millis(25)),
+                Err(_)=>return false,
+            }
+        }
+        false // fixture drop still cleans up on test failure; no kill-based pass.
+    }
     /// Must prove the owned process has exited before another writer is launched.
     pub fn shutdown(&mut self)->bool {
         if let Some(broker)=self.1.take(){broker.stop();}
@@ -174,6 +300,7 @@ pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>,
 
 #[cfg(feature="owner-window-fixture")]
 pub(crate) fn start_owner_fixture(handle:AppHandle, attempt:Arc<Attempt>)->Result<(),(i32,String)> {
+    attempt.fixture_managed_exit.store(true,Ordering::Release);
     start_with(handle, true, Some("publisher_unconfigured"), attempt, false, None, protocol::Session::new_owner)
 }
 
@@ -198,6 +325,27 @@ impl Session {
         let broker=slot.as_ref().and_then(|child|child.1.as_ref()).ok_or("broker unavailable")?;
         Ok(broker.close_control_fixture(deadline,CloseRequest::for_checkpoint(action,close_id,"maya-fbx".into(),revision)?)?.status())
     }
+    // The final independent exact status uses the same private authenticated
+    // pipe and the original deadline. Only this isolated native owner can
+    // arm the one-shot native-window permit after a fresh page confirmation.
+    pub(crate) fn permit_fixture_close(&self,attempt:&Attempt,close_id:&str,revision:&str,deadline:Instant)
+        ->Result<(),&'static str>{
+        use protocol::owner::{CloseAction,CloseStatus};
+        if !attempt.fixture_managed_exit.load(Ordering::Acquire)||!attempt.ready()
+            ||attempt.destroyed.load(Ordering::Acquire)||Instant::now()>=deadline{return Err("fixture close unavailable")}
+        if self.checkpoint_fixture(CloseAction::Status,close_id.into(),revision.into(),deadline)?!=CloseStatus::Sealed{
+            return Err("fixture final status not sealed")
+        }
+        if Instant::now()>=deadline||!self.running_fixture_now()||attempt.destroyed.load(Ordering::Acquire){
+            return Err("fixture close expired or sidecar disconnected")
+        }
+        let mut c=attempt.checkpoint.lock().map_err(|_|"close fixture state unavailable")?;
+        if !c.as_mut().is_some_and(|c|c.deadline==deadline&&c.grant(close_id,revision)){
+            return Err("fixture confirmation did not authorize close")
+        }
+        Ok(())
+    }
+
 }
 
 fn start_with(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>,
@@ -270,6 +418,8 @@ fn start_with(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>,
     let close=handle.clone(); window.on_window_event(move |event|{
         if matches!(event,tauri::WindowEvent::Destroyed){
             attempt.destroyed.store(true,Ordering::Release);
+            #[cfg(feature="owner-window-fixture")]
+            if attempt.fixture_managed_exit.load(Ordering::Acquire){return}
             if attempt.ready(){close.exit(0);}
         }
     });

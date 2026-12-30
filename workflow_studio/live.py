@@ -15,7 +15,7 @@ from .runtime.model import ValidationError,RESERVED
 from .runtime.geometry_snapshot import verify_obj
 from .runtime.timeline_report import describe
 
-LIVE_FORMATS=frozenset(("scene-report","timing-report","obj-snapshot","fbx","selection-fbx","abc","transform-report"))
+LIVE_FORMATS=frozenset(("scene-report","timing-report","obj-snapshot","fbx","selection-fbx","abc","transform-report","mesh-budget-report"))
 
 @dataclass(frozen=True)
 class LiveBinding:
@@ -94,6 +94,10 @@ def _resolve(task):
     elif task.format=="transform-report":
         from .runtime.transform_report import adapter
         adapter(task.host).resolve_targets(task.targets)
+    elif task.format=="mesh-budget-report":
+        from .runtime.adapters.blender.mesh_budget_report import resolve_targets
+        resolve_targets(task)
+
     elif task.format=="abc":
         if task.host=="maya":
             from .runtime.adapters.maya.alembic_live import resolve_targets
@@ -166,6 +170,10 @@ def compile_live(workflow,host,*,binding=None,validate_targets=True):
                     frames=(int(frame),int(frame))
                 if frames[0]!=frames[1]:raise ValidationError("OBJ snapshot needs one explicit frame")
                 if host=="maya" and any(not x.startswith("|") for x in targets):raise ValidationError("Maya OBJ requires full DAG transforms")
+            elif fmt=="mesh-budget-report":
+                from .runtime.mesh_budget_report import validate_request
+                if host!="blender":raise ValidationError("Mesh budget supports Blender only")
+                validate_request(targets,frames)
             elif fmt=="transform-report":
                 from .runtime.transform_report import validate_request
                 if frames is None:
@@ -260,6 +268,9 @@ def _execute(task,path,binding):
     elif task.format=="transform-report":
         from .runtime.transform_report import adapter
         report=adapter(task.host).inspect_current(task)
+    elif task.format=="mesh-budget-report":
+        from .runtime.adapters.blender.mesh_budget_report import inspect_current
+        report=inspect_current(task)
     elif task.format=="timing-report":
         if task.host=="maya":
             from .runtime.adapters.maya.timeline_report import inspect_current
@@ -268,7 +279,11 @@ def _execute(task,path,binding):
         report=inspect_current(task,describe)
     else:raise ValidationError("Invalid current scene task")
     report.update(schema=1,host=task.host,source_name=binding.source_name,execution_mode="current_scene",unsaved_changes=binding.dirty)
-    with path.open("x",encoding="utf8") as f:json.dump(report,f,indent=2,ensure_ascii=False,allow_nan=False)
+    if task.format=="mesh-budget-report":
+        from .runtime.mesh_budget_report import write_report
+        write_report(path,report)
+    else:
+        with path.open("x",encoding="utf8") as f:json.dump(report,f,indent=2,ensure_ascii=False,allow_nan=False)
 
 def run_live(workflow,host,expected=None):
     _main_thread()

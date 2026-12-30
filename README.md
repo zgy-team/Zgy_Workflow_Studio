@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.69--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.70--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.69-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.70-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -43,6 +43,7 @@
 | FBX | 场景 FBX / 选中对象 FBX / Hair Ctrl FBX | 动画 FBX |
 | 场景检查报告 / 动画范围检查 | JSON | JSON |
 | 对象变换采样 | 逐帧 TRS / 世界矩阵 | 逐帧变换 / 世界矩阵 |
+| 基础网格规模检查 | — | 基础 Mesh 数量 / 共享数据去重 JSON（不含修改器求值） |
 | 指定帧 OBJ | 精确直接网格 | 选中网格 |
 | CSV | 控制器属性 | — |
 | ZIP | ✓ | ✓ |
@@ -53,7 +54,7 @@
 | 当前入口 | 可用能力 | 尚待接入 |
 | --- | --- | --- |
 | Qt 工作台 / DCC 插件 | 编排、模块管理、预检、当前场景及后台运行、队列 | 独立客户端在线执行当前场景 |
-| Web 编辑模式 | 真实图编辑、自动保存、撤销、子图只读钻取、当前实例一层展开、复合模块入库和跨流程复用、智能连线；显式启用的基础 FBX/指定帧 OBJ/场景与动画范围检查、对象变换采样 JSON 后台运行、串行持久队列、回执核对、失败/取消重新预检、日志尾部、报告概要及历史；分组、注释、连线插入 | 可控并行与更多恢复方式、更多执行能力、子图结构编辑、在线模块管理 |
+| Web 编辑模式 | 真实图编辑、自动保存、撤销、子图只读钻取、当前实例一层展开、复合模块入库和跨流程复用、智能连线；显式启用的基础 FBX/指定帧 OBJ/场景与动画范围检查、对象变换采样及 Blender 基础网格规模 JSON 后台运行、串行持久队列、回执核对、失败/取消重新预检、日志尾部、报告概要及历史；分组、注释、连线插入 | 可控并行与更多恢复方式、更多执行能力、子图结构编辑、在线模块管理 |
 | Windows Tauri EXE | 0.1.51 原生壳、0.1.28 离线保底；本机项目模式接入当前 Web/Python 编辑 | 签名资源在线切换、DCC 真正执行 |
 
 ## 快速开始
@@ -172,6 +173,7 @@
 
 ## 最近更新
 
+- **0.1.70-dev**：新增 Blender 基础网格规模检查报告（共享数据去重、当前/后台、Web 只读摘要）；隔离原生宿主视图和一次性安全退出验收，Windows 新阶段待 CI，正式 EXE 不变。
 - **0.1.69-dev**：独立桌面受信宿主连接的私有 owner 试验，真实 Blender 只读结果以最小字段呈现至隔离 Web 页面；新增错误及过期保存检查点拒绝试验。尚未接入正式 EXE/Web 连接与关窗。
 - **0.1.68-dev**：独立 Qt 编排可检查已配对 Blender 场景中 FBX/OBJ 节点的精确对象是否存在、可见、可选及OBJ网格限制；未知/过期数据拒绝。隔离真实页面排空保存后核对 checkpoint、取消解冻（Windows 新验收待CI）；六轮真实连线渲染对照后保留原画布性能基线。
 - **0.1.67-dev**：独立 Qt 编排可对已配对 Blender 预览 FBX 场景/自定义帧区间并拒绝过期结果；新增隔离原生窗口防误关测试入口，Windows 实际 CI 待验，不改生产关窗或固定 EXE。

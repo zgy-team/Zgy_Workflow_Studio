@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "productVersion": "0.1.69-dev",
+  "productVersion": "0.1.70-dev",
   "modules": [
     {
       "ref": "builtin.scene.source@1.0.0",
@@ -2212,6 +2212,59 @@
         {
           "name": "timeline",
           "artifact": "FrameRange",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.inspect.mesh-budget@1.0.0",
+      "label": "基础网格规模检查",
+      "description": "读取指定 Blender 网格对象的基础数据顶点、边、多边形和面角数量，区分每对象与共享 Mesh 去重统计。对象模式下最多 128 个对象，不求值修改器、不修改场景、不是实际导出预算。",
+      "category": "制作",
+      "visible": true,
+      "enabled": true,
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
           "required": true
         }
       ],

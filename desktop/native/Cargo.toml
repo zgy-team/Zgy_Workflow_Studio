@@ -1,6 +1,6 @@
 [package]
 name = "zgy-workflow-studio"
-version = "0.1.69-dev"
+version = "0.1.70-dev"
 description = "Zgy Workflow Studio native desktop"
 edition = "2021"
 license = "AGPL-3.0-only"
@@ -20,7 +20,14 @@ name = "owner-window-fixture"
 path = "examples/owner_window_fixture.rs"
 required-features = ["owner-window-fixture"]
 
+[[example]]
+name = "host-view-fixture"
+path = "examples/host_view_fixture.rs"
+required-features = ["host-view-fixture"]
+
 [features]
+host-view-fixture = []
+
 # Separate CI example only. The regular launcher has no owner-window switch.
 owner-window-fixture = ["zgy-native-protocol/owner-window-fixture"]
 custom-protocol = ["tauri/custom-protocol"]

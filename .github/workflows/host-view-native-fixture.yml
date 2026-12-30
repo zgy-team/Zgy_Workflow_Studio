@@ -1,0 +1,67 @@
+name: Isolated native host-view proof
+on:
+  push:
+    paths:
+      - 'desktop/native/Cargo.toml'
+      - 'desktop/native/Cargo.lock'
+      - 'desktop/native/host_view_fixture/tauri.conf.json'
+      - 'desktop/native/examples/host_view_fixture.rs'
+      - 'desktop/native/examples/host_view_owner/**'
+      - 'workflow_studio/runtime/bridge/**'
+      - 'tests/bridge_owner_fixture.py'
+      - 'tests/bridge_owner_web_view.html'
+      - 'tests/bridge_native_owner_synthetic_host.py'
+      - '.github/workflows/host-view-native-fixture.yml'
+  pull_request:
+    paths:
+      - 'desktop/native/**'
+      - 'workflow_studio/runtime/bridge/**'
+      - 'tests/bridge_owner_fixture.py'
+      - 'tests/bridge_owner_web_view.html'
+      - 'tests/bridge_native_owner_synthetic_host.py'
+      - '.github/workflows/host-view-native-fixture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-owner-webview2:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Locked isolated example / typed owner view
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          cargo test --manifest-path desktop/native/Cargo.toml --release --locked --example host-view-fixture --features custom-protocol,host-view-fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Private owner typed view contract failed' }
+          cargo build --manifest-path desktop/native/Cargo.toml --release --locked --example host-view-fixture --features custom-protocol,host-view-fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated host view example build failed' }
+      - name: Real WebView2 with private synthetic DCC read-owner
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "Studio isolated host-view"
+          $zip = Join-Path $env:RUNNER_TEMP "studio-host-view-fixture.zip"
+          git archive --format=zip -o $zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to archive fixture source' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $root
+          [IO.File]::WriteAllText((Join-Path $root ".host-view-native-fixture"), "isolated-synthetic")
+          python -m venv --without-pip (Join-Path $root ".venv")
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to create fixture Python' }
+          # This name exists only in a disposable archive. No repository EXE is replaced.
+          $exe = Join-Path $root "launchers/windows/native/HostViewFixture.exe"
+          Copy-Item "desktop/native/target/release/examples/host-view-fixture.exe" $exe
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-host-view-webview2-profile"
+          $log = Join-Path $env:RUNNER_TEMP "host-view-fixture-stdout.log"
+          $err = Join-Path $env:RUNNER_TEMP "host-view-fixture-stderr.log"
+          $p = Start-Process $exe -PassThru -WorkingDirectory $root -RedirectStandardOutput $log -RedirectStandardError $err
+          if (!$p.WaitForExit(130000)) { $p.Kill($true); throw 'Isolated host view fixture timed out' }
+          if ($p.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Pattern '^HOST_VIEW_NATIVE_ISOLATED_PASS$' -Quiet)) {
+            Get-Content -LiteralPath $err
+            throw "Actual isolated WebView2 host view failed: $($p.ExitCode)"
+          }
+          Write-Host 'Actual isolated WebView2 projected typed private owner results from a synthetic DCC bridge; owned host and owner children exited.'

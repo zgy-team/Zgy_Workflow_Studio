@@ -29,10 +29,11 @@ fn probe(app: &AppHandle) -> Result<&'static str, &'static str> {
     let exe = std::env::current_exe().and_then(std::fs::canonicalize).map_err(|_| "no fixture executable")?;
     let root = exe.ancestors().nth(4).ok_or("no fixture root")?;
     let fixture=std::fs::read_to_string(root.join(".p4-owner-window-fixture")).map_err(|_|"missing isolated archive marker")?;
-    let (checkpoint_mode,negative_mode)=match fixture.as_str(){
-        "isolated-ci"=>(false,false),
-        "isolated-checkpoint"=>(true,false),
-        "isolated-negative-checkpoint"=>(false,true),
+    let (checkpoint_mode,negative_mode,success_mode)=match fixture.as_str(){
+        "isolated-ci"=>(false,false,false),
+        "isolated-checkpoint"=>(true,false,false),
+        "isolated-negative-checkpoint"=>(false,true,false),
+        "isolated-successful-close"=>(true,false,true),
         _=>return Err("only enabled in the isolated archive"),
     };
     let attempt = project::Attempt::new(false);
@@ -43,14 +44,30 @@ fn probe(app: &AppHandle) -> Result<&'static str, &'static str> {
     let (send, receive) = sync_channel(1);
     let requests = Arc::new(AtomicUsize::new(0));
     let observed = requests.clone();
+    let permitted = Arc::new(AtomicUsize::new(0));
+    let observed_permitted = permitted.clone();
+    let close_attempt = attempt.clone();
+    let close_app = app.clone();
     // This listener belongs to this actual window, not to a global label match
     // or to a WebView message. No waiting on the UI thread.
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
-            api.prevent_close();
-            if observed.fetch_add(1, Ordering::SeqCst) == 0 {
-                let _ = send.try_send(Instant::now());
+            let index=observed.fetch_add(1,Ordering::SeqCst);
+            // The successful trial allows only the fourth real close event.
+            // Do not wait for private IPC or a lock on the UI event loop.
+            let grant=success_mode && index==3 && close_attempt.ready()
+                && !close_attempt.destroyed.load(Ordering::Acquire)
+                && close_app.state::<project::Session>().running_fixture_now()
+                && close_attempt.checkpoint.try_lock().ok().is_some_and(|mut c|
+                    c.as_mut().is_some_and(|c|c.consume()));
+            if grant{
+                observed_permitted.fetch_add(1,Ordering::SeqCst);
+                // Default WindowEvent handling closes this very window.
+                // No destroy(), forced exit, or command from the page.
+            }else{
+                api.prevent_close();
             }
+            if index==0 {let _=send.try_send(Instant::now());}
         }
     });
     window.show().map_err(|_| "window unavailable")?;
@@ -134,6 +151,42 @@ fn probe(app: &AppHandle) -> Result<&'static str, &'static str> {
         window.close().map_err(|_| "close while sealed failed")?;
         wait_for(|| requests.load(Ordering::SeqCst) == 3, deadline)?;
         if !current() { return Err("sealed window unexpectedly replaced") }
+        if success_mode {
+            let mut fresh=[0u8;16];
+            getrandom::fill(&mut fresh).map_err(|_|"could not create final page challenge")?;
+            let confirmation=fresh.iter().map(|b|format!("{b:02x}")).collect::<String>();
+            if !attempt.checkpoint.lock().map_err(|_|"fixture state unavailable")?.as_mut()
+                .is_some_and(|c|c.expect_confirmation(confirmation.clone())){
+                return Err("could not establish independent page confirmation")
+            }
+            window.eval(format!(r#"(()=>{{if(window.top===window&&location.href==={home:?})window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT___CONFIRM?.({close_id:?},{confirmation:?})}})()"#))
+                .map_err(|_|"final page challenge unavailable")?;
+            wait_for(||attempt.checkpoint.lock().ok().is_some_and(|c|c.as_ref().is_some_and(|c|c.confirmed())),deadline)?;
+            if !current(){return Err("final page proof not current")}
+            // The page cannot grant a permit. Re-read private exact sealed
+            // status after this new frozen/zero-pending page confirmation.
+            owner.permit_fixture_close(&attempt,&close_id,&revision,deadline)?;
+            if !current(){return Err("final fixture close lost current document")}
+            // This is a normal native close request; the one-shot listener
+            // decides synchronously whether to prevent or allow it.
+            window.close().map_err(|_|"authorized fixture close request failed")?;
+            wait_for(|| permitted.load(Ordering::Acquire)==1
+                && attempt.destroyed.load(Ordering::Acquire)
+                && app.get_webview_window(attempt.label).is_none(),deadline)?;
+            if requests.load(Ordering::SeqCst)!=4
+                ||!matches!(receive.recv_timeout(Duration::from_millis(50)),Err(RecvTimeoutError::Timeout))
+                ||!attempt.checkpoint.lock().ok().is_some_and(|c|c.as_ref().is_some_and(|c|c.consumed()&&c.same_document()))
+                || !owner.running_fixture_now() || Instant::now()>=deadline {
+                return Err("successful native close proof not exact")
+            }
+            // No implicit auto-exit from the Destroyed observer. Require
+            // our owned sidecar to terminate normally on the private EOF.
+            let child=owner.0.lock().map_err(|_|"fixture session poisoned")?.take();
+            if !child.is_some_and(|mut guard|guard.shutdown_fixture_gracefully(deadline)){
+                return Err("authorized fixture child did not exit gracefully")
+            }
+            return Ok("P4_WINDOW_EXACT_DESTROYED");
+        }
         if call(CloseAction::Cancel)?!=CloseStatus::Released||!current(){return Err("release not confirmed")}
         if call(CloseAction::Status)?!=CloseStatus::Released||!current(){return Err("released checkpoint unknown")}
         attempt.checkpoint.lock().map_err(|_|"fixture state unavailable")?.as_mut().ok_or("checkpoint absent")?.expect_release();
@@ -151,6 +204,7 @@ fn probe(app: &AppHandle) -> Result<&'static str, &'static str> {
     window.close().map_err(|_| "final close request failed")?;
     wait_for(|| requests.load(Ordering::SeqCst) == if checkpoint_mode||negative_mode {4} else {3}, deadline)?;
     if !matches!(receive.recv_timeout(Duration::from_millis(100)), Err(RecvTimeoutError::Timeout))
+        || permitted.load(Ordering::Acquire)!=0
         || Instant::now() >= deadline || attempt.destroyed.load(Ordering::Acquire)
         || app.get_webview_window(attempt.label).is_none()
         || app.state::<project::Session>().running() != Some(true)

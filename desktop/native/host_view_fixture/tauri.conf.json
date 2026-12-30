@@ -1,0 +1,12 @@
+{
+  "productName": "Studio Host View Isolated Fixture",
+  "version": "0.0.0",
+  "identifier": "com.zgy.workflowstudio.hostviewfixture",
+  "build": {"frontendDist": "../embedded"},
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {"capabilities": [], "freezePrototype": true}
+  },
+  "bundle": {"active": false, "icon": ["../icons/icon.ico", "../icons/icon.png"]}
+}

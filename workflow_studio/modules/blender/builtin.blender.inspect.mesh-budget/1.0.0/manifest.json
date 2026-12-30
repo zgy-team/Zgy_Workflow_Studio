@@ -1,0 +1,68 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "d0cf9638845b70db637829df83cee657e39417b2927c0cc0a8ea0d7abca9e20e",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "selection.read",
+      "report.write"
+    ],
+    "category": "制作",
+    "description": "读取指定 Blender 网格对象的基础数据顶点、边、多边形和面角数量，区分每对象与共享 Mesh 去重统计。对象模式下最多 128 个对象，不求值修改器、不修改场景、不是实际导出预算。",
+    "executor": "export.cli",
+    "format_id": "mesh-budget-report",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      }
+    ],
+    "label": "基础网格规模检查",
+    "module_id": "builtin.blender.inspect.mesh-budget",
+    "outputs": [
+      {
+        "artifact": "Report",
+        "name": "file",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_mesh_budget",
+    "version": "1.0.0"
+  }
+}

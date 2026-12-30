@@ -208,3 +208,40 @@ CI 成功要求第三种专用 marker、退出码 0、真实自有进程回收�
 实际 Python private status blocked、仍冻结、原图仅一笔，不冒称 native window
 测试。正式原生仍 P3；没有新增正式 remote IPC/HTTP、生产 hook 或关窗命令。
 Windows 实际第三阶段结果待推送后核对；旧两阶段必须继续通过。
+
+### 第四种隔离实际关闭：独立二次 checkpoint + 一次性 native permit
+
+新增第四个 disposable archive `isolated-successful-close`，沿用同 commit、固定
+Kit 的独立测试 bundle 与单独 WebView2 profile/私有 sidecar/草稿。
+前两次 CloseRequested 仍同步阻止；真实固定一笔 actor enqueue、freeze、
+barrier/receipt/load 后取得精确当前 stored revision，owner 私有 arm →
+prepare → status 确认 sealed，第三次真实 close 仍必须被阻止（仅 sealed 不足）。
+
+原生为同窗、同次 attempt/document 生成新的独立随机 confirmation challenge。
+测试 hook 再读实际 App actor/ordinary/resource 状态，要求原工作区、同 revision、
+仍 frozen、pending/undurable=0、无 active/busy/drafts/unknown/fault，才发固定同源
+双 challenge 的一次回执；它不是授权。owner 再次走私有 exact status，
+仍须原 closeId/workspace/revision/启动 nonce、原总体期限的 sealed 回执，
+才可为此测试专用 window attempt 发唯一 permit。页面不能调用 permit、任意
+命令或关闭接口。所有 root reload 会失效；wrong/expired/unknown 沿用旧保窗门禁。
+
+真实第四次 native window.close() 发 CloseRequested，回调只短 try_lock、
+非阻塞检查自有 child 仍活动、当前 attempt/document/confirmation/deadline、
+并原子消费一次 permit 才不 prevent_close。不能锁定、过期、失效、重复或
+未知均 prevent_close；不使用 destroy() 绕过关闭事件。测试 fixture 专用的
+Attempt 由 owner 显式管理退出，正常生产 P3（即使编译所有 feature）仍沿用
+旧 Destroyed handler。此第四阶段必须真实收到 Destroyed、窗口从 app 清单
+消失、exact 4 次 close 和仅一次 permit 消费，确认自有 child 在该时点仍运行，
+之后才在原限期内通过私有 EOF 等到正常进程退出；强制 kill 不计通过。
+成功 marker 与退出码、持久图只写一笔 (17,9)、唯一 undo/receipt、layout 不变共核。
+
+Linux Chromium 仅能验证同测试 hook 的二次真实 frozen state + 独立 Python P4
+exact status 后页面关闭/EOF/唯一落盘，不冒称 native CloseRequested/Destroyed。
+真实 WebView2 第四阶段待 Windows CI 验证，旧三阶段继续运行。此许可仅显式
+隔离测试入口，不接生产 closeRequested、正式 UI marker/HTTP/IPC、固定 EXE，
+不声称生产可靠关闭（正式可信页身份、真实用户未知恢复、生产策略仍未完成）。
+
+附加 feature-only permit 单元负例：未收到新 confirmation、错误 confirmation/
+revision、已消费、grant 后错误 checkpoint/navigation、根页重载与过期均不能允许
+下一次 close；Windows CI 在真实第四阶段前运行。这些单位断言与真实窗口事件
+分别验收，不能替代真实 WebView2 关闭和子进程清理证据。

@@ -53,7 +53,9 @@ class EditorModelTests(unittest.TestCase):
         specs=host_specs()
         maya=specs["maya"];blender=specs["blender"]
         self.assertEqual(set(maya["target_formats"]),{"abc","selection-fbx","obj-snapshot","transform-report"})
-        self.assertEqual(set(blender["target_formats"]),{"abc","fbx","obj-snapshot","transform-report"})
+        self.assertEqual(set(blender["target_formats"]),{"abc","fbx","obj-snapshot","transform-report","mesh-budget-report"})
+        self.assertIn("mesh-budget-report",blender["formats"])
+        self.assertNotIn("mesh-budget-report",maya["formats"])
         self.assertIn("hair-fbx",maya["formats"])
         self.assertNotIn("hair-fbx",blender["formats"])
         for cap in specs.values():

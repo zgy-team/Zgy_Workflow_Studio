@@ -1,8 +1,11 @@
 ## Unreleased
 
-当前开发版：0.1.69-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
+当前开发版：0.1.70-dev。项目仍在框架打磨期；每次提交推送仅递增修订号，当前仅正常推送修订号，暂停 Tag 与 Release。以下历史版本仅记录开发测试快照。
 
 - P0 隔离真实页面手势队列排空、私有 P4 checkpoint/封存状态/取消与解冻；仍保持窗口、不启用生产关窗，Windows实际CI待验证。
+- P2 Blender 基础网格规模检查：有界精确对象、base 数据/共享去重/材质槽与修改器数，实际 current/background、Web 受限执行与只读摘要，强回读/防覆盖；非最终导出预算。
+- P0 独立真实 WebView2 宿主视图试验与实际同机 synthetic owner；严格typed输出和窗/文档/session绑定、过期清屏、无私有数据或普通控制入口。实际 Windows CI 待验。
+- P0 独立真实关闭验收，仅 fresh checkpoint、两次独立sealed和一次性permit允许同一测试窗单次close，未知保窗，自有child正常清退。实际 Windows CI 待验。
 - P0 B2 私有桌面宿主 owner 与最小Web视图的隔离试验：本机显式配对、窗口与连接绑定、固定只读快照/报告/目标检查，结果不含配对材料与路径；未开放正常 Web/Tauri。
 - P0 隔离真实窗口错误 challenge / 过期 checkpoint 拒绝，保持原文档与自有进程；单笔已保存数据验证，不启用生产关窗。
 - P0 B2 配对 Blender 的 FBX/OBJ 固定对象资格只读核对，严格场景、连接、图参数与当前视图层；不执行工作流或访问输出路径。

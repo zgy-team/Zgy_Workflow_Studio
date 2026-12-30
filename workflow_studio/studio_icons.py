@@ -11,7 +11,7 @@ def glyph(ref):
     variants=(("scene.source","folder"),("context.output","output"),("context.selection","select"),
               ("context.frames","frames"),("export.abc","cube"),("export.hair-fbx","hair"),
               ("export.obj-snapshot","mesh"),("export.selection-fbx","bones"),("export.fbx","bones"),("export.csv","grid"),("capture.playblast","camera"),("capture.camera-preview","camera"),
-              ("scene.reference-swap","link"),("scene.bake","wave"),("inspect.timing","clock"),("inspect.transform","transform"),("inspect.scene","inspect"),
+              ("scene.reference-swap","link"),("scene.bake","wave"),("inspect.timing","clock"),("inspect.transform","transform"),("inspect.mesh-budget","mesh"),("inspect.scene","inspect"),
               ("media.transcode","media"),("files.organize","folder"),("archive.zip","zip"))
     for suffix,kind in variants:
         if name.endswith(suffix):return kind

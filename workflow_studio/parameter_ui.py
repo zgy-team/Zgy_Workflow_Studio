@@ -120,7 +120,8 @@ def node_help(spec):
                 "obj-snapshot":"导出指定单帧的选中网格（几何、UV、法线）。",
                 "scene-report":"读取场景信息，生成 JSON 检查报告。",
                 "timing-report":"检查播放范围、帧率及动画曲线时间范围。",
-                "transform-report":"逐帧读取选中对象的通道与世界矩阵。"
+                "transform-report":"逐帧读取选中对象的通道与世界矩阵。",
+                "mesh-budget-report":"读取 Blender 基础网格数量，非修改器求值或实际导出。"
                 }.get(fmt,getattr(spec,"description",""))
     return getattr(spec,"description","")
 

@@ -15,6 +15,7 @@ MAX_REPORTS = 8
 KINDS = {"builtin.%s.inspect.%s@%s" % (host, kind, version): (host, kind)
          for host in ("maya", "blender")
          for kind, version in (("scene", "1.1.0"), ("timing", "1.0.0"), ("transform", "1.0.0"))}
+KINDS["builtin.blender.inspect.mesh-budget@1.0.0"] = ("blender", "mesh-budget")
 MISSING = "此报告没有可核对的预览凭据（旧记录或未完成核对），不会重新执行"
 
 
@@ -165,11 +166,51 @@ def _timing_rows(doc, host):
             ("动画源数量", count)]
 
 
+def _mesh_budget_rows(doc, host):
+    from .runtime.mesh_budget_report import COUNTS, SCOPE, MAX_OBJECTS, bounded_name
+    _require(set(doc) == {"schema", "host", "source_name", "execution_mode", "scope", "objects",
+                          "mesh_object_count", "unique_mesh_count", "object_geometry_totals", "unique_geometry_totals"}
+             and host == "blender" and doc.get("scope") == SCOPE and doc.get("execution_mode") == "background"
+             and isinstance(doc["source_name"], str) and bool(doc["source_name"]))
+    objects = doc["objects"]
+    _require(isinstance(objects, list) and 1 <= len(objects) <= MAX_OBJECTS)
+    _require(_count(doc["mesh_object_count"]) == len(objects))
+    unique, names = {}, set()
+    def counts(value):
+        _require(isinstance(value, dict) and set(value) == set(COUNTS))
+        return {k: _count(value[k]) for k in COUNTS}
+    def totals(records):
+        return {k: sum(row[k] for row in records) for k in COUNTS}
+    object_counts = []
+    for row in objects:
+        _require(isinstance(row, dict) and set(row) == {"object", "mesh", "mesh_index", "counts", "material_slots", "modifiers"})
+        _require(bounded_name(row["object"]) and bounded_name(row["mesh"]) and row["object"] not in names)
+        names.add(row["object"])
+        index = _count(row["mesh_index"])
+        record = (row["mesh"], counts(row["counts"]))
+        if index in unique:
+            _require(unique[index] == record)
+        else:
+            _require(index == len(unique))
+            unique[index] = record
+        _count(row["material_slots"]); _count(row["modifiers"])
+        object_counts.append(record[1])
+    _require(_count(doc["unique_mesh_count"]) == len(unique))
+    all_counts = counts(doc["object_geometry_totals"]); unique_counts = counts(doc["unique_geometry_totals"])
+    _require(all_counts == totals(object_counts) and unique_counts == totals([row[1] for row in unique.values()]))
+    return [("统计范围", "基础网格（非求值或实际导出）"), ("网格对象数", len(objects)),
+            ("独立网格数据数", len(unique)), ("对象顶点总数", all_counts["vertices"]),
+            ("共享数据去重后顶点数", unique_counts["vertices"]), ("对象多边形总数", all_counts["polygons"]),
+            ("共享数据去重后多边形数", unique_counts["polygons"])]
+
+
 def _rows(doc, host, kind):
     _require(isinstance(doc, dict) and type(doc.get("schema")) is int and doc["schema"] == 1
              and doc.get("host") == host)
     if kind == "transform":
         rows = _transform_rows(doc, host)
+    elif kind == "mesh-budget":
+        rows = _mesh_budget_rows(doc, host)
     else:
         fps = _num(doc["fps"])
         _require(fps > 0)

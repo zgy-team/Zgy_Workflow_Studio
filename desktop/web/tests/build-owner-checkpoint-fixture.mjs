@@ -9,7 +9,7 @@ import config from '../vite.config.js'
 
 const web=fileURLToPath(new URL('../',import.meta.url))
 const root=resolve(web,'../..')
-assert(['isolated-checkpoint','isolated-negative-checkpoint'].includes(await readFile(join(root,'.p4-owner-window-fixture'),'utf8')))
+assert(['isolated-checkpoint','isolated-negative-checkpoint','isolated-successful-close'].includes(await readFile(join(root,'.p4-owner-window-fixture'),'utf8')))
 const marker='__STUDIO_TEST_ONLY_OWNER_CHECKPOINT__'
 const needle='function warnClose(e){'
 // The fixture deliberately enqueues one synthetic fixed translate into the
@@ -17,22 +17,25 @@ const needle='function warnClose(e){'
 // synchronously before that actor's first await; exactly one operation drains.
 const fixture=`
 let ownerFixtureUsed=false,ownerFixtureChallenge=null,ownerFixtureDrained=false,ownerFixtureHeldQuery=null
+let ownerFixtureVariant=null,ownerFixtureRevision=null,ownerFixtureConfirmed=false
+const ownerFixtureClean=s=>s.workspace==='maya-fbx'&&s.mode==='memory'&&/^(stored|new):[a-f0-9]{64}$/.test(s.revision)&&
+    !s.pending&&!s.undurable&&!s.active&&!s.busy&&!s.drafts&&!s.unknown&&!s.fault
 Object.defineProperty(window,'${marker}',{value:async(challenge,variant='checkpoint')=>{
  if(!['checkpoint','negative'].includes(variant)||ownerFixtureUsed||window.top!==window||!/^[a-f0-9]{32}$/.test(challenge))return
  ownerFixtureUsed=true
  ownerFixtureChallenge=challenge
- const clean=s=>s.workspace==='maya-fbx'&&s.mode==='memory'&&/^(stored|new):[a-f0-9]{64}$/.test(s.revision)&&
-    !s.pending&&!s.undurable&&!s.active&&!s.busy&&!s.drafts&&!s.unknown&&!s.fault
+ ownerFixtureVariant=variant
  const until=performance.now()+5000
- while(!clean(trustedCloseContext.readState())&&performance.now()<until)await new Promise(r=>setTimeout(r,20))
+ while(!ownerFixtureClean(trustedCloseContext.readState())&&performance.now()<until)await new Promise(r=>setTimeout(r,20))
  const before=trustedCloseContext.readState()
- if(!clean(before)||!gestures.enqueue(before.workspace,{kind:'translate',ids:['source'],dx:17,dy:9}))return
+ if(!ownerFixtureClean(before)||!gestures.enqueue(before.workspace,{kind:'translate',ids:['source'],dx:17,dy:9}))return
  const pending=trustedCloseContext.readState()
  trustedCloseContext.freeze(true)
  if(pending.pending!==1||pending.undurable!==1||!await trustedCloseContext.drain())return
  const after=trustedCloseContext.readState()
- if(!clean(after)||after.revision===before.revision||!after.revision.startsWith('stored:'))return
+ if(!ownerFixtureClean(after)||after.revision===before.revision||!after.revision.startsWith('stored:'))return
  ownerFixtureDrained=true
+ ownerFixtureRevision=after.revision
  const query=new URLSearchParams({workspace:after.workspace,old:before.revision,revision:after.revision})
  if(variant==='negative'){
   // Emit a real wrong-challenge navigation with the true drained checkpoint.
@@ -48,6 +51,18 @@ Object.defineProperty(window,'${marker}_LATE',{value:(challenge)=>{
     !authoringAdmission.snapshot().frozen)return
  const query=ownerFixtureHeldQuery;ownerFixtureHeldQuery=null
  location.assign('/__studio_fixture_checkpoint_'+challenge+'?'+query)
+},configurable:false,writable:false})
+Object.defineProperty(window,'${marker}_CONFIRM',{value:(challenge,confirmation)=>{
+ // Re-read real App state only after native requests a second independent
+ // challenge. Frozen/clean evidence is not an authorization to close.
+ if(!ownerFixtureDrained||ownerFixtureVariant!=='checkpoint'||ownerFixtureConfirmed||
+    challenge!==ownerFixtureChallenge||!/^[a-f0-9]{32}$/.test(confirmation)||confirmation===challenge||
+    !authoringAdmission.snapshot().frozen)return
+ const state=trustedCloseContext.readState()
+ if(!ownerFixtureClean(state)||state.revision!==ownerFixtureRevision)return
+ ownerFixtureConfirmed=true
+ const query=new URLSearchParams({workspace:state.workspace,revision:state.revision})
+ location.assign('/__studio_fixture_confirmed_'+challenge+'_'+confirmation+'?'+query)
 },configurable:false,writable:false})
 Object.defineProperty(window,'${marker}_RELEASE',{value:(challenge)=>{
  if(!ownerFixtureDrained||challenge!==ownerFixtureChallenge||!authoringAdmission.snapshot().frozen)return

@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def check(root=ROOT):
-    if (root / ".p4-owner-window-fixture").read_text(encoding="utf8") not in ("isolated-checkpoint", "isolated-negative-checkpoint"):
+    if (root / ".p4-owner-window-fixture").read_text(encoding="utf8") not in ("isolated-checkpoint", "isolated-negative-checkpoint", "isolated-successful-close"):
         raise RuntimeError("Expected disposable fixture only")
     snapshot = json.loads((root / "desktop/web/src/snapshot.json").read_text(encoding="utf8"))
     original = next(t["graph"] for t in snapshot["templates"] if t["id"] == "maya-fbx")

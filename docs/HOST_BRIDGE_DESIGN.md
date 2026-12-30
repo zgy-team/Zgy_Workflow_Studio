@@ -67,3 +67,10 @@
 只有固定投影字段可交给 Web：宿主类型、播放范围/FPS/当前帧、是否保存和修改/选择数量、Blender 数量报告、FBX/OBJ 对象资格序号与固定状态；不投影路径、名称、凭据、owner/window/scene/endpoint ID 或私有 receipt。隔离测试 `tests/bridge_owner_fixture.py` 通过私有 stdin/stdout 和真实配对 Blender 读事件，`tests/bridge_owner_native_web_smoke.py` 中可信测试 driver 仅将真实回执的 view 字段送入无网络/无控制入口的 `tests/bridge_owner_web_view.html` Chromium 结果视图。Web 不能自己授权、枚举或向 owner 请求；不是实际生产 Tauri/WebView2 IPC。Maya 在现有只读快照能力之外依然不具检查资格。
 
 此小切片仅确认实际宿主读回执与最小安全结果视图链路。生产 P3、固定 EXE、普通 Web dist/HTTP 均不接入。后续必须在真实 native owner 授权窗口、受信输入、生命周期和断开保护下验证，才可作为用户正式功能。
+
+
+### 原生 Windows WebView2 输出窗口隔离试验（下一阶段）
+
+另设 `host-view-fixture` Cargo example（必须显式启用同名 feature），使用独立 `host_view_fixture/tauri.conf.json`，无普通 main 窗口、全局 Tauri 对象或 renderer invoke handler；不改嵌入 Web dist、正常 launcher/P3 或固定 EXE。独立 Windows CI 从一次性归档启动、有专用 marker 与 venv，真实原生 Window / WebView2 的页面仅由同机 synthetic host 提供固定 GET / 静态验证页，其余路径拒绝，没有动态 HTTP 方法、凭据、场景数据或 RPC；CSP 禁网络、新窗口/非白名单导航拒绝。Windows synthetic host 是真实认证环回协议与固定合成数据，不是实际 Blender/Maya SDK；另有前阶段 Linux 真 Blender + Chromium 试验供区分。
+
+Rust parent 持有同一 archive 下固定 host child 和两个独立 Python 私有 owner child 的 stdin/stdout，显式配对数据不出私有 Pipe/memory。严格有界回执、nonce/window/request id、操作→view类型、receipt存在性和错误形状、固定投影字段及目标顺序核对；WebView 调用仅序列化已验证 view，绝不交付原始 reply、配对码、receipt、身份或本机路径/对象名称。窗口仅接受当前 owner 最新回执一次并有绝对有效期，重配时旧会话不再读取；真实 WebView2 DOM 通过 Tauri WebView `eval_with_callback` 检查固定输出文字，仅用于测试观测，不用其申请宿主权限或执行。错窗、旧回执、场景过期及断开明确拒绝；错误回执清空旧 DOM，刷新后必须重新读取。初始精确文档就绪后，后续 reload / 非白名单同源路径导航尝试均令输出窗口退役，不能继续投影。实际三子进程全都从 EOF 正常退出才标记成功（异常只清理自有 child）。这是隔离原生试验，不代表正式 EXE 已具备 host-view 功能；无真正 DCC 执行、路径操作或正式发布。

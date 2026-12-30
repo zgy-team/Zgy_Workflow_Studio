@@ -191,6 +191,39 @@ jobs:
           }
           python "$root/tools/check_owner_checkpoint_fixture.py"
           if ($LASTEXITCODE -ne 0) { throw 'Negative persisted gesture verification failed' }
+      - name: Verify isolated native permit rejects stale state and consumes once
+        shell: pwsh
+        run: |
+          cargo test --manifest-path desktop/native/Cargo.toml --release --locked --example owner-window-fixture --features custom-protocol,owner-window-fixture fixture_permit_tests
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated native permit unit tests failed' }
+      - name: Allow one actual WebView2 close only after exact sealed and freshly confirmed checkpoint
+        shell: pwsh
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP "Studio isolated owner checkpoint"
+          $root = Join-Path $env:RUNNER_TEMP "Studio isolated owner successful close"
+          $zip = Join-Path $env:RUNNER_TEMP "studio-owner-successful-close-fixture.zip"
+          if (!(Test-Path -LiteralPath "$source/desktop/web/dist/index.html")) { throw 'Missing pinned test fixture bundle' }
+          git archive --format=zip -o $zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to archive successful close source' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $root
+          [IO.File]::WriteAllText((Join-Path $root ".p4-owner-window-fixture"), "isolated-successful-close")
+          Move-Item -LiteralPath "$root/desktop/web/dist" -Destination "$root/desktop/web/normal-fixture-dist"
+          Copy-Item -LiteralPath "$source/desktop/web/dist" -Destination "$root/desktop/web/dist" -Recurse
+          python -m venv --without-pip (Join-Path $root ".venv")
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to create successful fixture Python' }
+          $exe = Join-Path $root "launchers/windows/native/ZgyWorkflowStudio.exe"
+          Copy-Item "desktop/native/target/release/examples/owner-window-fixture.exe" $exe -Force
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-webview-p4-successful-close"
+          $log = Join-Path $env:RUNNER_TEMP "p4-successful-close-stdout.log"
+          $err = Join-Path $env:RUNNER_TEMP "p4-successful-close-stderr.log"
+          $p = Start-Process $exe -PassThru -WorkingDirectory $root -RedirectStandardOutput $log -RedirectStandardError $err
+          if (!$p.WaitForExit(110000)) { $p.Kill($true); throw 'P4 successful close fixture timed out' }
+          if ($p.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Pattern '^P4_WINDOW_EXACT_DESTROYED$' -Quiet)) {
+            Get-Content -LiteralPath $err
+            throw "Actual exact native close failed: $($p.ExitCode)"
+          }
+          python "$root/tools/check_owner_checkpoint_fixture.py"
+          if ($LASTEXITCODE -ne 0) { throw 'Successful close persisted gesture verification failed' }
       - name: Package only after both native smoke tests pass
         shell: pwsh
         run: |

@@ -229,6 +229,11 @@
       "dcc": "blender",
       "ref": "builtin.blender.inspect.transform@1.0.0",
       "sha256": "a4b7a672e9f59dcd60fdfdcffdf390a0e68b5c421f06a38ec1505959325be447"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.inspect.mesh-budget@1.0.0",
+      "sha256": "d0cf9638845b70db637829df83cee657e39417b2927c0cc0a8ea0d7abca9e20e"
     }
   ],
   "schema": 1
