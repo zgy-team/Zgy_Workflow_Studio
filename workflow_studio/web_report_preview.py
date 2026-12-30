@@ -19,6 +19,7 @@ KINDS["builtin.blender.inspect.mesh-budget@1.0.0"] = ("blender", "mesh-budget")
 KINDS["builtin.blender.inspect.mesh-topology@1.0.0"] = ("blender", "mesh-topology")
 KINDS["builtin.blender.inspect.mesh-material@1.0.0"] = ("blender", "mesh-material")
 KINDS["builtin.blender.inspect.skin-coverage@1.0.0"] = ("blender", "skin-coverage")
+KINDS["builtin.blender.inspect.armature-action@1.0.0"] = ("blender", "armature-action")
 MISSING = "此报告没有可核对的预览凭据（旧记录或未完成核对），不会重新执行"
 
 
@@ -379,6 +380,93 @@ def _skin_coverage_rows(doc, host):
             ("无变形骨骼对象数", status["no_deform_bones"])]
 
 
+def _armature_action_rows(doc, host):
+    from .runtime.mesh_budget_report import MAX_OBJECTS, bounded_name
+    from .runtime.armature_action_report import (CHANNELS, CHANNEL_COUNTS, COUNTS, REASONS, SCOPE,
+        MAX_BONES, MAX_CONSTRAINTS, MAX_NLA_TRACKS, MAX_DRIVERS, MAX_CURVES, MAX_POINTS)
+    _require(set(doc) == {"schema", "host", "source_name", "execution_mode", "scope", "advisory_only",
+                          "objects", "armature_object_count", "applicable_objects", "status_counts",
+                          "applicable_totals", "channel_totals", "stored_points_counted"}
+             and host == "blender" and doc["scope"] == SCOPE and doc["advisory_only"] is True
+             and doc["execution_mode"] == "background" and isinstance(doc["source_name"], str) and bool(doc["source_name"]))
+    objects = doc["objects"]
+    _require(isinstance(objects, list) and 1 <= len(objects) <= MAX_OBJECTS
+             and _count(doc["armature_object_count"]) == len(objects))
+    def counts(value, keys):
+        _require(isinstance(value, dict) and set(value) == set(keys))
+        return {key: _count(value[key]) for key in keys}
+    names, status = set(), {key:0 for key in REASONS}
+    totals={key:0 for key in COUNTS}
+    channel_totals={ch:{key:0 for key in CHANNEL_COUNTS} for ch in CHANNELS}
+    bones=constraints=tracks=drivers=0
+    for row in objects:
+        _require(isinstance(row,dict) and set(row)=={"object","armature","status","action","bones","deform_bones",
+                 "nla_tracks","drivers","object_constraints","pose_constraints","counts","channels"}
+                 and bounded_name(row["object"]) and bounded_name(row["armature"]) and row["object"] not in names
+                 and row["status"] in REASONS)
+        names.add(row["object"])
+        reason=row["status"];status[reason]+=1
+        b,d,nla,dr,oc,pc=(_count(row[key]) for key in ("bones","deform_bones","nla_tracks","drivers","object_constraints","pose_constraints"))
+        bones+=b;constraints+=oc+pc;tracks+=nla;drivers+=dr
+        _require(d<=b and bones<=MAX_BONES and constraints<=MAX_CONSTRAINTS and tracks<=MAX_NLA_TRACKS and drivers<=MAX_DRIVERS)
+        if reason in ("no_animation_data","no_active_action"):
+            _require(row["action"] is None and (reason!="no_animation_data" or (nla==0 and dr==0)))
+        else:
+            _require(bounded_name(row["action"]))
+        if reason!="applicable":
+            _require(row["counts"] is None and row["channels"] is None)
+            continue
+        summary=counts(row["counts"],COUNTS)
+        _require(isinstance(row["channels"],dict) and set(row["channels"])==set(CHANNELS))
+        group={}
+        for ch,dim in CHANNELS.items():
+            c=counts(row["channels"][ch],CHANNEL_COUNTS)
+            _require(c["curves"]==c["keyed_curves"]+c["sampled_curves"]+c["empty_curves"]
+                     and c["curves"]<=b*dim and c["muted_curves"]<=c["curves"]
+                     and c["keyed_bones"]<=min(b,c["keyed_curves"])
+                     and c["keyed_curves"]<=c["keyed_bones"]*dim
+                     and c["keyed_deform_bones"]<=min(d,c["keyed_bones"])
+                     and c["keyed_bones"]-c["keyed_deform_bones"]<=b-d
+                     and c["keyframes"]>=c["keyed_curves"] and (c["keyed_curves"]>0 or c["keyframes"]==0)
+                     and c["samples"]>=c["sampled_curves"] and (c["sampled_curves"]>0 or c["samples"]==0))
+            group[ch]=c
+            for key in CHANNEL_COUNTS:channel_totals[ch][key]+=c[key]
+        values=list(group.values())
+        keyed=summary["keyed_bones"];deform=summary["keyed_deform_bones"]
+        other=summary["other_curves"]+summary["invalid_index_curves"]
+        _require(max(c["keyed_bones"] for c in values)<=keyed<=min(b,sum(c["keyed_bones"] for c in values))
+                 and max(c["keyed_deform_bones"] for c in values)<=deform<=min(d,keyed,sum(c["keyed_deform_bones"] for c in values))
+                 and max(c["keyed_bones"]-c["keyed_deform_bones"] for c in values)<=keyed-deform
+                 <=min(b-d,sum(c["keyed_bones"]-c["keyed_deform_bones"] for c in values))
+                 and summary["action_curves"]==other+sum(c["curves"] for c in values)
+                 and summary["transform_keyframes"]==sum(c["keyframes"] for c in values)
+                 and summary["transform_samples"]==sum(c["samples"] for c in values)
+                 and summary["action_points"]>=summary["transform_keyframes"]+summary["transform_samples"]
+                 and (other>0 or summary["action_points"]==summary["transform_keyframes"]+summary["transform_samples"]))
+        for key in COUNTS:totals[key]+=summary[key]
+        _require(totals["action_curves"]<=MAX_CURVES and totals["action_points"]<=MAX_POINTS)
+    _require(counts(doc["status_counts"],REASONS)==status
+             and _count(doc["applicable_objects"])==status["applicable"]
+             and counts(doc["applicable_totals"],COUNTS)==totals
+             and _count(doc["stored_points_counted"])==totals["action_points"]
+             and isinstance(doc["channel_totals"],dict) and set(doc["channel_totals"])==set(CHANNELS))
+    for ch in CHANNELS:_require(counts(doc["channel_totals"][ch],CHANNEL_COUNTS)==channel_totals[ch])
+    labels={"location":"位置","rotation_euler":"欧拉旋转","rotation_quaternion":"四元数旋转",
+            "rotation_axis_angle":"轴角旋转","scale":"缩放"}
+    rows=[("统计范围","Blender 4.3 活动 Action 已存骨骼变换键（非求值）"),
+          ("骨架对象数",len(objects)),("适用对象数",status["applicable"]),
+          ("无动画数据对象数",status["no_animation_data"]),("无活动 Action 对象数",status["no_active_action"]),
+          ("不支持的 Action 模式对象数",status["unsupported_action_model"]),
+          ("有变换键骨骼数（按对象）",totals["keyed_bones"]),
+          ("有变换键变形骨骼数（按对象）",totals["keyed_deform_bones"]),
+          ("变换关键帧点数",totals["transform_keyframes"]),
+          ("变换采样点数（非关键帧）",totals["transform_samples"]),
+          ("其他路径曲线数",totals["other_curves"]),("无效分量索引曲线数",totals["invalid_index_curves"]),
+          ("NLA 轨道数（不求值）",tracks),("驱动数（不求值）",drivers),("约束数（不求值）",constraints)]
+    for ch in CHANNELS:rows.append((labels[ch]+"有键骨骼数",channel_totals[ch]["keyed_bones"]))
+    return rows
+
+
 def _rows(doc, host, kind):
     _require(isinstance(doc, dict) and type(doc.get("schema")) is int and doc["schema"] == 1
              and doc.get("host") == host)
@@ -392,6 +480,8 @@ def _rows(doc, host, kind):
         rows = _mesh_material_rows(doc, host)
     elif kind == "skin-coverage":
         rows = _skin_coverage_rows(doc, host)
+    elif kind == "armature-action":
+        rows = _armature_action_rows(doc, host)
     else:
         fps = _num(doc["fps"])
         _require(fps > 0)

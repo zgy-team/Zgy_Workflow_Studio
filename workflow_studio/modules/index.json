@@ -249,6 +249,11 @@
       "dcc": "blender",
       "ref": "builtin.blender.inspect.skin-coverage@1.0.0",
       "sha256": "0d3f7e845734e5634e6fa3b937c64d90df52610280785f236a0f9e641ec4dd8c"
+    },
+    {
+      "dcc": "blender",
+      "ref": "builtin.blender.inspect.armature-action@1.0.0",
+      "sha256": "4d8ea7e3aecd4cadfd711ea889e102264e12fbcf8c8c89ede2047ee4382c8642"
     }
   ],
   "schema": 1

@@ -11,6 +11,8 @@ from .graph import GraphWorkflow
 from .web_queue import WebQueue, approval_digest, PUBLIC, MAX_ITEMS
 from . import web_queue_recovery as recovery
 from . import web_report_preview as reports
+from . import web_artifact_integrity as artifacts
+from .runtime.artifact_binding import ArtifactWitness
 from .graph_compiler import compile_graph
 from .graph_composite import flatten_graph
 from .model import Registry
@@ -69,6 +71,7 @@ class WebExecution:
         self.batch_states = {}  # Only the last locally confirmed batch, never persisted.
         self.run_clock = None  # (run_id, monotonic start, optional monotonic end)
         self.lock = threading.RLock()
+        self.artifact_verify_lock = threading.Lock()
         self.retry_ticket = None
         self.ticket = self.run_id = self.workspace = self.revision = None
         self.thread = None
@@ -96,6 +99,7 @@ class WebExecution:
             tasks["builtin.blender.inspect.mesh-topology@1.0.0"] = ("export.cli", "mesh-topology-report")
             tasks["builtin.blender.inspect.mesh-material@1.0.0"] = ("export.cli", "mesh-material-report")
             tasks["builtin.blender.inspect.skin-coverage@1.0.0"] = ("export.cli", "skin-coverage-report")
+            tasks["builtin.blender.inspect.armature-action@1.0.0"] = ("export.cli", "armature-action-report")
         contexts = {
             prefix + "scene.source@1.0.0": "context.scene",
             prefix + "context.frames@1.0.0": "context.frames",
@@ -139,6 +143,9 @@ class WebExecution:
                     raise ValidationError("后台导出计划含未授权格式或选项")
                 if fmt == "scene-report" and (d["targets"] or d["frames"] is not None):
                     raise ValidationError("场景检查报告只能读取整个已保存的场景，不接受对象或帧范围")
+                if fmt == "armature-action-report":
+                    from .runtime.armature_action_report import validate_request
+                    validate_request(d["targets"], d["frames"])
                 if fmt == "skin-coverage-report":
                     from .runtime.skin_coverage_report import validate_request
                     validate_request(d["targets"], d["frames"])
@@ -238,6 +245,7 @@ class WebExecution:
         if _signature(self.runner.plan) != signature:
             raise RevisionConflict("准备启动时场景已变，请重新预检")
         self.report_entries = {}
+        self.runner.artifact_witness = ArtifactWitness(self.run_id, ws, rev, self.output_root)
         self.history.bind(self.run_id, ws, rev, queue_item=queue_item)
         self.run_clock = (self.run_id, time.monotonic(), None)
 
@@ -381,7 +389,8 @@ class WebExecution:
                   "queueReenqueue": {"id","queueRevision","ticket"},
                   "queueRemove": {"id","queueRevision"}, "queuePause": {"batchId"},
                   "queueReconcile": {"id","runId","queueRevision"}, "log": {"runId"},
-                  "reportPreview": {"runId", "nodeIndex"}}
+                  "reportPreview": {"runId", "nodeIndex"},
+                  "artifactVerify": {"runId", "nodeIndex"}}
         if not isinstance(req, dict) or type(req.get("api")) is not int or req["api"] != 1:
             raise ValidationError("不支持的执行协议")
         action = req.get("action")
@@ -396,6 +405,18 @@ class WebExecution:
             return self._history_page(req)
         if action == "reportPreview":
             return reports.preview(self.history, req["runId"], req["nodeIndex"], self.output_root)
+        if action == "artifactVerify":
+            with self.lock:
+                if self.closed:
+                    raise RuntimeError("后台运行服务已关闭")
+            # A single explicitly requested bounded digest at a time; do not
+            # block status/cancel polling with unrelated historical checks.
+            if not self.artifact_verify_lock.acquire(blocking=False):
+                raise RevisionConflict("已有产物正在校验，请稍后重试")
+            try:
+                return artifacts.verify(self.history, req["runId"], req["nodeIndex"], self.output_root)
+            finally:
+                self.artifact_verify_lock.release()
         if action == "log":
             text, truncated = self.history.log_tail(req["runId"])
             return dict(api=1, ok=True, runId=req["runId"], text=text, truncated=truncated)
@@ -533,6 +554,10 @@ class WebExecution:
                 reports.seal(self.history.directory, self.run_id, self.report_entries, self.runner.ledger, self.output_root)
             except (OSError, ValueError):
                 pass  # Optional inspection proof must never change the execution verdict.
+            try:
+                artifacts.seal(self.history, self.runner.artifact_witness, self.runner.ledger)
+            except (OSError, ValueError):
+                pass  # No witness means integrity unavailable, not execution failure.
         self._end_claim(state, message)
 
     def _interrupt(self, error):

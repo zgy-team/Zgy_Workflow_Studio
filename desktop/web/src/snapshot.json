@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "productVersion": "0.1.75-dev",
+  "productVersion": "0.1.76-dev",
   "modules": [
     {
       "ref": "builtin.scene.source@1.0.0",
@@ -2404,6 +2404,59 @@
       "ref": "builtin.blender.inspect.skin-coverage@1.0.0",
       "label": "基础蒙皮权重覆盖检查",
       "description": "只读基础顶点对单一有效骨架修改器的变形骨骼正权重，报告零覆盖、权重和偏离1及超过4影响；其他绑定模式标记不适用。不求值变形或验证最终导出。",
+      "category": "制作",
+      "visible": true,
+      "enabled": true,
+      "hosts": [
+        "blender"
+      ],
+      "inputs": [
+        {
+          "name": "scene",
+          "artifact": "Scene",
+          "required": true
+        },
+        {
+          "name": "destination",
+          "artifact": "OutputLocation",
+          "required": true
+        },
+        {
+          "name": "selection",
+          "artifact": "Selection",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "artifact": "Report",
+          "required": true
+        }
+      ],
+      "parameters": [
+        {
+          "key": "name",
+          "kind": "string",
+          "label": "独立输出基名",
+          "default": "",
+          "description": "留空使用上下文基名加模块后缀",
+          "parameterize": true
+        },
+        {
+          "key": "options",
+          "kind": "options",
+          "label": "宿主参数",
+          "default": {},
+          "description": "仅接受宿主能力声明的参数",
+          "parameterize": true
+        }
+      ]
+    },
+    {
+      "ref": "builtin.blender.inspect.armature-action@1.0.0",
+      "label": "骨骼 Action 关键帧覆盖检查",
+      "description": "Blender 4.3 非分层活动 Action：按骨骼变换通道统计已存关键帧、采样曲线及骨骼覆盖。层/slot-aware Action 不适用，不分析 NLA、驱动、约束的最终求值或导出结果。",
       "category": "制作",
       "visible": true,
       "enabled": true,

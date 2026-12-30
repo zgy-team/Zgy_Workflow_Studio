@@ -1,5 +1,6 @@
 <script setup>
 import ReportSummary from './ReportSummary.vue'
+import ArtifactIntegrity from './ArtifactIntegrity.vue'
 import {ZButton} from '@zgy-ui/vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
@@ -253,6 +254,7 @@ onUnmounted(() => { disposed = true; ++sequence; closeLog(); clearTimeout(timer)
         <p v-for="n in run.receipt.nodes" :key="n.path.join('/')">{{ n.path.join(' › ') }} · {{ nodeLabels[n.state] || n.state }}<br><small>{{ n.message }}</small></p>
       </details>
       <ReportSummary v-if="run.receipt?.verified" :key="run.runId" :run="run" :request="request" />
+      <ArtifactIntegrity v-if="run.receipt?.verified" :key="'artifact-'+run.runId" :run="run" :request="request" />
       <div v-for="p in run.outputs" :key="p" data-testid="run-output">{{ p }}</div>
       <ZButton v-if="active" data-testid="run-cancel" :disabled="pending || run.status==='cancelling'" @click="perform('cancel')">取消运行</ZButton>
     </template>
@@ -321,6 +323,7 @@ onUnmounted(() => { disposed = true; ++sequence; closeLog(); clearTimeout(timer)
               {{ n.path.join(' › ') }} · {{ nodeLabels[n.state] || n.state }}<br><small>{{ n.message }}</small>
             </p>
             <ReportSummary v-if="detail.receipt?.verified" :key="detail.runId" :run="detail" :request="request" />
+            <ArtifactIntegrity v-if="detail.receipt?.verified" :key="'artifact-'+detail.runId" :run="detail" :request="request" />
             <p v-for="path in detail.outputs" :key="path">{{ path }}</p>
           </template>
         </div>

@@ -12,10 +12,11 @@ from .model import Workflow
 from .graph import parse_document
 
 class NativeWorkflowRun:
-    def __init__(self,directory=None):
+    def __init__(self,directory=None,*,artifact_witness=None):
         self.directory=Path(directory) if directory else ROOT/"config"/"workflow_studio"/"native_runs"
         self.plan=None;self.child=None;self.request=None;self.stream=None
         self.state="idle";self.message="";self.ledger=None;self.index=0;self.deadline=None
+        self.artifact_witness=artifact_witness  # Trusted optional Web result proof, never a renderer callback.
 
     @property
     def busy(self):return self.plan is not None
@@ -75,6 +76,13 @@ class NativeWorkflowRun:
             proof=code==0 and verified(req.token,req.receipt,req.outputs)
             present=any(os.path.lexists(p) for p in req.outputs)
             cancelled=self.deadline is not None
+            if proof and not cancelled and self.artifact_witness is not None:
+                # The verified original receipt is still present. Hash only a
+                # bounded allowlisted output, before temporary request cleanup.
+                try:
+                    self.artifact_witness.capture(self.index,self.plan.nodes[self.index],req)
+                except Exception:
+                    pass  # Optional digest proof is unavailable, not execution failure.
             self._cleanup()
             current="succeeded" if proof else ("unknown" if present or code==0 else ("cancelled" if cancelled else "failed"))
             self._mark(current,"Verified receipt" if proof else "No verified receipt; exit "+str(code))

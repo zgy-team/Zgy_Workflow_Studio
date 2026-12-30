@@ -122,6 +122,7 @@ def node_help(spec):
                 "timing-report":"检查播放范围、帧率及动画曲线时间范围。",
                 "transform-report":"逐帧读取选中对象的通道与世界矩阵。",
                 "mesh-budget-report":"读取 Blender 基础网格数量，非修改器求值或实际导出。",
+                "armature-action-report":"Blender 4.3 活动 Action 骨骼变换已存关键帧统计；非最终动画求值。",
                 "skin-coverage-report":"按对象检查基础变形骨骼正权重覆盖，仅供蒙皮检查参考。",
                 "mesh-material-report":"按对象检查基础面材质与空槽、越界，仅供检查参考。",
                 "mesh-topology-report":"基础 Mesh 孤立顶点和边-面角引用次数，仅供拓扑检查参考。"

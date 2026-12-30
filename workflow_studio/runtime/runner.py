@@ -65,7 +65,7 @@ def capabilities(host=None):
         if host and key!=host:continue
         cap=asdict(a.capabilities);cap["formats"]+= (FORMAT,"scene-report","obj-snapshot","timing-report","transform-report");cap["options"]+=tuple(asdict(p) for p in OPTIONS);cap["target_formats"]+=("obj-snapshot","transform-report")
         if key=="blender":
-            cap["formats"]+=("mesh-budget-report","mesh-topology-report","mesh-material-report","skin-coverage-report");cap["target_formats"]+=("mesh-budget-report","mesh-topology-report","mesh-material-report","skin-coverage-report")
+            cap["formats"]+=("mesh-budget-report","mesh-topology-report","mesh-material-report","skin-coverage-report","armature-action-report");cap["target_formats"]+=("mesh-budget-report","mesh-topology-report","mesh-material-report","skin-coverage-report","armature-action-report")
         if key=="maya":
             cap["formats"]+=("fbx","selection-fbx");cap["target_formats"]+=("selection-fbx",)
             cap["notes"]+=" / 通用场景 FBX 走独立模块。"
@@ -96,6 +96,9 @@ def plan(job, adapters=None):
     if adapter is not None and "mesh-budget-report" in job.formats:
         from .mesh_budget_report import MeshBudgetReportAdapter
         adapter=MeshBudgetReportAdapter()
+    if adapter is not None and "armature-action-report" in job.formats:
+        from .armature_action_report import ArmatureActionReportAdapter
+        adapter=ArmatureActionReportAdapter()
     if adapter is not None and "skin-coverage-report" in job.formats:
         from .skin_coverage_report import SkinCoverageReportAdapter
         adapter=SkinCoverageReportAdapter()

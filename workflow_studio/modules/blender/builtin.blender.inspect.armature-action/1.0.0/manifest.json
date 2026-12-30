@@ -1,0 +1,68 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "4d8ea7e3aecd4cadfd711ea889e102264e12fbcf8c8c89ede2047ee4382c8642",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "selection.read",
+      "report.write"
+    ],
+    "category": "制作",
+    "description": "Blender 4.3 非分层活动 Action：按骨骼变换通道统计已存关键帧、采样曲线及骨骼覆盖。层/slot-aware Action 不适用，不分析 NLA、驱动、约束的最终求值或导出结果。",
+    "executor": "export.cli",
+    "format_id": "armature-action-report",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      }
+    ],
+    "label": "骨骼 Action 关键帧覆盖检查",
+    "module_id": "builtin.blender.inspect.armature-action",
+    "outputs": [
+      {
+        "artifact": "Report",
+        "name": "file",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_armature_action",
+    "version": "1.0.0"
+  }
+}

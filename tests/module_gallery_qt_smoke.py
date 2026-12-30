@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory() as td:
         "builtin.blender.inspect.scene@1.1.0","builtin.maya.inspect.timing@1.0.0",
         "builtin.blender.inspect.timing@1.0.0","builtin.maya.inspect.transform@1.0.0",
         "builtin.blender.inspect.transform@1.0.0","builtin.blender.inspect.mesh-budget@1.0.0",
-        "builtin.blender.inspect.mesh-topology@1.0.0","builtin.blender.inspect.mesh-material@1.0.0","builtin.blender.inspect.skin-coverage@1.0.0",
+        "builtin.blender.inspect.mesh-topology@1.0.0","builtin.blender.inspect.mesh-material@1.0.0","builtin.blender.inspect.skin-coverage@1.0.0","builtin.blender.inspect.armature-action@1.0.0",
     }
     assert {key for key,card in gallery._cards.items() if not card.isEnabled()}=={
         "builtin.maya.scene.bake@1.0.0","builtin.blender.scene.bake@1.0.0",
@@ -78,6 +78,8 @@ with tempfile.TemporaryDirectory() as td:
     assert material.meta["dcc"]=="Blender" and material.meta["title"]=="基础网格材质分配检查"
     skin=gallery._cards["builtin.blender.inspect.skin-coverage@1.0.0"]
     assert skin.meta["dcc"]=="Blender" and skin.meta["title"]=="基础蒙皮权重覆盖检查"
+    action=gallery._cards["builtin.blender.inspect.armature-action@1.0.0"]
+    assert action.meta["dcc"]=="Blender" and action.meta["title"]=="骨骼 Action 关键帧覆盖检查"
     assert all(card.isEnabled() for card in list(gallery._cards.values())[:2])
     gallery.close()
     win=GraphWindow(d);win.show();events();win.shelf.set_category("导出");events()
@@ -89,8 +91,9 @@ with tempfile.TemporaryDirectory() as td:
     topology_ref="builtin.blender.inspect.mesh-topology@1.0.0"
     material_ref="builtin.blender.inspect.mesh-material@1.0.0"
     skin_ref="builtin.blender.inspect.skin-coverage@1.0.0"
+    action_ref="builtin.blender.inspect.armature-action@1.0.0"
     win.scope.setCurrentIndex(win.scope.findData("maya"));win.shelf.set_category("制作");events()
-    assert budget_ref not in win.shelf._cards and topology_ref not in win.shelf._cards and material_ref not in win.shelf._cards and skin_ref not in win.shelf._cards
+    assert budget_ref not in win.shelf._cards and topology_ref not in win.shelf._cards and material_ref not in win.shelf._cards and skin_ref not in win.shelf._cards and action_ref not in win.shelf._cards
     assert win.shelf._cards["builtin.maya.inspect.transform@1.0.0"].isEnabled()
     win.scope.setCurrentIndex(win.scope.findData("blender"));events()
     assert win.shelf._cards["builtin.blender.inspect.transform@1.0.0"].isEnabled()
@@ -102,7 +105,9 @@ with tempfile.TemporaryDirectory() as td:
     QtTest.QTest.mouseDClick(material,c.Qt.LeftButton,c.Qt.NoModifier,c.QPoint(30,40));events()
     skin=win.shelf._cards[skin_ref];assert skin.isEnabled() and skin.meta["dcc"]=="Blender"
     QtTest.QTest.mouseDClick(skin,c.Qt.LeftButton,c.Qt.NoModifier,c.QPoint(30,40));events()
-    assert {node["ref"] for node in win.nodes.values()}=={ref,budget_ref,topology_ref,material_ref,skin_ref}
+    action=win.shelf._cards[action_ref];assert action.isEnabled() and action.meta["dcc"]=="Blender"
+    QtTest.QTest.mouseDClick(action,c.Qt.LeftButton,c.Qt.NoModifier,c.QPoint(30,40));events()
+    assert {node["ref"] for node in win.nodes.values()}=={ref,budget_ref,topology_ref,material_ref,skin_ref,action_ref}
     calls=[]
     def fetch(path,limit):calls.append(path);return (ROOT/"registry"/path).read_bytes()
     dialog=GraphCatalog(d/"catalog","blender",CatalogClient(fetch));dialog.show();events();assert not calls
