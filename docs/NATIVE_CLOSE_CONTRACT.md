@@ -155,3 +155,32 @@ CI 同时检查进程退出码与完成标记，以免提前销毁窗口的正�
 这个一次性试验不会在拿不到可信 checkpoint 时伪造 workspace/revision 来 cancel。
 它只发一次 arm，没有第二个独立关闭尝试；正式工作流需先绑定可取消的当前 checkpoint，
 才能处理页面失败、解冻和后续重试。CI 成功标记还要求真实回收自有子进程。
+
+### 隔离第二阶段：当前页实际 actor drain、精确 seal 与释放（仍不关闭正式窗口）
+
+第二种隔离归档标记 `isolated-checkpoint` 才允许运行专用 Vite transform。
+从锁定 Kit release 重建正常 Web bundle，并核对它不含测试 hook；另外生成独立
+`owner-checkpoint-test-dist`，只在临时归档中替换该次 sidecar 的前端。
+生产 App、dist、固定 EXE、HTTP 路由及 Tauri capability 不注册此 hook。
+
+独立 native example 对真实当前 WebView2 的原生 close 事件立即保留窗口，
+只投递第一次事件。该试验向当前固定同源首页发出随机一次性 challenge，
+exact fixture hook 先检查实际 `trustedCloseContext`（非 DOM 文字），
+将固定的 synthetic translate(17,9) 送入现有真实 actor（不是用户拖动），
+立即冻结其它入口，核实确有一笔 pending/undurable，然后调用实际 barrier。
+只有 drain 结束、当前相同工作区、zero pending/undurable 且无
+active/busy/drafts/unknown/fault、得到新 stored revision 才向同窗发送一次精确
+checkpoint 导航回执。原生拒绝错误/重复/过期回执，拦截导航，不允许加载任意页；
+根页重载失效。该试验只接受已知测试 bundle，不将该通道作为生产可信页身份认证。
+
+native 当前窗/document/总体 deadline 核对后才发私有 arm，并以相同
+closeId/workspace/revision 走 prepare/status（精确 sealed），此时再真实请求关窗，
+确认仍被保留；然后 cancel/status（released）后才通过固定一次性 test hook 解冻。
+没有销毁窗口命令；不能凭页面声明或单条 sealed 回执推出生产退出许可。
+CI 检查实际持久图只移动 source (17,9)、单 undo/gesture receipt、布局不变，防重放。
+试验失败保留保窗判定；独立测试程序退出失败及回收子进程只是 disposable fixture
+清理（不代表普通用户未知状态时允许终止）。当前仍未覆盖正式页面身份、真实
+长 ACK/丢 ACK 状态在 Windows、用户可恢复未知关窗与生产成功关闭，正式 P3 不变。
+Linux Chromium 测试使用实际相同 fixture bundle、Python P4 与持久图；仅通过
+204 响应模拟拦截导航，不宣称 WebView2 实测。Windows native CI 真实窗口结论须
+在提交后独立核实。

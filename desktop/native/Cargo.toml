@@ -1,6 +1,6 @@
 [package]
 name = "zgy-workflow-studio"
-version = "0.1.67-dev"
+version = "0.1.68-dev"
 description = "Zgy Workflow Studio native desktop"
 edition = "2021"
 license = "AGPL-3.0-only"
@@ -22,7 +22,7 @@ required-features = ["owner-window-fixture"]
 
 [features]
 # Separate CI example only. The regular launcher has no owner-window switch.
-owner-window-fixture = []
+owner-window-fixture = ["zgy-native-protocol/owner-window-fixture"]
 custom-protocol = ["tauri/custom-protocol"]
 
 [profile.release]

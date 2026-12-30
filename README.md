@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.67--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.68--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.67-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.68-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -29,7 +29,7 @@
 - **跨 DCC**：Maya 与 Blender 使用独立模块和执行适配器；通用模块明确标记 Common。
 - **模块中心**：分类卡片、版本管理、官方目录及链接安装。已安装模块、配置和流程本地保存。
 - **安全执行**：固定版本与摘要校验，保护源场景及已有输出；模块分享不下载执行任意脚本。
-- **本机宿主连接（只读）**：独立 Qt 工作台通过配对码连接 Maya / Blender，读取当前场景、选择、帧范围；Blender 支持显式检查当前场景对象数量，以及当前编排画布中 FBX 节点的实际帧数和播放时长（只读，不执行导出）；Maya 暂只提供快照。尚不执行在线写入/导出任务。[连接指南](docs/WORKFLOW_HOSTS.md#独立工作台的本机只读连接) · [连接面板实拍](docs/host-bridge-monitor.png)
+- **本机宿主连接（只读）**：独立 Qt 工作台通过配对码连接 Maya / Blender，读取当前场景、选择、帧范围；Blender 支持显式检查当前场景对象数量，以及当前编排画布中 FBX 帧范围、FBX/OBJ 精确对象资格（只读，不执行导出）；Maya 暂只提供快照。尚不执行在线写入/导出任务。[连接指南](docs/WORKFLOW_HOSTS.md#独立工作台的本机只读连接) · [连接面板实拍](docs/host-bridge-monitor.png)
 - **双执行模式**：默认后台；Maya 画布/快速运行和 Blender 原生侧栏可直接运行当前内存场景（未保存亦可），支持基础检查、OBJ、FBX 与精确 ABC。[当前场景运行指南](docs/CURRENT_SCENE.md)
 - **批量队列**：多场景拖入、任务快照、独立输出目录、实际进度和基于历史耗时的 ETA；中断后复核回执并仅续跑未完成任务。
 - **AI / MCP 接入**：查询基础命令、搭建工作流、静态验证连接与参数，并可选择暂存草稿。[接入指南](docs/MCP.md)
@@ -172,6 +172,7 @@
 
 ## 最近更新
 
+- **0.1.68-dev**：独立 Qt 编排可检查已配对 Blender 场景中 FBX/OBJ 节点的精确对象是否存在、可见、可选及OBJ网格限制；未知/过期数据拒绝。隔离真实页面排空保存后核对 checkpoint、取消解冻（Windows 新验收待CI）；六轮真实连线渲染对照后保留原画布性能基线。
 - **0.1.67-dev**：独立 Qt 编排可对已配对 Blender 预览 FBX 场景/自定义帧区间并拒绝过期结果；新增隔离原生窗口防误关测试入口，Windows 实际 CI 待验，不改生产关窗或固定 EXE。
 - **0.1.66-dev**：独立 Qt/CLI 已可显式检查配对 Blender 的当前场景统计；P4 私有原生 owner 与实际 Python 入场屏障试验，未接入窗口关闭；Maya、Web 在线执行、固定 EXE 与正式更新状态不变。
 

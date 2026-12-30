@@ -56,6 +56,17 @@ class ConnectionHub:
             except BridgeError as exc:
                 record.state="busy" if exc.code=="busy" else "paired" if exc.code in ("scene_changed","bad_request","host_read","report_limit") else "disconnected"
                 raise
+    def check_targets(self,ident,snapshot,checks):
+        record=self._get(ident)
+        with record.lock:
+            try:
+                result=record.client.check_targets(snapshot,checks)
+                with self._lock:
+                    if self._connections.get(ident) is not record:raise BridgeError("session","Local session was replaced")
+                record.state="paired";return result
+            except BridgeError as exc:
+                record.state="busy" if exc.code=="busy" else "paired" if exc.code in ("scene_changed","bad_request","host_read") else "disconnected"
+                raise
     def ping(self,ident):
         record=self._get(ident)
         with record.lock:

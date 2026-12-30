@@ -1,0 +1,74 @@
+// Actual Chromium App + actual isolated Python P4 owner. Native WebView2
+// window behavior is NOT claimed here: native-desktop.yml owns that test.
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {randomBytes} from 'node:crypto'
+import {cp,mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {createInterface} from 'node:readline'
+import {chromium} from '@playwright/test'
+
+const root=fileURLToPath(new URL('../../../',import.meta.url))
+assert.equal(await readFile(join(root,'.p4-owner-window-fixture'),'utf8'),'isolated-checkpoint')
+const tmp=await mkdtemp(join(tmpdir(),'studio-owner-browser-fixture-')),fixture=join(tmp,'isolated project')
+const python=process.env.STUDIO_PYTHON||'python'
+let browser,proc,ended
+const wait=async(promise,ms)=>{let timer
+ try{return await Promise.race([promise,new Promise((_,no)=>timer=setTimeout(()=>no(Error('fixture timeout')),ms))])}finally{clearTimeout(timer)}
+}
+try{
+ for(const item of ['tools/studio_native_authoring.py','tools/check_owner_checkpoint_fixture.py','workflow_studio',
+   'launch_web_studio.py','desktop/web/src/snapshot.json','desktop/web/kit-lock.json','desktop/native/protocol/src/lib.rs','registry']){
+   await mkdir(join(fixture,item,'..'),{recursive:true});await cp(join(root,item),join(fixture,item),{recursive:true})
+ }
+ await cp(join(root,'desktop/web/owner-checkpoint-test-dist'),join(fixture,'desktop/web/dist'),{recursive:true})
+ await writeFile(join(fixture,'.p4-owner-window-fixture'),'isolated-checkpoint')
+ const nonce=randomBytes(16).toString('hex'),closeId=randomBytes(16).toString('hex')
+ proc=spawn(python,['-I','-S','-B',join(fixture,'tools/studio_native_authoring.py')],{cwd:tmp,stdio:['pipe','pipe','inherit']})
+ ended=once(proc,'exit')
+ const lines=createInterface({input:proc.stdout})[Symbol.asyncIterator]()
+ const send=async(frame)=>{proc.stdin.write(JSON.stringify(frame)+'\n');const {value,done}=await wait(lines.next(),20000)
+  assert(!done);return JSON.parse(value)}
+ const ready=await send({kind:'native-hello',protocol:4,nonce,publisherKey:null,closeControl:1})
+ assert.equal(ready.kind,'native-ready');assert.equal(ready.protocol,4);assert.equal(ready.closeControl,1)
+ const origin='http://127.0.0.1:'+ready.port+'/'
+ browser=await chromium.launch({headless:true,...(process.env.STUDIO_BROWSER_EXECUTABLE?{executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}:process.env.STUDIO_BROWSER_CHANNEL?{channel:process.env.STUDIO_BROWSER_CHANNEL}:{})})
+ const page=await browser.newPage(),requests=[],errors=[]
+ page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url().endsWith('/api/authoring'))requests.push(r.postDataJSON())})
+ assert.equal((await page.goto(origin)).status(),200)
+ await page.waitForFunction(()=>document.querySelector('.statusbar')?.innerText.includes('本机工作流基座已连接')&&document.querySelector('.workspace .zgy-gnode'))
+ let checkpoint,release
+ await page.route('**/__studio_fixture_checkpoint_*',async route=>{assert(!checkpoint);checkpoint=new URL(route.request().url());await route.fulfill({status:204})})
+ await page.route('**/__studio_fixture_released_*',async route=>{assert(!release);release=new URL(route.request().url());await route.fulfill({status:204})})
+ // Do not wait for page navigation in the evaluate itself.
+ await page.evaluate(challenge=>{void window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT__(challenge)},closeId)
+ for(let i=0;!checkpoint&&i<300;i++)await new Promise(r=>setTimeout(r,50))
+ assert(checkpoint,'actual actor did not provide a checkpoint')
+ assert.equal(checkpoint.pathname,'/__studio_fixture_checkpoint_'+closeId)
+ const {workspace,old,revision}=Object.fromEntries(checkpoint.searchParams)
+ assert.equal(workspace,'maya-fbx');assert.match(old,/^(new|stored):[a-f0-9]{64}$/);assert.match(revision,/^stored:[a-f0-9]{64}$/);assert.notEqual(old,revision)
+ assert.equal(requests.filter(p=>p.action==='gesture-commit').length,1)
+ assert(await page.getByTestId('create-canvas-note').isDisabled())
+ const call=async(action,expected,who=closeId)=>{const frame={kind:'native-close-control',protocol:1,nonce,action,closeId:who,...(action==='arm'?{}:{workspace,revision})}
+  const result=await send(frame);assert.deepEqual(result,{...frame,kind:'native-close-result',status:expected})}
+ await call('arm','armed');await call('prepare','sealed');await call('status','sealed')
+ await call('prepare','blocked');await call('cancel','released');await call('status','released')
+ await call('prepare','blocked')
+ await page.evaluate(challenge=>window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT___RELEASE(challenge),closeId)
+ for(let i=0;!release&&i<100;i++)await new Promise(r=>setTimeout(r,50))
+ assert(release);assert.equal(release.pathname,'/__studio_fixture_released_'+closeId)
+ assert(!(await page.getByTestId('create-canvas-note').isDisabled()))
+ assert.equal(page.url(),origin)
+ assert.deepEqual(errors,[])
+ proc.stdin.end();assert.deepEqual(await wait(ended,9000),[0,null]);proc=null
+ const check=spawn(python,['-B',join(fixture,'tools/check_owner_checkpoint_fixture.py')],{stdio:'inherit'})
+ assert.deepEqual(await wait(once(check,'exit'),5000),[0,null])
+ console.log('PASS: actual Chromium actor drain, exact isolated P4 seal/status/cancel, release and persisted single gesture')
+}finally{
+ if(proc&&proc.exitCode===null&&proc.signalCode===null){proc.kill();await ended}
+ if(browser)await browser.close()
+ await rm(tmp,{recursive:true,force:true})
+}

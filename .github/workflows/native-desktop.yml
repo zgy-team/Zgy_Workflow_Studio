@@ -5,6 +5,8 @@ on:
       - 'desktop/native/**'
       - 'tools/prepare_native_signed_fixture.py'
       - 'tools/prepare_native_live_fixture.py'
+      - 'tools/check_owner_checkpoint_fixture.py'
+      - 'desktop/web/tests/build-owner-checkpoint-fixture.mjs'
       - 'tools/native_license_inventory.py'
       - 'tools/native_license_supplement.py'
       - 'tools/native_webview_loader_evidence.py'
@@ -14,6 +16,8 @@ on:
       - 'desktop/native/**'
       - 'tools/prepare_native_signed_fixture.py'
       - 'tools/prepare_native_live_fixture.py'
+      - 'tools/check_owner_checkpoint_fixture.py'
+      - 'desktop/web/tests/build-owner-checkpoint-fixture.mjs'
       - 'tools/native_license_inventory.py'
       - 'tools/native_license_supplement.py'
       - 'tools/native_webview_loader_evidence.py'
@@ -24,7 +28,7 @@ permissions:
 jobs:
   windows-x64:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -123,6 +127,40 @@ jobs:
             throw "Real P4 window did not prove retention: $($p.ExitCode)"
           }
           Write-Host 'Three native close requests held one real project window; one private P4 arm observed'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Drain one actual page actor and verify exact private checkpoint without closing window
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "Studio isolated owner checkpoint"
+          $zip = Join-Path $env:RUNNER_TEMP "studio-owner-checkpoint-fixture.zip"
+          git archive --format=zip -o $zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to archive checkpoint source' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $root
+          [IO.File]::WriteAllText((Join-Path $root ".p4-owner-window-fixture"), "isolated-checkpoint")
+          python "$root/tools/build_web_studio.py" --kit-runtime release
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Kit build for isolated checkpoint failed' }
+          node "$root/desktop/web/tests/build-owner-checkpoint-fixture.mjs"
+          if ($LASTEXITCODE -ne 0) { throw 'Test-only checkpoint bundle failed' }
+          # Swap the test bundle only inside the disposable project archive.
+          Move-Item -LiteralPath "$root/desktop/web/dist" -Destination "$root/desktop/web/normal-fixture-dist"
+          Move-Item -LiteralPath "$root/desktop/web/owner-checkpoint-test-dist" -Destination "$root/desktop/web/dist"
+          python -m venv --without-pip (Join-Path $root ".venv")
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to create fixture Python' }
+          $exe = Join-Path $root "launchers/windows/native/ZgyWorkflowStudio.exe"
+          Copy-Item "desktop/native/target/release/examples/owner-window-fixture.exe" $exe -Force
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-webview-p4-checkpoint"
+          $log = Join-Path $env:RUNNER_TEMP "p4-checkpoint-stdout.log"
+          $err = Join-Path $env:RUNNER_TEMP "p4-checkpoint-stderr.log"
+          $p = Start-Process $exe -PassThru -WorkingDirectory $root -RedirectStandardOutput $log -RedirectStandardError $err
+          if (!$p.WaitForExit(110000)) { $p.Kill($true); throw 'P4 checkpoint fixture timed out' }
+          if ($p.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Pattern '^P4_WINDOW_CHECKPOINT_RELEASED$' -Quiet)) {
+            Get-Content -LiteralPath $err
+            throw "Actual P4 page checkpoint failed: $($p.ExitCode)"
+          }
+          python "$root/tools/check_owner_checkpoint_fixture.py"
+          if ($LASTEXITCODE -ne 0) { throw 'Persisted gesture verification failed' }
       - name: Package only after both native smoke tests pass
         shell: pwsh
         run: |

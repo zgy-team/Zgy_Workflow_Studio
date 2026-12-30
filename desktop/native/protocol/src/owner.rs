@@ -31,6 +31,7 @@ fn identity(action:CloseAction, workspace_value:Option<&str>, revision_value:Opt
 }
 
 #[derive(Debug)]
+#[cfg_attr(any(test, feature="owner-window-fixture"), derive(Clone))]
 pub struct CloseRequest {
     action: CloseAction,
     close_id: String,

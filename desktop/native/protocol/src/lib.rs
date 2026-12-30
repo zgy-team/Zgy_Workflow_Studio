@@ -493,11 +493,12 @@ assert sys.stdin.buffer.read(1)==b''
             let result=||{
                 assert_eq!(pipes.startup(&mut session,Duration::from_secs(8)).unwrap().close_control,Some(1));
                 let handle=pipes.broker(session);
-                let arm=handle.close_control(CloseRequest::arm("b".repeat(32)).unwrap());
+                let deadline=Instant::now()+Duration::from_secs(25);
+                let arm=handle.close_control_fixture(deadline,CloseRequest::arm("b".repeat(32)).unwrap());
                 if mode=="normal"{
                     assert_eq!(arm.unwrap().status(),CloseStatus::Armed);
                     for (action,status) in [(CloseAction::Prepare,CloseStatus::Sealed),(CloseAction::Status,CloseStatus::Sealed),(CloseAction::Cancel,CloseStatus::Released)]{
-                        let result=handle.close_control(CloseRequest::for_checkpoint(action,"b".repeat(32),
+                        let result=handle.close_control_fixture(deadline,CloseRequest::for_checkpoint(action,"b".repeat(32),
                             "maya-fbx".into(),"stored:".to_owned()+&"d".repeat(64)).unwrap()).unwrap();
                         assert_eq!(result.status(),status);
                     }
@@ -580,8 +581,9 @@ assert sys.stdin.buffer.read(1)==b''
         let before=fs::read(&disk).unwrap();
         let handle=child.1.as_ref().unwrap();
         let id="b".repeat(32);
-        assert_eq!(handle.close_control(CloseRequest::arm(id.clone()).unwrap()).unwrap().status(),CloseStatus::Armed);
-        let call=|action|handle.close_control(CloseRequest::for_checkpoint(action,id.clone(),"maya-fbx".into(),rev.into()).unwrap()).unwrap().status();
+        let deadline=Instant::now()+Duration::from_secs(25);
+        assert_eq!(handle.close_control_fixture(deadline,CloseRequest::arm(id.clone()).unwrap()).unwrap().status(),CloseStatus::Armed);
+        let call=|action|handle.close_control_fixture(deadline,CloseRequest::for_checkpoint(action,id.clone(),"maya-fbx".into(),rev.into()).unwrap()).unwrap().status();
         assert_eq!(call(CloseAction::Prepare),CloseStatus::Sealed);
         assert_eq!(http(ready.port,"/api/authoring",Some((token,&load))).0,409);
         assert_eq!(http(ready.port,"/api/native-close",Some((token,&load))).0,404);

@@ -84,6 +84,34 @@ impl BrokerHandle {
             }
         }
     }
+    /// Fixture-only convenience. A transient admission collision before
+    /// enqueue means no frame was sent, so it alone is retryable. Never
+    /// reissue a request after enqueue, unknown result, deadline or failure.
+    /// The existing five-second owner timeout is not extended.
+    #[cfg(any(test, feature="owner-window-fixture"))]
+    pub fn close_control_fixture(
+        &self, deadline:Instant, request:CloseRequest,
+    )->Result<CloseResult,&'static str>{
+        loop {
+            // Reserve the full original command budget; if insufficient,
+            // fail the isolated trial before allowing another enqueue.
+            if deadline.saturating_duration_since(Instant::now())<OWNER_TIMEOUT {
+                return Err("native fixture owner deadline exhausted before admission");
+            }
+            match self.close_control(request.clone()){
+                Err("native close owner is busy"|"native close owner is busy or unavailable")
+                    if !self.failed()&&!self.stop.load(Ordering::Acquire)=>{
+                        thread::sleep(Duration::from_millis(1));
+                    }
+                result=>{
+                    if Instant::now()>=deadline{
+                        return Err("native fixture owner result after deadline")
+                    }
+                    return result;
+                }
+            }
+        }
+    }
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Release);
         // A full queue already contains an event that wakes the receiver.
@@ -305,6 +333,41 @@ impl PrivatePipes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixture_retries_only_unsent_busy_within_original_deadline() {
+        // Deterministically hold the reader's admission lock as though its
+        // last Frame had been consumed but the reader had not yet yielded.
+        let (wake,events)=mpsc::sync_channel(1);
+        let order=Arc::new(Mutex::new(()));
+        let handle=BrokerHandle{stop:Arc::new(AtomicBool::new(false)),
+            failed:Arc::new(AtomicBool::new(false)),wake,event_order:order.clone(),
+            owner_enabled:true,owner_busy:AtomicBool::new(false)};
+        let request=CloseRequest::arm("b".repeat(32)).unwrap();
+        let held=order.lock().unwrap();
+        assert_eq!(handle.close_control(request.clone()).unwrap_err(),"native close owner is busy");
+        assert!(matches!(events.try_recv(),Err(mpsc::TryRecvError::Empty)));
+        assert_eq!(handle.close_control_fixture(Instant::now()+Duration::from_millis(20),request.clone())
+            .unwrap_err(),"native fixture owner deadline exhausted before admission");
+        assert!(matches!(events.try_recv(),Err(mpsc::TryRecvError::Empty)));
+        thread::scope(|scope|{
+            let call=scope.spawn(||handle.close_control_fixture(Instant::now()+Duration::from_secs(10),request.clone()));
+            // Lock remains held: neither the initial attempt nor subsequent
+            // busy admission checks can send an Owner frame.
+            assert!(matches!(events.recv_timeout(Duration::from_millis(25)),Err(mpsc::RecvTimeoutError::Timeout)));
+            drop(held);
+            let ReadEvent::Owner(sent)=events.recv_timeout(Duration::from_secs(2)).unwrap() else{panic!("expected the first actual owner frame")};
+            assert!(sent.request.matches(&serde_json::from_value(serde_json::json!({
+                "protocol":1,"nonce":"a".repeat(32),"action":"arm","closeId":"b".repeat(32),"status":"armed"
+            })).unwrap()));
+            // An enqueued but unconfirmed result is unknown, never retryable.
+            drop(sent);
+            assert_eq!(call.join().unwrap().unwrap_err(),"native close owner result unknown");
+        });
+        assert!(handle.failed());
+        assert!(matches!(events.try_recv(),Ok(ReadEvent::Stop)));
+        assert!(matches!(events.try_recv(),Err(mpsc::TryRecvError::Empty)));
+    }
 
     #[test]
     fn stop_wakes_idle_child_pipe_without_marking_failure() {

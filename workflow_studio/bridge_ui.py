@@ -46,6 +46,8 @@ class BridgeMonitor(w.QDialog):
         self.inspect_button=button("检查当前场景",self.inspect);v.addWidget(self.inspect_button)
         self.frame_preview_button=button("预览画布 FBX 帧范围",self.preview_frames);v.addWidget(self.frame_preview_button)
         self.frame_preview_button.setVisible(graph_provider is not None)
+        self.target_preview_button=button("检查画布导出对象",self.preview_targets);v.addWidget(self.target_preview_button)
+        self.target_preview_button.setVisible(graph_provider is not None)
         self.disconnect_button=button("断开所选连接",self.disconnect);v.addWidget(self.disconnect_button)
         split.addWidget(left)
         right=w.QWidget();v=w.QVBoxLayout(right);v.setContentsMargins(0,0,0,0);v.addWidget(label("场景状态","heading"))
@@ -85,6 +87,11 @@ class BridgeMonitor(w.QDialog):
         self.frame_preview_button.setEnabled(self._graph_provider is not None and not busy and bound and
             record.get("host")=="blender" and record.get("state")=="paired")
         self.frame_preview_button.setToolTip("从当前画布的 Blender 动画 FBX 节点读取帧范围；不会执行导出。")
+        supports_targets="scene.target-check" in record.get("capabilities",())
+        self.target_preview_button.setEnabled(self._graph_provider is not None and not busy and bound and
+            record.get("host")=="blender" and record.get("state")=="paired" and supports_targets)
+        self.target_preview_button.setToolTip("检查 FBX / OBJ 精确对象资格，不执行导出" if supports_targets
+            else "此宿主或旧连接版本不支持对象资格检查")
         self.inspect_button.setEnabled(not busy and selected and supported and bound and record.get("state")=="paired")
         self.inspect_button.setToolTip(
             "检查已读取的当前场景，不修改或保存场景" if supported and bound
@@ -166,6 +173,30 @@ class BridgeMonitor(w.QDialog):
             self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)+[""]+lines))
             self.status.setText("已预览画布 FBX 帧范围 · 未执行导出")
         self._start(read,done)
+
+    def preview_targets(self):
+        from .bridge_target_preview import target_requests,target_lines
+        ident=self._current();record=self._records.get(ident,{})
+        if (self.worker is not None or self._graph_provider is None or record.get("host")!="blender"
+                or record.get("state")!="paired" or "scene.target-check" not in record.get("capabilities",())
+                or not self._snapshot_binding or self._snapshot_binding[0]!=ident):return
+        snapshot=self._snapshot_binding[1]
+        self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)))
+        try:
+            requests,checks=target_requests(self._graph_provider(),snapshot)
+        except (ValueError,RuntimeError,OSError) as exc:
+            self.status.setText(_error_text(exc));return
+        def done(report):
+            self._list(ident)
+            if self._snapshot_binding!=(ident,snapshot) or self._current()!=ident:
+                self._clear_snapshot();return
+            try:current=target_requests(self._graph_provider(),snapshot)
+            except (ValueError,RuntimeError,OSError):current=None
+            if current!=(requests,checks):
+                self.status.setText("画布对象参数已变化，请重新检查");return
+            self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)+[""]+target_lines(requests,report)))
+            self.status.setText("已核对对象资格 · 未执行导出")
+        self._start(lambda:self.hub.check_targets(ident,snapshot,checks),done)
 
     def disconnect(self):
         ident=self._current()

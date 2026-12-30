@@ -24,12 +24,16 @@ fn wait_for(test: impl Fn() -> bool, deadline: Instant) -> Result<(), &'static s
     Err("fixture deadline elapsed")
 }
 
-fn probe(app: &AppHandle) -> Result<(), &'static str> {
+fn probe(app: &AppHandle) -> Result<&'static str, &'static str> {
+    use zgy_native_protocol::owner::{CloseAction,CloseStatus};
     let exe = std::env::current_exe().and_then(std::fs::canonicalize).map_err(|_| "no fixture executable")?;
     let root = exe.ancestors().nth(4).ok_or("no fixture root")?;
-    if std::fs::read_to_string(root.join(".p4-owner-window-fixture")).ok().as_deref() != Some("isolated-ci") {
-        return Err("only enabled in the isolated archive");
-    }
+    let fixture=std::fs::read_to_string(root.join(".p4-owner-window-fixture")).map_err(|_|"missing isolated archive marker")?;
+    let checkpoint_mode=match fixture.as_str(){
+        "isolated-ci"=>false,
+        "isolated-checkpoint"=>true,
+        _=>return Err("only enabled in the isolated archive"),
+    };
     let attempt = project::Attempt::new(false);
     project::start_owner_fixture(app.clone(), attempt.clone())
         .map_err(|_| "isolated project startup failed")?;
@@ -51,18 +55,57 @@ fn probe(app: &AppHandle) -> Result<(), &'static str> {
     window.show().map_err(|_| "window unavailable")?;
     window.close().map_err(|_| "close request failed")?;
     let started = receive.recv_timeout(Duration::from_secs(5)).map_err(|_| "no native close request")?;
-    let deadline = started + Duration::from_secs(10);
+    let deadline = started + Duration::from_secs(if checkpoint_mode {25} else {10});
     // A second request before the owner has even armed cannot create another intent.
     window.close().map_err(|_| "second close request failed")?;
     wait_for(|| requests.load(Ordering::SeqCst) == 2, deadline)?;
     let mut random = [0u8; 16];
     getrandom::fill(&mut random).map_err(|_| "could not create native challenge")?;
     let close_id = random.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    app.state::<project::Session>().arm_fixture(close_id)?;
-    // Armed is not sealed. There is no trusted drain/checkpoint in this fixture.
-    // Even a subsequent user close must not discard this unknown document.
+    let marker=if checkpoint_mode {
+        let port=attempt.port.lock().map_err(|_|"port unavailable")?.ok_or("port unknown")?;
+        let home=format!("http://127.0.0.1:{port}/");
+        // Narrow test-only challenge: our current window's known homepage,
+        // not a route, token, command argument, or production page context.
+        let current=||window.url().ok().is_some_and(|u|u.as_str()==home)
+            && !attempt.destroyed.load(Ordering::Acquire)
+            && Instant::now()<deadline && app.get_webview_window(attempt.label).is_some()
+            && attempt.checkpoint.lock().ok().is_some_and(|c|c.as_ref().is_none_or(|c|c.valid()));
+        if !current(){return Err("current page unknown")}
+        *attempt.checkpoint.lock().map_err(|_|"fixture state unavailable")?=Some(project::FixtureCheckpoint::new(close_id.clone(),deadline));
+        window.eval(format!(r#"(()=>{{if(window.top===window&&location.href==={home:?})window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT__?.({close_id:?})}})()"#))
+            .map_err(|_|"test challenge unavailable")?;
+        wait_for(|| attempt.checkpoint.lock().ok().and_then(|c|c.as_ref().and_then(|c|c.result())).is_some(),deadline)?;
+        let (_,revision)=attempt.checkpoint.lock().map_err(|_|"fixture state unavailable")?.as_ref()
+            .and_then(|c|c.result()).ok_or("page checkpoint unknown")?;
+        // No arm if the actual page is missing/unknown/late. Proof from the
+        // page alone cannot seal or even enable destroying the window.
+        if !current(){return Err("page changed or challenge expired")}
+        let owner=app.state::<project::Session>();
+        owner.arm_fixture(close_id.clone(),deadline)?;
+        let call=|action|owner.checkpoint_fixture(action,close_id.clone(),revision.clone(),deadline);
+        if !current(){return Err("challenge expired before prepare")}
+        if call(CloseAction::Prepare)?!=CloseStatus::Sealed||!current(){return Err("prepare not sealed")}
+        if call(CloseAction::Status)?!=CloseStatus::Sealed||!current(){return Err("checkpoint unknown")}
+        window.close().map_err(|_| "close while sealed failed")?;
+        wait_for(|| requests.load(Ordering::SeqCst) == 3, deadline)?;
+        if !current() { return Err("sealed window unexpectedly replaced") }
+        if call(CloseAction::Cancel)?!=CloseStatus::Released||!current(){return Err("release not confirmed")}
+        if call(CloseAction::Status)?!=CloseStatus::Released||!current(){return Err("released checkpoint unknown")}
+        attempt.checkpoint.lock().map_err(|_|"fixture state unavailable")?.as_mut().ok_or("checkpoint absent")?.expect_release();
+        window.eval(format!(r#"(()=>{{if(window.top===window&&location.href==={home:?})window.__STUDIO_TEST_ONLY_OWNER_CHECKPOINT___RELEASE?.({close_id:?})}})()"#))
+            .map_err(|_|"page release unavailable")?;
+        wait_for(||attempt.checkpoint.lock().ok().is_some_and(|c|c.as_ref().is_some_and(|c|c.released())),deadline)?;
+        if !current(){return Err("page release expired")}
+        "P4_WINDOW_CHECKPOINT_RELEASED"
+    }else{
+        app.state::<project::Session>().arm_fixture(close_id,deadline)?;
+        // Armed is not sealed, and unknown page remains retained.
+        "P4_WINDOW_HELD"
+    };
+    // Neither known nor unknown proof can authorize destruction in this trial.
     window.close().map_err(|_| "final close request failed")?;
-    wait_for(|| requests.load(Ordering::SeqCst) == 3, deadline)?;
+    wait_for(|| requests.load(Ordering::SeqCst) == if checkpoint_mode {4} else {3}, deadline)?;
     if !matches!(receive.recv_timeout(Duration::from_millis(100)), Err(RecvTimeoutError::Timeout))
         || Instant::now() >= deadline || attempt.destroyed.load(Ordering::Acquire)
         || app.get_webview_window(attempt.label).is_none()
@@ -77,7 +120,7 @@ fn probe(app: &AppHandle) -> Result<(), &'static str> {
     if !child.is_some_and(|mut guard| guard.shutdown()) {
         return Err("fixture sidecar did not exit");
     }
-    Ok(())
+    Ok(marker)
 }
 
 fn main() {
@@ -87,10 +130,10 @@ fn main() {
             let handle = app.handle().clone();
             thread::spawn(move || {
                 match probe(&handle) {
-                    Ok(()) => {
+                    Ok(marker) => {
                         // CI requires this marker AND success, so an early 0 exit from
                         // window destruction cannot count as success.
-                        println!("P4_WINDOW_HELD");
+                        println!("{marker}");
                         handle.exit(0);
                     }
                     Err(reason) => {

@@ -15,12 +15,49 @@ pub struct Attempt {
     pub destroyed: AtomicBool,
     pub port: Mutex<Option<u16>>,
     pub label: &'static str,
+    #[cfg(feature="owner-window-fixture")]
+    pub(crate) checkpoint: Mutex<Option<FixtureCheckpoint>>,
+}
+#[cfg(feature="owner-window-fixture")]
+pub(crate) struct FixtureCheckpoint {
+    challenge:String,
+    deadline:Instant,
+    invalidated:bool,
+    result:Option<(String,String)>,
+    releasing:bool,
+    released:bool,
+}
+#[cfg(feature="owner-window-fixture")]
+impl FixtureCheckpoint {
+    pub(crate) fn new(challenge:String,deadline:Instant)->Self { Self{challenge,deadline,invalidated:false,result:None,releasing:false,released:false} }
+    pub(crate) fn valid(&self)->bool{!self.invalidated&&Instant::now()<self.deadline}
+    pub(crate) fn result(&self)->Option<(String,String)>{if self.valid(){self.result.clone()}else{None}}
+    pub(crate) fn expect_release(&mut self){self.releasing=true}
+    pub(crate) fn released(&self)->bool{self.valid()&&self.released}
+    fn receive(&mut self, dest:&tauri::Url) {
+        // A reload/replacement of the current document invalidates evidence.
+        if dest.path()=="/"{self.invalidated=true;return}
+        if !self.valid(){return}
+        if self.releasing && self.result.is_some() && dest.path()==format!("/__studio_fixture_released_{}",self.challenge)
+            && dest.query().is_none() && dest.fragment().is_none(){self.released=true;return}
+        if self.result.is_some() || dest.path()!=format!("/__studio_fixture_checkpoint_{}",self.challenge)
+            || dest.fragment().is_some(){return}
+        let rows=dest.query_pairs().collect::<Vec<_>>();
+        let [workspace,old,new]=rows.as_slice() else{return};
+        let rev=|s:&str,prefix:&str|s.strip_prefix(prefix).is_some_and(|h|
+            h.len()==64&&h.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)));
+        if workspace.0!="workspace"||workspace.1!="maya-fbx"||old.0!="old"||new.0!="revision"
+            || !(rev(&old.1,"stored:")||rev(&old.1,"new:"))||!rev(&new.1,"stored:")||old.1==new.1{return}
+        self.result=Some((old.1.to_string(),new.1.to_string()));
+    }
 }
 impl Attempt {
     pub fn new(project_only:bool)->Arc<Self>{
         Arc::new(Self{state:AtomicU8::new(0),signed:AtomicBool::new(false),
             destroyed:AtomicBool::new(false),port:Mutex::new(None),
-            label:if project_only {"project-authoring-fallback"}else{"project-authoring"}})
+            label:if project_only {"project-authoring-fallback"}else{"project-authoring"},
+            #[cfg(feature="owner-window-fixture")]
+            checkpoint:Mutex::new(None)})
     }
     pub fn ready(&self)->bool{self.state.load(Ordering::Acquire)==1}
     pub fn retire(&self)->bool{self.state.compare_exchange(0,2,Ordering::AcqRel,Ordering::Acquire).is_ok()}
@@ -117,14 +154,24 @@ pub(crate) fn start_owner_fixture(handle:AppHandle, attempt:Arc<Attempt>)->Resul
 
 #[cfg(feature="owner-window-fixture")]
 impl Session {
-    /// The fixture has one private owner and never exposes prepare or destroy.
-    pub(crate) fn arm_fixture(&self, close_id:String)->Result<(), &'static str> {
+    /// The fixture has one private owner; no production close authorization.
+    pub(crate) fn arm_fixture(&self, close_id:String,deadline:Instant)->Result<(), &'static str> {
         use protocol::owner::{CloseRequest, CloseStatus};
         let slot=self.0.lock().map_err(|_|"session unavailable")?;
         let broker=slot.as_ref().and_then(|child|child.1.as_ref()).ok_or("broker unavailable")?;
-        let reply=broker.close_control(CloseRequest::arm(close_id)?)?;
+        let reply=broker.close_control_fixture(deadline,CloseRequest::arm(close_id)?)?;
         if reply.status()!=CloseStatus::Armed { return Err("owner refused arm") }
         Ok(())
+    }
+
+    // No prepare endpoint is reachable outside this isolated example.
+    // The caller must already have obtained the bound current page checkpoint.
+    pub(crate) fn checkpoint_fixture(&self, action:protocol::owner::CloseAction, close_id:String,
+        revision:String,deadline:Instant)->Result<protocol::owner::CloseStatus,&'static str>{
+        use protocol::owner::CloseRequest;
+        let slot=self.0.lock().map_err(|_|"session unavailable")?;
+        let broker=slot.as_ref().and_then(|child|child.1.as_ref()).ok_or("broker unavailable")?;
+        Ok(broker.close_control_fixture(deadline,CloseRequest::for_checkpoint(action,close_id,"maya-fbx".into(),revision)?)?.status())
     }
 }
 
@@ -185,6 +232,12 @@ fn start_with(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>,
             if dest.path()==marker && dest.query().is_none() && dest.fragment().is_none() {
                 nav.confirm();
                 return false;
+            }
+            #[cfg(feature="owner-window-fixture")]
+            if nav.ready(){
+                if let Ok(mut checkpoint)=nav.checkpoint.lock(){
+                    if let Some(c)=checkpoint.as_mut(){c.receive(dest);}
+                }
             }
             dest.path()=="/" && dest.query().is_none()
         }).on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny)

@@ -1,6 +1,21 @@
 # 当前框架验证记录
 
+## Unreleased · Blender 对象资格 / 隔离页面 checkpoint（0.1.68-dev）
+
+- B2 固定 scene.target-check：明确配对的 Blender 独立 Qt 画布中，按真实 FBX/OBJ 节点与场景/对象连线解析精确名称或未截断选择，当前 active view layer 检查存在、可见、可选、OBJ mesh 限制；128 个不同格式/名称组合、32KiB、无模糊匹配、无路径/脚本/通用 RPC、严格连接/scene/摘要和有序有限回执、主线程前后快照核对。隐藏状态可能改变而同快照摘要不变，显式检查每次真实重新查询；图或场景在途变化拒绝。不冒称完整场景版本、导出预检或执行许可。新版客户端可连接旧Blender/Maya（目标按钮按能力禁用），旧客户端可能拒新能力，两端同时更新。开发/独立审查/root 三组分别真实 Qt6.8.3→Blender4.3.2 背景合成主线程场景：精确名/网格/相机/隐藏/锁选/不在视图层/重新显式检查/图或scene变更失效，原指纹不动；root旧帧预览/数量报告/双host smoke通过，6 新authoring测试进入CI。
+- P0 隔离测试特有第二阶段，保留 .67 Windows unknown 三次close fixture。真实浏览器 App 的已有 actor 队列固定一笔 translate（+17,+9）立即冻结、drain/receipt/load取得新revision（非模拟HTTP、非用户操作）；当前窗一次随机challenge同源精确导航、reload/期限/上下文失效，native owner arm→prepare→独立status，重复prepare/退休拒绝，封住仍防关窗，取消精确released才允许真实页面解冻、继续保窗。隔离真实 Chromium158 + 实际 P4 Python开发两轮、独立审查及root各一轮通过，实际图有且仅一笔、唯一undo/receipt、原布局不变。专用test bundle/marker只在手动临时archive和CI，不进普通Web、生产P3不改。锁定实际Tauri API审查，新的Windows WebView2 阶段仍待本次推送后CI；不是正常关闭功能。
+- 首轮原Rust P4实际broker测试出现旧入场短竞态（首次13pass1fail3skip，serial整套14pass，独立三轮两过一报明确 busy）：reader 交付帧后释放短排序锁之前下一命令可被拒、已知未入队，旧测试把拒绝误当已发。最小修复只在 test / 显式 owner-window-fixture feature 对**已知未入队**两类 busy 用同一总deadline有界重试；5秒单命令预算不延长，已入队/unknown/错误/超时不重放，生产 close_control/验证/协议保持原样。确定性锁持有时无帧、释放后唯一 Owner、结果丢失不重放、短deadline未发；独立全套15pass/3skip、feature locked check、旧实际故障用例6/6、实际P4 pipe通过；整合后同样15pass/3skip、feature check、旧用例3/3及三个实际隔离P2/P3/P4 pipe 3/3。未以放宽超时或重跑遮盖。真实Windows新fixture仍待实际CI。
+- 冻结资源后实际整合 Python3.12 全量590项、589pass、1 Windows专项skip、0失败（363.381s，真实Blender4.3.2隔离合成场景）。Chromium158/Node 30个普通/原生项目真实入口全部通过；另实际隔离页面P4新入口单独验证通过，不计入普通30。原native试验feature only。
+- 普通 Web release build-only 固定官方 Kit1.19.1七运行文件、snapshot .68，JS index-DTl1owVu.js SHA256 640fa5b215f3008d5caf9f880ea74dfc12060e867785a897e50c69c00a190ef0，CSS index-OE9Wtf_i.css 与 .67逐字节不变；普通完整 ZIP 130624B/6文件 SHA256 9e43f272e096682a6cd3166b9d390e64dff465bf19d603815e984ce1fb32b808；46 模块+4 bundled composites通过；固定 .51 EXE SHA256 dad430b74039ad30aa28cbfb76f601c3be931ba4e59a536f57709cfd0fe47366 不变。无 Tag/Release/生产签名。
+
+## Unreleased · 独占画布连线渲染对照（基于 0.1.67-dev）
+
+- 重新构建研究候选 10a51333（先前云端重置，非原 4ab1783 逐字节复原），同 .67 main 2c52950、同官方 Kit1.19.1 固定七运行文件、Chromium158.0.8127.0、相同真实 sidecar/default B、相同100节点150边基准，独占串行 O1/N1/N2/O2/O3/N3 17:48:08–17:50:37，非追踪。候选 viewport Canvas2D 实际12个计时边界 renderer proof、原 SVG 命中及逻辑边，不是回退。两套基线/候选三个主题、两个视角、DPR1/2 432取样配对通过。六轮15原子图写、4 undo/redo、最大端点误差3.412e-5px。
+- P95 毫秒（3轮中位 冻结SVG→候选）：单节点16.8→49.94、平移33.4→50、缩放16.8→33.3、连线16.8→33.3、组移动16.8→49.9、注释16.8→16.8；总renderer任务3376.22→5254.27ms（+55.6%），释放后backlog998.31→1197.89ms（+20.0%），全6项≤16.7ms两组均0/3。**拒绝合并**，保持真实原SVG与材质，无视觉降级；双重栅格/命中负担仅待验证推测，不当作根因。完整独立原始[JSON gzip 证据](benchmarks/large-canvas-0.1.67-viewport-raster-rejected.json.gz)（13,799B，SHA256 53b5191a1d203e322ab128609fbfb01b82fb8d4dfab28e913c32e44e4ee15960）含六轮原始计时、截图采样、资源摘要、诊断、运行顺序与空stderr。未声称逐像素一致、真GPU或Windows性能。后续先定位主线程瓶颈，不再盲换渲染技术。
+
 ## Unreleased · FBX 帧范围预览 / 隔离窗口保留（0.1.67-dev）
+
+- 后续实际 CI（main 2c52950）：[Native Windows 52804637684](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52804637684) 3/3 全绿，普通 Windows x64 163450641793 原生构建、实际 embedded/project WebView2，新增 isolated repeated CloseRequested step 确认三次 close 请求保留同一真实项目窗且仅一次 private P4 arm；signed/许可证据也通过。[contracts 52804637607](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52804637607) 8/8、[普通包 52804637561](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52804637561) 成功。这仍是隔离保留试验，未启用正常关窗。
 
 - B2：当前独立 Qt 编排画布通过已配对 Blender 的实际快照对 FBX 节点真实连线求值，仅预览帧数和按 FPS 播放时间。支持场景范围、自定义、嵌套图及多个 FBX 各自时间；无有效唯一 Blender 场景、错接、非整数、反序、负起始帧（真实 Blender 4.3.2 的 Scene.frame_start 最低0）、旧 host 快照/在途图变化均拒绝，不自动裁剪，不执行导出。独立开发和复审各自实测，整合源码 Qt6.8.3 工作台菜单→真实 Blender 4.3.2 背景合成场景主线程（101–105 共5帧、100–102共3帧及越界），旧场景与在途换图拒绝并显式重读，画布和场景 fingerprint 不变；Qt 两个本机 host synthetic smoke 通过，Maya 预览禁用；.66 实际只读 count 回归也通过。6 个独立逻辑测试及 Qt synthetic 已进入 CI。实际 Qt/Blender 入口，不冒称 Tauri Web/Maya 在线执行。
 - 全量 Python3.12 首轮 584 项、581 通过、1 Windows skip、2 fixture 启动失败（1054.030s）。两失败均是旧 CommitMarkerHTTPTests 的子进程未就绪（stdout EOF，未进入断言），本轮误与 Vite 重构 dist 并行；实际空 dist 时 server_for 明确 FileNotFoundError，原 stderr 被原测试丢弃，故不能声称已确定原错误根因。冻结资源后同一三项完整 suite 两次独立复验 3/3（23.101s / 7.016s），无改代码或降低门禁，全部非skip项目已有独立通过证据；不把首次全量称为零失败。远端 .67 全量合同仍待 CI。

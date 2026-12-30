@@ -41,11 +41,11 @@
 
 [独立客户端与数据契约](BRIDGE_PROTOCOL.md)。
 
-连接器仅监听 127.0.0.1 的随机端口，生成一次启用期间有效的高熵配对码，由用户主动复制至自己的客户端；不落盘、不在日志中输出。每次连接采用随机挑战和 HMAC-SHA256 对限长 JSON 请求与回执认证，连接地址永远固定本机。基础切片提供 hello、ping 和 scene.snapshot 三种白名单操作；B2 首个 Blender 子能力额外提供固定 scene.report 数量检查，拒绝其他操作、未知字段、错误协议版本、过期会话、重复请求 ID；不会接收工作流执行、文件修改、Shell 或任意代码。配对码需要保密；停止连接或重新启用生成新身份。
+连接器仅监听 127.0.0.1 的随机端口，生成一次启用期间有效的高熵配对码，由用户主动复制至自己的客户端；不落盘、不在日志中输出。每次连接采用随机挑战和 HMAC-SHA256 对限长 JSON 请求与回执认证，连接地址永远固定本机。基础切片提供 hello、ping 和 scene.snapshot 三种白名单操作；B2 首个 Blender 子能力额外提供固定 scene.report 数量检查和 scene.target-check 精确 FBX / OBJ 对象资格检查，拒绝其他操作、未知字段、错误协议版本、过期会话、重复请求 ID；不会接收工作流执行、文件修改、Shell 或任意代码。配对码需要保密；停止连接或重新启用生成新身份。
 
 握手返回固定 capability 和 host/endpoint/session 身份；同一宿主重新配对会替换旧桌面会话，多宿主分别保持独立连接。快照包括场景 ID、文件路径、模式、是否修改、精确有界选择、当前帧、播放区间和帧率。新建/打开或切换实际场景生成新场景 ID；连接丢失或宿主主线程超时明确报告不可用，不伪装为最新数据。运行中的 Maya 主线程通过 [MTimerMessage 闲置计时回调](https://help.autodesk.com/cloudhelp/2026/JPN/MAYA-API-REF/py_ref/class_open_maya_1_1_m_timer_message.html) 驱动读取队列；Blender 使用 [bpy.app.timers](https://docs.blender.org/api/5.0/bpy.app.timers.html)，网络线程不调用 SDK。停止连接会取消队列、关闭本机监听并清理注册回调。
 
-接口与 transport 无 Qt/DCC 依赖，独立 GUI 当前通过 ConnectionHub 使用同一客户端；未来 Web/Tauri 桥请继续用核心接口，不暴露原始传输认证数据给不可信页面。当前不支持跨设备通信。Blender 的已配对场景数量报告是 B2 的首个有限只读切片，并不执行工作流。完整执行请求/plan_digest、宿主写入许可、持久回执和事务在 B2 阶段独立实现，不用只读协议冒充。
+接口与 transport 无 Qt/DCC 依赖，独立 GUI 当前通过 ConnectionHub 使用同一客户端；未来 Web/Tauri 桥请继续用核心接口，不暴露原始传输认证数据给不可信页面。当前不支持跨设备通信。Blender 的已配对场景数量报告、帧范围预览及固定 FBX / OBJ 对象资格检查是 B2 的有限只读切片，并不执行工作流。完整执行请求/plan_digest、宿主写入许可、持久回执和事务在 B2 阶段独立实现，不用只读协议冒充。
 
 ## 实施顺序与验收
 

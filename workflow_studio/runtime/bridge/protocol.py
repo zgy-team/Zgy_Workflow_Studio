@@ -8,6 +8,12 @@ HOSTS=frozenset(("maya","blender"))
 CAPABILITIES=("scene.snapshot","connection.ping")
 REPORT_CAPABILITY="scene.report"
 REPORT_CAPABILITIES=CAPABILITIES+(REPORT_CAPABILITY,)
+TARGET_CAPABILITY="scene.target-check"
+TARGET_CAPABILITIES=REPORT_CAPABILITIES+(TARGET_CAPABILITY,)
+MAX_TARGET_CHECKS=128
+MAX_TARGET_BYTES=32*1024
+TARGET_FORMATS=frozenset(("fbx","obj-snapshot"))
+TARGET_STATUSES=frozenset(("eligible","missing","hidden","unselectable","not_mesh"))
 MAX_FRAME=128*1024
 MAX_NAMES=256
 MAX_NAME_BYTES=2048
@@ -96,21 +102,27 @@ def auth_unwrap(secret,nonce,kind,envelope):
         raise BridgeError("auth","Local pairing authorization failed")
     return envelope["body"]
 
-def request(request_id,op,session=None,binding=None):
+def request(request_id,op,session=None,binding=None,checks=None):
     value={"protocol":PROTOCOL,"request_id":request_id,"op":op,"session_id":session}
     if binding is not None:value["binding"]=binding
+    if checks is not None:value["checks"]=checks
     return parse_request(value)
 
 def parse_request(value):
-    _shape(value,("protocol","request_id","op","session_id","binding") if isinstance(value,dict) and value.get("op")=="inspect" else ("protocol","request_id","op","session_id"))
+    fields=("protocol","request_id","op","session_id")
+    if isinstance(value,dict):
+        if value.get("op")=="inspect":fields+=("binding",)
+        elif value.get("op")=="check_targets":fields+=("binding","checks")
+    _shape(value,fields)
     if type(value["protocol"]) is not int or value["protocol"]!=PROTOCOL:raise BridgeError("protocol","Bridge protocol mismatch")
     _id(value["request_id"])
     op=value["op"]
-    if not isinstance(op,str) or op not in ("hello","ping","snapshot","inspect"):raise _invalid("Unsupported read-only bridge operation")
+    if not isinstance(op,str) or op not in ("hello","ping","snapshot","inspect","check_targets"):raise _invalid("Unsupported read-only bridge operation")
     if op=="hello":
         if value["session_id"] is not None:raise _invalid("Hello must not reuse a session")
     else:_id(value["session_id"])
-    if op=="inspect":parse_report_binding(value["binding"])
+    if op in ("inspect","check_targets"):parse_report_binding(value["binding"])
+    if op=="check_targets":parse_target_checks(value["checks"])
     return value
 
 def success(request_id,session,result):
@@ -136,8 +148,8 @@ def parse_response(value,request_id,session=None):
 
 def parse_hello(value):
     _shape(value,("host","dcc_version","capabilities","endpoint_id"))
-    if not isinstance(value["host"],str) or value["host"] not in HOSTS or value["capabilities"] not in (list(CAPABILITIES),list(REPORT_CAPABILITIES)):raise BridgeError("protocol","Unexpected host capabilities")
-    if value["capabilities"]==list(REPORT_CAPABILITIES) and value["host"]!="blender":raise BridgeError("protocol","Unexpected host report capability")
+    if not isinstance(value["host"],str) or value["host"] not in HOSTS or value["capabilities"] not in (list(CAPABILITIES),list(REPORT_CAPABILITIES),list(TARGET_CAPABILITIES)):raise BridgeError("protocol","Unexpected host capabilities")
+    if value["capabilities"]!=list(CAPABILITIES) and value["host"]!="blender":raise BridgeError("protocol","Unexpected host report capability")
     _text(value["dcc_version"],128);_id(value["endpoint_id"])
     return value
 
@@ -226,3 +238,38 @@ def parse_scene_report(value,binding,snapshot=None):
     if snapshot is not None and (fps!=snapshot.fps or times!=list(snapshot.playback)):
         raise _invalid("Report timing differs from bound snapshot")
     return dict(value,fps=fps,playback=times)
+
+
+def parse_target_checks(value):
+    """Only fixed format and exact Blender object name; no path/operation payload."""
+    if not isinstance(value,list) or not 1<=len(value)<=MAX_TARGET_CHECKS:
+        raise _invalid("Target check count exceeds limit")
+    seen=set();total=0
+    for row in value:
+        _shape(row,("format","name"))
+        if not isinstance(row["format"],str) or row["format"] not in TARGET_FORMATS:
+            raise _invalid("Unsupported target format")
+        name=_text(row["name"],MAX_NAME_BYTES)
+        if any(ord(c)<32 for c in name):raise _invalid("Invalid object name")
+        total+=len(name.encode("utf8"))
+        key=(row["format"],name)
+        if key in seen:raise _invalid("Duplicate target check")
+        seen.add(key)
+    if total>MAX_TARGET_BYTES:raise _invalid("Target check names exceed byte limit")
+    return value
+
+def parse_target_report(value,binding,checks):
+    parse_report_binding(binding);parse_target_checks(checks)
+    _shape(value,("schema","host","endpoint_id","scene_id","snapshot_sha256","checks"))
+    if type(value["schema"]) is not int or value["schema"]!=1 or any(value[key]!=binding[key] for key in binding):
+        raise _invalid("Target report identity mismatch")
+    rows=value["checks"]
+    if not isinstance(rows,list) or len(rows)!=len(checks):raise _invalid("Target report count mismatch")
+    for row,expected in zip(rows,checks):
+        _shape(row,("format","name","status"))
+        if any(row[k]!=expected[k] for k in expected):raise _invalid("Target report identity mismatch")
+        if not isinstance(row["status"],str) or row["status"] not in TARGET_STATUSES:
+            raise _invalid("Target report status invalid")
+        if row["status"]=="not_mesh" and row["format"]!="obj-snapshot":
+            raise _invalid("Unexpected mesh-only status")
+    return value

@@ -11,6 +11,7 @@
 | ConnectionHub.list_connections() | 返回无凭据的 id、host、dcc_version、endpoint_id、capabilities 与 state |
 | ConnectionHub.snapshot(connection_id) | 返回严格类型校验的 SceneSnapshot，使用 document() 获取 JSON 数据 |
 | ConnectionHub.inspect_scene(connection_id, snapshot) | 仅声明 scene.report 的 Blender，基于刚读取的 SceneSnapshot 执行一次只读数量报告，不生成文件 |
+| ConnectionHub.check_targets(connection_id, snapshot, checks) | 仅声明 scene.target-check 的 Blender，基于同一快照绑定核对固定 FBX / OBJ 精确名称资格 |
 | ConnectionHub.ping(connection_id) | 核对当前会话是否还可用 |
 | ConnectionHub.disconnect(connection_id) | 丢弃客户端会话，不关闭对方 DCC 或其监听器 |
 | ConnectionHub.close() | 清除本客户端所有连接 |
@@ -21,7 +22,7 @@
 
 - 固定 IPv4 环回、随机端口。长度前缀 JSON，单帧最多 128 KiB；连接、收包及宿主读取都有独立超时。
 - 每次本机连接使用新的随机挑战；请求与响应分别认证，拒绝重复 JSON 字段、未知字段、超限数据、协议版本差异和未配对请求。无反序列化 Python 对象接口。
-- 基础操作仅 hello、ping、snapshot；仅明确声明 scene.report 的 Blender 支持追加 inspect。每次请求必须有 request_id，hello 不接受旧会话；其他操作需要当前 session_id，重复 ID 拒绝。连接器重启生成新的 endpoint_id 和配对身份。
+- 基础操作仅 hello、ping、snapshot；仅明确声明 scene.report 的 Blender 支持追加 inspect；声明 scene.target-check 的 Blender 才支持 check_targets。每次请求必须有 request_id，hello 不接受旧会话；其他操作需要当前 session_id，重复 ID 拒绝。连接器重启生成新的 endpoint_id 和配对身份。
 - 公开错误状态为 protocol（协议不兼容）、session（会话过期）、duplicate（重复请求）、busy（宿主忙）、host_read（读取失败）、closed（已停止）、disconnected（客户端连接失败）、bad_request（格式无效）、auth（认证失败）、scene_changed（场景摘要已变）、report_limit（超出实时检查上限）。错误不附带配对材料或堆栈；传输断开不伪装为最新场景。
 
 握手结构（略去内部认证数据）：
@@ -82,3 +83,10 @@ SceneSnapshot 的 canonical JSON，不含用户提供的程序、对象查询表
 连接器到同一开发修订后使用；新版 Studio 仍支持只发布旧能力的连接器，
 只允许原快照，不静默降级执行检查。绑定摘要仅为已读取场景上下文（名称、
 时间、选择等）的精确核对，不是整份场景几何/任意内容的版本哈希。
+
+
+## 固定 Blender 目标资格检查（仅本机只读）
+
+新增明确能力 `scene.target-check`，仅 Blender 原生主线程适配器公布。固定操作 `check_targets` 除当前端点/场景/快照摘要绑定外，接受 `checks` 数组，每项仅有 `format`（严格 fbx 或 obj-snapshot）和 `name`（精确对象名），最多 128 个不同格式/名称组合，名称总字节 ≤32 KiB，单项沿用名称上限。无路径、通用 RPC、任意脚本或选择写入能力。固定回执逐项按原顺序返回格式、名称与状态（eligible、missing、hidden、unselectable、not_mesh；not_mesh 仅适用于 OBJ），不返回任意宿主异常文本。服务端主线程前后核对场景快照摘要，且必须为物体模式；客户端核对原请求精确绑定、数量、格式、名称、状态。新客户端仍识别旧快照/数量报告能力；旧客户端可能拒绝新增能力，请两端同步升级。
+
+检查语义与当前场景 FBX / OBJ 执行器的对象解析一致：活动 view layer 精确查找、可见性、可选性、OBJ 网格要求。不进行实际选择、输出或时间求值，也不检测最终操作是否成功。选中对象未截断才能完整作为当前选择；明确名称可独立查询。摘要不是完整几何/可见性版本；每次检查实时计算，结果仅表示此次读取得到的资格，不代表以后仍然有效。禁止以其替代实际执行前的授权与验证。

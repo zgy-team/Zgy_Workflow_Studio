@@ -28,7 +28,9 @@ with tempfile.TemporaryDirectory() as td:
     def inspect_blender():
         state["calls"]+=1
         return dict(meshes=state["meshes"],cameras=0,armatures=1,libraries=0,fps=30.0,playback=[101.0,105.0])
-    b=BridgeServer("blender","5.2",snapshot_blender,inspector=inspect_blender).start()
+    def target_blender(checks):
+        return [dict(row,status="eligible" if row["name"]=="Body" else "missing") for row in checks]
+    b=BridgeServer("blender","5.2",snapshot_blender,inspector=inspect_blender,target_checker=target_blender).start()
     win=StudioWindow(td);win.resize(1100,760);win.show();app.processEvents()
     graph=build("blender-fbx",{"frames":[103,104]})
     hub=ConnectionHub();dialog=BridgeMonitor(hub,win,graph_provider=lambda:graph);dialog.show();app.processEvents()
@@ -45,6 +47,10 @@ with tempfile.TemporaryDirectory() as td:
     assert dialog.frame_preview_button.isEnabled()
     dialog.frame_preview_button.click();wait()
     assert "自定义：103 – 104（含首尾，共 2 帧）" in dialog.snapshot.toPlainText()
+    assert dialog.target_preview_button.isEnabled()
+    dialog.target_preview_button.click();wait()
+    assert "当前选择 · 通过 1/1" in dialog.snapshot.toPlainText()
+    assert "Body：通过" in dialog.snapshot.toPlainText()
     assert dialog.inspect_button.isEnabled() and state["calls"]==0
     dialog.inspect_button.click();wait()
     text=dialog.snapshot.toPlainText()
@@ -61,7 +67,7 @@ with tempfile.TemporaryDirectory() as td:
     assert "网格对象：7" in text and state["calls"]==2,text
     dialog.hosts.setCurrentRow(0);app.processEvents();assert dialog.snapshot.toPlainText()=="" and not dialog.inspect_button.isEnabled()
     dialog.refresh_button.click();wait();assert "Maya" in dialog.snapshot.toPlainText() and "|Body" in dialog.snapshot.toPlainText() and not dialog.inspect_button.isEnabled()
-    assert not dialog.frame_preview_button.isEnabled()
+    assert not dialog.frame_preview_button.isEnabled() and not dialog.target_preview_button.isEnabled()
     if snap:dialog.grab().save(str(Path(snap)/("bridge-monitor-"+w.__name__.split(".")[0]+".png")))
     a.stop();dialog.refresh_button.click();wait();assert dialog.snapshot.toPlainText()=="" and "断开" in dialog.status.toolTip()
     dialog.disconnect_button.click();app.processEvents();assert dialog.hosts.count()==1

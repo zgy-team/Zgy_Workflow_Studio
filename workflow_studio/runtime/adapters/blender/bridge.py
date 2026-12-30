@@ -25,6 +25,27 @@ class BlenderReader:
             bool(bpy.data.is_dirty),str(bpy.context.mode),float(scene.frame_current)+float(scene.frame_subframe),
             [scene.frame_start,scene.frame_end],float(scene.render.fps)/scene.render.fps_base,(o.name for o in selected))
 
+def check_blender_targets(checks):
+    """Read only candidate eligibility against the active view layer.
+    Mirrors live FBX and native OBJ resolver checks, never toggles selection.
+    """
+    import bpy
+    from ...bridge.protocol import parse_target_checks
+    parse_target_checks(checks)
+    layer=bpy.context.view_layer
+    if layer is None or bpy.context.mode!="OBJECT":
+        raise BridgeError("host_read","Target check requires Object Mode")
+    result=[]
+    for row in checks:
+        obj=layer.objects.get(row["name"])
+        if obj is None or obj.name!=row["name"]:status="missing"
+        elif not obj.visible_get(view_layer=layer):status="hidden"
+        elif obj.hide_select:status="unselectable"
+        elif row["format"]=="obj-snapshot" and obj.type!="MESH":status="not_mesh"
+        else:status="eligible"
+        result.append(dict(row,status=status))
+    return result
+
 def _tick():
     if not _CONNECTION or not _CONNECTION.running:return None
     pump_once();return .15
@@ -38,7 +59,7 @@ def start(*,manual_pump=False):
     if _CONNECTION:stop()
     _READER=BlenderReader(bpy)
     from ...scene_report import inspect_blender_live_counts
-    server=BridgeServer("blender",str(bpy.app.version_string),_READER.read,inspector=inspect_blender_live_counts)
+    server=BridgeServer("blender",str(bpy.app.version_string),_READER.read,inspector=inspect_blender_live_counts,target_checker=check_blender_targets)
     _CONNECTION=server
     try:
         @bpy.app.handlers.persistent
