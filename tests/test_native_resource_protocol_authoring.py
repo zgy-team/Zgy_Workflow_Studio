@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import queue
 import shutil
@@ -61,8 +62,12 @@ class NativeResourceProtocolTests(unittest.TestCase):
         self.pointer=self.cache/"selection/pending.json"
         self.before=self.pointer.read_bytes()
 
-    def launch(self, *, key=True, fault=None):
-        child=subprocess.Popen([sys.executable,"-I","-S","-B",str(self.root/"tools/studio_native_authoring.py")],
+    def launch(self, *, key=True, fault=None, verbatim=False):
+        entry=str(self.root/"tools/studio_native_authoring.py")
+        if verbatim:
+            self.assertEqual(os.name,"nt")
+            entry="\\\\?\\"+entry
+        child=subprocess.Popen([sys.executable,"-I","-S","-B",entry],
                                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
                                cwd=self.root)
         self.addCleanup(lambda: self.close(child))
@@ -144,6 +149,35 @@ class NativeResourceProtocolTests(unittest.TestCase):
         self.assertIn(b'content="web-1"',page)
         self.assertIn(ready["resource"]["manifestSha256"].encode(),page)
         self.assertNotIn(b'studio-resource-manager',page)
+        self.assertEqual(self.pointer.read_bytes(),self.before)
+        self.close(child)
+        self.assertEqual(child.returncode,0)
+
+    @unittest.skipUnless(os.name=="nt","real Windows verbatim path regression")
+    def test_native_verbatim_drive_root_and_private_pipe(self):
+        from workflow_studio.desktop_sidecar import _native_cache_root
+        root=Path("\\\\?\\"+str(self.root))
+        self.assertTrue(root.anchor.startswith("\\\\?\\"))
+        self.assertEqual(_native_cache_root(root), self.cache)
+        self.assertEqual(_native_cache_root(self.root),self.cache)
+        # Unsupported namespace inputs stay unchanged; this helper must not
+        # probe or reinterpret a UNC/device path as a local drive.
+        from unittest.mock import patch
+        for raw in (r"\\server\share\root", r"\\?\UNC\server\share\root",
+                    r"\\.\C:\root", r"\\?\Volume{00000000-0000-0000-0000-000000000000}\root"):
+            path=Path(raw)
+            with patch.object(type(path),"samefile",side_effect=AssertionError("non-drive namespace probed")):
+                self.assertEqual(_native_cache_root(path),path/"config/workflow_studio/web_resource_cache")
+        with patch.object(type(root),"samefile",return_value=False):
+            self.assertEqual(_native_cache_root(root),root/"config/workflow_studio/web_resource_cache")
+        with patch.object(type(root),"samefile",side_effect=OSError("fixture mismatch")):
+            self.assertEqual(_native_cache_root(root),root/"config/workflow_studio/web_resource_cache")
+        with self.assertRaises(ValueError):
+            web_candidate._prepare_store(root/"config",create=False)
+        self.prepare()
+        child,ready,requests=self.launch(verbatim=True)
+        self.assertEqual(ready["resourceStatus"],"verified_snapshot")
+        self.assertGreaterEqual(len(requests),2)
         self.assertEqual(self.pointer.read_bytes(),self.before)
         self.close(child)
         self.assertEqual(child.returncode,0)

@@ -5,6 +5,7 @@ never a command, URL or log channel. Closing stdin ends the editing session.
 """
 from http.client import HTTPConnection, HTTPException
 import json
+import os
 from pathlib import Path
 import queue
 import re
@@ -122,6 +123,27 @@ def serve_sidecar(draft_directory, reader, writer, *, native=False):
             worker.join()
 
 
+def _native_cache_root(root):
+    """Normalize only the trusted native checkout's local Win32 drive alias.
+
+    Rust canonicalize uses extended-length Windows paths. CPython preserves
+    an already extended prefix, whereas the generic signed cache deliberately
+    rejects all UNC/device namespace paths. Convert only a local drive alias
+    if it resolves to precisely the same checkout; every cache ancestor still
+    undergoes the original reparse/link checks. No caller-supplied cache path.
+    """
+    if os.name == "nt" and re.fullmatch(r"\\\\\?\\[A-Za-z]:\\", root.anchor):
+        try:
+            ordinary = Path(str(root)[4:])
+            if ordinary.is_absolute() and ordinary.samefile(root):
+                root = ordinary
+        except (OSError, ValueError):
+            # Leave the unsupported namespace unchanged; cache validation
+            # will reject it rather than trusting a different location.
+            pass
+    return root / "config" / "workflow_studio" / "web_resource_cache"
+
+
 def _serve_native_resources(directory, reader, writer, hello):
     """Startup-only delegated signature path; no control channel after ready."""
     from launch_web_studio import server_for
@@ -134,7 +156,7 @@ def _serve_native_resources(directory, reader, writer, hello):
     signed = None
     if parent.key is not None:
         verifier = NativeManifestVerifier(parent.key, parent.exchange)
-        signed = SignedResourceConfig(config / "web_resource_cache", parent.key, verifier=verifier)
+        signed = SignedResourceConfig(_native_cache_root(_ROOT), parent.key, verifier=verifier)
     for attempt in range(2):
         with server_for(authoring_directory=directory or safe_path(config / "web_graph"),
                         module_directory=None if directory else safe_path(config), native_project=True,

@@ -15,6 +15,7 @@ from .gesture_receipts import validate_identity
 SESSION = re.compile(r"[0-9a-f]{32}\Z")
 MAX_SESSIONS = 128
 MAX_ENTRIES = 128
+MAX_BATCH_ENTRIES = 16
 MAX_BYTES = 256 * 1024
 MAX_SEQUENCE = 2**53 - 1
 DUMMY_REVISION = "new:" + "0" * 64
@@ -66,6 +67,29 @@ def validate_entry(workspace, entry, digest):
         expected = ((before["x"] + op["dx"], before["y"] + op["dy"]) if op["kind"] == "translate" else (op["x"], op["y"]))
         if (after["x"], after["y"]) != expected or (before["x"], before["y"]) == expected:
             raise ValidationError("手势恢复坐标与原操作不符")
+
+
+def validate_append_continuity(prefix, entries):
+    """Only compare objects actually touched by an earlier pending intent.
+
+    Existing old journals retain their original validation semantics; new
+    batch rows must continue the last recorded projection of each object.
+    A missing prior object is not assumed to match the current graph; the
+    ordinary graph-pinned dispatch verifies its before-image later.
+    """
+    latest = {}
+    for row in prefix:
+        namespace = row["operation"]["kind"]
+        for point in row["after"]:
+            latest[(namespace, point["id"])] = (point["x"], point["y"])
+    for row in entries:
+        namespace = row["operation"]["kind"]
+        for point in row["before"]:
+            key = (namespace, point["id"])
+            if key in latest and latest[key] != (point["x"], point["y"]):
+                raise ValidationError("批量手势与队列中的预期位置不连续")
+        for point in row["after"]:
+            latest[(namespace, point["id"])] = (point["x"], point["y"])
 
 
 def check_before(entry, graph, layout):

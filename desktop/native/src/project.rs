@@ -82,11 +82,12 @@ fn open()->Result<(ChildGuard,protocol::Ready,String),String>{
     };
     Ok((guard,ready,nonce))
 }
-pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>)->Result<(),String>{
-    let (guard,ready,nonce)=open()?;
-    if expected_resource_status.is_some_and(|status|status!=ready.resource_status){return Err("资源验收状态不匹配".into())}
+// Stable smoke-stage exit codes disclose no paths, token, key or raw frame.
+pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>)->Result<(),(i32,String)>{
+    let (guard,ready,nonce)=open().map_err(|e|(4,e))?;
+    if expected_resource_status.is_some_and(|status|status!=ready.resource_status){return Err((5,"资源验收状态不匹配".into()))}
     let version=ready.version.clone(); let port=ready.port;
-    let url=tauri::Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|_|"无效的本机入口")?;
+    let url=tauri::Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|_|(4,"无效的本机入口".to_owned()))?;
     let marker=format!("/__studio_native_ready_{nonce}");
     let origin=url.origin(); let done=handle.clone();
     // Signal by intercepting an exact one-time navigation. No remote Tauri capability or IPC.
@@ -110,7 +111,7 @@ pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>)-
        q('[data-testid="library-category"]') && q('.workspace') && (!{smoke} || q('.zgy-gnode'))){{
        clearInterval(id);location.assign({marker:?});}}
     }},100);setTimeout(()=>clearInterval(id),18000);}})();"#,homepage=url.as_str(),status=ready.resource_status);
-    *handle.state::<Session>().0.lock().map_err(|_|"项目进程状态异常")?=Some(guard);
+    *handle.state::<Session>().0.lock().map_err(|_|(4,"项目进程状态异常".to_owned()))?=Some(guard);
     let window=WebviewWindowBuilder::new(&handle,"project-authoring",WebviewUrl::External(url))
         .title(format!("Zgy Workflow Studio · 项目 {version}")).inner_size(1280.,800.)
         .initialization_script(&probe)
@@ -123,7 +124,7 @@ pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>)-
             }
             dest.path()=="/" && dest.query().is_none()
         }).on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny)
-        .build().map_err(|e|e.to_string())?;
+        .build().map_err(|e|(6,e.to_string()))?;
     let close=handle.clone(); window.on_window_event(move |event|{
         if matches!(event,tauri::WindowEvent::Destroyed) && !close.state::<super::Startup>().fallback.load(std::sync::atomic::Ordering::Acquire){close.exit(0);}
     });

@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.55--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.59--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.58-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.59-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -60,7 +60,7 @@
 
 1. 获取 [main 开发源码](https://github.com/zgy-team/Zgy_Workflow_Studio/archive/refs/heads/main.zip)，解压到自己的工作目录，或使用 Git 克隆仓库。
 2. 根据使用环境选择入口：
-   - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，7.02 MiB，壳版本 0.1.51-dev；内置保底预览0.1.28；打开当前项目请使用 `launchers/windows/StartNativeStudio.cmd`，[原生桌面使用指南](docs/NATIVE_DESKTOP.md)。新源壳0.1.58（私有协议2）等待Windows CI，固定EXE未替换；正式前端资源在线切换仍待接入。
+   - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，7.02 MiB，壳版本 0.1.51-dev；内置保底预览0.1.28；打开当前项目请使用 `launchers/windows/StartNativeStudio.cmd`，[原生桌面使用指南](docs/NATIVE_DESKTOP.md)。新源壳0.1.59（私有协议2；修正Windows签名缓存路径，待复验），固定EXE未替换；正式前端资源在线切换仍待接入。
    - **Web 工作台（开发版）**：双击 `launchers/windows/StartWebStudio.cmd`，或运行 `python launch_web_studio.py --authoring` 使用真实编辑和预检；不带参数仅预览。[使用指南](docs/WEB_AUTHORING.md) · [受限后台运行](docs/WEB_EXECUTION.md)。
    - **Windows EXE**：双击 `launchers/windows/ZgyWorkflowStudio.exe`（17 KiB），自动寻找已有 Python/Qt 环境。[启动器使用说明](docs/WINDOWS_LAUNCHER.md)。
    - **独立运行**：Python 3.8+，安装兼容的 PySide2 或 PySide6，运行 `python launch_workflow_studio.py`。
@@ -172,6 +172,7 @@
 
 ## 最近更新
 
+- **0.1.59-dev**：Windows 原生签名缓存路径候选修复、签名私有 IPC 与真实 WebView2 独立门禁；实验日志批量追加后端，前端仍逐笔确认；旧固定 EXE 不变。
 - **0.1.58-dev**：原生私有验签启动契约、独立浏览器持续手势持久日志试用入口；固定 EXE 仍为旧版，正式签名资源与原生实际启用待验收。
 - **0.1.57-dev**：可信浏览器资源版本选择、验签下载与下次启动；恢复日志后端原子存储及防重复提交；原生热更新、生产发行和前端恢复接入仍待完成。
 - **0.1.56-dev**：连续拖动后台 FIFO 收据保存（正常静默，故障保护待确认编辑）；独立编号 Web 资源、官方包验签准备及可信本机浏览器回退，正式在线安装尚未启用。

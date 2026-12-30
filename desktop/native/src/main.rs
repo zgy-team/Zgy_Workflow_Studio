@@ -49,17 +49,17 @@ fn stop_sidecar(app: &AppHandle) {
 }
 
 fn start_project(app: AppHandle, smoke: bool, expected_status: Option<&'static str>) {
-    let error = match project::start(app.clone(), smoke, expected_status) {
+    let (stage,error) = match project::start(app.clone(), smoke, expected_status) {
         Ok(()) => {
             let deadline = Instant::now() + Duration::from_secs(20);
             loop {
                 match app.state::<project::Session>().running() {
                     None => return, // Normal application shutdown.
-                    Some(false) => break "项目服务已退出".to_owned(),
+                    Some(false) => break (7,"项目服务已退出".to_owned()),
                     Some(true) => {}
                 }
                 if Instant::now() >= deadline && !app.state::<Startup>().project_ready.load(Ordering::Acquire) {
-                    break "页面未确认加载完成".to_owned();
+                    break (8,"页面未确认加载完成".to_owned());
                 }
                 std::thread::sleep(Duration::from_millis(400));
             }
@@ -67,7 +67,7 @@ fn start_project(app: AppHandle, smoke: bool, expected_status: Option<&'static s
         Err(error) => error,
     };
     if smoke {
-        app.exit(4);
+        app.exit(stage);
         return;
     }
     // A failed launch must never silently present the offline preview as the user's project.

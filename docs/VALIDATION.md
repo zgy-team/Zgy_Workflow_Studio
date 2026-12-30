@@ -1,5 +1,15 @@
 # 当前框架验证记录
 
+## Unreleased · Windows 签名启动回归 / 有界批量日志（0.1.59-dev）
+
+- 0.1.58 main [原生 CI 52751567529](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52751567529)：windows-x64 实际编译、内嵌 WebView2、真实项目首启/重启及 artifact 成功；隔离 windows-signed-fixture 实际编译成功但 signed smoke 退出4，未通过。同期 [contracts 52751567563](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52751567563) 七项全绿、Web package 52751567505 成功。
+- 独立源码交叉审查确认 Windows Rust canonicalize 会返回 extended-length 本地驱动器路径，Python ntpath 在输入已带前缀时保留该前缀，而原 Web cache 故意拒绝 UNC/device namespace。0.1.59 候选仅对可信 native checkout 的本地盘符别名核对 samefile 再规范化缓存根，仍走原完整祖先 reparse/link/普通目录检查；同一性失败保留拒绝输入，绝不放宽其他路径。在 Linux 结构核对通过，真实 Windows 新增 regression 等 CI 证明。将 smoke 退出阶段细分4/5/6/7/8（握手、所期资源、窗口、子进程退出、DOM 超时）；新增隔离 fixture 的 Rust 编译 issuer、canonical entry/Python 实际私有 pipe 正签/坏签门禁，再独立真实 WebView2。未把推定根因当作已验证 Windows 修复。
+- 重新实际下载官方 Rust1.101.0 三组件逐 SHA256 校验，真实 locked Rust protocol 单测6/6；新隔离带空格路径的 archive fixture、实际临时编译 issuer、无 pip venv、canonical Python 与 entry 的 -I -S -B 双端：有效签名/实际翻转签名的项目保护回退2/2。源码正式公钥仍 None，隔离私钥仅 RAM，无签名 fixture artifact，不替换已交付 EXE。Linux 新壳 GUI未编译，Windows实际新门禁待CI。
+- C 试验后端新增1–16笔原子 journal-append-batch（总128笔/256KiB unchanged），精确CAS/严格序号/身份/字段/逐对象前后位置连续性。真实 HTTP 新6项，独立审查最终相同源码6项及另行历史冻结、损坏文件和极限序号验证全过。丢ACK仅读真实 snapshot；实际 OSError/os._exit 前后重启证明整批原子、竞争同会话只有一个 winner；不同会话后续 graph CAS 保护赢家；每笔仍独立 receipt/undo/redo、无图/历史合并，旧单笔兼容、默认B拒绝新API。当前实验前端仍逐笔 append，尚无批量客户端吞吐提速数据，不改变默认行为或崩溃保障。
+- 实际完整固定官方 Kit1.18.2 构建 `index-Cw2bLt7K.js` / `index-D41wQCPI.css`；Chromium158 八个真实/合同入口（native protocol2 正签坏签、可信资源管理、signed snapshot、实验C、默认B、Kit身份、preview、native project 编辑重启）通过，非Windows WebView2；固定EXE SHA256 dad430b74039ad30aa28cbfb76f601c3be931ba4e59a536f57709cfd0fe47366原样。官方资源生产签名、native在线manager、真正资源热载仍未开启。
+
+- 冻结最终集成 Python3.12 全量 **511 项运行，510 PASS、1 Windows verbatim 专项跳过、0 失败**（277.710s，实际 Blender4.3.2 隔离合成场景）。真实目录46模块+4复合验证；普通完整 Web ZIP126237B/6文件；YAML 和 git diff --check 正常。未在 Linux 将新 Windows 路径专项、实际 Maya 或新 WebView2 冒称通过，待 Windows CI；没有创建或删除 Tag/Release。
+
 ## Unreleased · 原生私有验签源码 / 持久手势浏览器试验（0.1.58-dev）
 
 - 0.1.57 main 远端 52746376612 全部七组（Windows Edge、固定原生WebView2、Qt、四平台Python）及 Web package 52746376658 成功。

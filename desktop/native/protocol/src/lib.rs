@@ -299,15 +299,23 @@ mod tests {
     #[ignore = "requires an explicit isolated checkout and trusted Python"]
     fn actual_python_pipe() {
         use std::{env,io::{BufReader,Write},path::PathBuf,process::{Command,Stdio},sync::mpsc,thread,time::Duration};
-        let root=PathBuf::from(env::var_os("STUDIO_PROTOCOL2_FIXTURE_ROOT").expect("isolated fixture root"));
-        let python=env::var_os("STUDIO_PROTOCOL2_FIXTURE_PYTHON").unwrap_or_else(||"python".into());
+        // Mirror the actual Rust launcher: canonical Windows paths are verbatim.
+        let root=std::fs::canonicalize(PathBuf::from(env::var_os("STUDIO_PROTOCOL2_FIXTURE_ROOT")
+            .expect("isolated fixture root"))).expect("canonical isolated fixture root");
+        let entry=std::fs::canonicalize(root.join("tools/studio_native_authoring.py"))
+            .expect("canonical isolated fixture entry");
+        let python=PathBuf::from(env::var_os("STUDIO_PROTOCOL2_FIXTURE_PYTHON").unwrap_or_else(||"python".into()));
+        let python=if python.is_absolute() {std::fs::canonicalize(python).expect("canonical fixture Python")} else {python};
         let core=std::fs::read_to_string(root.join("workflow_studio/version.py")).unwrap().lines()
             .find_map(|l|l.trim().strip_prefix("__version__ = \"").and_then(|v|v.strip_suffix('"'))).unwrap().to_owned();
         let signed=env::var_os("STUDIO_PROTOCOL2_FIXTURE_SIGNED").is_some();
+        let compiled=env::var_os("STUDIO_PROTOCOL2_FIXTURE_COMPILED_ISSUER").is_some();
+        assert!(!(signed && compiled),"choose exactly one fixture issuer");
         let mut session=if signed {
             Session::with_key("a".repeat(32),core,Some(*SigningKey::from_bytes(&[7;32]).verifying_key().as_bytes())).unwrap()
         } else {Session::new("a".repeat(32),core).unwrap()};
-        let mut child=Command::new(python).args(["-I","-S","-B"]).arg(root.join("tools/studio_native_authoring.py"))
+        if compiled { assert!(!session.hello()["publisherKey"].is_null(),"isolated compiled issuer required"); }
+        let mut child=Command::new(python).args(["-I","-S","-B"]).arg(entry)
             .current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap();
         let input=child.stdin.as_mut().unwrap();
         let (tx,rx)=mpsc::sync_channel(1);
@@ -337,7 +345,7 @@ mod tests {
         if child.try_wait().unwrap().is_none(){let _=child.kill();}
         let exit=child.wait().unwrap();
         let ready=result.expect("actual Python protocol 2");
-        let expected=env::var("STUDIO_PROTOCOL2_FIXTURE_EXPECT_STATUS").unwrap_or_else(|_|if signed{"verified_snapshot".into()}else{"publisher_unconfigured".into()});
+        let expected=env::var("STUDIO_PROTOCOL2_FIXTURE_EXPECT_STATUS").unwrap_or_else(|_|if signed||compiled{"verified_snapshot".into()}else{"publisher_unconfigured".into()});
         assert_eq!(ready.resource_status,expected);
         assert_eq!(ready.resource.is_some(),expected=="verified_snapshot");
         assert!(exit.success());

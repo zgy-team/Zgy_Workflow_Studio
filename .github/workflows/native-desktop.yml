@@ -144,6 +144,14 @@ jobs:
           $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP "fixture-target-only"
           Push-Location (Join-Path $fixture "desktop/native")
           try {
+            # First isolate the private pipe from WebView2: use the same compiled
+            # issuer, actual canonical/verbatim entry and isolated Python.
+            $env:STUDIO_PROTOCOL2_FIXTURE_ROOT = $fixture
+            $env:STUDIO_PROTOCOL2_FIXTURE_PYTHON = Join-Path $fixture ".venv/Scripts/python.exe"
+            $env:STUDIO_PROTOCOL2_FIXTURE_COMPILED_ISSUER = "1"
+            $env:STUDIO_PROTOCOL2_FIXTURE_EXPECT_STATUS = "verified_snapshot"
+            cargo test --release --locked -p zgy-native-protocol tests::actual_python_pipe -- --ignored --exact
+            if ($LASTEXITCODE -ne 0) { throw 'Signed fixture private pipe failed' }
             cargo build --release --locked --features custom-protocol
             if ($LASTEXITCODE -ne 0) { throw 'Fixture compile failed' }
           } finally { Pop-Location }
@@ -161,5 +169,11 @@ jobs:
           $bytes = [IO.File]::ReadAllBytes($signature)
           $bytes[0] = $bytes[0] -bxor 1
           [IO.File]::WriteAllBytes($signature, $bytes)
+          Push-Location (Join-Path $fixture "desktop/native")
+          try {
+            $env:STUDIO_PROTOCOL2_FIXTURE_EXPECT_STATUS = "selection_unavailable"
+            cargo test --release --locked -p zgy-native-protocol tests::actual_python_pipe -- --ignored --exact
+            if ($LASTEXITCODE -ne 0) { throw 'Rejected signature private pipe failed' }
+          } finally { Pop-Location }
           Assert-Ready '--project-authoring-selection-unavailable-smoke'
           Write-Host 'Signed resource and corrupted-signature project fallback rendered'

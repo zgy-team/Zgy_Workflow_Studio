@@ -18,7 +18,8 @@ from workflow_studio.graph_compiler import compile_graph
 from workflow_studio.graph_composite import compose_graph, expand_instance
 from .store import AuthoringStore
 from .gesture_receipts import find_receipt, receipt_status, request_digest
-from .journal import JournalStore, check_before, validate_entry, session_id, MAX_SEQUENCE
+from .journal import (JournalStore, check_before, validate_entry, validate_append_continuity,
+                      session_id, MAX_SEQUENCE, MAX_ENTRIES, MAX_BATCH_ENTRIES)
 from .layout import IDENT as NOTE_ID, empty_layout, edit_layout
 from .inspection import inspect_composite, graph_module_specs
 from .installed import (installed_registry, catalog_entries, pinned_manifests,
@@ -304,6 +305,7 @@ class GraphAuthoring:
         variants = {
             "journal-load": (),
             "journal-append": ("journalRevision", "sequence", "gestureId", "operation", "before", "after"),
+            "journal-append-batch": ("journalRevision", "entries"),
             "journal-dispatch": ("journalRevision", "sequence", "revision"),
             "journal-commit": ("journalRevision", "sequence"),
             "journal-confirm": ("journalRevision", "sequence"),
@@ -328,6 +330,36 @@ class GraphAuthoring:
                 if token is not None:
                     journal.close(session)
                 return dict(api=API, workspace=workspace, sessionId=session, status="closed")
+            if action == "journal-append-batch":
+                if doc["halted"]:
+                    raise RevisionConflict("恢复日志已经停止，不增加新的手势")
+                entries = request["entries"]
+                if (not isinstance(entries, list) or not 1 <= len(entries) <= MAX_BATCH_ENTRIES
+                        or len(doc["entries"]) + len(entries) > MAX_ENTRIES):
+                    raise ValidationError("批量恢复日志数量超出限制")
+                if doc["nextSequence"] + len(entries) > MAX_SEQUENCE:
+                    raise RevisionConflict("恢复手势序号超出限制")
+                candidate_rows = []
+                known = {row["gestureId"] for row in doc["entries"]}
+                for offset, entry in enumerate(entries):
+                    _shape(entry, ("sequence", "gestureId", "operation", "before", "after"))
+                    row = copy.deepcopy(entry)
+                    row.update(revision=None, attempted=False)
+                    validate_entry(workspace, row, _gesture_digest)
+                    if row["sequence"] != doc["nextSequence"] + offset:
+                        raise RevisionConflict("批量手势序号已变化")
+                    if row["gestureId"] in known:
+                        raise ValidationError("批量手势标识重复")
+                    known.add(row["gestureId"])
+                    candidate_rows.append(row)
+                validate_append_continuity(doc["entries"], candidate_rows)
+                # Keep the existing journal format, size bounds, lock,
+                # checksum and one final atomic replacement. No graph edits
+                # or history writes are performed during this operation.
+                doc["entries"].extend(candidate_rows)
+                doc["nextSequence"] += len(candidate_rows)
+                token = journal.write(session, doc, token)
+                return result()
             sequence = request["sequence"]
             if type(sequence) is not int or not 1 <= sequence <= MAX_SEQUENCE:
                 raise ValidationError("恢复序号无效")

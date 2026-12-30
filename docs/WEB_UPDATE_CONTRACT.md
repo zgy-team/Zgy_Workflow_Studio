@@ -114,6 +114,13 @@ Schema 2 清单中的 `version` 是独立 `web-N` 资源版本；`core_version` 
 参见 [独立资源发行与发现](WEB_RESOURCE_PUBLISHING.md)；[原生生命周期设计](NATIVE_UPDATE_LIFECYCLE.md)
 规定后续一次性安全壳迁移、真实 DOM 握手、旧资源回退及关闭屏障，并非当前实现。
 
+## Windows 原生启动验收修订（0.1.59-dev）
+
+0.1.58 无公钥普通新壳 Windows WebView2 真实验收通过，独立签名 fixture 实际编译
+后启动失败；签名路径修订与分阶段私有 pipe/WebView2 门禁见
+[原生生命周期](NATIVE_UPDATE_LIFECYCLE.md)。旧固定 EXE 保持原样，仍没有生产签名
+公钥、原生在线 manager 或真正热切换；不将隔离测试或普通项目模式当作正式在线更新。
+
 ## 原生私有验签启动切片（0.1.58-dev）
 
 独立的 native protocol 2 启动握手仅在可信原生父进程与隔离 Python 子进程私有

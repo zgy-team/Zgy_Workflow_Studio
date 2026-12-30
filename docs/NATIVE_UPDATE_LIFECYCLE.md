@@ -1,5 +1,20 @@
 # 原生壳更新与退出生命周期（实施路线，尚未交付）
 
+## 0.1.59-dev Windows 签名启动回归修订
+
+0.1.58 的实际 Windows CI [52751567529](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52751567529)
+普通无公钥新壳编译、嵌入 WebView2 与实际项目首启/重启通过；独立签名 fixture
+同样编译成功，但 signed smoke 退出码 4（原来多个失败阶段共用），未验收。
+Rust Windows canonicalize 产生的本地 `\\?\D:\...` 路径可能保留到 Python 可信
+checkout，通用缓存严禁 UNC/device namespace，因而签名路径被拒。修订仅对原生
+可信 checkout 的本地驱动器别名做转换，且须 samefile 同一物理目录，仍以原缓存
+完整祖先 reparse/link 验证，不改变普通缓存或 UNC/device 的拒绝规则。
+新增真实 Windows verbatim 子进程回归、fixture 编译发行公钥的 Rust/Python 私有
+pipe 正签/坏签独立验收，再跑真实 WebView2；以 4/5/6/7/8 分别标记握手、资源
+状态、窗口建立、子进程退出、DOM 超时，不输出原始路径、token 或密钥。
+这是针对源码证据的候选修复，实际 Windows 复验前不声称根因或修复已实机确定。
+固定 EXE 不变化，生产发行仍禁用。
+
 ## 0.1.58-dev 源码切片状态
 
 此版本新增 Rust `zgy-native-protocol` 私有验签库（固定 Ed25519-dalek 锁）及真实
