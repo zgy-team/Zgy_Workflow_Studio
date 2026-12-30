@@ -4,7 +4,7 @@ import os
 import time
 
 from .module_paths import safe_path, decode_json
-from .runtime.artifact_binding import (HEX64, MAX_ENTRIES, PRODUCERS, check_entry, digest_regular, require)
+from .runtime.artifact_binding import (HEX64, MAX_ENTRIES, PRODUCERS, check_entry, digest_regular, identity_length, require)
 from .runtime.model import ValidationError
 from .runtime.task_profile import _bytes
 from .web_run_history import _run_id
@@ -88,7 +88,7 @@ def verify(history, run_id, node_index, output_root):
         expected = proof["metadata"]
         require(isinstance(expected,dict) and set(expected) == {"journal","ledger"}
                 and all(isinstance(item,dict) and set(item) == {"identity","sha256"}
-                        and isinstance(item["identity"],list) and len(item["identity"]) == 5
+                        and isinstance(item["identity"],list) and len(item["identity"]) == identity_length()
                         and all(type(v) is int for v in item["identity"])
                         and 0 < item["identity"][2] <= LIMIT
                         and isinstance(item["sha256"],str) and HEX64.fullmatch(item["sha256"])

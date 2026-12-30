@@ -1,5 +1,14 @@
 # 当前框架验证记录
 
+## Unreleased · Windows 产物原生文件身份核对（0.1.77-dev）
+
+- .76 实际 Windows 3.12 合同 job163604193459 (346项、3失败2异常18skip) 的直接证据：普通 seal/ledger 文件在 `artifact_binding.py:93` 比较路径 stat 与打开描述符 fstat 时 `_same_open` 误拒。Windows3.8 job163604193385 346项3失败18skip（直接测试未失败），三个真实HTTP检查均无可用证明；具体3.8失败阶段尚待新CI，不猜是哪一字段。Edge job163604193378 在实际产物校验按钮后12秒未出现结果，后端无可核对证明，不是简单延长等待。Linux真实Blender与 Chromium原结果通过。用户已告知 Windows 暂不使用此校验按钮。
+- Windows 路径及真实打开描述符均统一用 Win32 GetFileInformationByHandleEx：FileIdInfo 128位文件ID与卷编号、FileBasicInfo创建/写入/变更时间、FileStandardInfo大小/链接数/非目录/未待删除、FileAttributeTagInfo属性/重解析标记和GetFileType磁盘类型。同种原生身份在前、打开句柄和后核对；路径取证以FILE_READ_ATTRIBUTES的独立no-reparse句柄完成，不能忽略inode、链接、ctime或SHA。所有证据路径仅已知本地驱动器、未知/reparse/硬链拒，原POSIX身份及边界不变。Windows .76旧五字段证明不被重新解释为新六字段；即使相同尺寸/时间/内容替换仍需真实身份匹配。仅封存记录固定失败阶段，非用户路径/secret/异常原文；UI继续保留安全错误。同步 IO 软预算原样。微软官方API说明及CPython 3.12 stat变化已核对，具体CI未列哪个字段，不声称已确定 st_ino 或 st_ctime 为唯一根因。
+- 独立新增真实Windows普通文件 path/descriptor 六字段一致、同字节替换拒、硬链接拒三项（Linux明确skip），实际Chromium测试检查每次真实固定runId/nodeIndex HTTP响应和DOM，错误时立即给出安全固定诊断类别，不打印文件路径/凭据或降低12s门槛。初版候选 Linux直接+真实Blender HTTP11/11、独立合成真实Chromium通过，最终候选直接4/4及Win专属3skip；完整整合及真实Windows待验证。
+
+- .76 实际 Windows native [52849773671](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52849773671) 3/3、host-view [52849773938](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52849773938) 1/1、普通 Web [52849773650](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52849773650) 通过；contracts [52849773609](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52849773609) 5/8 通过，前三项失败见上。不能将这些结果称为 .77 Windows 验收。
+- .77 冻结根集成 Linux Python 全量 664 项运行、659 pass、5 Windows 专项 skip、0 failure/error（363.980s，真实隔离 Blender 4.3.2），五项实际 Web/Node 定向回归全部通过：Kit 身份、真实预览交互、合成产物浏览器、实际 Blender FBX/OBJ 当前与历史校验及篡改拒绝、实际 native-project sidecar 编辑重启恢复。普通 6 文件 Web ZIP 132712B，SHA256 `a7f5ee658ec1df0cce45ca5666757458ff6bb84bc13f59e699c5ee554e068a4c`；官方 Kit 1.19.1，固定 EXE 无改动，不创建 tag/release。实际 Windows 3.8/3.12 及 Edge 的专项复验待新提交触发。
+
 ## Unreleased · 受控产物证据与骨骼 Action 覆盖（0.1.76-dev）
 
 - .75 remote 五组实际 CI 全绿：native panel proof52844398818 job163585887974 真 Windows Tk 控件、掩码清空、重配/过期与在途自身 WM_CLOSE（合成宿主）实际通过；旧 host-view52844398921 与 DevOwner52844398805（实际用户注释唯一保存、完整退出），contracts52844398753 8/8、Web52844398720成功。固定 EXE 未替换。

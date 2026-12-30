@@ -25,7 +25,13 @@ ledger/web journal 精确绑定后，才封存 `artifact-integrity.json`。
 块间核对 3 秒见证 / 6 秒显式校验的软时间预算（同步系统文件读取本身
 不能强制中断），不在 UI 状态轮询中重复 hash；并发显式校验仅允许一个。
 拒绝符号链接、重解析点及硬链接，Windows 已知 UNC/映射网络目录/
-未知驱动器类型不开放此切片。历史报告预览机制不变。
+未知驱动器类型不开放此切片。Windows 的路径及实际打开句柄统一使用
+Win32 FileIdInfo（卷编号与完整 128 位文件 ID）、FileBasicInfo
+（创建、写入和变更时间）、FileStandardInfo（大小、链接数与文件类型）
+及 FileAttributeTagInfo 核对，再按相同身份重读；不混用 Python 的
+路径 stat 与描述符 fstat 产生的不同表示。无法取得这些字段即拒绝；
+旧 Windows 五项身份凭据不能转换为新凭据，不重跑。POSIX 原身份方式与
+历史报告预览机制不变。
 
 **这不是完整的跨节点执行：**不新增可执行 Common 节点，不开放传递文件
 连接、组合 ZIP、目录处理或跨宿主产物引用；Maya 产物也未开放此入口。

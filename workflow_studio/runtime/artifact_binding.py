@@ -55,7 +55,16 @@ def root_identity(root):
         require(get_type(root.anchor) in (2, 3, 6), "暂不验证网络或未知类型的目录")
     info = root.lstat()
     require(stat.S_ISDIR(info.st_mode), "授权产物目录不可用")
+    if os.name == "nt":
+        from .windows_artifact_identity import record_path
+        ident, _, directory = record_path(root)
+        require(directory, "授权产物目录不可用")
+        return ident[:2]
     return [info.st_dev, info.st_ino]
+
+
+def identity_length():
+    return 6 if os.name == "nt" else 5
 
 
 def _regular(path, limit, expected=None):
@@ -64,14 +73,29 @@ def _regular(path, limit, expected=None):
     require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
             "产物不是独立普通文件，无法验证")
     require(str(path.resolve(strict=True)) == str(path), "产物路径不是精确本地路径")
-    require(0 < info.st_size <= limit, "文件为空或超过本次验证大小上限")
-    ident = identity(info)
+    if os.name == "nt":
+        from .windows_artifact_identity import record_path
+        ident, links, directory = record_path(path)
+        require(not directory and links == 1, "产物不是独立普通文件，无法验证")
+    else:
+        ident = identity(info)
+    require(0 < ident[2] <= limit and ident[2] == info.st_size, "文件为空、已变化或超过验证大小上限")
     require(expected is None or ident == expected, "产物文件身份已变化")
     return path, info, ident
 
 
-def _same_open(info, ident):
+def _same_fd(fd, ident):
+    if os.name == "nt":
+        from .windows_artifact_identity import record_fd
+        observed, links, directory = record_fd(fd)
+        return not directory and links == 1 and observed == ident
+    info = os.fstat(fd)
     return stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and identity(info) == ident
+
+
+def _same_path(path, ident):
+    _, _, observed = _regular(path, ident[2], expected=ident)
+    return observed == ident
 
 
 def digest_regular(path, limit, *, expected=None, retain=False, root=None, root_id=None, deadline=None):
@@ -90,7 +114,7 @@ def digest_regular(path, limit, *, expected=None, retain=False, root=None, root_
     fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) |
                  getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
     with os.fdopen(fd, "rb") as stream:
-        require(_same_open(os.fstat(fd), ident), "文件打开时身份已变化")
+        require(_same_fd(fd, ident), "文件打开时身份已变化")
         while count < size:
             require(time.monotonic() < deadline, "读取超过本次验证时间预算")
             chunk = stream.read(min(CHUNK, size - count))
@@ -99,8 +123,8 @@ def digest_regular(path, limit, *, expected=None, retain=False, root=None, root_
             h.update(chunk)
             if retain:
                 blocks.append(chunk)
-        require(not stream.read(1) and _same_open(os.fstat(fd), ident)
-                and _same_open(safe_path(path).lstat(), ident), "读取时文件已变化")
+        require(not stream.read(1) and _same_fd(fd, ident)
+                and _same_path(path, ident), "读取时文件已变化")
     if root is not None:
         require(root_identity(root) == root_id, "读取时授权目录已变化")
     require(time.monotonic() < deadline, "读取超过本次验证时间预算")
@@ -159,6 +183,7 @@ class ArtifactWitness:
         if node.ref not in PRODUCERS or self.attempted >= MAX_ENTRIES or str(index) in self.entries:
             return
         self.attempted += 1
+        stage = "producer"
         try:
             fmt, suffix, kind, artifact_type, module_hash = PRODUCERS[node.ref]
             require(node.executor == "export.cli" and node.draft["host"] == "blender"
@@ -168,30 +193,39 @@ class ArtifactWitness:
             path = Path(artifact.path)
             require(artifact.type == artifact_type and path.suffix.lower() == suffix
                     and path == request.outputs[0] and path.is_absolute())
+            stage = "output-root"
             root_id = root_identity(self.output_root)
             require(self.root_id is not None and root_id == self.root_id, "本次授权产物目录已变化")
             root = safe_path(self.output_root)
             path = safe_path(path)
             require(root in path.parents)
             # Charge all bytes before reading, including failed attempts.
-            _, info, _ = _regular(path, min(MAX_FILE, self.budget))
-            self.budget -= info.st_size
+            stage = "output-path"
+            _, _, initial_id = _regular(path, min(MAX_FILE, self.budget))
+            self.budget -= initial_id[2]
+            stage = "receipt"
             require(request.receipt == request.directory / "receipt.json")
             deadline = time.monotonic() + 3
             receipt_id, receipt_sha, raw = digest_regular(request.receipt, MAX_RECEIPT, retain=True, deadline=deadline)
+            stage = "receipt-binding"
             require(exact_receipt(raw, request.token, path), "后台原始回执不匹配")
-            output_id, digest, _ = digest_regular(path, info.st_size, expected=identity(info),
+            stage = "output-digest"
+            output_id, digest, _ = digest_regular(path, initial_id[2], expected=initial_id,
                                                  root=root, root_id=root_id, deadline=deadline)
             # The receipt itself must still be the exact witnessed file when
             # the output digest completes, before the runner cleans it up.
-            require(_same_open(safe_path(request.receipt).lstat(), receipt_id), "后台原始回执已变化")
+            stage = "receipt-readback"
+            require(_same_path(request.receipt, receipt_id), "后台原始回执已变化")
             value = RuntimeArtifactRef(1, self.run_id, self.workspace, self.revision, index,
                                        list(node.path), node.ref, module_hash, "file", artifact_type,
                                        kind, str(path), str(root), root_id, output_id, digest,
                                        request.token, receipt_id, raw.decode("utf8"), receipt_sha)
             self.entries[str(index)] = value.document()
         except (ValueError, OSError, KeyError, TypeError, AttributeError, UnicodeError):
-            self.entries[str(index)] = {"error": "产物不可安全读取、凭据不匹配或超出验证预算"}
+            # Fixed diagnostic only; never retain raw exceptions, path,
+            # receipt token or file contents on unsuccessful capture.
+            self.entries[str(index)] = {"error": "产物不可安全读取、凭据不匹配或超出验证预算",
+                                        "stage": stage}
 
 
 def check_entry(entry, *, run_id, workspace, revision, index, node, root, deadline=None):
@@ -215,7 +249,7 @@ def check_entry(entry, *, run_id, workspace, revision, index, node, root, deadli
             and root_identity(root) == entry["rootIdentity"], "授权目录身份已变化")
     for key, limit in (("identity", MAX_FILE), ("receiptIdentity", MAX_RECEIPT)):
         ident = entry[key]
-        require(isinstance(ident, list) and len(ident) == 5 and all(type(v) is int for v in ident)
+        require(isinstance(ident, list) and len(ident) == identity_length() and all(type(v) is int for v in ident)
                 and 0 < ident[2] <= limit)
     require(all(isinstance(entry[k], str) and HEX64.fullmatch(entry[k]) for k in ("sha256","receiptSha256"))
             and isinstance(entry["receiptText"], str))
