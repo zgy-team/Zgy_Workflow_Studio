@@ -172,10 +172,22 @@ jobs:
           $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-webview-signed-fixture"
           function Assert-Ready([string]$flag){
             $p = Start-Process -FilePath $fixtureExe -ArgumentList $flag -WorkingDirectory $env:RUNNER_TEMP -PassThru
-            if (!$p.WaitForExit(70000)) { $p.Kill(); throw "Fixture native UI timeout: $flag" }
+            if (!$p.WaitForExit(100000)) { $p.Kill(); throw "Fixture native UI timeout: $flag" }
             if ($p.ExitCode -ne 0) { throw "Fixture native UI failed: $flag ($($p.ExitCode))" }
           }
           Assert-Ready '--project-authoring-signed-smoke'
+          # Real signed snapshot HTTP ready but cannot mount DOM. A successful
+          # smoke proves the second project-only WebView reached readiness.
+          $pending = Join-Path $fixture "config/workflow_studio/web_resource_cache/selection/pending.json"
+          $firstChoice = [IO.File]::ReadAllBytes($pending)
+          [IO.File]::WriteAllBytes($pending, [IO.File]::ReadAllBytes((Join-Path $fixture "fixture-dom-pending.json")))
+          $draft = Join-Path $fixture "config/workflow_studio/web_graph/maya-fbx/workspace.json"
+          $pendingBefore = (Get-FileHash $pending -Algorithm SHA256).Hash
+          $draftBefore = (Get-FileHash $draft -Algorithm SHA256).Hash
+          Assert-Ready '--project-authoring-dom-fallback-smoke'
+          if ((Get-FileHash $pending -Algorithm SHA256).Hash -ne $pendingBefore) { throw 'DOM fallback rewrote pending selection' }
+          if ((Get-FileHash $draft -Algorithm SHA256).Hash -ne $draftBefore) { throw 'DOM fallback rewrote graph' }
+          [IO.File]::WriteAllBytes($pending, $firstChoice)
           # Corrupt only the signed fixture signature; pending selection remains.
           $signature = Join-Path $fixture "config/workflow_studio/web_resource_cache/candidates/web-1/manifest.sig"
           $bytes = [IO.File]::ReadAllBytes($signature)

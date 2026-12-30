@@ -87,7 +87,7 @@ runpy.run_path(entry,run_name="__main__")
         self.nonce="ad"*16
         self.cache=self.root/"config/workflow_studio/web_resource_cache"
 
-    def launch(self, *, key=True):
+    def launch(self, *, key=True, project_only=False):
         child=subprocess.Popen([sys.executable,"-I","-S","-B",str(self.wrapper)],
                                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,cwd=self.root)
         self.addCleanup(lambda:self.close(child))
@@ -98,7 +98,10 @@ runpy.run_path(entry,run_name="__main__")
         def write(frame):
             child.stdin.write(json.dumps(frame).encode("ascii")+b"\n")
             child.stdin.flush()
-        write(dict(kind="native-hello",protocol=3,nonce=self.nonce,publisherKey=self.public.hex() if key else None))
+        hello=dict(kind="native-hello",protocol=3,nonce=self.nonce,publisherKey=self.public.hex() if key else None)
+        if project_only:
+            hello["startupMode"]="project-only"
+        write(hello)
         def parent():
             try:
                 while True:
@@ -209,6 +212,84 @@ runpy.run_path(entry,run_name="__main__")
         child.wait(12)
         self.assertNotEqual(child.returncode,0)
         self.assertFalse(self.cache.exists())
+
+    def test_project_only_new_child_preserves_exact_pending_and_graph(self):
+        from workflow_studio.runtime import web_candidate, web_selection
+        # Create authentic pending state independently of the HTTP manager.
+        manifest=self.manifest
+        opts=dict(cache_root=self.cache,expected_version="web-1",trusted_public_key=self.public)
+        web_candidate.stage_signed_candidate(manifest,(self.root/"bundle.zip").read_bytes(),
+                                             self.key.sign(manifest),**opts)
+        web_candidate.prepare_signed_candidate(**opts)
+        web_selection.select_prepared_version(expected_manifest_sha256=web_release.digest(manifest),
+                                              expected_core_version=__version__,**opts)
+        pending=self.cache/"selection/pending.json"
+        before=pending.read_bytes()
+        child,ready=self.launch()
+        self.assertEqual(ready["resourceStatus"],"verified_snapshot")
+        self.assertGreater(self.signed_replies,0)
+        def page(ready):
+            origin="http://127.0.0.1:%d"%ready["port"]
+            with urlopen(origin+"/",timeout=3) as res:
+                return res.read()
+        def authoring(ready, msg, token=None):
+            origin="http://127.0.0.1:%d"%ready["port"]
+            token=token or re.search(rb'name="studio-session" content="([0-9a-f]{64})"',page(ready))[1].decode()
+            with urlopen(Request(origin+"/api/authoring",data=json.dumps(msg).encode(),
+                headers={"Content-Type":"application/json","Origin":origin,"X-Studio-Session":token}),timeout=3) as res:
+                return json.load(res)
+        original=page(ready)
+        old_token=re.search(rb'name="studio-session" content="([0-9a-f]{64})"',original)[1].decode()
+        req=dict(api=1,action="load",workspace="maya-fbx")
+        loaded=authoring(ready,req)
+        saved=authoring(ready,dict(req,action="edit",revision=loaded["revision"],
+                                  operations=[dict(kind="move",id="source",x=52,y=63)]))
+        self.close(child)
+        self.assertEqual(child.returncode,0)
+        with self.assertRaises(OSError):
+            page(ready)
+        # Rust owns the decision to retry after actual DOM failure. This
+        # fixture verifies the child contract, not a WebView DOM failure.
+        self.nonce="be"*16
+        retry,retry_ready=self.launch(key=False,project_only=True)
+        self.assertEqual(retry_ready["nonce"],self.nonce)
+        self.assertEqual(retry_ready["resourceStatus"],"project_requested")
+        self.assertIsNone(retry_ready["resource"])
+        self.assertEqual(self.signed_replies,0)
+        self.assertNotEqual(retry_ready["port"],ready["port"])
+        html=page(retry_ready)
+        self.assertIn(b'<meta name="studio-resource-status" content="project_requested">',html)
+        for marker in (b'studio-resource-manager',b'studio-native-resource-manager',b'studio-resource-manifest',
+                       b'studio-resource-native-api',b'studio-resource-version'):
+            self.assertNotIn(marker,html)
+        with self.assertRaises(HTTPError) as denied:
+            self.request(retry_ready,"status")
+        self.assertEqual(denied.exception.code,404)
+        with self.assertRaises(HTTPError) as stale:
+            authoring(retry_ready,req,old_token)
+        self.assertEqual(stale.exception.code,403)
+        self.assertEqual(authoring(retry_ready,req),saved)
+        self.assertEqual(pending.read_bytes(),before)
+        self.close(retry)
+        self.assertEqual(retry.returncode,0)
+        self.nonce="cf"*16
+        third,third_ready=self.launch()
+        self.assertEqual(third_ready["resourceStatus"],"verified_snapshot")
+        self.assertEqual(authoring(third_ready,req),saved)
+        self.assertEqual(pending.read_bytes(),before)
+        self.close(third)
+
+    def test_invalid_project_only_modes_never_announce_port(self):
+        entry=self.root/"tools/studio_native_authoring.py"
+        base=dict(kind="native-hello",protocol=3,nonce=self.nonce,publisherKey=None,startupMode="project-only")
+        for invalid in (dict(base,publisherKey=self.public.hex()),dict(base,startupMode="anything"),
+                        dict(base,startupMode=False),dict(base,protocol=2),
+                        dict(base,protocol=1),dict(base,url="https://example.invalid")):
+            with self.subTest(invalid=invalid):
+                result=subprocess.run([sys.executable,"-I","-S","-B",str(entry)],
+                    input=json.dumps(invalid).encode()+b"\n",capture_output=True,timeout=8,cwd=self.root)
+                self.assertNotEqual(result.returncode,0)
+                self.assertEqual(result.stdout,b"")
 
     def test_null_key_no_manager(self):
         child,ready=self.launch(key=False)

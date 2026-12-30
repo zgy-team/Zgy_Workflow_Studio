@@ -43,4 +43,6 @@ Windows 原生 CI 52714585907 对保底窗口、缺固定解释器拒绝、真�
 
 不包含 WebView2 Runtime；Windows 10/11 上已有 Runtime 即可运行。开发阶段不创建 Tag 或 Release。
 
-已验证仓库固定二进制壳版本 0.1.51-dev（离线保底前端0.1.28-dev），与 Web/Python 工程修订号分开。0.1.59-dev 普通及隔离签名 Windows WebView2 已真实验证；0.1.60-dev 新原生源码候选加入持续私有协议3与可信资源检查、下载、待选及严格启动DOM身份；固定交付的0.1.51 EXE未替换。正常源码候选公钥为空，只能原项目模式；独立Windows测试任务临时fixture issuer，仅实机验证有效/坏签启动及隔离私有在线管理，不上传测试EXE。完成真实Windows两任务及正式发行配置前，继续使用已验证固定壳，不把源码候选视为发布包。原生 CI 只对 native 源码和原生构建流程变更触发；Web 发布包走单独 CI。[Web 更新契约](WEB_UPDATE_CONTRACT.md)。
+已验证仓库固定二进制壳版本 0.1.51-dev（离线保底前端0.1.28-dev），与 Web/Python 工程修订号分开。0.1.59-dev 普通及隔离签名 Windows WebView2 已真实验证；0.1.60-dev 新原生源码持续私有协议3与可信资源管理已通过真实 Windows 两门禁；0.1.61-dev 新候选加入已签资源真实 DOM 启动故障安全回可信项目，Windows 新门禁待验证；固定交付的0.1.51 EXE未替换。正常源码候选公钥为空，只能原项目模式；独立Windows测试任务临时fixture issuer，仅实机验证有效/坏签启动及隔离私有在线管理，不上传测试EXE。完成真实Windows两任务及正式发行配置前，继续使用已验证固定壳，不把源码候选视为发布包。原生 CI 只对 native 源码和原生构建流程变更触发；Web 发布包走单独 CI。[Web 更新契约](WEB_UPDATE_CONTRACT.md)。
+
+正式分发前需完成 [原生 Windows 发行门禁](NATIVE_DISTRIBUTION_GATE.md)。

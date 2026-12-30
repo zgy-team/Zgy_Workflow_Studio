@@ -1,11 +1,32 @@
 //! Explicit trusted-checkout mode. Nothing in the web frontend can launch a process.
 use std::{env, fs, path::{Path,PathBuf},
-    process::{Child, Command, Stdio}, sync::Mutex, thread, time::{Duration,Instant}};
+    process::{Child, Command, Stdio}, sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU8,Ordering}}, thread, time::{Duration,Instant}};
 use zgy_native_protocol as protocol;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub struct Session(pub Mutex<Option<ChildGuard>>);
 pub struct ChildGuard(Child, Option<protocol::broker::BrokerHandle>);
+
+/// An individual window attempt owns its readiness and destruction callbacks.
+/// A late marker from a retired attempt can never confirm a newer document.
+pub struct Attempt {
+    state: AtomicU8, // pending=0, ready=1, retired=2
+    pub signed: AtomicBool,
+    pub destroyed: AtomicBool,
+    pub port: Mutex<Option<u16>>,
+    pub label: &'static str,
+}
+impl Attempt {
+    pub fn new(project_only:bool)->Arc<Self>{
+        Arc::new(Self{state:AtomicU8::new(0),signed:AtomicBool::new(false),
+            destroyed:AtomicBool::new(false),port:Mutex::new(None),
+            label:if project_only {"project-authoring-fallback"}else{"project-authoring"}})
+    }
+    pub fn ready(&self)->bool{self.state.load(Ordering::Acquire)==1}
+    pub fn retire(&self)->bool{self.state.compare_exchange(0,2,Ordering::AcqRel,Ordering::Acquire).is_ok()}
+    fn retired(&self)->bool{self.state.load(Ordering::Acquire)==2}
+    fn confirm(&self){let _=self.state.compare_exchange(0,1,Ordering::AcqRel,Ordering::Acquire);}
+}
 
 impl Session {
     pub fn running(&self) -> Option<bool> {
@@ -15,17 +36,27 @@ impl Session {
     }
 }
 
-impl Drop for ChildGuard {
-    fn drop(&mut self) {
+impl ChildGuard {
+    /// Must prove the owned process has exited before another writer is launched.
+    pub fn shutdown(&mut self)->bool {
         if let Some(broker)=self.1.take(){broker.stop();}
         drop(self.0.stdin.take()); // EOF requests graceful shutdown; never leave an orphan.
         let until=Instant::now()+Duration::from_secs(2);
         while Instant::now()<until {
-            if matches!(self.0.try_wait(),Ok(Some(_))){return}
+            if matches!(self.0.try_wait(),Ok(Some(_))){return true}
             thread::sleep(Duration::from_millis(25));
         }
-        let _=self.0.kill(); let _=self.0.wait();
+        let _=self.0.kill();
+        let until=Instant::now()+Duration::from_secs(2);
+        while Instant::now()<until {
+            if matches!(self.0.try_wait(),Ok(Some(_))){return true}
+            thread::sleep(Duration::from_millis(25));
+        }
+        matches!(self.0.try_wait(),Ok(Some(_)))
     }
+}
+impl Drop for ChildGuard {
+    fn drop(&mut self) {let _=self.shutdown();}
 }
 fn pinned(root:&Path,relative:&str)->Result<PathBuf,String>{
     let file=root.join(relative).canonicalize().map_err(|_| format!("找不到项目文件：{relative}"))?;
@@ -46,13 +77,15 @@ fn version(root:&Path)->Result<String,String>{
         _=>Err("无法识别项目版本".into()),
     }
 }
-fn open()->Result<(ChildGuard,protocol::Ready,String,bool),String>{
+fn open(project_only:bool)->Result<(ChildGuard,protocol::Ready,String,bool),String>{
     let root=checkout()?; let expected=version(&root)?;
     let python=pinned(&root,".venv/Scripts/python.exe")?;
     let entry=pinned(&root,"tools/studio_native_authoring.py")?;
     let mut random=[0u8;16]; getrandom::fill(&mut random).map_err(|_|"无法创建启动握手")?;
     let nonce=random.iter().map(|b|format!("{b:02x}")).collect::<String>();
-    let mut handshake=protocol::Session::new_broker(nonce.clone(),expected).map_err(|_|"启动身份无效")?;
+    let mut handshake=if project_only {
+        protocol::Session::new_project_only(nonce.clone(),expected)
+    }else{protocol::Session::new_broker(nonce.clone(),expected)}.map_err(|_|"启动身份无效")?;
     let mut cmd=Command::new(python);
     cmd.args(["-I","-S","-B"]).arg(entry).current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)] { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
@@ -69,13 +102,22 @@ fn open()->Result<(ChildGuard,protocol::Ready,String,bool),String>{
     Ok((guard,ready,nonce,expected_manager))
 }
 // Stable smoke-stage exit codes disclose no paths, token, key or raw frame.
-pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>)->Result<(),(i32,String)>{
-    let (guard,ready,nonce,expected_manager)=open().map_err(|e|(4,e))?;
+pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>,
+             attempt:Arc<Attempt>,project_only:bool,old_port:Option<u16>)->Result<(),(i32,String)>{
+    {
+        let state=handle.state::<Session>();
+        let slot=state.0.lock().map_err(|_|(4,"项目进程状态异常".to_owned()))?;
+        if slot.is_some(){return Err((4,"旧项目进程仍在运行".into()))}
+    }
+    let (guard,ready,nonce,expected_manager)=open(project_only).map_err(|e|(4,e))?;
+    attempt.signed.store(ready.resource_status=="verified_snapshot",Ordering::Release);
+    *attempt.port.lock().map_err(|_|(4,"项目启动状态异常".to_owned()))?=Some(ready.port);
+    if old_port==Some(ready.port){return Err((4,"恢复入口必须使用新端口".into()))}
     if expected_resource_status.is_some_and(|status|status!=ready.resource_status){return Err((5,"资源验收状态不匹配".into()))}
     let version=ready.version.clone(); let port=ready.port;
     let url=tauri::Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|_|(4,"无效的本机入口".to_owned()))?;
     let marker=format!("/__studio_native_ready_{nonce}");
-    let origin=url.origin(); let done=handle.clone();
+    let origin=url.origin(); let nav=Arc::clone(&attempt);
     // Signal by intercepting an exact one-time navigation. No remote Tauri capability or IPC.
     let resource_check=if let Some(resource)=&ready.resource {
         format!(r#"meta('studio-resource-version')==={rv:?} &&
@@ -83,7 +125,7 @@ pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>)-
         meta('studio-resource-manifest')==={digest:?} && meta('studio-resource-native-api')==='1'"#,
         rv=resource.resource_version,kit=resource.kit_version,commit=resource.kit_commit,digest=resource.manifest_sha256)
     }else {
-        "!q('meta[name=studio-resource-manifest]') && !q('meta[name=studio-resource-native-api]')".to_owned()
+        "!q('meta[name=studio-resource-version]') && !q('meta[name=studio-resource-manifest]') && !q('meta[name=studio-resource-native-api]')".to_owned()
     };
     let manager_check=if expected_manager {
         "meta('studio-resource-manager')==='enabled' && meta('studio-native-resource-manager')==='enabled'"
@@ -103,22 +145,29 @@ pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>)-
        q('[data-testid="library-category"]') && q('.workspace') && (!{smoke} || q('.zgy-gnode'))){{
        clearInterval(id);location.assign({marker:?});}}
     }},100);setTimeout(()=>clearInterval(id),18000);}})();"#,homepage=url.as_str(),status=ready.resource_status);
-    *handle.state::<Session>().0.lock().map_err(|_|(4,"项目进程状态异常".to_owned()))?=Some(guard);
-    let window=WebviewWindowBuilder::new(&handle,"project-authoring",WebviewUrl::External(url))
-        .title(format!("Zgy Workflow Studio · 项目 {version}")).inner_size(1280.,800.)
+    {
+        let state=handle.state::<Session>();let mut slot=state.0.lock().map_err(|_|(4,"项目进程状态异常".to_owned()))?;
+        if slot.is_some(){return Err((4,"旧项目进程仍在运行".into()))}
+        *slot=Some(guard);
+    }
+    let window=WebviewWindowBuilder::new(&handle,attempt.label,WebviewUrl::External(url))
+        .title(if project_only {format!("Zgy Workflow Studio · 项目 {version} · 已回退项目资源")} else {format!("Zgy Workflow Studio · 项目 {version}")})
+        .visible(false).inner_size(1280.,800.)
         .initialization_script(&probe)
         .on_navigation(move |dest|{
-            if dest.origin()!=origin{return false}
+            if nav.retired()||dest.origin()!=origin{return false}
             if dest.path()==marker && dest.query().is_none() && dest.fragment().is_none() {
-                if done.state::<super::Startup>().project_ready.swap(true,std::sync::atomic::Ordering::AcqRel){return false}
-                if smoke { let app=done.clone(); thread::spawn(move ||app.exit(0)); }
+                nav.confirm();
                 return false;
             }
             dest.path()=="/" && dest.query().is_none()
         }).on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny)
         .build().map_err(|e|(6,e.to_string()))?;
     let close=handle.clone(); window.on_window_event(move |event|{
-        if matches!(event,tauri::WindowEvent::Destroyed) && !close.state::<super::Startup>().fallback.load(std::sync::atomic::Ordering::Acquire){close.exit(0);}
+        if matches!(event,tauri::WindowEvent::Destroyed){
+            attempt.destroyed.store(true,Ordering::Release);
+            if attempt.ready(){close.exit(0);}
+        }
     });
     Ok(())
 }

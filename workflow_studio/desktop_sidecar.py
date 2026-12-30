@@ -160,6 +160,7 @@ def _serve_native_resources(directory, reader, writer, hello):
     live = hello["protocol"] == 3
     parent = (NativeLiveResourceProtocol if live else NativeResourceProtocol)(hello, reader, writer)
     config = _ROOT / "config" / "workflow_studio"
+    project_only = live and parent.project_only
     signed = None
     if parent.key is not None:
         verifier = NativeManifestVerifier(parent.key, parent.exchange)
@@ -168,7 +169,8 @@ def _serve_native_resources(directory, reader, writer, hello):
         with server_for(authoring_directory=directory or safe_path(config / "web_graph"),
                         module_directory=None if directory else safe_path(config), native_project=True,
                         signed_resources=signed,
-                        resource_deployment_status=("readiness_rollback" if attempt else "publisher_unconfigured")
+                        resource_deployment_status=("readiness_rollback" if attempt else
+                                                    "project_requested" if project_only else "publisher_unconfigured")
                         if signed is None else None,
                         resource_manager=live and signed is not None,
                         native_resource_manager=live and signed is not None) as server:
@@ -216,7 +218,7 @@ def _verify_native_resource_identity(head, status, identity, *, manager_enabled=
                          "studio-resource-manifest":identity["manifestSha256"],
                          "studio-resource-native-api":str(identity["nativeApi"])})
     else:
-        if status not in ("publisher_unconfigured","no_selection","selection_unavailable","readiness_rollback"):
+        if status not in ("publisher_unconfigured","no_selection","selection_unavailable","readiness_rollback","project_requested"):
             raise SidecarError("Unexpected native project readiness state")
         if any(values(name) for name in ("studio-resource-version","studio-resource-manifest",
                                         "studio-resource-native-api")):

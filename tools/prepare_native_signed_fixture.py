@@ -49,6 +49,30 @@ def prepare(root):
         web_candidate.prepare_signed_candidate(**opts)
         web_selection.select_prepared_version(expected_manifest_sha256=web_release.digest(manifest),
                                               expected_core_version=__version__, **opts)
+        # A second fully signed/HTTP-valid snapshot intentionally has no
+        # executable frontend, so only true WebView DOM readiness can reject it.
+        index.write_bytes(index.read_bytes().replace(b'content="web-1"', b'content="web-2"'))
+        for script in (dist / "assets").glob("*.js"):
+            script.write_bytes(b"/* isolated fixture: intentionally no application mount */")
+        bad_manifest, bad_archive = web_release.build(
+            dist, "web-2", kit["version"], "a" * 40,
+            core_version=__version__, kit_commit=kit["commit"])
+        bad_opts = dict(opts, expected_version="web-2")
+        web_candidate.stage_signed_candidate(bad_manifest, bad_archive, key.sign(bad_manifest), **bad_opts)
+        web_candidate.prepare_signed_candidate(**bad_opts)
+        web_selection.select_prepared_version(expected_manifest_sha256=web_release.digest(bad_manifest),
+                                              expected_core_version=__version__, **bad_opts)
+        # Preserve both exact authenticated choices for separate CI runs.
+        (root / "fixture-dom-pending.json").write_bytes((cache / "selection/pending.json").read_bytes())
+        web_selection.select_prepared_version(expected_manifest_sha256=web_release.digest(manifest),
+                                              expected_core_version=__version__, **opts)
+    # Persist a real graph draft before the two launches.
+    from workflow_studio.authoring import GraphAuthoring
+    authoring = GraphAuthoring(root / "config/workflow_studio/web_graph")
+    request = dict(api=1, action="load", workspace="maya-fbx")
+    loaded = authoring.dispatch(request)
+    authoring.dispatch(dict(request, action="edit", revision=loaded["revision"],
+                            operations=[dict(kind="move", id="source", x=52, y=63)]))
     literal = "const PUBLISHER_KEY: Option<[u8; 32]> = Some([" + ",".join(map(str,public)) + "]);"
     protocol.write_text(source.replace(needle,literal),encoding="utf-8")
 

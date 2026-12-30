@@ -141,6 +141,7 @@ pub struct Session {
     finished: bool,
     protocol: u8,
     failed: bool,
+    project_only: bool,
 }
 impl Session {
     pub fn new(nonce: String, core: String) -> Result<Self, &'static str> {
@@ -151,6 +152,13 @@ impl Session {
     pub fn new_broker(nonce: String, core: String) -> Result<Self, &'static str> {
         Self::with_protocol(nonce, core, PUBLISHER_KEY, 3)
     }
+    /// Retry the trusted checkout only, without publisher/selection activation.
+    /// This mode is not configurable through the web UI.
+    pub fn new_project_only(nonce: String, core: String) -> Result<Self, &'static str> {
+        let mut session = Self::with_protocol(nonce, core, None, 3)?;
+        session.project_only = true;
+        Ok(session)
+    }
     // Not accessible via runtime input; tests inject a fixture key only here.
     fn with_key(nonce: String, core: String, key: Option<[u8; 32]>) -> Result<Self, &'static str> {
         Self::with_protocol(nonce, core, key, 2)
@@ -158,12 +166,14 @@ impl Session {
     fn with_protocol(nonce: String, core: String, key: Option<[u8; 32]>, protocol: u8) -> Result<Self, &'static str> {
         if !lower_hex(&nonce, 32) || !core_version(&core) { return Err("invalid launch identity"); }
         let key = key.map(|v| VerifyingKey::from_bytes(&v).map_err(|_| "invalid compiled issuer")).transpose()?;
-        Ok(Self { nonce, core, key, seen: HashSet::new(), verified: HashMap::new(), finished: false, protocol, failed: false })
+        Ok(Self { nonce, core, key, seen: HashSet::new(), verified: HashMap::new(), finished: false, protocol, failed: false, project_only: false })
     }
     pub fn has_issuer(&self) -> bool { self.key.is_some() }
     pub fn hello(&self) -> Value {
-        json!({"kind":"native-hello","protocol":self.protocol,"nonce":self.nonce,
-               "publisherKey":self.key.as_ref().map(|k| hex(k.as_bytes()))})
+        let mut hello = json!({"kind":"native-hello","protocol":self.protocol,"nonce":self.nonce,
+               "publisherKey":self.key.as_ref().map(|k| hex(k.as_bytes()))});
+        if self.project_only { hello["startupMode"] = json!("project-only"); }
+        hello
     }
     pub fn consume(&mut self, line: &[u8]) -> Result<Response, &'static str> {
         if self.failed { return Err("native broker already failed"); }
@@ -211,7 +221,11 @@ impl Session {
     fn ready(&mut self, r: Ready) -> Result<Response, &'static str> {
         if r.protocol != self.protocol || r.nonce != self.nonce || r.version != self.core ||
             r.mode != "authoring" || r.port == 0 { return Err("native readiness identity mismatch"); }
+        if self.project_only != (r.resource_status == "project_requested") {
+            return Err("native project-only readiness mismatch");
+        }
         match (&self.key,r.resource_status.as_str(),&r.resource) {
+            (None,"project_requested",None) if self.project_only => {},
             (None,"publisher_unconfigured",None) => {},
             (Some(_),"no_selection"|"selection_unavailable"|"readiness_rollback",None) => {},
             (Some(_),"verified_snapshot",Some(s)) if resource_version(&s.resource_version) &&
@@ -257,6 +271,22 @@ mod tests {
     fn identity()->Value {
         json!({"resourceVersion":"web-1","kitVersion":"1.18.2","kitCommit":"c".repeat(40),
             "manifestSha256":req(0)["manifestSha256"],"nativeApi":1,"coreVersion":"0.1.58-dev"})
+    }
+    #[test] fn explicit_project_only_has_no_publisher_or_resource() {
+        let mut s=Session::new_project_only("a".repeat(32),"0.1.58-dev".into()).unwrap();
+        assert_eq!(s.hello(),json!({"kind":"native-hello","protocol":3,"nonce":"a".repeat(32),
+            "publisherKey":null,"startupMode":"project-only"}));
+        assert!(matches!(s.consume(&line(p3(ready("project_requested",Value::Null)))),Ok(Response::Ready(_))));
+        assert!(s.consume(&line(p3(req(1)))).is_err());
+        for status in ["publisher_unconfigured","selection_unavailable","verified_snapshot"] {
+            let mut s=Session::new_project_only("a".repeat(32),"0.1.58-dev".into()).unwrap();
+            assert!(s.consume(&line(p3(ready(status,Value::Null)))).is_err());
+        }
+        let mut s=Session::new_project_only("a".repeat(32),"0.1.58-dev".into()).unwrap();
+        assert!(s.consume(&line(p3(ready("project_requested",identity())))).is_err());
+        let mut normal=Session::new_broker("a".repeat(32),"0.1.58-dev".into()).unwrap();
+        assert!(normal.hello().get("startupMode").is_none());
+        assert!(normal.consume(&line(p3(ready("project_requested",Value::Null)))).is_err());
     }
     #[test] fn default_issuer_disabled() {
         let mut s=Session::new("a".repeat(32),"0.1.58-dev".into()).unwrap();

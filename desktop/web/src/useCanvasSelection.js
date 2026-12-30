@@ -67,7 +67,9 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
   }
   function finish(id,e){
     if(!motion||motion.id!==id||motion.pointer!==e.pointerId)return
-    if(e.type==='pointercancel'){cancel();return}
+    // Kit may also emit drag-end on lostpointercapture. Only the real release
+    // can commit; cancellation restores position, edges and original selection.
+    if(e.type!=='pointerup'){captureLost(e);return}
     move(id,null,e)
     const m=motion;stopFrame(m);motion=null;nodeDown.value=false
     if(!m.moved)return

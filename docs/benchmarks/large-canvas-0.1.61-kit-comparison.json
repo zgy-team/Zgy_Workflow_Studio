@@ -1,0 +1,1605 @@
+{
+  "core": "0.1.60-dev, same pointer-cancel compatibility patch, same local B-side graph server",
+  "baselineKit": "1.18.2",
+  "candidateKit": "1.19.1",
+  "baselineDist": "index-CwLQk4F_.js/index-DTprkKT2.css",
+  "candidateDist": "index-DrAXdMjP.js/index-D61DTvxP.css",
+  "runs": [
+    {
+      "run": "A1",
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 1804.8,
+        "backlogDrainAfterReleaseMs": 1190.26,
+        "backlogDrainAfterUnlockMs": 962.48,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1813.81,
+            "releaseToProofMs": 1857.16,
+            "releaseToLoadMs": 1895.34,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1341.33,
+            "releaseToProofMs": 1423.37,
+            "releaseToLoadMs": 1507.17,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1319.23,
+            "releaseToProofMs": 1377.66,
+            "releaseToLoadMs": 1430.46,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1051.21,
+            "releaseToProofMs": 1109.25,
+            "releaseToLoadMs": 1168.37,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 159,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 100.09999999999854,
+          "over16_7": 15,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 927.05
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 144,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.40000000000009,
+          "maxMs": 116.70000000000027,
+          "over16_7": 30,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1464.77,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 70,
+          "p50Ms": 33.30000000000018,
+          "p95Ms": 99.90000000000055,
+          "maxMs": 116.69999999999982,
+          "over16_7": 45,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1468.67,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 126,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 66.60000000000036,
+          "over16_7": 13,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 786.78,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 64,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 66.60000000000036,
+          "over16_7": 7,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 463.93,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 108,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 150,
+          "over16_7": 13,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 737.74,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 64,
+          "p50Ms": 16.69999999999709,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 16.80000000000291,
+          "over16_7": 6,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 339.76,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1137.66
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 338.76,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 142.4
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 205.48
+            },
+            {
+              "action": "load",
+              "elapsedMs": 304.11
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 496.7
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 447.27
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 575.23
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 908.81
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 682.66
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 1021.25
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 626.25
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 1163.22
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 1038.55
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 1052.85
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    {
+      "run": "N1",
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 1650.63,
+        "backlogDrainAfterReleaseMs": 1091.57,
+        "backlogDrainAfterUnlockMs": 980.71,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1657.26,
+            "releaseToProofMs": 1762.58,
+            "releaseToLoadMs": 1804.83,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1109.58,
+            "releaseToProofMs": 1168.59,
+            "releaseToLoadMs": 1242.71,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1057.53,
+            "releaseToProofMs": 1117.71,
+            "releaseToLoadMs": 1220.22,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 982.95,
+            "releaseToProofMs": 1021.58,
+            "releaseToLoadMs": 1061.22,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 159,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.39999999999782,
+          "maxMs": 100.09999999999854,
+          "over16_7": 20,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 909.11
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 130,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.30000000000018,
+          "maxMs": 116.69999999999982,
+          "over16_7": 21,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1261.31,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 65,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50,
+          "maxMs": 100,
+          "over16_7": 31,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 988.67,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 108,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 83.30000000000018,
+          "over16_7": 8,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 606.84,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 55,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 33.30000000000109,
+          "over16_7": 2,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 312.98,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 125,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.20000000000073,
+          "maxMs": 183.29999999999927,
+          "over16_7": 13,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1212.57,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 86,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 100,
+          "over16_7": 6,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 668.83,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1153.87
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 298.38,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 141.28
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 205.43
+            },
+            {
+              "action": "load",
+              "elapsedMs": 267.46
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 370.53
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 431.86
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 411.57
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 607.86
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 443.86
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 495.79
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 494.47
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 759.82
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 721.54
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 687.34
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    {
+      "run": "N2",
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 1937.99,
+        "backlogDrainAfterReleaseMs": 1176.2,
+        "backlogDrainAfterUnlockMs": 1064.32,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1943.13,
+            "releaseToProofMs": 2022.09,
+            "releaseToLoadMs": 2098.66,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1297.78,
+            "releaseToProofMs": 1370.86,
+            "releaseToLoadMs": 1440.7,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1062.75,
+            "releaseToProofMs": 1114.55,
+            "releaseToLoadMs": 1289.75,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1018.8,
+            "releaseToProofMs": 1073.38,
+            "releaseToLoadMs": 1133.75,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 173,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 100,
+          "over16_7": 22,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1157.42
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 129,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.29999999999973,
+          "maxMs": 66.69999999999982,
+          "over16_7": 12,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1151.36,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 65,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50,
+          "maxMs": 116.70000000000073,
+          "over16_7": 30,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 998.93,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 105,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 33.399999999999636,
+          "over16_7": 5,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 459.82,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 47,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 16.80000000000109,
+          "over16_7": 2,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 226.11,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 116,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.400000000001455,
+          "maxMs": 166.6999999999989,
+          "over16_7": 18,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 771.42,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 76,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.80000000000109,
+          "maxMs": 66.60000000000036,
+          "over16_7": 9,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 654.64,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 1183.03
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 355.66,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 201.55
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 273.39
+            },
+            {
+              "action": "load",
+              "elapsedMs": 332.14
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 379.66
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 581.99
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 346.64
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 690.39
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 499.63
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 551.83
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 461.51
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 659.1
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 417.05
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 725.07
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    {
+      "run": "A2",
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 1786.93,
+        "backlogDrainAfterReleaseMs": 1162.08,
+        "backlogDrainAfterUnlockMs": 993.29,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1794,
+            "releaseToProofMs": 1859.13,
+            "releaseToLoadMs": 1921.08,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1358.32,
+            "releaseToProofMs": 1425.73,
+            "releaseToLoadMs": 1504.48,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1201.03,
+            "releaseToProofMs": 1257.51,
+            "releaseToLoadMs": 1301.21,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 991.31,
+            "releaseToProofMs": 1071.16,
+            "releaseToLoadMs": 1119.97,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 170,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 100,
+          "over16_7": 25,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1087.91
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 117,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 16.800000000000182,
+          "maxMs": 99.89999999999986,
+          "over16_7": 12,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 916.74,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 64,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 50,
+          "maxMs": 50.100000000000364,
+          "over16_7": 27,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 971.66,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 111,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.400000000000546,
+          "maxMs": 83.40000000000055,
+          "over16_7": 20,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 863.13,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 50,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.700000000000728,
+          "maxMs": 50,
+          "over16_7": 1,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 354.35,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 126,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 83.39999999999964,
+          "over16_7": 11,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1094.45,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 86,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.80000000000109,
+          "maxMs": 83.39999999999964,
+          "over16_7": 7,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 653.17,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 983.35
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 331.68,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 117.45
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 162.2
+            },
+            {
+              "action": "load",
+              "elapsedMs": 195.9
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 339.78
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 716.53
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 350.26
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 712.95
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 515.92
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 548.14
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 416.34
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 733.5
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 362.57
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 625.47
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    {
+      "run": "A3",
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 1411.65,
+        "backlogDrainAfterReleaseMs": 1101.09,
+        "backlogDrainAfterUnlockMs": 1000.4,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1416.44,
+            "releaseToProofMs": 1471.9,
+            "releaseToLoadMs": 1527.93,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 964.77,
+            "releaseToProofMs": 1015.32,
+            "releaseToLoadMs": 1064.1,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 956.8,
+            "releaseToProofMs": 1004.76,
+            "releaseToLoadMs": 1061.59,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 937.71,
+            "releaseToProofMs": 1008.15,
+            "releaseToLoadMs": 1064.42,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 128,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 66.59999999999854,
+          "maxMs": 116.69999999999709,
+          "over16_7": 29,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 974.29
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 147,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 50,
+          "maxMs": 150,
+          "over16_7": 35,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1877.56,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 65,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 83.29999999999927,
+          "maxMs": 150.10000000000036,
+          "over16_7": 27,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1210.42,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 122,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 100.10000000000036,
+          "over16_7": 22,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 816.3,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 78,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 66.70000000000073,
+          "over16_7": 4,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 535.67,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 121,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 50,
+          "over16_7": 20,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1024.57,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 83,
+          "p50Ms": 16.69999999999709,
+          "p95Ms": 16.799999999999272,
+          "maxMs": 33.39999999999782,
+          "over16_7": 8,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 515.92,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 746.14
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 451.97,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 309.11
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 372.54
+            },
+            {
+              "action": "load",
+              "elapsedMs": 421.42
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 736.81
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 483.48
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 373.6
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 694.74
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 537.65
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 425.59
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 449.68
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 683.88
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 551.88
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 520.42
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    },
+    {
+      "run": "N3",
+      "mode": "B-default",
+      "throughput": {
+        "holdMs": 1611.4,
+        "backlogDrainAfterReleaseMs": 1645.79,
+        "backlogDrainAfterUnlockMs": 1525.54,
+        "perGesture": [
+          {
+            "label": "node",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1619.95,
+            "releaseToProofMs": 1694.09,
+            "releaseToLoadMs": 1776.69,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1243.68,
+            "releaseToProofMs": 1323.59,
+            "releaseToLoadMs": 1409.89,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "note",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1368.65,
+            "releaseToProofMs": 1459.72,
+            "releaseToLoadMs": 1542.46,
+            "releaseToConfirmMs": null
+          },
+          {
+            "label": "group2",
+            "releaseToAppendMs": null,
+            "releaseToCommitMs": 1396.1,
+            "releaseToProofMs": 1511.88,
+            "releaseToLoadMs": 1610.6,
+            "releaseToConfirmMs": null
+          }
+        ],
+        "requests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load",
+          "gesture-commit",
+          "gesture-receipt",
+          "load"
+        ],
+        "graphAtomicReplacements": 4,
+        "journalAtomicReplacements": 0,
+        "undoRedoVerified": 4,
+        "rendererInterval": {
+          "frames": 196,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 150,
+          "over16_7": 16,
+          "rectReads": 0,
+          "svgPathChanges": 392,
+          "pointerMoves": 37,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1031.19
+        }
+      },
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "deviceScaleFactor": 1,
+      "headless": true,
+      "nodes": 100,
+      "edges": 150,
+      "framesTargetMs": 16.7,
+      "metrics": {
+        "drag": {
+          "frames": 124,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.40000000000009,
+          "maxMs": 200.0999999999999,
+          "over16_7": 17,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 968.49,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 66,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 50,
+          "maxMs": 50.100000000000364,
+          "over16_7": 14,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 932.66,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 119,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 50,
+          "maxMs": 150,
+          "over16_7": 22,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 1051.27,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 71,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 250.10000000000036,
+          "over16_7": 7,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 847.86,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 120,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.30000000000109,
+          "maxMs": 50,
+          "over16_7": 14,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 897.36,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 75,
+          "p50Ms": 16.69999999999891,
+          "p95Ms": 33.29999999999927,
+          "maxMs": 66.60000000000036,
+          "over16_7": 6,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 454.3,
+          "mutationRequests": []
+        }
+      },
+      "receipts": [
+        {
+          "action": "load",
+          "roundTripMs": 671.87
+        },
+        {
+          "action": "gesture-commit+receipt+load",
+          "roundTripMs": 371.53,
+          "stages": [
+            {
+              "action": "gesture-commit",
+              "elapsedMs": 151.25
+            },
+            {
+              "action": "gesture-receipt",
+              "elapsedMs": 222.63
+            },
+            {
+              "action": "load",
+              "elapsedMs": 300.24
+            }
+          ]
+        },
+        {
+          "action": "edit",
+          "roundTripMs": 399.98
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 670.25
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 356.58
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 801.54
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 485.84
+        },
+        {
+          "action": "undo",
+          "roundTripMs": 550.45
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 555.26
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 672.58
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 681.2
+        },
+        {
+          "action": "redo",
+          "roundTripMs": 528.36
+        }
+      ],
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "mutationRequests": [
+        "gesture-commit",
+        "edit",
+        "undo",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "gesture-commit",
+        "undo",
+        "undo",
+        "undo",
+        "undo",
+        "redo",
+        "redo",
+        "redo",
+        "redo"
+      ],
+      "gestureRequests": [
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt",
+        "gesture-commit",
+        "gesture-receipt"
+      ],
+      "draftAtomicReplacements": 15,
+      "thresholdMet": false
+    }
+  ]
+}

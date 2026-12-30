@@ -144,3 +144,14 @@ sel.press('A',down,true)
 sel.checkCapture(input(0,0,'pointerup'));sel.releasePending('A',input(0,0,'pointerup'))
 sel.select('A',input(0,0,'click'))
 assert.deepEqual(sel.ids.value,['A'])
+
+// Kit 1.19.1 also emits drag-end on loss of capture. No later input may be
+// required to roll back the active preview, restore selection and avoid a write.
+sel.set(['B'],'B');sel.press('A',input(0,0,'pointerdown'),true)
+sel.start('A',input(4,3));sel.move('A',null,input(14,12));draw()
+assert.deepEqual(xy('A'),[43,26]);sel.move('A',null,input(25,15))
+sel.finish('A',input(25,15,'lostpointercapture',3));assert.equal(sel.active(),true)
+sel.finish('A',input(25,15,'lostpointercapture'));assert.equal(sel.active(),false)
+assert.equal(callbacks.size,0);assert.deepEqual(sel.ids.value,['B']);assert.equal(selected.value,'B')
+assert.deepEqual(xy('A'),[36,20]);assert.deepEqual(endpoints(),[56,30,80,24])
+assert.equal(commits.length,1);draw();assert.deepEqual(xy('A'),[36,20])

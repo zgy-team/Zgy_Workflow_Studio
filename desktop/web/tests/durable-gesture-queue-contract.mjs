@@ -3,7 +3,7 @@ import {createDurableGestureQueue,capturePosition} from '../src/durableGestureQu
 import {applyPosition} from '../src/gestureQueue.js'
 const copy=x=>JSON.parse(JSON.stringify(x))
 const rev=i=>'stored:'+String(i).padStart(64,'0')
-const initial=()=>({workspace:'maya-blank',revision:rev(0),graph:{nodes:[{id:'a',x:0,y:0},{id:'b',x:10,y:5}]},layout:{notes:[{id:'n',x:0,y:0}],groups:[]}})
+const initial=()=>({api:1,workspace:'maya-blank',host:'maya',canUndo:false,canRedo:false,moduleLibraryConfigured:false,modules:[],embedded:[],revision:rev(0),graph:{nodes:[{id:'a',x:0,y:0},{id:'b',x:10,y:5}]},layout:{notes:[{id:'n',x:0,y:0}],groups:[]}})
 const operation={kind:'translate',ids:['a','b'],dx:10,dy:2}
 const tick=()=>new Promise(r=>setImmediate(r))
 function setup(faultAction=null,mode='after',faultNth=1){
@@ -15,8 +15,23 @@ function setup(faultAction=null,mode='after',faultNth=1){
  const request=async(action,workspace,payload={})=>{
    calls.push({action,workspace,payload:copy(payload)})
    const {sessionId,sequence}=payload
-   if(action==='load')return copy(authoritative)
-   if(action==='gesture-receipt')return copy(proofs.get(payload.gestureId)||{api:1,workspace,status:'unknown'})
+   if(action==='load'||action==='gesture-receipt')throw Error('durable actor must use one pinned proof-state read')
+   if(action==='journal-proof-state'){
+     const proof=copy(proofs.get(payload.gestureId)||{api:1,workspace,status:'unknown'})
+     proof.state=proof.status==='current'?copy(authoritative):null
+     if(faultAction===action&&!faulted){
+       faulted=true
+       if(mode==='lost')throw Error('lost proof-state response')
+       if(mode==='historical'){proof.status='historical';proof.state=null}
+       if(mode==='unknown'){proof.status='unknown';proof.state=null}
+       if(mode==='revision')proof.state.revision=rev(999)
+       if(mode==='graph')proof.state.graph.nodes[0].x++
+       if(mode==='metadata')delete proof.state.canUndo
+       if(mode==='host')proof.state.host='blender'
+       if(mode==='receipt')proof.requestDigest='c'.repeat(64)
+     }
+     return proof
+   }
    if(action==='journal-load')return snapshot(workspace,sessionId)
    assert.equal(payload.journalRevision,token)
    const fail=action===faultAction&&!faulted&&calls.filter(c=>c.action===action).length===faultNth
@@ -34,7 +49,7 @@ function setup(faultAction=null,mode='after',faultNth=1){
      if(mode==='attempted'&&fail)throw Error('crash before graph CAS')
      const {operation,revision,gestureId}=rows[0]
      applyPosition(authoritative.graph,authoritative.layout,operation)
-     authoritative.revision=rev(++i)
+     authoritative.revision=rev(++i);authoritative.canUndo=true;authoritative.canRedo=false
      const receipt={api:1,workspace,gestureId,status:'current',revision:authoritative.revision,requestDigest:'a'.repeat(64),
        receipt:{id:gestureId,baseRevision:revision,requestDigest:'a'.repeat(64),resultGeneration:'b'.repeat(32)}}
      proofs.set(gestureId,receipt)
@@ -76,6 +91,8 @@ function setup(faultAction=null,mode='after',faultNth=1){
  assert.deepEqual(entries[1].before,entries[0].after)
  assert(calls.findIndex(c=>c.action==='journal-confirm')>calls.indexOf(writes[1]))
  assert.equal(closed(),1)
+ assert.equal(calls.filter(c=>c.action==='journal-proof-state').length,3)
+ assert.equal(calls.filter(c=>['gesture-receipt','load'].includes(c.action)).length,0)
 }
 for(const action of ['journal-append-batch','journal-dispatch','journal-commit','journal-confirm','journal-close']){
  const {actor,calls,errors}=setup(action)
@@ -133,5 +150,19 @@ for(const mode of ['after','before','partial']){
  assert(actor.blocked());assert.equal(actor.recovery().length,128);assert(errors.length>0)
  assert.equal(calls.filter(c=>c.action==='journal-append-batch').length,1)
  assert.equal(calls.filter(c=>c.action==='journal-commit').length,1)
+}
+for(const mode of ['lost','historical','unknown','revision','graph','metadata','host','receipt']){
+ const {actor,calls,errors,checkpoint,visual,hold,release}=setup('journal-proof-state',mode)
+ hold();assert(actor.enqueue('maya-blank',operation))
+ while(!release.length)await tick()
+ assert(actor.enqueue('maya-blank',operation))
+ release.shift()()
+ assert(!(await actor.barrier()),mode)
+ assert.equal(errors.length,1)
+ assert.equal(calls.filter(c=>c.action==='journal-commit').length,1)
+ assert.equal(calls.filter(c=>c.action==='journal-proof-state').length,1)
+ assert.equal(calls.filter(c=>c.action==='journal-confirm').length,0)
+ assert.equal(calls.filter(c=>['gesture-receipt','load'].includes(c.action)).length,0)
+ assert.equal(checkpoint().graph.nodes[0].x,0);assert.equal(visual().graph.nodes[0].x,20)
 }
 console.log('durable gesture actor: FIFO, exact readback, lost ACK/no write retry and uncertain CAS all passed')

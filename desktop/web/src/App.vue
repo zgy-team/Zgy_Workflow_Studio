@@ -172,7 +172,7 @@ let barrierActive=false
 const gestures=(durableGestures?createDurableGestureQueue:createGestureQueue)({
  request:requestAuthoring,
  capture:op=>capturePosition(graph.value,layout.value,op),
- readCheckpoint:()=>({workspace:active.value,revision:revision.value,graph:lastSaved,layout:lastLayout}),
+ readCheckpoint:()=>({workspace:active.value,host:host.value,revision:revision.value,graph:lastSaved,layout:lastLayout}),
  project:op=>{
    if(!editable())throw Error('当前画布不可编辑')
    if(op.kind==='translate'){

@@ -1,5 +1,17 @@
 # 原生壳更新与退出生命周期（实施路线，尚未交付）
 
+## 0.1.61-dev 真实 DOM 启动失败的回退源码
+
+0.1.60 实际 Windows [52761113734](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52761113734)
+两原生任务、独立 P3 持续验签 manager 和签名/坏签 WebView2 门禁均通过。0.1.61 新增一次受限重试：
+已签候选 HTTP ready 而实际 DOM 未确认时，隐藏候选按独立状态机 retire，销毁并确认旧 WebView、回收自有
+子进程（确认实际退出）后，才允许启用新 nonce/不同环回端口的 `project-only` P3 hello，publisherKey=null。
+回退只认 `project_requested`、无签名资源/验签或 manager capability，pending 和草稿不改；未能确认销毁/回收、
+再次失败或不属于已验签候选时不再重试，使用明确离线保底。旧或迟到 marker 不确认新窗口，ready 后服务断开
+仍保留当前页面，不自动销毁或重启。真实 Windows CI 加入全签名、HTTP有效却不挂载DOM的隔离 fixture，要求首次
+退出路径为实际 DOM timeout，随后真实普通项目 DOM ready、pending/draft SHA 不变。实际 Chromium 与隔离 Python
+子进程项目重试另行验证，但不代替上述实际 Windows 试验。正式公钥与资源发布未启用，固定 EXE 不换，非热切换。
+
 ## 0.1.60-dev 持续验签源码切片
 
 新源壳使用 protocol3：启动声明与旧 protocol2 相同的严格形状，并在真实 ready 后由

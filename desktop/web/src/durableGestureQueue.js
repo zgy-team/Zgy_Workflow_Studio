@@ -105,7 +105,7 @@ export function createDurableGestureQueue({request,readCheckpoint,capture,projec
    // to adopt state even if matching data is visible.
    if(response&&(!receiptValid(response,entry)||response.journalRevision!==marker.journalRevision))
      throw Error('手势提交回执格式无效')
-   const proof=await request('gesture-receipt',session.workspace,payload)
+   const proof=await request('journal-proof-state',session.workspace,payload)
    if(!receiptValid(proof,entry)||proof.status!=='current'||proof.revision===entry.revision||
       response&&!receiptEqual(response,proof,entry))
      throw Error('手势结果未知或草稿已改变，恢复日志保留')
@@ -147,8 +147,11 @@ export function createDurableGestureQueue({request,readCheckpoint,capture,projec
        await mutate('journal-dispatch',{sequence:entry.sequence,revision:entry.revision},bound)
        if(fault)throw fault
        const proof=await commit(entry,payload)
-       const state=await request('load',entry.workspace)
-       if(state.revision!==proof.revision||!equal(state.graph,predicted.graph)||!equal(state.layout,predicted.layout))
+       const state=proof.state
+       if(state?.api!==1||state.revision!==proof.revision||state.host!==checkpoint.host||
+          state.canUndo!==true||state.canRedo!==false||
+          typeof state.moduleLibraryConfigured!=='boolean'||!Array.isArray(state.modules)||!Array.isArray(state.embedded)||
+          !equal(state.graph,predicted.graph)||!equal(state.layout,predicted.layout))
          throw Error('草稿已改变，未重播待保存手势')
        // Persist any later releases before confirmation so the journal's
        // continuation CAS is preserved even when they arrived in flight.

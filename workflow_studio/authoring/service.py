@@ -284,6 +284,23 @@ class GraphAuthoring:
         return _gesture_result(request, digest, store, candidate)
 
 
+    def _journal_proof_state(self, request):
+        """Read the receipt and authoritative checkpoint at one graph revision.
+
+        A receipt from another generation, missing/evicted receipt, or changed
+        snapshot never carries a checkpoint suitable for advancing a queue.
+        HTTP response size retains the ordinary authoring response cap.
+        """
+        _shape(request, ("api", "action", "workspace", "revision", "gestureId", "operation"))
+        host, store, doc, graph = self._load(request["workspace"])
+        digest = _gesture_digest(request)
+        with store.locked_snapshot() as current:
+            if not current:
+                raise RevisionConflict("工作流已更改，请重新核对手势回执")
+            proof = _gesture_result(request, digest, store, doc)
+            state = self._state(host, store, doc, graph) if proof["status"] == "current" else None
+            return dict(proof, state=state)
+
     def _journal(self, request):
         workspace, action = request["workspace"], request["action"]
         _initial(workspace)  # Only known workspace identifiers may reach storage.
@@ -428,6 +445,8 @@ class GraphAuthoring:
         if not isinstance(request, dict) or type(request.get("api")) is not int or request.get("api") != API:
             raise ValidationError("Unsupported authoring API")
         action = request.get("action")
+        if action == "journal-proof-state":
+            return self._journal_proof_state(request)
         if isinstance(action, str) and action.startswith("journal-"):
             if "workspace" not in request:
                 raise ValidationError("恢复日志缺少工作区")

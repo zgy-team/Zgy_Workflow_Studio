@@ -219,6 +219,10 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/native-project-dom-fallback-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/signed-resource-authoring.mjs
         working-directory: desktop/web
         env:

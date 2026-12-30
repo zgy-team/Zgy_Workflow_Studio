@@ -168,10 +168,11 @@ try{
     gates[i].unlock()
    }
    await clean(s,4);await positions(s,e4)
-   const batches=actions(s,'journal-append-batch'),dispatch=actions(s,'journal-dispatch'),commit=actions(s,'journal-commit'),proof=actions(s,'gesture-receipt'),confirm=actions(s,'journal-confirm')
+   const batches=actions(s,'journal-append-batch'),dispatch=actions(s,'journal-dispatch'),commit=actions(s,'journal-commit'),proof=actions(s,'journal-proof-state'),confirm=actions(s,'journal-confirm')
    assert.deepEqual(batches.map(p=>p.entries.length),[1,2,1])
    const append=batches.flatMap(p=>p.entries.map(row=>({...row,sessionId:p.sessionId,request:p})))
    assert.equal(append.length,4);assert.equal(dispatch.length,4);assert.equal(proof.length,4);assert.equal(confirm.length,4)
+   assert.equal(actions(s,'gesture-receipt').length,0);assert.equal(actions(s,'load').length,1,'only initial ordinary load; each gesture uses pinned proof + state')
    assert.deepEqual(append.map(p=>p.operation.kind),['translate','translate','move-note','translate'])
    assert.equal(new Set(append.map(p=>p.gestureId)).size,4)
    assert.deepEqual(append[1].operation.ids.slice().sort(),['frames','source'])
@@ -338,6 +339,73 @@ try{
     assert.deepEqual(reopened.errors,[])
    }finally{await reopened.stop()}
   }finally{release?.();await s.stop()}
+ }
+
+ // A lost or malformed read-only proof-state cannot confirm, retry a graph
+ // write or silently adopt a checkpoint assembled from inconsistent facts.
+ for(const mode of ['lost','bad-revision','bad-graph']){
+  const s=await start('proof-'+mode)
+  try{
+   await seed(s);let observed
+   await s.page.route('**/api/authoring',async route=>{
+    const p=route.request().postDataJSON()
+    if(p.action!=='journal-proof-state')return route.continue()
+    const res=await route.fetch();assert.equal(res.status(),200)
+    const value=await res.json();assert.equal(value.status,'current');assert.equal(value.state.revision,value.revision)
+    observed=p
+    if(mode==='lost')return route.abort('failed')
+    if(mode==='bad-revision')value.state.revision='stored:'+'f'.repeat(64)
+    else value.state.graph.nodes[0].x+=1
+    return route.fulfill({response:res,json:value})
+   })
+   await drag(s,header(s,'source'),21,15)
+   await s.page.getByText(/待保存手势已暂停/).waitFor()
+   assert(observed)
+   assert.equal(actions(s,'journal-proof-state').length,1)
+   assert.equal(actions(s,'journal-commit').length,1)
+   assert.equal(actions(s,'journal-confirm').length,0)
+   assert.equal(actions(s,'gesture-receipt').length,0)
+   assert.equal(actions(s,'load').length,1)
+   const physical=await journalDoc(s.drafts,actions(s,'journal-commit')[0].sessionId)
+   assert.equal(physical.entries[0].attempted,true)
+   assert.equal(JSON.parse(await readFile(s.disk,'utf8')).receipts.length,1)
+   assert.deepEqual(s.errors,[])
+  }finally{await s.stop()}
+ }
+ // The merged proof is pinned, but another process can advance the graph
+ // after its lock releases. Confirmation must independently see historical
+ // status and freeze the durable tail instead of using the old checkpoint.
+ {
+  const s=await start('proof-historical-race');let other,release
+  try{
+   await seed(s)
+   other=await start('proof-historical-race')
+   const token=await other.page.locator('meta[name="studio-session"]').getAttribute('content')
+   let held
+   await s.page.route('**/api/authoring',async route=>{
+    const p=route.request().postDataJSON()
+    if(p.action!=='journal-proof-state')return route.continue()
+    const res=await route.fetch();assert.equal(res.status(),200)
+    const value=await res.json();assert.equal(value.status,'current');assert.equal(value.state.revision,value.revision)
+    const winner=await other.page.request.post(new URL('/api/authoring',other.origin).href,{headers:{Origin:new URL(other.origin).origin,'X-Studio-Session':token},
+      data:{api:1,action:'edit',workspace:'maya-fbx',revision:value.revision,operations:[{kind:'rename',name:'回执后的外部权威'}]}})
+    assert.equal(winner.status(),200);held=value
+    await new Promise(r=>release=r);return route.fulfill({response:res})
+   })
+   await drag(s,header(s,'source'),22,15)
+   await waitFor(()=>Boolean(release),'pinned proof held after external winner')
+   assert(held);await drag(s,header(s,'source'),12,10)
+   const winner=await readFile(s.disk,'utf8');release()
+   await s.page.getByText(/待保存手势已暂停/).waitFor()
+   assert.equal(actions(s,'journal-commit').length,1)
+   assert.equal(actions(s,'journal-proof-state').length,1)
+   assert.equal(actions(s,'journal-confirm').length,1)
+   assert.equal(await readFile(s.disk,'utf8'),winner)
+   const physical=await journalDoc(s.drafts,actions(s,'journal-commit')[0].sessionId)
+   assert.equal(physical.halted,true);assert.deepEqual(physical.entries.map(e=>e.sequence),[2])
+   assert.equal(physical.entries[0].attempted,false);assert.equal(physical.entries[0].revision,null)
+   assert.deepEqual(s.errors,[])
+  }finally{release?.();if(other)await other.stop();await s.stop()}
  }
  // Another server advances the same authoritative workspace before the head binds:
  // no rebase, no graph mutation, and the unconfirmed record remains inspectable.

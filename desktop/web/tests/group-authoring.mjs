@@ -12,6 +12,7 @@ const cwd = fileURLToPath(new URL('../../../', import.meta.url))
 const temp = await mkdtemp(join(tmpdir(), 'studio-selection-'))
 const drafts = join(temp, 'drafts')
 const disk = () => readFile(join(drafts, 'maya-fbx', 'workspace.json'), 'utf8')
+const diskOrAbsent=()=>disk().catch(e=>{if(e.code==='ENOENT')return null;throw e})
 let server, browser, page
 let url
 const requests = [], errors = []
@@ -120,9 +121,12 @@ try {
   for(const kind of ['escape-release','escape-move','blur-move','lost-capture','lost-capture-release','lost-established-capture','lost-active-capture']){
     const p=await point('output')
     const early=kind==='lost-capture'||kind==='lost-capture-release'
+    const preCancelBytes=await diskOrAbsent()
     if(kind.startsWith('lost-'))await header('output').evaluate((el,early)=>{
       el.dataset.gotCapture='0'
       el.dataset.captureReleased='0'
+      el.dataset.realLost='0'
+      el.addEventListener('lostpointercapture',e=>{if(e.isTrusted&&e.pointerId===1)el.dataset.realLost='1'},{once:true})
       el.addEventListener('gotpointercapture',()=>{el.dataset.gotCapture='1'},{once:true})
       // Release immediately after Kit's header handler, before the UA processes
       // pending capture. Releasing from a later task is engine-dependent.
@@ -150,7 +154,16 @@ try {
       },early)
       assert.equal(received,!early,kind+' gotpointercapture phase')
     }
-    if(kind!=='escape-release'&&kind!=='lost-capture-release')await page.mouse.move(p.x+24,p.y+18,{steps:4})
+    if(kind==='lost-active-capture'){
+      // One real next event lets Chromium deliver the loss. Assert rollback
+      // before pointerup; no later release is needed to correct the view.
+      await page.mouse.move(p.x+24,p.y+18)
+      await page.waitForFunction(()=>document.querySelector('article[data-node-id=output] header')?.dataset.realLost==='1')
+      await redraw()
+      assert.deepEqual(await selected(),['frames','source'])
+      assert.equal(edits(),baseline);assert.equal(await diskOrAbsent(),preCancelBytes)
+      assert.deepEqual(await location('source'),a);assert.deepEqual(await location('frames'),b);assert.deepEqual(await location('output'),c)
+    }else if(kind!=='escape-release'&&kind!=='lost-capture-release')await page.mouse.move(p.x+24,p.y+18,{steps:4})
     await page.mouse.up();await redraw()
     assert.deepEqual(await selected(),['frames','source'],kind+' should retain selection')
     assert.equal(edits(),baseline,kind+' should not persist')

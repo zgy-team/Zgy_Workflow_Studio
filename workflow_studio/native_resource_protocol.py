@@ -84,7 +84,16 @@ class NativeLiveResourceProtocol(NativeResourceProtocol):
         import threading
         if type(hello.get("protocol")) is not int or hello["protocol"] != 3:
             raise SidecarError("Invalid native live startup protocol")
-        super().__init__(dict(hello, protocol=2), reader, writer)
+        self.project_only = "startupMode" in hello
+        if self.project_only and (
+                hello["startupMode"] != "project-only" or hello.get("publisherKey") is not None
+                or set(hello) != {"kind","protocol","nonce","publisherKey","startupMode"}):
+            raise SidecarError("Invalid native project-only startup")
+        # Normal protocol3 and legacy P2 retain their exact previous shape.
+        normalized = dict(hello, protocol=2)
+        if self.project_only:
+            del normalized["startupMode"]
+        super().__init__(normalized, reader, writer)
         self._state = threading.Lock()
         self._serial = threading.Lock()
         self._done = threading.Event()
