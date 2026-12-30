@@ -1,5 +1,15 @@
 # 当前框架验证记录
 
+## Unreleased · 位置保存视觉短锁 / 指针捕获取消（0.1.54-dev）
+
+- 用户 18:14 补充两张实机截图：正常状态撤销/封装/预检/导出等亮，拖动后整排暂灰，适应画布保持亮，扁平主题也一样；由此定位为位置编辑自动保存的全局 busy 与按钮 disabled 材质联动，并非上游或 GPU 整屏闪烁。按用户要求不增加保存提示、动画、轮询或光标指示。
+- 隔离真实 Chromium158 在旧0.1.53 三个主题分别暂扣真实 edit ACK，实际原本可用的撤销、封装、预检、导出、聚焦、复制、分组、添加注释八个按钮 native disabled 和计算材质均变化；重做始终灰、适应画布常亮，before/after工具栏PNG相同、held不同。新 `StudioAction` 区分短时位置保存锁与真正不可用：后者仍原生 disabled；前者保持材质、使用 aria-disabled 并在组件拦截 click/键盘且每个真实事务仍持有原 busy/CAS 守卫。不改变长期执行、加载及正常的不可用状态，不允许保存时重复操作。宿主下拉和原生参数输入仍保持真实临时锁以免丢字段，不称所有表单都无状态变化。
+- 新 `gesture-toolbar-authoring.mjs` 真实7场景（液态、黛青、国风单节点、成组、注释成功/真实409/网络请求失败）两轮通过，逐个比较10个工具按钮拖动/ACK待定时 native disabled、opacity, color, background, border, shadow, transform、几何；相对基线变化0。42次真实鼠标操作+21次键盘撤销/复制/Enter无附加请求，无误封装或注释弹窗，原始真实失败/冲突回权威位置，短锁恢复；固定工具栏像素 before/held 6/7完全相同，第7场景仅局部126px变化（非整排灰化）。未新增保存提示。该测试已加入 Windows Edge CI。
+- 0.1.53远端Web包52728168284成功，合同52728168179中4平台Python、Qt、固定原生EXE真实WebView2成功，上一轮Kit guard也在Windows通过；Edge group测试在真实捕获尚pending即释放时出现误选 output（期望 frames/source）。原因是 UA 的 pending capture 可能在 gotpointercapture 前取消而不发lost；窗口 capture阶段 move/up 仅匹配活动指针核对真正捕获，未获得或失去则取消、恢复位移和原选区不提交；下次真实按下按原规则开始。真实组回归显式验证 gotpointercapture 前 move/原位up、已生效未达阈值及活动拖动失捕获，保留原断言。确定性模拟丢失无事件/新短点击通过，未降低阈值或制造误提交。Windows真实CI待复验，无上游归因。
+- 老板确认参考 ComfyUI 的编辑与持久化解耦路线（官方 workflow autosave、persistence V2 防抖）；详细 [设计提案](WORKFLOW_GESTURE_PERSISTENCE.md) 将原子收据、独立手势 FIFO、可恢复日志与关闭屏障分阶段实现。当前仅完成视觉短锁，不宣称已经支持连续后台保存。
+- 100节点/150边实际 Chromium158、相同本机后台与同环境交错原0.1.53及新0.1.54各3轮，[六份原始记录](benchmarks/large-canvas-0.1.54.json) 全功能断言通过。五手势P95中位（ms）单拖33.4→33.3、平移50→50、缩放16.8→16.8、接线16.8→16.7、组拖33.3→16.8；累计 renderer 主线程任务（ms）924.67→974.80(+5.4%)、889.74→897.90(+0.9%)、607.32→524.86(-13.6%)、308.03→285.67(-7.3%)、984.67→1036.49(+5.3%)。累计时间非单帧/CPU占比；全手势P95≤16.7门槛0/3→0/3，仍不宣称普遍提速或无性能代价。
+- 冻结 Python3.12 432项通过（239.567秒，实际Blender4.3.2），19组正常Chromium、native-project真实进程与浏览器、visual-continuity、2实际timing/transform、2丢ACK、3无Blender预检、canvas-frame、Kit guard、toolbar7场景两轮、Qt6五组和46+4清单通过；完整Web包115297 B/6文件。保持固定0.1.51原生壳与离线保底，不重建、未验证用户Windows或Maya；当前远端新版CI待复查。
+
 ## Unreleased · 画布注释回跳 / 布局回执与 Windows 构建根检查（0.1.53-dev）
 
 - 用户实机报告 0.1.52-dev 节点移动整界面闪烁、注释更明显。隔离 Chromium158 对 0.1.51/0.1.52 连续采样真实服务转发但暂扣 HTTP ACK：普通节点位置连续；注释 before(821,532.375)→moving(849,556.375)→held 4帧(821,532.375)→ACK(849,556.375) 两版均复现。原因是 CanvasAnnotations.finish 在 CAS 回执前撤去 ghost；纯 layout 成功又走全图 clone/重测。用户 Windows WebView2 整屏光学闪烁未在 Linux 无头 Chromium 复现，不宣称其已经完全解决。

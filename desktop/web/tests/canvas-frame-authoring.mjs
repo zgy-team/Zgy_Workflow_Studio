@@ -108,3 +108,24 @@ sel.select('A',input(0,0,'click'))
 assert.deepEqual(sel.ids.value,['A'])
 assert.equal(commits.length,1)
 console.log('PASS: 64 inputs per frame, scaled live endpoints, final release, group movement, canceled/lost capture and one commit')
+
+// A pending capture may disappear before the browser emits got/lost.
+let ownsCapture=true
+const capture={hasPointerCapture:()=>ownsCapture}
+const down={...input(0,0,'pointerdown'),target:{closest:()=>capture}}
+sel.set(['B'],'B')
+const count=commits.length
+sel.press('A',down,true)
+ownsCapture=false
+sel.checkCapture(input(4,3,'pointermove',3))
+assert.equal(sel.active(),true)
+sel.checkCapture(input(4,3))
+sel.start('A',input(4,3));sel.finish('A',input(25,15,'pointerup'))
+sel.select('A',input(25,15,'click'))
+assert.deepEqual(sel.ids.value,['B'])
+assert.equal(commits.length,count)
+ownsCapture=true
+sel.press('A',down,true)
+sel.checkCapture(input(0,0,'pointerup'));sel.releasePending('A',input(0,0,'pointerup'))
+sel.select('A',input(0,0,'click'))
+assert.deepEqual(sel.ids.value,['A'])

@@ -124,7 +124,7 @@ jobs:
 
   web-preview:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -166,6 +166,10 @@ jobs:
         env:
           STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/visual-continuity-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/gesture-toolbar-authoring.mjs
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge

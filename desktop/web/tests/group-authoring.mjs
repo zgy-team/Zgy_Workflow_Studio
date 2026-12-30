@@ -104,16 +104,40 @@ try {
   await selectIs('source','frames')
 
   // 在组件首次 drag-start 之前取消，也不得改变选区或提交移动。
-  for(const kind of ['escape-release','escape-move','blur-move','lost-capture']){
+  for(const kind of ['escape-release','escape-move','blur-move','lost-capture','lost-capture-release','lost-established-capture','lost-active-capture']){
     const p=await point('output')
+    const early=kind==='lost-capture'||kind==='lost-capture-release'
+    if(kind.startsWith('lost-'))await header('output').evaluate((el,early)=>{
+      el.dataset.gotCapture='0'
+      el.dataset.captureReleased='0'
+      el.addEventListener('gotpointercapture',()=>{el.dataset.gotCapture='1'},{once:true})
+      // Release immediately after Kit's header handler, before the UA processes
+      // pending capture. Releasing from a later task is engine-dependent.
+      if(early)el.addEventListener('pointerdown',e=>{
+        if(!el.hasPointerCapture(e.pointerId))throw Error('header did not capture real pointer')
+        el.releasePointerCapture(e.pointerId)
+        el.dataset.captureReleased='1'
+      },{once:true})
+    },early)
     await page.mouse.move(p.x,p.y);await page.mouse.down()
     if(kind.startsWith('escape'))await page.keyboard.press('Escape')
     else if(kind==='blur-move')await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
     else {
-      // Chromium mouse pointer id 为 1，释放真实 header 指针捕获。
-      await header('output').evaluate(el=>{if(!el.hasPointerCapture(1))throw Error('header did not capture real pointer');el.releasePointerCapture(1)})
+      // Chromium mouse pointer id 为 1，真实释放尚未生效或已生效的捕获。
+      if(kind==='lost-established-capture')await page.mouse.move(p.x+1,p.y)
+      if(kind==='lost-active-capture'){await page.mouse.move(p.x+10,p.y+8);await redraw()}
+      const received=await header('output').evaluate((el,early)=>{
+        if(early){
+          if(el.dataset.captureReleased!=='1')throw Error('pending capture was not released')
+        }else{
+          if(!el.hasPointerCapture(1))throw Error('header did not capture real pointer')
+          el.releasePointerCapture(1)
+        }
+        return el.dataset.gotCapture==='1'
+      },early)
+      assert.equal(received,!early,kind+' gotpointercapture phase')
     }
-    if(kind!=='escape-release')await page.mouse.move(p.x+24,p.y+18,{steps:4})
+    if(kind!=='escape-release'&&kind!=='lost-capture-release')await page.mouse.move(p.x+24,p.y+18,{steps:4})
     await page.mouse.up();await redraw()
     assert.deepEqual(await selected(),['frames','source'],kind+' should retain selection')
     assert.equal(edits(),baseline,kind+' should not persist')

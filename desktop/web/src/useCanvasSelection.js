@@ -1,5 +1,5 @@
 // A selection is local UI state. Commit only the final relative gesture, never pointer moves.
-import {ref} from 'vue'
+import {ref,getCurrentInstance,onMounted,onUnmounted} from 'vue'
 import {snapshot,position} from './canvasMotion.js'
 
 export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice}) {
@@ -28,7 +28,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     if(!e.isPrimary||e.button!==0||motion||box)return
     pending=null;nodeDown.value=false;skipClick=null
     if(eligible&&(editable()||preview())){
-      pending={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,multi:multi(e)}
+      pending={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,multi:multi(e),capture:e.target?.closest('.zgy-gnode__header'),base:[...ids.value],focus:selected.value}
       nodeDown.value=true
     }
   }
@@ -46,7 +46,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     if(!ids.value.includes(id))only(id)
     else selected.value=id
     nodeDown.value=true;motion={id,pointer:e.pointerId,...snapshot(graph.value.nodes,edges.value,ids.value),
-      x:initial.x,y:initial.y,scale:initial.scale,dx:0,dy:0,drawX:0,drawY:0,frame:null,moved:false}
+      x:initial.x,y:initial.y,scale:initial.scale,capture:initial.capture,base:initial.base,focus:initial.focus,dx:0,dy:0,drawX:0,drawY:0,frame:null,moved:false}
   }
   // 预览只绘制本次手势的最新位置；结束/取消时不得留下延迟回调。
   function paint(m){
@@ -83,7 +83,31 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     if(box){const p=box.pointer;box=null;marquee.value=null;if(viewport.value?.hasPointerCapture(p))viewport.value.releasePointerCapture(p)}
   }
   function captureLost(e){
-    if((pending&&pending.pointer===e.pointerId)||(motion&&motion.pointer===e.pointerId)||(box&&box.pointer===e.pointerId))cancel()
+    if((pending&&pending.pointer===e.pointerId)||(motion&&motion.pointer===e.pointerId)||(box&&box.pointer===e.pointerId)){
+      const before=motion
+      cancel()
+      if(before)set(before.base,before.focus)
+    }
+  }
+  // Pointer capture is pending until the next pointer event; releasing it before
+  // gotpointercapture need not dispatch lostpointercapture at all. Check each
+  // real move/up before Kit can select or commit; capture is still held on a
+  // normal pointerup until the bubble handler or the implicit release.
+  function checkCapture(e){
+    const gesture=motion||pending
+    if(gesture?.pointer===e.pointerId&&gesture.capture&&!gesture.capture.hasPointerCapture(e.pointerId))captureLost(e)
+  }
+  if(getCurrentInstance()){
+  onMounted(()=>{
+    window.addEventListener('pointermove',checkCapture,true)
+    window.addEventListener('pointerup',checkCapture,true)
+    window.addEventListener('pointercancel',captureLost,true)
+  })
+  onUnmounted(()=>{
+    window.removeEventListener('pointermove',checkCapture,true)
+    window.removeEventListener('pointerup',checkCapture,true)
+    window.removeEventListener('pointercancel',captureLost,true)
+  })
   }
   function beginBox(e){
     if(!editable()||!e.isPrimary||motion||pending||e.button!==0||!e.shiftKey||e.target!==viewport.value)return false
@@ -116,6 +140,6 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
       set(newIds);notice.value='已复制 '+newIds.length+' 个节点，仅保留选区内部连线'
     }
   }
-  return {ids,marquee,set,only,toggle,reconcile,select,press,releasePending,start,move,finish,cancel,captureLost,beginBox,updateBox,finishBox,duplicate,
+  return {ids,marquee,set,only,toggle,reconcile,select,press,releasePending,start,move,finish,cancel,captureLost,checkCapture,beginBox,updateBox,finishBox,duplicate,
     active:()=>nodeDown.value||Boolean(marquee.value),selectAll:()=>{if(editable()&&!motion&&!pending&&!box)set(graph.value.nodes.map(n=>n.id),selected.value)}}
 }

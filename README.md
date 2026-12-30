@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.53--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.54--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.53-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.54-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -118,6 +118,7 @@
 - [x] 原生 EXE 本机项目模式接入真实 Web/Python 编辑入口与离线保底，草稿持久恢复。[原生桌面](docs/NATIVE_DESKTOP.md)
 - [x] Web 资源包可信签名离线验签、候选暂存与重验后完整资源准备（生产签名未配置）。
 - [x] 已准备前端版本的离线待选记录与重验（不激活）。
+- [ ] 连续画布编辑与后台持久化解耦：单手势 FIFO/CAS 收据、关闭屏障及可靠恢复。[设计路线](docs/WORKFLOW_GESTURE_PERSISTENCE.md)
 - [ ] Web 前端独立签名更新、版本下拉与启用、下载进度、兼容校验、无重建切换与回滚。[更新契约](docs/WEB_UPDATE_CONTRACT.md)
 - [x] Web 已保存基础 FBX 工作流显式预检与确认、单后台运行、逐节点状态、取消与回执记录。[受限运行](docs/WEB_EXECUTION.md)
 - [x] 指定帧 OBJ 后台运行、场景检查 JSON 报告与只读分页历史，运行中可查看旧回执，取消仍绑定活动任务。
@@ -171,6 +172,7 @@
 
 ## 最近更新
 
+- **0.1.54-dev**：短时位置保存保持操作按钮视觉状态，保留互斥；修复指针捕获取消边界。
 - **0.1.53-dev**：修复注释拖动等待回执时位置回跳，减少纯布局操作对节点图的重绘；修复 Windows Kit 构建身份检查。
 - **0.1.52-dev**：实际 Web 消费升级至 UI Kit 1.16.0；更新管理区分工作台与组件库，修复新版节点拖拽/点击兼容，新增离线待选状态核验。
 - **0.1.51-dev**：原生项目工作台接入与保底分离（Windows WebView2 CI 已验证）；修复 Windows 前端待选更新并发发布。
