@@ -22,6 +22,10 @@
 - 已安装模块与内置节点分开显示，按当前 DCC 过滤；显示精确版本、摘要和接口。刷新模块库会读取已验证目录，添加时再次检查精确 ref 与 SHA，并嵌入完整依赖清单。损坏目录不影响已有草稿的查看、编排和预检。无需复制文件或自动升级。
 - 普通编辑模式仍不执行 DCC；开启额外受限模式后可以运行基础后台 FBX 和指定帧 OBJ（见 [Web 后台运行](WEB_EXECUTION.md)）。在线安装/更新、子图结构编辑、原生侧边进程和在线当前场景运行待接入。导出 JSON 可与原图模型互通。
 
+## 大图操作性能
+
+节点和连线逻辑坐标与画布平移/缩放变换分离，只有真实布局、节点或连接变化才重新测量；编辑事务仍在手势释放后提交一次。100 节点 / 150 连线实际 Chromium 旧版与候选各三轮，缩放 P95 33.3→16.8ms，32 次滚轮的布局读取 9088→32、SVG 路径写入 9600→0。所有手势仍未达到 P95≤16.7ms；单节点拖动尚未稳定提速。记录与脚本见 [大图测量](benchmarks/large-canvas-0.1.42.json)、`desktop/web/tests/large-canvas-authoring.mjs`。这是独立真实浏览器基准，不将机器相关帧间隔设为 CI 的确定性通过门槛。
+
 ## 边界与契约
 
 `workflow_studio/authoring/service.py` 是无 Qt、无 DCC 的应用接口。API 1 支持 load/edit/compose/choices/preflight/undo/redo/inspect/catalog/save-embedded/palette/layout/insert-choices。`compose` 只接受当前修订的节点 ID 列表和名称，调用既有 `compose_graph` 校验并以 CAS 提交一次；收缩造成循环、超限或无效选择时全量拒绝。草稿的 `embedded` 目录只使用已固定且允许当前 DCC 的复合模块，复用走普通 add，不依赖外部模块库。编辑批次严格校验最终完整图，复用 Registry、GraphWorkflow、GraphStore 和 compile_graph。AuthoringStore 在同一个原子文件内存储当前图、撤销/重做栈和唯一事务代号；读取旧 schema 1 草稿，下一次有效修改时升级为 Web 专用 schema 2。首次有效标注时升级 Web 专用 schema 3，当前图与布局及两者历史同一原子文件保存，旧图内容和无效编辑不变；无标注草稿仍沿用原结构。旧 Qt 草稿结构不变。每个请求绑定工作区与修订标识；双客户端冲突返回 409，旧写入不能覆盖新稿，包括撤销回相同内容后的旧请求。路径只从已知模板标识确定，未知动作拒绝。

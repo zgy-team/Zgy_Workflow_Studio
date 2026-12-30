@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.41--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.42--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.41-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.42-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -116,6 +116,7 @@
 
 - [x] 独立 Python 侧进程启动与生命周期握手，真实本机 Web 编辑；不依赖 DCC 或 Qt。
 - [ ] 将原生 EXE 接入真实 Web 编辑和 Python 核心；离线启动、草稿和模块库可恢复。[原生桌面](docs/NATIVE_DESKTOP.md)
+- [x] Web 资源包可信签名离线验签与不可变候选暂存（生产签名未配置）。
 - [ ] Web 前端独立签名更新、版本选择、下载进度、兼容校验、无重建切换与回滚。[更新契约](docs/WEB_UPDATE_CONTRACT.md)
 - [x] Web 已保存基础 FBX 工作流显式预检与确认、单后台运行、逐节点状态、取消与回执记录。[受限运行](docs/WEB_EXECUTION.md)
 - [x] 指定帧 OBJ 后台运行与只读分页历史，运行中可查看旧回执，取消仍绑定活动任务。
@@ -134,7 +135,8 @@
 - [ ] 节点分类与收藏。
 - [x] 画布多选、框选、全选、成组移动、复制内部连接，单步撤销。
 - [x] Web 画布可视分组与纯文本注释，随草稿自动保存和撤销。
-- [ ] 对齐、缩放定位、更多快捷键与上下文菜单；逐轮验证大图拖动/缩放性能。
+- [x] 100 节点 / 150 连线真实浏览器基线与缩放、平移优化（保留[三轮原始测量](docs/benchmarks/large-canvas-0.1.42.json)）。
+- [ ] 对齐、缩放定位、更多快捷键与上下文菜单；逐轮优化大图拖动，全部手势帧耗时达标。
 - [ ] 真实可编辑子图、公开端口和参数、子图版本管理、复制/展开及可视化依赖；现有工作流不被隐式改版。
 - [ ] 参数控件内联与属性面板、中文节点说明、必填缺失标记、模板搜索；导入/导出、保存为新工作流与恢复草稿。
 
@@ -164,6 +166,7 @@
 
 ## 最近更新
 
+- **0.1.42-dev**：P0 Web 资源签名离线验签与候选暂存；P1 大图画布实测与性能打磨。
 - **0.1.41-dev**：P0 独立 Python 编辑侧进程握手与生命周期；P1 现有连线兼容节点插入。
 - **0.1.40-dev**：P0 中断队列的精确终态回执核对与有界日志；P1 持久可视分组及注释。
 - **0.1.39-dev**：P0 显式持久队列与串行调度；P1 多选、框选、成组拖动和复制内部连线。

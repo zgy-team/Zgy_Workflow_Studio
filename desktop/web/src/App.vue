@@ -1,11 +1,12 @@
 <script setup>
 import {computed, nextTick, onMounted, onBeforeUnmount, ref, watch} from 'vue'
-import {ZThemeProvider,ZButton,ZBadge,ZGraphNode,ZGraphPort,ZGraphEdge,ZSearchField,ZSelect,ZCard} from '@zgy-ui/vue'
+import {ZThemeProvider,ZButton,ZBadge,ZSearchField,ZSelect,ZCard} from '@zgy-ui/vue'
 import data from './snapshot.json'
 import kit from '../kit-lock.json'
 import UpdateManager from './UpdateManager.vue'
 import WireInteraction from './WireInteraction.vue'
 import RunPanel from './RunPanel.vue'
+import CanvasGraphItems from './CanvasGraphItems.vue'
 import CanvasAnnotations from './CanvasAnnotations.vue'
 import AnnotationEditor from './AnnotationEditor.vue'
 import {useCanvasSelection} from './useCanvasSelection.js'
@@ -60,7 +61,6 @@ const selection=useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
 const {ids:composeIds,marquee}=selection
 function cancelCompose(){composing.value=false;composeName.value=''}
 function startCompose(){if(!canAuthor||busy.value||browsing.value||!graph.value?.nodes.length)return;clearGesture();wire.value?.cancel();pendingPort.value=null;notice.value='';if(composeIds.value.length<2)selection.set([]);composeName.value='';composing.value=true}
-function toggleCompose(id){if(!composing.value||busy.value)return;selection.toggle(id)}
 async function commitCompose(){
  if(!composing.value||busy.value||browsing.value||!composeIds.value.length||!composeName.value.trim())return
  busy.value=true;notice.value='';plan.value=null
@@ -215,7 +215,7 @@ async function load(id){
 function switchHost(value){load(data.templates.find(t=>t.host===value)?.id)}
 function scheduleEdges(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;measureEdges()})}
 function measureEdges(){
- if(selection.active()||!workspace.value||!graph.value)return
+ if(selection.active()||page.value!=='graph'||!workspace.value||!graph.value)return
  const root=workspace.value.getBoundingClientRect(), sockets=new Map(),heights={}
  workspace.value.querySelectorAll('article[data-node-id]').forEach(el=>{
    if(layout.value.groups.length) heights[el.dataset.nodeId]=el.offsetHeight
@@ -251,7 +251,9 @@ function fit(){
 }
 function wheel(e){if(selection.active())return;const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
  const z=Math.max(.25,Math.min(2.5,old*Math.exp(-e.deltaY*.0015)))
- pan.value={x:px-(px-pan.value.x)*z/old,y:py-(py-pan.value.y)*z/old};zoom.value=z;nextTick(scheduleEdges)}
+ if(z===old)return
+ // 缩放和平移共同作用于端口及 SVG；端点已经是逻辑坐标，不重测。
+ pan.value={x:px-(px-pan.value.x)*z/old,y:py-(py-pan.value.y)*z/old};zoom.value=z}
 // Ignore a double-click synthesized from a drag, never a fresh pair of clicks
 // immediately after panning. Middle-button movements are not left clicks.
 const lastLeftDrags=[]
@@ -299,6 +301,8 @@ function exportGraph(){
 }
 function clearGesture(){selection.cancel();drag=null}
 watch([page,browsing,active],clearGesture,{flush:'sync'})
+// 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
+watch([composing,theme,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
 onMounted(()=>{window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);observer=new ResizeObserver(scheduleEdges);observer.observe(viewport.value);load(choices.value[0].id);if(nativeHost)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
@@ -343,15 +347,10 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
       <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="!busy&&!composing&&page==='graph'" @move="saveAnnotation" @open="openAnnotation"/>
-        <svg class="wires"><ZGraphEdge v-for="e in edges" :key="e.id" :id="e.id" :x1="e.x1" :x2="e.x2" :y1="e.y1" :y2="e.y2"
-          :data-insert-edge="editable()?e.id:null" @dblclick.stop="openWireInsert(e,$event)" @contextmenu.stop="openWireInsert(e,$event)"/></svg>
-        <div v-for="n in graph.nodes" :key="n.id" :data-node-id="n.id" class="node-anchor" @dblclick="enterComposite(n,$event)">
-          <ZGraphNode :id="n.id" :title="specFor(n.ref)?.label||n.ref" :subtitle="specFor(n.ref)?.category" :x="n.x" :y="n.y" :width="width" :scale="zoom" :selected="composeIds.includes(n.id)" :draggable="!busy&&!browsing&&!composing" @select="(id,e)=>{if(!composing)selection.select(id,e)}" @drag-start="selection.start" @drag="selection.move" @drag-end="selection.finish">
-            <label v-if="composing" class="compose-choice" @pointerdown.stop @click.stop><input type="checkbox" :checked="composeIds.includes(n.id)" :disabled="busy" :aria-label="'选择 '+(specFor(n.ref)?.label||n.ref)" @change="toggleCompose(n.id)"/> 加入复合节点</label>
-            <div class="ports"><div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.inputs||[]" :key="p.name" :id="p.name" direction="input" :label="p.name" :type-label="p.artifact" :disabled="browsing||composing" :connected="connected(n.id,p.name,'input')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='input'" @connect-start="(_,event)=>socketPress(n,p,'input',event)"/></div>
-            <div class="port-side"><ZGraphPort v-for="p in specFor(n.ref)?.outputs||[]" :key="p.name" :id="p.name" direction="output" :label="p.name" :type-label="p.artifact" :disabled="browsing||composing" :connected="connected(n.id,p.name,'output')" :compatible="pendingPort?.id===n.id&&pendingPort?.port===p.name&&pendingPort?.direction==='output'" @connect-start="(_,event)=>socketPress(n,p,'output',event)"/></div></div>
-          </ZGraphNode>
-        </div>
+        <CanvasGraphItems :nodes="graph.nodes" :edges="edges" :enabled="editable()" :busy="busy" :browsing="browsing"
+          :composing="composing" :compose-ids="composeIds" :pending-port="pendingPort" :width="width"
+          :spec-for="specFor" :connected="connected" :selection="selection"
+          @open="enterComposite" @insert="openWireInsert" @socket="socketPress"/>
       </div>
       <WireInteraction ref="wire" :viewport="viewport" :workspace="active" :revision="revision"
         :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps"

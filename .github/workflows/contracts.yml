@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      # Signed Web candidate contracts must run, even though the runtime backend is optional.
+      - run: python -m pip install "cryptography>=44,<51"
       - run: python -m unittest discover -s tests -p test_runtime.py
       - run: python -m unittest discover -s tests -p test_templates.py
       - run: python -m unittest discover -s tests -p test_quick_host_discovery.py
