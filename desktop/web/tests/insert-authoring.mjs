@@ -29,16 +29,27 @@ async function openBlank() {
   await page.getByRole('button',{name:'适应画布',exact:true}).click()
 }
 async function openEdge(right=false) {
-  const path=page.locator('[data-insert-edge="edge-0"] .zgy-gedge__hit')
-  await path.waitFor({state:'attached'})
-  const point=await path.evaluate(el=>{
-    const matrix=el.getScreenCTM(), length=el.getTotalLength()
-    for(const fraction of [.50,.38,.62,.25,.75]) {
-      const p=el.getPointAtLength(length*fraction).matrixTransform(matrix)
-      if(document.elementFromPoint(p.x,p.y)===el)return {x:p.x,y:p.y}
+  // Indices change when edges are inserted/undone. Wait for the requested
+  // semantic edge, not an array position left over from the previous graph.
+  const selector=['source','output','target','input'].map(k=>'[data-edge-'+k+'="'+edge[k]+'"]').join('')+' .zgy-gedge__hit'
+  await page.evaluate(()=>{delete window.__studioTestEdgePoint})
+  const point=await (await page.waitForFunction(selector=>{
+    function locate(){
+      const el=document.querySelector(selector)
+      if(!el)return null
+      const matrix=el.getScreenCTM(),length=el.getTotalLength()
+      if(!matrix||!length)return null
+      for(const fraction of [.50,.38,.62,.25,.75,.15,.85]){
+        const p=el.getPointAtLength(length*fraction).matrixTransform(matrix)
+        const x=Math.round(p.x),y=Math.round(p.y)
+        if([[0,0],[-1,0],[1,0],[0,-1],[0,1]].every(([dx,dy])=>document.elementFromPoint(x+dx,y+dy)===el))return {x,y}
+      }
+      return null
     }
-    throw Error('真实鼠标不能命中连线，两端之间没有可交互路径')
-  })
+    const a=window.__studioTestEdgePoint,b=locate()
+    window.__studioTestEdgePoint=b
+    return a&&b&&a.x===b.x&&a.y===b.y?b:false
+  },selector)).jsonValue()
   const result=await receipt('insert-choices',()=>right
     ?page.mouse.click(point.x,point.y,{button:'right'})
     :page.mouse.dblclick(point.x,point.y))
@@ -49,10 +60,13 @@ async function openEdge(right=false) {
 try {
   execFileSync(python,['-B','-c',[
     'import sys','from pathlib import Path',"sys.path.insert(0,'tests')",
-    'from test_insert_authoring import seed_graph,GraphAuthoring',
-    "seed_graph(GraphAuthoring(Path(sys.argv[1]),module_directory=Path(sys.argv[2])))"
+    'from test_insert_authoring import seed_graph,GraphAuthoring,EDGE',
+    "api=GraphAuthoring(Path(sys.argv[1]),module_directory=Path(sys.argv[2]))",
+    "seed=seed_graph(api)",
+    "api.dispatch(dict(api=1,action='edit',workspace='maya-blank',revision=seed['revision'],operations=[dict(EDGE,kind='disconnect'),dict(EDGE,kind='connect',replace=False)]))"
   ].join(';'),drafts,join(temp,'modules')],{cwd:root})
   const initial=await disk(), original=JSON.parse(initial).graph
+  assert.equal(original.edges[0].target,'sibling','fixture: first SVG edge is intentionally not our target')
   server=spawn(python,['-B','launch_web_studio.py','--no-browser','--authoring','--draft-directory',drafts,
     '--module-directory',join(temp,'modules')],{cwd:root,stdio:['ignore','pipe','pipe']})
   const url=await new Promise((resolve,reject)=>{

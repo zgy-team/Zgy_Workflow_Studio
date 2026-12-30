@@ -145,3 +145,9 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/retry-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/canvas-frame-authoring.mjs
+        working-directory: desktop/web

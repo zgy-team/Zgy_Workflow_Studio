@@ -227,7 +227,7 @@ function measureEdges(){
  nodeHeights.value=heights
  edges.value=graph.value.edges.flatMap((e,i)=>{
    const a=sockets.get(e.source+'|output|'+e.output),b=sockets.get(e.target+'|input|'+e.input)
-   return a&&b?[{id:'edge-'+i,link:e,revision:revision.value,x1:a.x,y1:a.y,x2:b.x,y2:b.y}]:[]
+   return a&&b?[{id:'edge-'+i,key:JSON.stringify([e.source,e.output,e.target,e.input]),link:e,revision:revision.value,x1:a.x,y1:a.y,x2:b.x,y2:b.y}]:[]
  })
  if(!nativeReady && window.__TAURI__?.core?.invoke && graph.value.nodes.length===4 && edges.value.length===5){
    nativeReady=true
@@ -262,7 +262,7 @@ function showNodeSearch(e){
  wire.value?.openPalette(e)
 }
 function openWireInsert(line,event,atPointer=true){
- if(!editable()||selection.active()||drag||!line||line.revision!==revision.value)return
+ if(!editable()||selection.active()||drag||!line||line.revision!==revision.value||!graph.value.edges.includes(line.link))return
  event.preventDefault()
  const rect=viewport.value.getBoundingClientRect()
  const pt=atPointer?{x:event.clientX,y:event.clientY}:{

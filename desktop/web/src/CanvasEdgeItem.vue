@@ -6,5 +6,6 @@ const emit=defineEmits(['insert'])
 </script>
 <template>
    <ZGraphEdge :id="e.id" :x1="e.x1" :x2="e.x2" :y1="e.y1" :y2="e.y2"
+          :data-edge-source="e.link.source" :data-edge-output="e.link.output" :data-edge-target="e.link.target" :data-edge-input="e.link.input"
           :data-insert-edge="enabled?e.id:null" @dblclick.stop="emit('insert',e,$event)" @contextmenu.stop="emit('insert',e,$event)"/>
 </template>

@@ -124,13 +124,17 @@ class WebQueue:
 
     def append(self, entry):
         with self.edit() as doc:
-            # Compare paths using the host OS's case semantics.
-            destinations = {os.path.normcase(os.path.realpath(p)) for p in entry["outputs"]}
-            for item in doc["items"]:
-                if item["status"] in LIVE and any(os.path.normcase(os.path.realpath(p)) in destinations
-                                                   for p in item["outputs"]):
-                    raise RevisionConflict("队列中已有任务使用同一输出，请更换文件名")
+            self.check_destinations(doc, entry["outputs"])
             doc["items"].append(entry)
+
+    @staticmethod
+    def check_destinations(doc, outputs):
+        # Compare paths using the host OS's case semantics.
+        destinations = {os.path.normcase(os.path.realpath(p)) for p in outputs}
+        for item in doc["items"]:
+            if item["status"] in LIVE and any(os.path.normcase(os.path.realpath(p)) in destinations
+                                               for p in item["outputs"]):
+                raise RevisionConflict("队列中已有任务使用同一输出，请更换文件名")
 
     @staticmethod
     def item(doc, ident):

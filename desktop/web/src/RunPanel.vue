@@ -20,6 +20,7 @@ const logId = ref(null), logData = ref(null), logError = ref('')
 let logSequence = 0
 const queue = ref(null), queueError = ref(''), queueBusy = ref(false)
 const queuedCount = computed(() => queue.value?.items.filter(i => i.status === 'pending').length || 0)
+const retryPlan = ref(null)
 let queueSequence = 0
 let timer, disposed = false, sequence = 0, pageSequence = 0, detailSequence = 0
 
@@ -51,9 +52,12 @@ async function readQueue() {
   const id = ++queueSequence
   try {
     const value = await request('queue')
-    if (!disposed && id === queueSequence) { queue.value = value; queueError.value = '' }
+    if (!disposed && id === queueSequence) {
+      if (retryPlan.value?.queueRevision !== value.queueRevision) retryPlan.value = null
+      queue.value = value; queueError.value = ''
+    }
   } catch (e) {
-    if (!disposed && id === queueSequence) { queue.value = null; queueError.value = e.message }
+    if (!disposed && id === queueSequence) { retryPlan.value = null; queue.value = null; queueError.value = e.message }
   }
 }
 async function queueAction(action, item) {
@@ -62,15 +66,22 @@ async function queueAction(action, item) {
   if (action === 'enqueue' && (!approval || props.disabled || approval.revision !== props.revision ||
                                approval.workspace !== props.workspace)) return
   if (action !== 'enqueue' && !queue.value) return
+  const retry = retryPlan.value
+  if (action === 'queueReenqueue' && (!retry || retry.id !== item?.id ||
+      retry.queueRevision !== queue.value.queueRevision || active.value || uncertain.value || run.value?.blocked || queue.value.active)) return
+  retryPlan.value = null
   const fields = action === 'enqueue' ? {workspace:approval.workspace, revision:approval.revision, ticket:approval.ticket}
     : action === 'queuePause' ? {batchId:queue.value.batchId}
-      : {queueRevision:queue.value.queueRevision, ...(item ? {id:item.id} : {}), ...(action === 'queueReconcile' ? {runId:item.runId} : {})}
+      : {queueRevision:queue.value.queueRevision, ...(item ? {id:item.id} : {}), ...(action === 'queueReconcile' ? {runId:item.runId} : {}), ...(action === 'queueReenqueue' ? {ticket:retry.ticket} : {})}
   ++queueSequence
   queueBusy.value = true; queueError.value = ''
   if (action === 'enqueue') plan.value = null
   try {
     const result = await request(action, fields)
-    if (!disposed) queue.value = result
+    if (!disposed) {
+      if (action === 'queueReprepare') retryPlan.value = result
+      else queue.value = result
+    }
   } catch (e) {
     if (!disposed) {
       queue.value = null
@@ -217,6 +228,16 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
           <small v-if="item.message && ['unknown','failed','cancelled'].includes(item.status)">{{ item.message }}</small>
           <ZButton v-if="item.canReconcile" data-testid="queue-reconcile" :disabled="queueBusy || pending"
             title="只核对原运行的回执，不会重新导出或继续批次" @click="queueAction('queueReconcile',item)">核对中断回执</ZButton>
+          <ZButton v-if="['failed','cancelled'].includes(item.status) && !item.canReconcile" data-testid="queue-reprepare"
+            :disabled="queueBusy || pending || active || uncertain || run?.blocked || queue?.active"
+            title="使用原队列快照重新检查，不启动导出，也不修改原记录" @click="queueAction('queueReprepare',item)">重新预检</ZButton>
+          <div v-if="retryPlan?.id===item.id" class="confirm" data-testid="queue-retry-plan">
+            <strong>{{ retryPlan.host }} · {{ retryPlan.taskCount }} 个任务</strong>
+            <small v-for="out in retryPlan.outputs" :key="out">{{ out }}</small>
+            <small>保留原记录。确认后新增一项待运行任务，仍需手动启动队列。</small>
+            <ZButton data-testid="queue-reenqueue" :disabled="queueBusy || pending || active || uncertain || run?.blocked || queue?.active" @click="queueAction('queueReenqueue',item)">确认作为新任务入队</ZButton>
+            <ZButton @click="retryPlan=null">放弃</ZButton>
+          </div>
           <ZButton v-if="item.runId" data-testid="queue-log" @click="readLog(item.runId)">查看宿主日志</ZButton>
           <ZButton v-if="!item.canReconcile && !['running','unknown'].includes(item.status)" data-testid="queue-remove" :disabled="queueBusy || pending" @click="queueAction('queueRemove',item)">移除</ZButton>
         </li>

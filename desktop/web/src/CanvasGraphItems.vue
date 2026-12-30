@@ -14,7 +14,7 @@ const emit=defineEmits(['open','insert','socket'])
 </script>
 <template>
  <svg class="wires">
-   <CanvasEdgeItem v-for="e in edges" :key="e.id" :e="e" :enabled="enabled" @insert="(line,event)=>emit('insert',line,event)"/>
+   <CanvasEdgeItem v-for="e in edges" :key="e.key" :e="e" :enabled="enabled" @insert="(line,event)=>emit('insert',line,event)"/>
  </svg>
  <CanvasNodeItem v-for="n in nodes" :key="n.id" :n="n" :width="width" :selected="selected.has(n.id)"
     :busy="busy" :browsing="browsing" :composing="composing" :pending-port="pendingPort?.id===n.id?pendingPort:null"

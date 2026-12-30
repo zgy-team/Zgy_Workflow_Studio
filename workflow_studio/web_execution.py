@@ -8,7 +8,7 @@ import time
 
 from .authoring import RevisionConflict
 from .graph import GraphWorkflow
-from .web_queue import WebQueue, approval_digest, PUBLIC
+from .web_queue import WebQueue, approval_digest, PUBLIC, MAX_ITEMS
 from . import web_queue_recovery as recovery
 from .graph_compiler import compile_graph
 from .graph_composite import flatten_graph
@@ -65,6 +65,7 @@ class WebExecution:
         self.queue_tail = []
         self.queue_fault = False
         self.lock = threading.RLock()
+        self.retry_ticket = None
         self.ticket = self.run_id = self.workspace = self.revision = None
         self.thread = None
         self.closed = False
@@ -183,12 +184,53 @@ class WebExecution:
         self.thread = threading.Thread(target=self._poll, name="zgy-web-run", daemon=True)
         self.thread.start()
 
-    def _launch_claim(self, item):
+    def _checked_queue_plan(self, item):
         graph = GraphWorkflow.parse(item["graph"])
         plan = self._plan(item["host"], graph)
         if (self._digest(plan, graph, item["host"]) != item["digest"]
                 or [str(o.path) for o in plan.outputs] != item["outputs"]):
             raise RevisionConflict("入队后场景、输出或授权环境已改变，请重新预检")
+        return graph, plan
+
+    def _retry_item(self, doc, req):
+        if doc["revision"] != req["queueRevision"]:
+            raise RevisionConflict("队列已变化，请刷新后重新预检")
+        item = self.queue.item(doc, req["id"])
+        if (item["status"] not in {"failed", "cancelled"} or self.history.protects_item(item)
+                or any(i["status"] in {"running", "unknown"} for i in doc["items"])):
+            raise RevisionConflict("只能重新预检明确失败或已取消的任务；待核实项不会重发")
+        if len(doc["items"]) >= MAX_ITEMS:
+            raise ValidationError("队列已满，请先移除旧项")
+        graph, plan = self._checked_queue_plan(item)
+        self.queue.check_destinations(doc, item["outputs"])
+        return item, plan
+
+    def _retry(self, req):
+        if self.runner.busy or self.history.owned or self.queue_fault:
+            raise RevisionConflict("请先结束当前运行并核实原任务")
+        approval, self.retry_ticket = self.retry_ticket, None
+        with self.history.exclusive():
+            if self.history.blocked:
+                raise RevisionConflict("后台仍有待核实任务，不能重新预检")
+            if req["action"] == "queueReprepare":
+                item, plan = self._retry_item(self.queue.read(), req)
+                token = secrets.token_hex(24)
+                self.retry_ticket = (token, item["id"], req["queueRevision"], time.monotonic() + 120)
+                return dict(api=1, ok=True, id=item["id"], queueRevision=req["queueRevision"],
+                            ticket=token, workspace=item["workspace"], revision=item["revision"],
+                            host=item["host"], outputs=list(item["outputs"]), taskCount=len(plan.tasks))
+            if (not approval or not secrets.compare_digest(approval[0].encode(), req["ticket"].encode())
+                    or (req["id"], req["queueRevision"]) != approval[1:3]
+                    or time.monotonic() >= approval[3]):
+                raise RevisionConflict("重新入队确认已失效，请重新预检")
+            with self.queue.edit(req["queueRevision"]) as doc:
+                item, _ = self._retry_item(doc, req)
+                doc["items"].append(dict(item, id=secrets.token_hex(16), status="pending",
+                                         runId=None, message=""))
+        return self._queue_view()
+
+    def _launch_claim(self, item):
+        graph, plan = self._checked_queue_plan(item)
         self._launch(graph, item["workspace"], item["revision"], _signature(plan), queue_item=item)
         with self.queue.edit() as doc:
             self.queue.item(doc, item["id"])["runId"] = self.run_id
@@ -268,6 +310,8 @@ class WebExecution:
         shapes = {"prepare": {"workspace", "revision"}, "start": {"workspace", "revision", "ticket"},
                   "cancel": {"runId"}, "status": set(), "history": set(), "queue": set(),
                   "enqueue": {"workspace","revision","ticket"}, "queueStart": {"queueRevision"},
+                  "queueReprepare": {"id","queueRevision"},
+                  "queueReenqueue": {"id","queueRevision","ticket"},
                   "queueRemove": {"id","queueRevision"}, "queuePause": {"batchId"},
                   "queueReconcile": {"id","runId","queueRevision"}, "log": {"runId"}}
         if not isinstance(req, dict) or type(req.get("api")) is not int or req["api"] != 1:
@@ -290,6 +334,8 @@ class WebExecution:
                 raise RuntimeError("后台运行服务已关闭")
             if action == "queue":
                 return self._queue_view()
+            if action in {"queueReprepare", "queueReenqueue"}:
+                return self._retry(req)
             if action == "queueReconcile":
                 if self.runner.busy or self.history.owned or self.queue_fault:
                     raise RevisionConflict("后台服务仍在处理运行，不能接管；异常时请先重启服务")
@@ -430,6 +476,7 @@ class WebExecution:
     def close(self):
         with self.lock:
             self.closed = True
+            self.retry_ticket = None
             self.ticket = None
             self.queue_tail = []
             try:
