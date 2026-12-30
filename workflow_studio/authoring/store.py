@@ -1,4 +1,6 @@
 """Bounded, atomic history for Web authoring drafts; independent of Qt storage."""
+from contextlib import contextmanager
+from hashlib import sha256
 from uuid import uuid4
 
 from workflow_studio.graph import GraphWorkflow
@@ -6,12 +8,21 @@ from workflow_studio.graph_storage import GraphStore
 from workflow_studio.host_context import require_host
 from workflow_studio.model import ValidationError
 from workflow_studio.runtime.task_profile import _bytes
+from workflow_studio.storage import _module_lock
 
 HISTORY_LIMIT = 40
 
 
 class AuthoringStore(GraphStore):
     """Reuse the same atomic CAS writer, retaining schema-1 read compatibility."""
+
+    @contextmanager
+    def locked_snapshot(self):
+        """Pin the previously loaded revision against cooperating graph writers."""
+        with _module_lock(self.directory):
+            raw = self._raw()
+            signature = sha256(raw).digest() if raw is not None else None
+            yield self.loaded and signature == self.signature
 
     @staticmethod
     def validate(doc):

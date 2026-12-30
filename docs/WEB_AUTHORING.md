@@ -15,15 +15,18 @@
 - 编辑草稿位于项目 `config/workflow_studio/web_graph/<模板ID>/workspace.json`，独立于原 Qt 草稿，防止过渡期覆盖。页面重开恢复既有内容。
 - 复合节点可双击进入，查看逐层真实子节点、实例参数、内部连线、外部端口及参数绑定，返回上一级保留选择与视图。子画布只读，不修改父图、模块清单、草稿/撤销历史；可在父节点修改映射参数。
 - 点击「封装节点」，在画布勾选节点、输入名称并点击「确认封装」。系统自动映射出入端口，保留外部连接和私有实例参数，并作为一次事务自动保存。草稿内模块列表可直接添加同一固定版本的新实例（默认参数不复制私有场景路径）；复合节点可以继续参与封装。取消、校验失败和旧修订请求均不改变草稿；封装不自动安装或发布。
+- **跨工作流复用**：在「草稿内模块」下点击「保存到本地库」，再打开另一个同项目、兼容 DCC 的工作流，从「已安装模块」点击加号。只保存所选私有复合节点及固定版本的依赖，不复制工作流中的实例参数；不会联网、发布或启动 DCC。重复保存同版本不会创建副本，撤销草稿也不会删除库中的模块。
 - 已安装模块与内置节点分开显示，按当前 DCC 过滤；显示精确版本、摘要和接口。刷新模块库会读取已验证目录，添加时再次检查精确 ref 与 SHA，并嵌入完整依赖清单。损坏目录不影响已有草稿的查看、编排和预检。无需复制文件或自动升级。
-- 暂未接上 Web 自身安装/更新模块、子图结构编辑、原生侧边进程或 DCC 运行。导出 JSON 可与原图模型互通。
+- 暂不支持在线安装或更新模块、编辑子图结构、通过原生侧边进程连接或运行 DCC。导出 JSON 可与原图模型互通。
 
 ## 边界与契约
 
-`workflow_studio/authoring/service.py` 是无 Qt、无 DCC 的应用接口。API 1 支持 load/edit/compose/choices/preflight/undo/redo/inspect/catalog。`compose` 只接受当前修订的节点 ID 列表和名称，调用既有 `compose_graph` 校验并以 CAS 提交一次；收缩造成循环、超限或无效选择时全量拒绝。草稿的 `embedded` 目录只使用已固定且允许当前 DCC 的复合模块，复用走普通 add，不依赖外部模块库。编辑批次严格校验最终完整图，复用 Registry、GraphWorkflow、GraphStore 和 compile_graph。AuthoringStore 在同一个原子文件内存储当前图、撤销/重做栈和唯一事务代号；读取旧 schema 1 草稿，下一次有效修改时升级为 Web 专用 schema 2。旧 Qt 草稿结构不变。每个请求绑定工作区与修订标识；双客户端冲突返回 409，旧写入不能覆盖新稿，包括撤销回相同内容后的旧请求。路径只从已知模板标识确定，未知动作拒绝。
+`workflow_studio/authoring/service.py` 是无 Qt、无 DCC 的应用接口。API 1 支持 load/edit/compose/choices/preflight/undo/redo/inspect/catalog/save-embedded。`compose` 只接受当前修订的节点 ID 列表和名称，调用既有 `compose_graph` 校验并以 CAS 提交一次；收缩造成循环、超限或无效选择时全量拒绝。草稿的 `embedded` 目录只使用已固定且允许当前 DCC 的复合模块，复用走普通 add，不依赖外部模块库。编辑批次严格校验最终完整图，复用 Registry、GraphWorkflow、GraphStore 和 compile_graph。AuthoringStore 在同一个原子文件内存储当前图、撤销/重做栈和唯一事务代号；读取旧 schema 1 草稿，下一次有效修改时升级为 Web 专用 schema 2。旧 Qt 草稿结构不变。每个请求绑定工作区与修订标识；双客户端冲突返回 409，旧写入不能覆盖新稿，包括撤销回相同内容后的旧请求。路径只从已知模板标识确定，未知动作拒绝。
 
 Web 模式使用随机环回端口、同源 Origin、短生命周期随机会话和限长 JSON 请求；不开放局域网、不提供文件浏览、Shell、任意命令或运行 DCC 的接口。默认 `python launch_web_studio.py` 仍是只读预览；`--authoring` 显式启用本机编辑模式。正式 Tauri 程序后续使用同一 API 语义，经经过验证的类型化原生传输接入，不继承浏览器权限。
 
 `catalog` 只读同一个项目的 `config/workflow_studio/module_library/`，通过现有 ModuleLibrary 验证 index、各版本摘要、传递依赖和 DCC；不迁移或写入文件。`add-installed` 只接收 ref+SHA 和常规节点参数，重新读取已安装清单，嵌入精确依赖，不接收客户端 manifest。已有草稿只依赖其自己的嵌入清单。使用 `--draft-directory` 时默认不读取项目模块库，可另外显式指定 `--module-directory` 为隔离配置根。
+
+`save-embedded` 只接受 `workspace`、`revision`、`ref`、`sha256`（另含标准 `api`、`action`）。后端从当前草稿提取精确依赖，生成清单时已中和的私有参数保持不变；不接受客户端清单、路径、实例数据。提交时锁定源草稿修订，通过现有 ModuleLibrary 的索引原子提交与并发检查写入标准本地目录。相同摘要幂等，同版本不同摘要拒绝覆盖；冲突或失败不改变现有草稿或推进库索引。成功返回原草稿修订、精确标识、`status`（`saved` / `already-saved`）及本次新增清单数 `added`（包括依赖）。
 
 原生壳、Web 资源、Python 核心独立版本：本轮不修改/编译原生 EXE，继续使用已上传的离线保底。

@@ -3,3 +3,7 @@
 .module-row>div{flex:1;min-width:0}.module-add{border:1px solid rgba(160,180,220,.2);border-radius:7px;background:rgba(140,160,190,.08);color:inherit;width:26px;height:26px;cursor:pointer}.module-add:hover{background:rgba(140,160,190,.22)}.property input:not([type=checkbox]){background:rgba(125,151,194,.09);border:1px solid rgba(150,175,210,.2);color:inherit;border-radius:7px;padding:8px;width:100%;font:inherit;font-size:12px}.canvas-footer>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .compose-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 14px;border-bottom:1px solid var(--zgy-border,rgba(170,190,230,.12));font-size:12px}.compose-bar input{min-width:120px;flex:1;background:var(--zgy-surface,rgba(125,151,194,.09));border:1px solid var(--zgy-border,rgba(150,175,210,.2));color:inherit;border-radius:7px;padding:8px;font:inherit}.compose-choice{display:flex;align-items:center;gap:6px;font-size:12px;padding:4px 0 8px;cursor:pointer}.compose-choice input{accent-color:var(--zgy-accent,#81af9e)}.canvas-toolbar{flex-wrap:wrap}
+
+.module-store{display:block;margin-top:6px;padding:4px 8px;border:1px solid rgba(134,171,163,.4);border-radius:6px;background:rgba(117,157,144,.12);color:inherit;font:inherit;font-size:11px;cursor:pointer}
+.module-store:hover:not(:disabled),.module-store:focus-visible{background:rgba(117,157,144,.25)}
+.module-store:disabled{opacity:.5;cursor:default}

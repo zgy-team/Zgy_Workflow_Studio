@@ -17,7 +17,8 @@ from workflow_studio.graph_compiler import compile_graph
 from workflow_studio.graph_composite import compose_graph
 from .store import AuthoringStore
 from .inspection import inspect_composite, graph_module_specs
-from .installed import installed_registry, catalog_entries, pinned_manifests
+from .installed import (installed_registry, catalog_entries, pinned_manifests,
+                        embedded_closure, save_local_closure)
 from workflow_studio.host_context import require_host
 from workflow_studio.model import ModuleInstance, Registry, ValidationError, MAX_STEPS
 from workflow_studio.runtime.task_profile import _bytes
@@ -152,13 +153,14 @@ class GraphAuthoring:
         graph = require_host(GraphWorkflow.parse(doc["graph"]), host)
         return host, store, doc, graph
 
-    @staticmethod
-    def _state(host, store, doc, graph):
+    def _state(self, host, store, doc, graph):
         registry = Registry(graph.composites)
         return dict(api=API, host=host, revision=_revision(store, doc), graph=graph.document(),
                     canUndo=bool(doc.get("undo")), canRedo=bool(doc.get("redo")),
                     modules=graph_module_specs(graph, registry),
-                    embedded=[entry for entry in catalog_entries(registry, host) if registry.composites[entry["ref"]].graph])
+                    moduleLibraryConfigured=self.module_directory is not None,
+                    embedded=[dict(entry, canSave=registry.composites[entry["ref"]].raw["visibility"] == "private")
+                              for entry in catalog_entries(registry, host) if registry.composites[entry["ref"]].graph])
 
     def dispatch(self, request):
         if not isinstance(request, dict) or type(request.get("api")) is not int or request.get("api") != API:
@@ -168,6 +170,7 @@ class GraphAuthoring:
             "load": ("api", "action", "workspace"),
             "inspect": ("api", "action", "workspace", "revision", "path"),
             "catalog": ("api", "action", "workspace", "revision"),
+            "save-embedded": ("api", "action", "workspace", "revision", "ref", "sha256"),
             "edit": ("api", "action", "workspace", "revision", "operations"),
             "compose": ("api", "action", "workspace", "revision", "ids", "name"),
             "preflight": ("api", "action", "workspace", "revision"),
@@ -183,6 +186,19 @@ class GraphAuthoring:
             return self._state(host, store, doc, graph)
         if request["revision"] != _revision(store, doc):
             raise RevisionConflict("工作流已在另一个窗口修改，请重新读取")
+        if action == "save-embedded":
+            if self.module_directory is None:
+                raise ValidationError("未配置本地模块库，请使用项目的编辑模式或指定模块库目录。")
+            ref, sha = request["ref"], request["sha256"]
+            closure = embedded_closure(graph.composites, host, ref, sha)
+            # Lock order: source workspace first, then library CAS. No graph
+            # save, installation from the network, or execution is performed.
+            with store.locked_snapshot() as current:
+                if not current:
+                    raise RevisionConflict("工作流已在另一个窗口修改，请重新读取")
+                added = save_local_closure(self.module_directory, closure)
+            return dict(api=API, revision=request["revision"], ref=ref, sha256=sha,
+                        status="saved" if added else "already-saved", added=added)
         if action == "catalog":
             try:
                 entries = catalog_entries(installed_registry(self.module_directory, graph.composites), host)

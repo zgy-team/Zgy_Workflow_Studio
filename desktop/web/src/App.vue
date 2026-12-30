@@ -7,7 +7,7 @@ import UpdateManager from './UpdateManager.vue'
 const host=ref('maya'), theme=ref('liquid-dark'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
 const nativeHost=Boolean(window.__TAURI__?.core?.invoke)
 const catalog=new Map(data.modules.map(m=>[m.ref,m]))
-const installedModules=ref([]), installedNotice=ref(''), embeddedModules=ref([])
+const installedModules=ref([]), installedNotice=ref(''), embeddedModules=ref([]), libraryConfigured=ref(false)
 const filteredEmbedded=computed(()=>embeddedModules.value.filter(m=>[m.label,m.ref,m.category,m.dcc].join(' ').toLowerCase().includes(search.value.toLowerCase())))
 const filteredInstalled=computed(()=>installedModules.value.filter(m=>[m.label,m.ref,m.category,m.dcc].join(' ').toLowerCase().includes(search.value.toLowerCase())))
 const choices=computed(()=>[...data.templates.filter(t=>t.host===host.value),...(canAuthor?[{id:host.value+'-blank',name:'空白工作流',nodes:0}]:[])])
@@ -38,7 +38,7 @@ async function commitCompose(){
 let lastSaved=null
 const copyGraph=value=>JSON.parse(JSON.stringify(value))
 function stateToGraph(state,id,reset=false){
-  cancelCompose();detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
+  cancelCompose();detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];libraryConfigured.value=Boolean(state.moduleLibraryConfigured);graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
   if(!graph.value.nodes.some(n=>n.id===selected.value))selected.value=graph.value.nodes[0]?.id||''
   if(reset){zoom.value=1;pan.value={x:36,y:40};nextTick(fit)}else nextTick(scheduleEdges)
 }
@@ -77,6 +77,18 @@ async function readInstalled(){
    installedModules.value=result.available?result.modules:[]
    installedNotice.value=result.available?'':result.message
  }catch(e){installedNotice.value=e.message}
+}
+function isInstalled(m){
+ return installedModules.value.some(row=>row.ref===m.ref&&row.sha256===m.sha256)
+}
+async function saveEmbedded(m){
+ if(!canAuthor||busy.value||browsing.value||composing.value||!active.value||!libraryConfigured.value||!m.canSave)return
+ busy.value=true;notice.value=''
+ try{
+  const result=await requestAuthoring('save-embedded',active.value,{revision:revision.value,ref:m.ref,sha256:m.sha256})
+  notice.value=result.status==='already-saved'?`本地模块库已有「${m.label}」的这个版本。`:`已保存到本地模块库：「${m.label}」。可在其他兼容工作流中添加。`
+  await readInstalled()
+ }catch(e){notice.value=e.message}finally{busy.value=false}
 }
 async function refreshInstalled(){
  if(!canAuthor||busy.value||browsing.value||!active.value)return
@@ -228,8 +240,16 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);obser
       <div class="templates"><button v-for="t in choices" :key="t.id" :class="{active:active===t.id}" :disabled="busy" @click="load(t.id)"><span>{{t.name}}</span><small>{{t.nodes}} 节点</small></button></div>
       <ZSearchField v-model="search" placeholder="搜索节点"/>
       <template v-if="canAuthor">
-        <template v-if="filteredEmbedded.length"><div class="pane-heading"><small>WORKFLOW MODULES</small><h2>草稿内模块 <ZBadge>{{filteredEmbedded.length}}</ZBadge></h2><p class="muted">已固定在当前工作流，可重复使用。</p></div>
-        <div class="module-list embedded-list"><div v-for="m in filteredEmbedded" :key="m.ref" class="module-row" @dblclick="newModule(m,true)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small></div><button class="module-add" :disabled="busy||browsing||composing" :aria-label="'复用 '+m.label" @click="newModule(m,true)">+</button></div></div></template>
+        <template v-if="filteredEmbedded.length"><div class="pane-heading"><small>WORKFLOW MODULES</small><h2>草稿内模块 <ZBadge>{{filteredEmbedded.length}}</ZBadge></h2><p class="muted">加号仅在本草稿复用；存入本地库后，其他工作流也能添加。</p></div>
+        <p v-if="!libraryConfigured" class="muted">未配置本地模块库，仍可在当前草稿复用。</p>
+        <div class="module-list embedded-list">
+          <div v-for="m in filteredEmbedded" :key="m.ref" class="module-row" @dblclick="newModule(m,true)">
+            <span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small>
+              <button v-if="m.canSave" type="button" class="module-store" :disabled="!libraryConfigured||busy||browsing||composing" :aria-label="'保存到本地模块库 '+m.label" title="仅保存此模块及其依赖到项目，不发布，不复制实例参数。" @dblclick.stop @click.stop="saveEmbedded(m)">{{isInstalled(m)?'✓ 已在本地库':'保存到本地库'}}</button>
+            </div>
+            <button class="module-add" :disabled="busy||browsing||composing" :aria-label="'复用 '+m.label" @dblclick.stop @click.stop="newModule(m,true)">+</button>
+          </div>
+        </div></template>
         <div class="pane-heading"><small>INSTALLED</small><h2>已安装模块 <ZBadge>{{filteredInstalled.length}}</ZBadge></h2><ZButton :disabled="busy||browsing" @click="refreshInstalled">刷新模块库</ZButton></div>
         <p v-if="installedNotice" class="warning installed-status">{{installedNotice}}</p>
         <p v-else-if="!filteredInstalled.length" class="muted installed-status">{{search?'没有匹配的已安装模块':'当前 DCC 没有已安装模块'}}</p>
