@@ -7,7 +7,7 @@ Production desktop startup does not instantiate it yet.
 from dataclasses import dataclass
 import time
 from .connections import ConnectionHub
-from .protocol import (BridgeError, HOSTS, Pairing, TARGET_CAPABILITY, REPORT_CAPABILITY,
+from .protocol import (BridgeError, HOSTS, Pairing, TARGET_CAPABILITY, REPORT_CAPABILITY, TARGET_FORMATS,
                        snapshot_identity, parse_target_checks, new_id, _id)
 
 MAX_OWNER_REQUESTS=4096
@@ -95,8 +95,9 @@ class HostViewOwner:
             r=_ReadReceipt(new_id(),self._connection,self._endpoint,s,snapshot_identity(s),self._clock()+RECEIPT_SECONDS)
             self._receipt=r
             return self._view(s,rec["host"]),r.ident
-        if op in ("report","check"):
-            if set(body)!=( {"receipt"} if op=="report" else {"receipt","checks"} ):
+        if op in ("report","check","check_selected"):
+            keys={"receipt"} if op=="report" else {"receipt","format"} if op=="check_selected" else {"receipt","checks"}
+            if set(body)!=keys:
                 raise OwnerError("invalid")
             _id(body["receipt"]);rec,r=self._require_receipt(body)
             if op=="report":
@@ -107,7 +108,14 @@ class HostViewOwner:
             else:
                 if TARGET_CAPABILITY not in rec["capabilities"]:raise OwnerError("unsupported")
                 if r.snapshot.mode!="OBJECT":raise OwnerError("mode")
-                checks=parse_target_checks(body["checks"])
+                if op=="check_selected":
+                    if not isinstance(body["format"],str) or body["format"] not in TARGET_FORMATS:
+                        raise OwnerError("invalid")
+                    if r.snapshot.selection_truncated:raise OwnerError("selection_truncated")
+                    if not r.snapshot.selection:raise OwnerError("empty_selection")
+                    checks=parse_target_checks([dict(format=body["format"],name=name) for name in r.snapshot.selection])
+                else:
+                    checks=parse_target_checks(body["checks"])
                 value=self.hub.check_targets(r.connection,r.snapshot,checks)
                 # Names may themselves contain scene-private text. Only the
                 # fixed format/status and ordinal are projected in this slice.

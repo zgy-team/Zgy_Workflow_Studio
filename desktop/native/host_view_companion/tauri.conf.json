@@ -1,0 +1,9 @@
+{
+  "productName": "Studio Host View Developer Companion",
+  "version": "0.0.0",
+  "identifier": "com.zgy.workflowstudio.hostviewcompanion",
+  "build":{"frontendDist":"frontend"},
+  "app":{"withGlobalTauri":false,"windows":[],"security":{"capabilities":[],"freezePrototype":true,
+    "csp":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"}},
+  "bundle":{"active":false,"icon":["../icons/icon.ico","../icons/icon.png"]}
+}

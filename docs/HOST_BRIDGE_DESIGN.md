@@ -81,3 +81,10 @@ Rust parent 持有同一 archive 下固定 host child 和两个独立 Python 私
 0.1.70 的真实 Windows WebView2 隔离例程已编译且类型合同通过，实际运行在子进程 EOF 回收门禁失败；当时通用错误没有指出具体子进程，因此**尚不能认定 Windows 根因**。本机独立复现旧隔离静态页的确定性缺陷：半 HTTP 头连接保持打开，送私有 stdin EOF 后单线程 HTTPServer 阻塞在请求读取，8 秒内 synthetic host 未退出；只关闭该测试连接后退出 0。该现象与 Windows 浏览器预连接下的失败相符。
 
 修复仅限隔离测试页服务：限定并行客户端数量，每连接 1 秒读超时，接受线程退出后显式 shutdown 当前已接受客户端并 join 非 daemon 请求线程；正常 EOF 还核对读 stdin 线程完成。空连接与半请求回归保持 TCP 客户端在整个 8 秒清退门禁内打开，并验证另一静态请求仍可响应、原 synthetic host 实际 exit 0（非强制终止）。真实 Windows CI 的 native fixture 在两个实际 view 保留期间主动加空连接/半请求，保持到 owned host 退出；三种 child 仍分别在原固定 8 秒内正常 EOF 退出。Rust 角色化收尾日志只报告固定角色 owner A / owner B / synthetic host、进程退出和 stdout EOF 状态，不输出任何凭据或回执内容。每个 child 必须既 exit 0、又实际 stdout 干净 EOF、无额外帧且读取线程 join；强制清理仅允许失败路径，不作为通过依据。既有 Python 解释器/venv 启动方式保持，未假定 Windows redirector 是根因。真实 Windows 修复效果待 CI 核验，正常 launcher/P3/固定 EXE/生产 HTTP 无变化。
+
+
+### 源码开发者主动 host-view companion
+
+隔离证据之后，新增实际 user-opt-in 控制台 owner。可信终端的有限动作连接、读取、报告、FBX/OBJ 目标资格、断开、退出由 `HostViewOwner` 处理，真实交互 TTY 隐藏输入，非TTY及可能 echo 的 fallback 拒绝。当前完整选择的资格核对通过 private owner 固定 `check_selected` 动作从已绑定 snapshot 取得，仅传给原有固定 native DCC 核对协议；截断/空/上限拒绝，无新网络操作。每次查询清旧视图、30s 私有摘要绑定过期由 watcher 清屏，viewer 关闭后 owner 及时撤销配对，控制台等待输入时按回车或 q 结束。
+
+独立输出进程仅收固定 redacted `view`、清空及 EOF；私有 nonce/window 和连续 sequence 绑定同一个输出会话，永不交付原始 receipt/code/path/对象名/owner reply 或任意命令。Windows source-built native companion 使用独立 asset config（无普通 main/global Tauri/invoke），固定 app origin/index、首次就绪后的导航/重载令窗口退役；Chromium developer viewer 使用真实浏览器固定静态文档，禁网络与 renderer 请求。实际 DOM 全安全行逐项核对才 ack，错误或失效清空；正常 EOF 后清屏、独立 viewer 正常 exit0/reader关闭。无生产 P3、固定 EXE 或普通 Web dist 改动。详见[开发者启动操作](WORKFLOW_HOSTS.md#独立宿主只读查看器开发者主动启动)。

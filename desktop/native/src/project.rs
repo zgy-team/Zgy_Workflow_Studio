@@ -4,6 +4,12 @@ use std::{env, fs, path::{Path,PathBuf},
 use zgy_native_protocol as protocol;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
+#[cfg(feature="owner-window-dev")]
+#[path="dev_close_state.rs"]
+mod dev_close_state;
+#[cfg(feature="owner-window-dev")]
+pub(crate) use dev_close_state::{DevCloseState,DevPageResult};
+
 pub struct Session(pub Mutex<Option<ChildGuard>>);
 pub struct ChildGuard(Child, Option<protocol::broker::BrokerHandle>);
 
@@ -19,6 +25,14 @@ pub struct Attempt {
     pub(crate) checkpoint: Mutex<Option<FixtureCheckpoint>>,
     #[cfg(feature="owner-window-fixture")]
     fixture_managed_exit: AtomicBool,
+    #[cfg(feature="owner-window-dev")]
+    pub(crate) dev_close: Mutex<Option<DevCloseState>>,
+    #[cfg(feature="owner-window-dev")]
+    pub(crate) dev_ci:AtomicBool,
+    #[cfg(feature="owner-window-dev")]
+    pub(crate) dev_ci_draft:AtomicBool,
+    #[cfg(feature="owner-window-dev")]
+    pub(crate) dev_ci_saved:AtomicBool,
 }
 #[cfg(feature="owner-window-fixture")]
 pub(crate) struct FixtureCheckpoint {
@@ -190,7 +204,15 @@ impl Attempt {
             #[cfg(feature="owner-window-fixture")]
             checkpoint:Mutex::new(None),
             #[cfg(feature="owner-window-fixture")]
-            fixture_managed_exit:AtomicBool::new(false)})
+            fixture_managed_exit:AtomicBool::new(false),
+            #[cfg(feature="owner-window-dev")]
+            dev_close:Mutex::new(None),
+            #[cfg(feature="owner-window-dev")]
+            dev_ci:AtomicBool::new(false),
+            #[cfg(feature="owner-window-dev")]
+            dev_ci_draft:AtomicBool::new(false),
+            #[cfg(feature="owner-window-dev")]
+            dev_ci_saved:AtomicBool::new(false)})
     }
     pub fn ready(&self)->bool{self.state.load(Ordering::Acquire)==1}
     pub fn retire(&self)->bool{self.state.compare_exchange(0,2,Ordering::AcqRel,Ordering::Acquire).is_ok()}
@@ -251,9 +273,10 @@ fn pinned(root:&Path,relative:&str)->Result<PathBuf,String>{
     if !file.starts_with(root)||!file.is_file(){return Err(format!("项目文件位置无效：{relative}"))}
     Ok(file)
 }
-fn checkout()->Result<PathBuf,String>{
+fn checkout(developer_owner:bool)->Result<PathBuf,String>{
     let exe=env::current_exe().and_then(fs::canonicalize).map_err(|_|"无法定位 EXE")?;
-    if !exe.ends_with(Path::new("launchers/windows/native/ZgyWorkflowStudio.exe")){return Err("请从项目的 launchers/windows/native 目录启动".into())}
+    let relative=if developer_owner {"launchers/windows/native/ZgyWorkflowStudio.DevOwner.exe"}else{"launchers/windows/native/ZgyWorkflowStudio.exe"};
+    if !exe.ends_with(Path::new(relative)){return Err("请从项目的独立指定启动路径运行".into())}
     exe.ancestors().nth(4).map(Path::to_owned).ok_or("找不到项目目录".into())
 }
 fn version(root:&Path)->Result<String,String>{
@@ -267,15 +290,17 @@ fn version(root:&Path)->Result<String,String>{
 }
 type Handshake = fn(String, String) -> Result<protocol::Session, &'static str>;
 
-fn open(handshake_factory: Handshake)->Result<(ChildGuard,protocol::Ready,String,bool),String>{
-    let root=checkout()?; let expected=version(&root)?;
+fn open(handshake_factory: Handshake,developer_owner:bool)->Result<(ChildGuard,protocol::Ready,String,bool),String>{
+    let root=checkout(developer_owner)?; let expected=version(&root)?;
     let python=pinned(&root,".venv/Scripts/python.exe")?;
     let entry=pinned(&root,"tools/studio_native_authoring.py")?;
     let mut random=[0u8;16]; getrandom::fill(&mut random).map_err(|_|"无法创建启动握手")?;
     let nonce=random.iter().map(|b|format!("{b:02x}")).collect::<String>();
     let mut handshake=handshake_factory(nonce.clone(),expected).map_err(|_|"启动身份无效")?;
     let mut cmd=Command::new(python);
-    cmd.args(["-I","-S","-B"]).arg(entry).current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    cmd.args(["-I","-S","-B"]).arg(entry);
+    if developer_owner {cmd.arg("--developer-owner");}
+    cmd.current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)] { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
     let mut guard=ChildGuard(cmd.spawn().map_err(|_|"无法启动项目 Python")?,None);
     let out=guard.0.stdout.take().ok_or("无法读取启动结果")?;
@@ -295,13 +320,46 @@ pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>,
     // Normal launch always uses P3, including project-only recovery.
     let handshake: Handshake = if project_only {protocol::Session::new_project_only}
                                else {protocol::Session::new_broker};
-    start_with(handle, smoke, expected_resource_status, attempt, project_only, old_port, handshake)
+    start_with(handle, smoke, expected_resource_status, attempt, project_only, old_port, handshake,false)
 }
 
 #[cfg(feature="owner-window-fixture")]
 pub(crate) fn start_owner_fixture(handle:AppHandle, attempt:Arc<Attempt>)->Result<(),(i32,String)> {
     attempt.fixture_managed_exit.store(true,Ordering::Release);
-    start_with(handle, true, Some("publisher_unconfigured"), attempt, false, None, protocol::Session::new_owner)
+    start_with(handle, true, Some("publisher_unconfigured"), attempt, false, None, protocol::Session::new_owner,false)
+}
+
+#[cfg(feature="owner-window-dev")]
+pub(crate) fn start_owner_dev(handle:AppHandle,attempt:Arc<Attempt>)->Result<(),(i32,String)>{
+    attempt.fixture_managed_exit.store(true,Ordering::Release);
+    start_with(handle, false, Some("publisher_unconfigured"), attempt, false, None, protocol::Session::new_owner,true)
+}
+
+#[cfg(feature="owner-window-dev")]
+impl Session {
+    pub(crate) fn finish_dev_gracefully(&self,deadline:Instant)->bool{
+        let Ok(mut slot)=self.0.lock() else{return false};
+        let success=slot.as_mut().is_some_and(|guard|guard.shutdown_fixture_gracefully(deadline));
+        // On timeout retain the self-owned guard; do not use its forceful
+        // Drop fallback merely because the developer cleanup was slow.
+        if success{let _=slot.take();}
+        success
+    }
+    pub(crate) fn reap_dev_if_exited(&self)->bool{
+        let Ok(mut slot)=self.0.try_lock() else{return false};
+        if slot.is_none(){return true}
+        if slot.as_mut().is_some_and(|guard|matches!(guard.0.try_wait(),Ok(Some(_)))){
+            let _=slot.take();return true
+        }
+        false
+    }
+    pub(crate) fn dev_checkpoint(&self,action:protocol::owner::CloseAction,id:&str,
+        workspace:&str,revision:&str,deadline:Instant)->Result<protocol::owner::CloseStatus,&'static str>{
+        use protocol::owner::CloseRequest;
+        let slot=self.0.lock().map_err(|_|"session unavailable")?;
+        let broker=slot.as_ref().and_then(|child|child.1.as_ref()).ok_or("broker unavailable")?;
+        Ok(broker.close_control_fixture(deadline,CloseRequest::for_checkpoint(action,id.into(),workspace.into(),revision.into())?)?.status())
+    }
 }
 
 #[cfg(feature="owner-window-fixture")]
@@ -349,13 +407,13 @@ impl Session {
 }
 
 fn start_with(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>,
-              attempt:Arc<Attempt>,project_only:bool,old_port:Option<u16>,handshake:Handshake)->Result<(),(i32,String)>{
+              attempt:Arc<Attempt>,project_only:bool,old_port:Option<u16>,handshake:Handshake,developer_owner:bool)->Result<(),(i32,String)>{
     {
         let state=handle.state::<Session>();
         let slot=state.0.lock().map_err(|_|(4,"项目进程状态异常".to_owned()))?;
         if slot.is_some(){return Err((4,"旧项目进程仍在运行".into()))}
     }
-    let (guard,ready,nonce,expected_manager)=open(handshake).map_err(|e|(4,e))?;
+    let (guard,ready,nonce,expected_manager)=open(handshake,developer_owner).map_err(|e|(4,e))?;
     attempt.signed.store(ready.resource_status=="verified_snapshot",Ordering::Release);
     *attempt.port.lock().map_err(|_|(4,"项目启动状态异常".to_owned()))?=Some(ready.port);
     if old_port==Some(ready.port){return Err((4,"恢复入口必须使用新端口".into()))}
@@ -378,11 +436,12 @@ fn start_with(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>,
     } else {
         "!q('meta[name=studio-resource-manager]') && !q('meta[name=studio-native-resource-manager]')"
     };
+    let developer_check=if developer_owner {"meta('studio-owner-dev')==='enabled' && typeof window.__STUDIO_DEV_OWNER_CLOSE__?.begin==='function' && typeof window.__STUDIO_DEV_OWNER_CLOSE__?.confirm==='function' && typeof window.__STUDIO_DEV_OWNER_CLOSE__?.release==='function'"} else {"!q('meta[name=studio-owner-dev]')"};
     let probe=format!(r#"(()=>{{if(window.top!==window||location.href!=={homepage:?})return;
     const id=setInterval(()=>{{const q=s=>document.querySelector(s);const meta=n=>q('meta[name="'+n+'"]')?.content;
     if(q('meta[name="studio-session"]')?.content &&
        meta('studio-core-version')==={version:?} &&
-       meta('studio-resource-status')==={status:?} && ({resource_check}) &&
+       meta('studio-resource-status')==={status:?} && ({resource_check}) && ({developer_check}) &&
        ({manager_check}) &&
        meta('studio-ui-kit-version') && q('.statusbar')?.textContent?.includes('Web UI Kit '+meta('studio-ui-kit-version')) &&
        !q('meta[name="studio-execution"][content="enabled"]') &&
@@ -411,6 +470,20 @@ fn start_with(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>,
                 if let Ok(mut checkpoint)=nav.checkpoint.lock(){
                     if let Some(c)=checkpoint.as_mut(){c.receive(dest);}
                 }
+            }
+            #[cfg(feature="owner-window-dev")]
+            if developer_owner && nav.ready() {
+                if nav.dev_ci.load(Ordering::Acquire)&&dest.query().is_none()&&dest.fragment().is_none(){
+                    if dest.path()=="/__studio_dev_ci_draft_ready"{nav.dev_ci_draft.store(true,Ordering::Release);return false}
+                    if dest.path()=="/__studio_dev_ci_saved"{nav.dev_ci_saved.store(true,Ordering::Release);return false}
+                }
+                if let Ok(mut state)=nav.dev_close.lock(){
+                    if let Some(c)=state.as_mut(){c.receive(dest);}
+                }
+                // Once the developer page reports ready, never replace the
+                // current document through navigation. A fresh project is
+                // deliberately reopened by the developer in a new session.
+                return false
             }
             dest.path()=="/" && dest.query().is_none()
         }).on_new_window(|_,_|tauri::webview::NewWindowResponse::Deny)

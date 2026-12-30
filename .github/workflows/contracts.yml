@@ -44,6 +44,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_bridge_frame_preview.py
       - run: python -m unittest discover -s tests -p test_transform_report.py
       - run: python -m unittest discover -s tests -p test_mesh_budget_report.py
+      - run: python -m unittest discover -s tests -p test_mesh_topology_report.py
       - run: python -m unittest discover -s tests -p test_mcp_stdio.py
       - run: python tools/verify_builtin_catalog.py
       - run: python tools/build_sample_composites.py
@@ -274,6 +275,10 @@ jobs:
         env:
           STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/report-authoring.mjs --mesh-budget
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/report-authoring.mjs --mesh-topology
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge

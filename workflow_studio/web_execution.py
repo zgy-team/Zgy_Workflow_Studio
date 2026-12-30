@@ -93,6 +93,7 @@ class WebExecution:
         }
         if host == "blender":
             tasks["builtin.blender.inspect.mesh-budget@1.0.0"] = ("export.cli", "mesh-budget-report")
+            tasks["builtin.blender.inspect.mesh-topology@1.0.0"] = ("export.cli", "mesh-topology-report")
         contexts = {
             prefix + "scene.source@1.0.0": "context.scene",
             prefix + "context.frames@1.0.0": "context.frames",
@@ -106,7 +107,7 @@ class WebExecution:
             if inst.ref in contexts and executor != contexts[inst.ref]:
                 raise ValidationError("内置上下文与授权执行器不一致")
             if inst.ref not in contexts and (executor, getattr(spec, "format_id", None)) != tasks.get(inst.ref):
-                raise ValidationError("当前仅允许基础 FBX、指定帧 OBJ、场景检查、动画范围、对象变换采样、Blender 基础网格规模及其上下文节点")
+                raise ValidationError("当前仅允许基础 FBX、指定帧 OBJ、场景检查、动画范围、对象变换采样、Blender 基础网格规模/拓扑及其上下文节点")
             if executor == "context.scene":
                 if inst.params["host"] != host:
                     raise ValidationError("场景与工作区宿主不一致")
@@ -136,6 +137,9 @@ class WebExecution:
                     raise ValidationError("后台导出计划含未授权格式或选项")
                 if fmt == "scene-report" and (d["targets"] or d["frames"] is not None):
                     raise ValidationError("场景检查报告只能读取整个已保存的场景，不接受对象或帧范围")
+                if fmt == "mesh-topology-report":
+                    from .runtime.mesh_topology_report import validate_request
+                    validate_request(d["targets"], d["frames"])
                 if fmt == "mesh-budget-report":
                     from .runtime.mesh_budget_report import validate_request
                     validate_request(d["targets"], d["frames"])

@@ -16,6 +16,7 @@ KINDS = {"builtin.%s.inspect.%s@%s" % (host, kind, version): (host, kind)
          for host in ("maya", "blender")
          for kind, version in (("scene", "1.1.0"), ("timing", "1.0.0"), ("transform", "1.0.0"))}
 KINDS["builtin.blender.inspect.mesh-budget@1.0.0"] = ("blender", "mesh-budget")
+KINDS["builtin.blender.inspect.mesh-topology@1.0.0"] = ("blender", "mesh-topology")
 MISSING = "此报告没有可核对的预览凭据（旧记录或未完成核对），不会重新执行"
 
 
@@ -204,6 +205,50 @@ def _mesh_budget_rows(doc, host):
             ("共享数据去重后多边形数", unique_counts["polygons"])]
 
 
+def _mesh_topology_rows(doc, host):
+    from .runtime.mesh_budget_report import MAX_OBJECTS, bounded_name
+    from .runtime.mesh_topology_report import COUNTS, SCOPE, MAX_ELEMENTS
+    _require(set(doc) == {"schema", "host", "source_name", "execution_mode", "scope", "advisory_only", "objects",
+                          "mesh_object_count", "unique_mesh_count", "unique_topology_totals"}
+             and host == "blender" and doc["scope"] == SCOPE and doc["advisory_only"] is True
+             and doc["execution_mode"] == "background" and isinstance(doc["source_name"], str) and bool(doc["source_name"]))
+    objects = doc["objects"]
+    _require(isinstance(objects, list) and 1 <= len(objects) <= MAX_OBJECTS)
+    _require(_count(doc["mesh_object_count"]) == len(objects))
+
+    def counts(value):
+        _require(isinstance(value, dict) and set(value) == set(COUNTS))
+        c = {k: _count(value[k]) for k in COUNTS}
+        _require(c["isolated_vertices"] <= c["vertices"]
+                 and c["unused_edges"] + c["one_corner_edges"] + c["two_corner_edges"] + c["excess_corner_edges"] == c["edges"])
+        minimum = c["one_corner_edges"] + 2*c["two_corner_edges"] + 3*c["excess_corner_edges"]
+        _require(c["face_corners"] >= minimum and (c["excess_corner_edges"] > 0 or c["face_corners"] == minimum))
+        _require(c["vertices"] + 2*c["edges"] + c["face_corners"] <= MAX_ELEMENTS)
+        return c
+
+    names, unique = set(), {}
+    for row in objects:
+        _require(isinstance(row, dict) and set(row) == {"object", "mesh", "mesh_index", "counts"}
+                 and bounded_name(row["object"]) and bounded_name(row["mesh"]) and row["object"] not in names)
+        names.add(row["object"])
+        index = _count(row["mesh_index"])
+        record = (row["mesh"], counts(row["counts"]))
+        if index in unique:
+            _require(unique[index] == record)
+        else:
+            _require(index == len(unique))
+            unique[index] = record
+    _require(_count(doc["unique_mesh_count"]) == len(unique))
+    totals = counts(doc["unique_topology_totals"])
+    _require(totals == {k: sum(row[1][k] for row in unique.values()) for k in COUNTS})
+    return [("统计范围", "基础网格，仅连接参考（非完整流形）"),
+            ("网格对象数", len(objects)), ("独立网格数据数", len(unique)),
+            ("孤立顶点数", totals["isolated_vertices"]), ("未被面角引用的边", totals["unused_edges"]),
+            ("单面角引用的边（边界）", totals["one_corner_edges"]),
+            ("双面角引用的边", totals["two_corner_edges"]),
+            ("三次及以上面角引用的边（待检查）", totals["excess_corner_edges"])]
+
+
 def _rows(doc, host, kind):
     _require(isinstance(doc, dict) and type(doc.get("schema")) is int and doc["schema"] == 1
              and doc.get("host") == host)
@@ -211,6 +256,8 @@ def _rows(doc, host, kind):
         rows = _transform_rows(doc, host)
     elif kind == "mesh-budget":
         rows = _mesh_budget_rows(doc, host)
+    elif kind == "mesh-topology":
+        rows = _mesh_topology_rows(doc, host)
     else:
         fps = _num(doc["fps"])
         _require(fps > 0)

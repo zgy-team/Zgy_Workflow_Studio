@@ -283,3 +283,55 @@ nonce、closeId、revision、graph 数据），退出/剩余 fixture child 也�
 确定性回归，覆盖 listener 已掉落、仍连接、排队额外消息（即便已掉落）以及
 其他独立证据任一失败仍拒绝。实际 Windows 结果必须后续核实；此修订不以
 源码推断冒称已经通过窗口实测。
+
+## 显式开发者源构建入口（非正式产品开关）
+
+现在单独提供 `owner-window-dev` Rust example：真实本地项目页面的用户关窗
+路径，**不会替换固定发行 EXE**，无正式 Tag/Release、无已签 Web 资源或
+资源管理/执行授权。普通 P3 launcher 与 ordinary dist 不加载此开发 hook。
+仅在可信的独立开发 checkout 上运行，开发前先备份该 checkout 的
+`config/workflow_studio`；此入口实际保存这个 checkout 的图，不复制或覆盖正式
+用户目录。Windows PowerShell（在该独立 checkout 根执行）：
+
+```powershell
+# 先备份本开发 checkout 的 config，确保 .venv 是本 checkout 的 Python
+python -m venv --without-pip .venv
+[IO.File]::WriteAllText((Join-Path (Get-Location) ".p4-owner-dev"), "developer-safe-close")
+python tools/build_web_studio.py --kit-runtime release
+node desktop/web/tools/build-owner-dev.mjs
+cargo build --manifest-path desktop/native/Cargo.toml --release --locked --example owner-window-dev --features custom-protocol,owner-window-dev
+Copy-Item desktop/native/target/release/examples/owner-window-dev.exe launchers/windows/native/ZgyWorkflowStudio.DevOwner.exe -Force
+& .\launchers\windows\native\ZgyWorkflowStudio.DevOwner.exe
+```
+
+独有 EXE 路径、regular marker 内容、P4 显式 hello/no publisher、固定 alternate
+`desktop/web/owner-dev-dist`、版本和开发 bundle identity 同时满足才启动；
+普通 sidecar 不接受任意目录、发行者或路径。构建仅把 narrow helper 注入独立
+source-built dev bundle，不向普通 App/dist/HTTP/Tauri capability 添加通用桥接。
+开发者须信任本地 checkout 和该 source build；并非对任意网页签署授权或正式发行信任链。
+
+真实 close 事件先阻止：当前 App 若 active/busy/drafts/unknown/fault 则明确
+拒绝，不冻、不发 owner arm；允许预接受 actor 的 drain/barrier/receipt，
+冻结后检查真正当前 workspace/revision、zero pending/undurable、无活动/草稿/
+未知/故障。当前受信窗口和私有 P4 的 exact nonce/closeId/workspace/revision
+prepare/status sealed 与第二次真正冻结同文档确认，均在原总 deadline 内时才授一
+次原生 permit；同 URL 根页 reload 使证据失效，不允许开发窗口跨导航换文档。
+回调非阻塞持有一次 permit，退出必须真实 Destroyed、窗口消失、自有 child 活，
+EOF 原期限内正常退出。关窗动作不可由浏览器发起任意程序/脚本/路径/网络。
+
+未 arm 的拒绝保持可编辑；未 arm 超时只允许准确页 release。已尝试 arm 后，若无法
+成功关窗，仅在原期限且真实 sidecar exact cancel/status released 后解冻，否则保留
+窗口与子进程，标题显示“关闭状态未知，请保留此窗口与本机服务”；
+不重复保存、强杀或猜测解除冻结。此开发版遇无法确认的页状态则需要人工保留/恢复，
+尚非成熟普通用户恢复流程。
+
+Windows CI 专用额外 feature `owner-window-dev-ci` 加独立归档的 `.p4-owner-dev-ci` 双条件仅测试实际 UI：打开真实注释草稿，
+收到 drafts 拒绝后仍保留编辑器，实际填写文字并点击保存，观察编辑器关闭，
+再真实 close；落盘验证只有该注释和一条 undo。普通开发运行无此 marker，
+没有 synthetic translate、自动编辑或自动关闭。Linux Chromium 仅验证实际
+UI 草稿拒绝/保留/保存和真实 Python P4 seal/confirm/status，不是 native 窗口
+测试；真实 Windows CI 待推送确认。
+
+若真实窗口已经安全销毁但自有后台未能在原期限内正常退出，保留进程 guard
+（不会走强杀 Drop），显示状态窗口等待后台退出；不报告成功或静默退出。
+开发 bundle/marker/独立 DevOwner.exe 均由 gitignore 排除，不作为发布资产。

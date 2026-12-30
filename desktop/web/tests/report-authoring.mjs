@@ -14,8 +14,10 @@ import {chromium} from '@playwright/test'
 const timing=process.argv.includes('--timing')
 const transform=process.argv.includes('--transform')
 const meshBudget=process.argv.includes('--mesh-budget')
-assert.ok([transform,timing,meshBudget].filter(Boolean).length<=1,'Select only one report')
-const workspace=transform||meshBudget?'blender-transforms':timing?'blender-timing':'blender-report'
+const meshTopology=process.argv.includes('--mesh-topology')
+const meshReport=meshBudget||meshTopology
+assert.ok([transform,timing,meshBudget,meshTopology].filter(Boolean).length<=1,'Select only one report')
+const workspace=transform||meshReport?'blender-transforms':timing?'blender-timing':'blender-report'
 const native=process.env.ZGY_TEST_BLENDER
 if(native)assert.ok(isAbsolute(native),'ZGY_TEST_BLENDER must be absolute')
 const root=fileURLToPath(new URL('../../../', import.meta.url))
@@ -29,7 +31,11 @@ try {
   if(native){
   const fixture=spawnSync(blender,['--background','--factory-startup','--disable-autoexec','--threads','1',
     '--python-exit-code','17','--python-expr',
-    "import bpy,sys; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.mesh.primitive_cube_add(); bpy.context.object.name='ReportMesh'; " +(meshBudget?"bpy.context.object.modifiers.new('Subdiv','SUBSURF');b=bpy.context.object.copy();b.name='ReportMeshShared';bpy.context.scene.collection.objects.link(b); ":"")+" bpy.ops.object.camera_add(); bpy.context.object.name='ReportCamera'; s=bpy.context.scene; s.frame_start=101; s.frame_end=104; s.render.fps=30; bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])",
+    "import bpy,sys; bpy.ops.wm.read_factory_settings(use_empty=True); " + (meshTopology?
+        "m=bpy.data.meshes.new('CornerIncidence');m.from_pydata([(0,0,0),(1,0,0),(0,1,0),(0,-1,0),(0,0,1),(2,0,0),(3,0,0),(4,0,0)],[(0,1),(1,2),(2,0),(0,3),(3,1),(1,4),(4,0),(5,6)],[(0,1,2),(1,0,3),(0,1,4)]);m.update();a=bpy.data.objects.new('ReportMesh',m);bpy.context.scene.collection.objects.link(a);"
+        : "bpy.ops.mesh.primitive_cube_add(); a=bpy.context.object; a.name='ReportMesh'; ") +
+        (meshReport?"a.modifiers.new('Subdiv','SUBSURF');b=a.copy();b.name='ReportMeshShared';bpy.context.scene.collection.objects.link(b); ":"")+
+        " bpy.ops.object.camera_add(); bpy.context.object.name='ReportCamera'; s=bpy.context.scene; s.frame_start=101; s.frame_end=104; s.render.fps=30; bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])",
     '--',scene],{cwd:tmp,env:{...process.env,BLENDER_USER_CONFIG:join(tmp,'cfg'),BLENDER_USER_SCRIPTS:join(tmp,'scripts'),BLENDER_USER_DATAFILES:join(tmp,'data')},encoding:'utf8',timeout:90000})
   assert.equal(fixture.status,0,fixture.stdout+'\n'+fixture.stderr)
   }else{await writeFile(blender,'preflight only - not a native executable');await chmod(blender,0o700);await writeFile(scene,'synthetic preflight only')}
@@ -47,7 +53,7 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000)
   await page.goto(url)
   // Exercise the real draft API for fixture setup, not a mock of Vue or execution.
-  await page.evaluate(async ({scene,out,workspace,meshBudget})=>{
+  await page.evaluate(async ({scene,out,workspace,meshReport,meshTopology})=>{
     const token=document.querySelector('meta[name="studio-session"]').content
     const call=async p=>{
       const r=await fetch('/api/authoring',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Session':token},body:JSON.stringify({api:1,workspace,...p})})
@@ -59,17 +65,17 @@ try {
     await call({action:'edit',revision:state.revision,operations:[
       {kind:'params',id:'source',values:{source:scene}},
       {kind:'params',id:'output',values:{directory:out,name:'ui'}},
-      ...(workspace==='blender-transforms'?[{kind:'params',id:'selection',values:{targets:meshBudget?['ReportMesh','ReportMeshShared']:['ReportMesh']}},...(meshBudget?[
+      ...(workspace==='blender-transforms'?[{kind:'params',id:'selection',values:{targets:meshReport?['ReportMesh','ReportMeshShared']:['ReportMesh']}},...(meshReport?[
         {kind:'remove',id:'result'},{kind:'remove',id:'frames'},
-        {kind:'add',id:'result',ref:'builtin.blender.inspect.mesh-budget@1.0.0',params:{},x:630,y:80},
+        {kind:'add',id:'result',ref:meshTopology?'builtin.blender.inspect.mesh-topology@1.0.0':'builtin.blender.inspect.mesh-budget@1.0.0',params:{},x:630,y:80},
         ...[['source','scene'],['output','destination'],['selection','selection']].map(([source,port])=>({kind:'connect',source,target:'result',output:port,input:port,replace:false}))
       ]:[{kind:'params',id:'frames',values:{frames:[101,103]}}])]:[])
     ]})
-  },{scene,out,workspace,meshBudget})
+  },{scene,out,workspace,meshReport,meshTopology})
   await page.locator('.topbar').getByRole('combobox').first().click()
   await page.getByRole('option',{name:'Blender',exact:true}).click()
   await page.waitForFunction(()=>document.querySelector('.canvas-toolbar small')?.textContent==='BLENDER')
-  await page.locator('.templates').getByRole('button',{name:transform||meshBudget?'对象变换采样':timing?'动画范围检查':'场景检查报告'}).click()
+  await page.locator('.templates').getByRole('button',{name:transform||meshReport?'对象变换采样':timing?'动画范围检查':'场景检查报告'}).click()
   await page.getByRole('button',{name:'后台运行',exact:true}).click()
   await page.getByTestId('run-prepare').click()
   await page.getByTestId('run-start').waitFor()
@@ -94,8 +100,11 @@ try {
     assert.match(files[0],/\.json$/)
     assert.ok((await page.getByTestId('run-output').allTextContents()).some(t=>t.includes(files[0])))
     const report=JSON.parse(await readFile(join(out,files[0]),'utf8'))
-    if(!transform&&!meshBudget)assert.equal(report.fps,30)
-    if(meshBudget){
+    if(!transform&&!meshReport)assert.equal(report.fps,30)
+    if(meshTopology){
+      assert.equal(report.mesh_object_count,2);assert.equal(report.unique_mesh_count,1);assert.equal(report.advisory_only,true)
+      assert.deepEqual(report.unique_topology_totals,{vertices:8,edges:8,face_corners:9,isolated_vertices:1,unused_edges:1,one_corner_edges:6,two_corner_edges:0,excess_corner_edges:1})
+    }else if(meshBudget){
       assert.equal(report.mesh_object_count,2);assert.equal(report.unique_mesh_count,1)
       assert.equal(report.object_geometry_totals.vertices,16);assert.equal(report.unique_geometry_totals.vertices,8)
       assert.equal(report.object_geometry_totals.polygons,12);assert.equal(report.unique_geometry_totals.polygons,6)
@@ -116,7 +125,8 @@ try {
     }
     const artifact=join(out,files[0])
     const original=await readFile(artifact)
-    const expected=meshBudget ? {'统计范围':'基础网格（非求值或实际导出）','网格对象数':'2','独立网格数据数':'1','对象顶点总数':'16','共享数据去重后顶点数':'8','对象多边形总数':'12','共享数据去重后多边形数':'6'}
+    const expected=meshTopology ? {'统计范围':'基础网格，仅连接参考（非完整流形）','网格对象数':'2','独立网格数据数':'1','孤立顶点数':'1','未被面角引用的边':'1','单面角引用的边（边界）':'6','双面角引用的边':'0','三次及以上面角引用的边（待检查）':'1'}
+      : meshBudget ? {'统计范围':'基础网格（非求值或实际导出）','网格对象数':'2','独立网格数据数':'1','对象顶点总数':'16','共享数据去重后顶点数':'8','对象多边形总数':'12','共享数据去重后多边形数':'6'}
       : transform ? {'采样范围':'101 至 103','对象数':'1','对象帧样本':'3'}
       : timing ? {'帧率（FPS）':'30','播放范围':'101 至 104','Action 局部范围（非 NLA 场景时间）':'未确定','动画源数量':String(report.animation_sources)}
       : {'帧率（FPS）':'30','已保存播放范围':'101 至 104','网格数量':'1','相机数量':'1'}
@@ -150,7 +160,7 @@ try {
     await detail.getByTestId('report-preview').click()
     await detail.getByRole('alert').waitFor()
     assert.equal(await detail.getByTestId('report-summary').count(),0)
-    if(meshBudget){
+    if(meshReport){
       for(const data of [Buffer.alloc(0),Buffer.alloc(256*1024+1,32)]){
         await writeFile(artifact,data)
         await detail.getByTestId('report-preview').click()

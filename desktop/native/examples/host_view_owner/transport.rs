@@ -135,7 +135,7 @@ pub(super) enum View{
     Disconnected,
 }
 impl View{
-    fn valid(&self)->bool{match self{
+    pub(super) fn valid(&self)->bool{match self{
         Self::Paired{host,report,targets}=>(*host==Host::Blender || (!report&&!targets))&&(!targets||*report),
         Self::Snapshot{frame,playback,fps,selection_count,..}=>
             [*frame,playback[0],playback[1]].iter().all(|n|n.is_finite()&&n.abs()<=1e9)&&

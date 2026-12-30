@@ -5,6 +5,12 @@ on:
       - 'desktop/native/Cargo.toml'
       - 'desktop/native/Cargo.lock'
       - 'desktop/native/host_view_fixture/tauri.conf.json'
+      - 'desktop/native/examples/host_view_companion.rs'
+      - 'desktop/native/host_view_companion/**'
+      - 'tools/launch_host_view_companion.py'
+      - 'tools/host_view_browser.py'
+      - 'tests/host_view_companion_native_smoke.py'
+      - 'tests/test_host_view_companion_authoring.py'
       - 'desktop/native/examples/host_view_fixture.rs'
       - 'desktop/native/examples/host_view_owner/**'
       - 'workflow_studio/runtime/bridge/**'
@@ -17,6 +23,10 @@ on:
     paths:
       - 'desktop/native/**'
       - 'workflow_studio/runtime/bridge/**'
+      - 'tools/launch_host_view_companion.py'
+      - 'tools/host_view_browser.py'
+      - 'tests/host_view_companion_native_smoke.py'
+      - 'tests/test_host_view_companion_authoring.py'
       - 'tests/bridge_owner_fixture.py'
       - 'tests/bridge_owner_web_view.html'
       - 'tests/bridge_native_owner_synthetic_host.py'
@@ -80,3 +90,27 @@ jobs:
             Write-Host $proof
           }
           Write-Host 'Actual isolated WebView2 projected typed private owner results from a synthetic DCC bridge; all owned host/owner children exited with stdout EOF and reader joined.'
+      - name: Build real developer host-view companion (not production EXE)
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p test_host_view_companion_authoring.py
+          if ($LASTEXITCODE -ne 0) { throw 'Developer owner controller contract failed' }
+          cargo build --manifest-path desktop/native/Cargo.toml --release --locked --example host-view-companion --features custom-protocol,host-view-companion
+          if ($LASTEXITCODE -ne 0) { throw 'Developer host-view companion source build failed' }
+      - name: Actual developer controller with native WebView2 and synthetic DCC
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "Studio isolated host-view companion"
+          $zip = Join-Path $env:RUNNER_TEMP "studio-host-view-companion.zip"
+          git archive --format=zip -o $zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to archive developer controller' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $root
+          [IO.File]::WriteAllText((Join-Path $root ".host-view-companion-test"), "isolated-companion")
+          [IO.File]::WriteAllText((Join-Path $root ".host-view-native-fixture"), "isolated-synthetic")
+          $destination = Join-Path $root "desktop/native/target/release/examples"
+          New-Item -ItemType Directory -Path $destination -Force | Out-Null
+          Copy-Item "desktop/native/target/release/examples/host-view-companion.exe" $destination
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-host-view-companion-profile"
+          $output = python "$root/tests/host_view_companion_native_smoke.py" --backend native --synthetic
+          if ($LASTEXITCODE -ne 0 -or $output -notcontains "HOST_VIEW_COMPANION_SYNTHETIC_PASS") { throw 'Developer native host-view proof failed' }
+          Write-Host 'Developer controller + real WebView2 exact safe DOM proof, synthetic DCC and private EOF passed.'

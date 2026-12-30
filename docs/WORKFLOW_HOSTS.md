@@ -105,3 +105,33 @@ Studio configuration `config/workflow_studio/native_runs/`. The native runner re
 在独立 Qt 工作台「工作流编排」加载 FBX 或指定帧 OBJ 图，连接到 Blender 后在「工具 → 宿主连接」读取场景并点击 **检查画布导出对象**。按各节点实际连接的精确对象节点核对：显式名称照原值检查，空列表使用完整当前选择（截断则明确拒绝）。结果按节点显示通过数量及失败原因：在当前视图层不存在、不可见、禁止选择、OBJ 非网格。FBX 不限制为网格。最多核对 128 个不同格式/名称组合，总名称 32 KiB。
 
 每次点击都重新到当前宿主读取资格。变化仅在对象可见性等未体现在快照摘要中的状态时，重新检查可得到新结果；若场景摘要变了则清空结果，需重新读取。图的对象参数在读请求中变化时，同样拒绝旧结果。资格只是当时的只读信息，不能证明对象几何、导出路径、时间、输出冲突或完整工作流就绪，不能当成执行许可。未开启物体模式时不检查。不会读取文件、修改场景、切换选择或导出；Web、Maya、旧 Blender 配对端不提供此按钮能力。新版工作台支持旧宿主快照或数量报告，新版 Blender 新增能力后旧工作台可能要求两端同步更新重新配对。
+
+
+### 独立宿主只读查看器（开发者主动启动）
+
+除现有 Qt 工作台外，开发源码新增独立**控制台 + 只读结果窗口**。它不依赖 Qt，也不需要自建服务器；这是开发入口，不是固定 EXE 已经支持的功能。
+
+**Windows 原生窗口（需源码构建）**
+
+从仓库根目录的 PowerShell 执行：
+
+```powershell
+cargo build --manifest-path desktop/native/Cargo.toml --release --locked --example host-view-companion --features custom-protocol,host-view-companion
+python tools/launch_host_view_companion.py
+```
+
+**Linux / 浏览器开发窗口**（Windows 亦可选择）：建议使用 Python 3.12，在有桌面环境且安装 Playwright / Chromium 的 Python 环境执行：
+
+```bash
+python -m pip install playwright
+python -m playwright install chromium
+python tools/launch_host_view_companion.py --browser
+```
+
+1. 在本机 Blender / Maya 端显式开启只读连接，复制配对码。
+2. 在可信终端按 `c`，选择 `blender` 或 `maya`，配对码以隐藏输入输入（不是命令参数）。输入必须是真实交互终端，不支持非交互 stdin 代输和可能回显的 fallback。终端只接受固定动作。
+3. `r` 读取并显示当前帧、播放范围/FPS、选择数量及保存状态；Blender 支持 `i` 数量报告、`f`/ `o` 精确对象资格核对。选择 `s` 使用完整当前选择（截断拒绝），或 `e` 逐行输入精确对象名称；窗口仅显示序号和资格状态，名称不会进入查看器。
+4. 结果窗口无远程控制输入。每次新查询先清除旧数据，读取凭据约 30 秒自动失效并清空结果，场景变化/断开/错误必须重新读取。关闭输出窗口会立刻撤销持有的本地配对；控制台若仍在等待输入，按回车或 `q` 完成退出。
+5. `d` 断开本机连接，`q` 正常关闭。窗口没有公开 API、场景执行、导出、路径操作或自动持久化凭据。
+
+开发版原生窗口使用独立 source-built Tauri example 和独立本地 assets，无 HTTP/IPC 控制路由；浏览器版在实际 Chromium 里加载固定同款只读静态视图，无网络请求。两者均通过私有有界 stdin/stdout 只接收已验证的安全视图（无路径、对象名、配对码或私有 receipt），控制权保留在可信 owner/终端。Linux 实际 Blender/Chromium 已验证该控制器和结果窗口，隐藏输入以真实 POSIX PTY 验证；Windows 源码 native WebView2 的新开发入口待 CI 使用真实原生窗口 + 合成宿主验收，不能称作真实 Windows Blender/Maya 或已接入发布 EXE。

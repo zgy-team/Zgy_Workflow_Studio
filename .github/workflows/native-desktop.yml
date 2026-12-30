@@ -6,6 +6,11 @@ on:
       - 'tools/prepare_native_signed_fixture.py'
       - 'tools/prepare_native_live_fixture.py'
       - 'tools/check_owner_checkpoint_fixture.py'
+      - 'tools/check_owner_dev_fixture.py'
+      - 'tools/studio_native_authoring.py'
+      - 'workflow_studio/desktop_sidecar.py'
+      - 'desktop/web/tools/owner-dev-page.js'
+      - 'desktop/web/tools/build-owner-dev.mjs'
       - 'desktop/web/tests/build-owner-checkpoint-fixture.mjs'
       - 'tools/native_license_inventory.py'
       - 'tools/native_license_supplement.py'
@@ -17,6 +22,11 @@ on:
       - 'tools/prepare_native_signed_fixture.py'
       - 'tools/prepare_native_live_fixture.py'
       - 'tools/check_owner_checkpoint_fixture.py'
+      - 'tools/check_owner_dev_fixture.py'
+      - 'tools/studio_native_authoring.py'
+      - 'workflow_studio/desktop_sidecar.py'
+      - 'desktop/web/tools/owner-dev-page.js'
+      - 'desktop/web/tools/build-owner-dev.mjs'
       - 'desktop/web/tests/build-owner-checkpoint-fixture.mjs'
       - 'tools/native_license_inventory.py'
       - 'tools/native_license_supplement.py'
@@ -28,7 +38,7 @@ permissions:
 jobs:
   windows-x64:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -229,6 +239,39 @@ jobs:
           Get-Content -LiteralPath $err
           python "$root/tools/check_owner_checkpoint_fixture.py"
           if ($LASTEXITCODE -ne 0) { throw 'Successful close persisted gesture verification failed' }
+      - name: Explicit developer source window refuses a real draft and closes after normal UI save
+        shell: pwsh
+        run: |
+          cargo test --manifest-path desktop/native/Cargo.toml --release --locked --example owner-window-dev --features custom-protocol,owner-window-dev dev_close_state::tests
+          if ($LASTEXITCODE -ne 0) { throw 'Developer owner state tests failed' }
+          cargo build --manifest-path desktop/native/Cargo.toml --release --locked --example owner-window-dev --features custom-protocol,owner-window-dev-ci
+          if ($LASTEXITCODE -ne 0) { throw 'Developer owner example build failed' }
+          $root = Join-Path $env:RUNNER_TEMP "Studio isolated developer owner"
+          $zip = Join-Path $env:RUNNER_TEMP "studio-owner-dev-fixture.zip"
+          git archive --format=zip -o $zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to archive developer source' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $root
+          [IO.File]::WriteAllText((Join-Path $root ".p4-owner-dev"), "developer-safe-close")
+          [IO.File]::WriteAllText((Join-Path $root ".p4-owner-dev-ci"), "isolated-ci")
+          python "$root/tools/build_web_studio.py" --kit-runtime release
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned developer source Web build failed' }
+          node "$root/desktop/web/tools/build-owner-dev.mjs"
+          if ($LASTEXITCODE -ne 0) { throw 'Separate developer-only bundle failed' }
+          python -m venv --without-pip (Join-Path $root ".venv")
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to create developer fixture Python' }
+          $exe = Join-Path $root "launchers/windows/native/ZgyWorkflowStudio.DevOwner.exe"
+          Copy-Item "desktop/native/target/release/examples/owner-window-dev.exe" $exe -Force
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-webview-owner-dev"
+          $log = Join-Path $env:RUNNER_TEMP "owner-dev-stdout.log"
+          $err = Join-Path $env:RUNNER_TEMP "owner-dev-stderr.log"
+          $p = Start-Process $exe -PassThru -WorkingDirectory $root -RedirectStandardOutput $log -RedirectStandardError $err
+          if (!$p.WaitForExit(120000)) { $p.Kill($true); throw 'Developer owner user workflow timed out' }
+          if ($p.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Pattern '^OWNER_DEV_USER_WORKFLOW_CLOSED$' -Quiet)) {
+            Get-Content -LiteralPath $err
+            throw "Actual developer owner UI workflow failed: $($p.ExitCode)"
+          }
+          python "$root/tools/check_owner_dev_fixture.py"
+          if ($LASTEXITCODE -ne 0) { throw 'Developer actual UI note verification failed' }
       - name: Package only after both native smoke tests pass
         shell: pwsh
         run: |

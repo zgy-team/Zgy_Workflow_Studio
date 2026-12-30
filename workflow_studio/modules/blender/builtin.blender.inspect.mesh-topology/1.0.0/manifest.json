@@ -1,0 +1,68 @@
+{
+  "availability": "implemented",
+  "dcc": "blender",
+  "schema": 1,
+  "sha256": "220caa06234c787be7401cdd214f9a5b860e6147eac14b120103d732097ee6e3",
+  "spec": {
+    "capabilities": [
+      "scene.read",
+      "host.process",
+      "selection.read",
+      "report.write"
+    ],
+    "category": "制作",
+    "description": "只读基础 Mesh 的边与面角引用次数分布和孤立顶点；共享 Mesh 去重。边界可合法，引用次数≥3 仅候选，不是完整流形或求值后导出校验。最多 128 对象及总计 100 万顶点、边端点、面角。",
+    "executor": "export.cli",
+    "format_id": "mesh-topology-report",
+    "hosts": [
+      "blender"
+    ],
+    "implemented": true,
+    "inputs": [
+      {
+        "artifact": "Scene",
+        "name": "scene",
+        "required": true
+      },
+      {
+        "artifact": "OutputLocation",
+        "name": "destination",
+        "required": true
+      },
+      {
+        "artifact": "Selection",
+        "name": "selection",
+        "required": true
+      }
+    ],
+    "label": "基础网格拓扑检查",
+    "module_id": "builtin.blender.inspect.mesh-topology",
+    "outputs": [
+      {
+        "artifact": "Report",
+        "name": "file",
+        "required": true
+      }
+    ],
+    "parameters": [
+      {
+        "default": "",
+        "description": "留空使用上下文基名加模块后缀",
+        "key": "name",
+        "kind": "string",
+        "label": "独立输出基名",
+        "parameterize": true
+      },
+      {
+        "default": {},
+        "description": "仅接受宿主能力声明的参数",
+        "key": "options",
+        "kind": "options",
+        "label": "宿主参数",
+        "parameterize": true
+      }
+    ],
+    "suffix": "_mesh_topology",
+    "version": "1.0.0"
+  }
+}

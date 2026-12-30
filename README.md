@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.71--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.72--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.71-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.72-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -44,6 +44,7 @@
 | 场景检查报告 / 动画范围检查 | JSON | JSON |
 | 对象变换采样 | 逐帧 TRS / 世界矩阵 | 逐帧变换 / 世界矩阵 |
 | 基础网格规模检查 | — | 基础 Mesh 数量 / 共享数据去重 JSON（不含修改器求值） |
+| 基础网格拓扑检查 | — | 边-面角引用次数、孤立顶点、共享数据去重 JSON（参考性） |
 | 指定帧 OBJ | 精确直接网格 | 选中网格 |
 | CSV | 控制器属性 | — |
 | ZIP | ✓ | ✓ |
@@ -54,7 +55,7 @@
 | 当前入口 | 可用能力 | 尚待接入 |
 | --- | --- | --- |
 | Qt 工作台 / DCC 插件 | 编排、模块管理、预检、当前场景及后台运行、队列 | 独立客户端在线执行当前场景 |
-| Web 编辑模式 | 真实图编辑、自动保存、撤销、子图只读钻取、当前实例一层展开、复合模块入库和跨流程复用、智能连线；显式启用的基础 FBX/指定帧 OBJ/场景与动画范围检查、对象变换采样及 Blender 基础网格规模 JSON 后台运行、串行持久队列、回执核对、失败/取消重新预检、日志尾部、报告概要及历史；分组、注释、连线插入 | 可控并行与更多恢复方式、更多执行能力、子图结构编辑、在线模块管理 |
+| Web 编辑模式 | 真实图编辑、自动保存、撤销、子图只读钻取、当前实例一层展开、复合模块入库和跨流程复用、智能连线；显式启用的基础 FBX/指定帧 OBJ/场景与动画范围检查、对象变换采样及 Blender 基础网格规模与拓扑 JSON 后台运行、串行持久队列、回执核对、失败/取消重新预检、日志尾部、报告概要及历史；分组、注释、连线插入 | 可控并行与更多恢复方式、更多执行能力、子图结构编辑、在线模块管理 |
 | Windows Tauri EXE | 0.1.51 原生壳、0.1.28 离线保底；本机项目模式接入当前 Web/Python 编辑 | 签名资源在线切换、DCC 真正执行 |
 
 ## 快速开始
@@ -63,6 +64,7 @@
 2. 根据使用环境选择入口：
    - **Windows Tauri**：[下载原生 EXE](launchers/windows/native/ZgyWorkflowStudio.exe)，7.02 MiB，壳版本 0.1.51-dev；内置保底预览0.1.28；打开当前项目请使用 `launchers/windows/StartNativeStudio.cmd`，[原生桌面使用指南](docs/NATIVE_DESKTOP.md)。0.1.62 的真实 Windows 原生及 Python 3.8/3.12 验收（包括已签界面 DOM 失败安全回项目）均已通过；固定EXE未替换，正式发行和热更新仍未启用。
    - **Web 工作台（开发版）**：双击 `launchers/windows/StartWebStudio.cmd`，或运行 `python launch_web_studio.py --authoring` 使用真实编辑和预检；不带参数仅预览。[使用指南](docs/WEB_AUTHORING.md) · [受限后台运行](docs/WEB_EXECUTION.md)。
+   - **开发者独立入口（源构建）**：本机只读配对查看器与安全关闭开发版，可按[连接指南](docs/WORKFLOW_HOSTS.md)及[安全关闭开发流程](docs/NATIVE_CLOSE_CONTRACT.md)试用；不是固定 EXE 或正式发行功能。
    - **Windows EXE**：双击 `launchers/windows/ZgyWorkflowStudio.exe`（17 KiB），自动寻找已有 Python/Qt 环境。[启动器使用说明](docs/WINDOWS_LAUNCHER.md)。
    - **独立运行**：Python 3.8+，安装兼容的 PySide2 或 PySide6，运行 `python launch_workflow_studio.py`。
    - **Maya**：将 `install_workflow_studio.py` 拖入 Maya，安装工具架快捷入口。无需复制整个项目到 Maya 用户目录。同一目录、UI Kit 未变的代码迭代可拖入 `reload_workflow_studio.py` 安全重载；切换安装或 Kit 仍需重启。窗口异常超高时使用「工具 → 恢复窗口大小」；也可复制窗口诊断。
@@ -173,6 +175,7 @@
 
 ## 最近更新
 
+- **0.1.72-dev**：新增实际可用的开发者只读宿主查看器、独立源构建安全关闭入口，以及 Blender 基础网格拓扑检查。正常固定 EXE 未更新，Windows 新开发入口待远端验收。
 - **0.1.71-dev**：补齐 Blender 网格节点分类与DCC界面验收；修正隔离原生窗口销毁证据及宿主私有进程收尾。实际 Windows 新轮 CI 待验，正式 EXE 不变。
 - **0.1.70-dev**：新增 Blender 基础网格规模检查报告（共享数据去重、当前/后台、Web 只读摘要）；隔离原生宿主视图和一次性安全退出验收，Windows 新阶段待 CI，正式 EXE 不变。
 - **0.1.69-dev**：独立桌面受信宿主连接的私有 owner 试验，真实 Blender 只读结果以最小字段呈现至隔离 Web 页面；新增错误及过期保存检查点拒绝试验。尚未接入正式 EXE/Web 连接与关窗。

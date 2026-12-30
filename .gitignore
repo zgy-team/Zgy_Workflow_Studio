@@ -40,3 +40,9 @@ web-artifact/
 
 # Local trusted Web publisher deployment (never commit keys/configuration).
 .studio-publisher/
+
+# Explicit local developer owner opt-in / build; never part of ordinary assets
+.p4-owner-dev
+.p4-owner-dev-ci
+desktop/web/owner-dev-dist/
+launchers/windows/native/ZgyWorkflowStudio.DevOwner.exe

@@ -1,0 +1,8 @@
+<!doctype html>
+<!-- Opt-in source developer companion; not ordinary Studio assets. -->
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>宿主只读查看器</title>
+<link rel="stylesheet" href="view.css"></head>
+<body><main><h1>宿主 · 只读结果验证</h1><p>请使用启动此窗口的控制台进行配对、刷新、报告或断开连接。此窗口仅显示上次只读结果，不持续探测宿主；读取过期自动清空，不执行工作流。</p><p id="empty">等待读取或已清空。此结果不会自动授权任务。</p><ul id="view" aria-live="polite"></ul></main>
+<script src="view.js" defer></script></body></html>

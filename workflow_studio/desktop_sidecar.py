@@ -99,14 +99,28 @@ def _draft_directory(value):
     return path
 
 
-def serve_sidecar(draft_directory, reader, writer, *, native=False):
+def _developer_owner_marker():
+    from .module_paths import read_bytes
+    return read_bytes(_ROOT / ".p4-owner-dev", limit=64) == b"developer-safe-close"
+
+
+def serve_sidecar(draft_directory, reader, writer, *, native=False, developer_owner=False):
     """Private child entry: bind only after validating the owner's handshake."""
     from launch_web_studio import server_for
 
+    if type(developer_owner) is not bool or (developer_owner and (native is not True or draft_directory is not None)):
+        raise SidecarError("Invalid developer owner entry")
     directory = _draft_directory(draft_directory)
     hello = _read_frame(reader)
+    if developer_owner:
+        # Fixed local checkout opt-in; never accept a path, issuer, or project
+        # URL from the page or from an arbitrary private frame.
+        if (native is not True or type(hello.get("protocol")) is not int or hello["protocol"] != 4
+                or hello.get("publisherKey") is not None
+                or _developer_owner_marker() is not True):
+            raise SidecarError("Developer owner requires explicit local P4 opt-in")
     if native and type(hello.get("protocol")) is int and hello["protocol"] in (2, 3, 4):
-        return _serve_native_resources(directory, reader, writer, hello)
+        return _serve_native_resources(directory, reader, writer, hello, developer_owner=developer_owner)
     if native:
         if set(hello) != {"kind", "protocol", "nonce"} or hello["kind"] != "native-hello":
             raise SidecarError("Invalid native authoring handshake")
@@ -150,7 +164,7 @@ def _native_cache_root(root):
     return root / "config" / "workflow_studio" / "web_resource_cache"
 
 
-def _serve_native_resources(directory, reader, writer, hello):
+def _serve_native_resources(directory, reader, writer, hello, *, developer_owner=False):
     """Private startup verification; P4 explicitly negotiates owner close control."""
     from launch_web_studio import server_for
     from .native_resource_protocol import NativeResourceProtocol, NativeLiveResourceProtocol, NativeCloseOwnerProtocol
@@ -168,8 +182,9 @@ def _serve_native_resources(directory, reader, writer, hello):
     if parent.key is not None:
         verifier = NativeManifestVerifier(parent.key, parent.exchange)
         signed = SignedResourceConfig(_native_cache_root(_ROOT), parent.key, verifier=verifier)
+    folder = safe_path(_ROOT / "desktop" / "web" / "owner-dev-dist") if developer_owner else _ROOT / "desktop" / "web" / "dist"
     for attempt in range(2):
-        with server_for(authoring_directory=directory or safe_path(config / "web_graph"),
+        with server_for(folder, authoring_directory=directory or safe_path(config / "web_graph"),
                         module_directory=None if directory else safe_path(config), native_project=True,
                         signed_resources=signed,
                         resource_deployment_status=("readiness_rollback" if attempt else
@@ -185,6 +200,8 @@ def _serve_native_resources(directory, reader, writer, hello):
                     head = _verify_home(server.server_port, 2, expected_version=__version__)
                     _verify_native_resource_identity(head, server.resource_status, server.resource_identity,
                                                     manager_enabled=live and signed is not None)
+                    if developer_owner and re.findall(rb'<meta name="studio-owner-dev" content="([^"]+)"\s*/?>',head)!=[b"enabled"]:
+                        raise SidecarError("Developer owner bundle not enabled")
                 except (HTTPException, OSError, SidecarError):
                     if attempt or server.resource_status != "verified_snapshot":
                         raise
