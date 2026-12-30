@@ -8,6 +8,8 @@ import WireInteraction from './WireInteraction.vue'
 import RunPanel from './RunPanel.vue'
 import CanvasGraphItems from './CanvasGraphItems.vue'
 import CanvasAnnotations from './CanvasAnnotations.vue'
+import LibraryFavorite from './LibraryFavorite.vue'
+import {useNodeLibrary} from './useNodeLibrary.js'
 import AnnotationEditor from './AnnotationEditor.vue'
 import {useCanvasSelection} from './useCanvasSelection.js'
 const wire=ref(null),layout=ref({groups:[],notes:[]}),annotationDraft=ref(null),nodeHeights=ref({})
@@ -42,10 +44,10 @@ const nativeHost=Boolean(window.__TAURI__?.core?.invoke)
 const executionEnabled=document.querySelector('meta[name=studio-execution]')?.content==='enabled'
 const catalog=new Map(data.modules.map(m=>[m.ref,m]))
 const installedModules=ref([]), installedNotice=ref(''), embeddedModules=ref([]), libraryConfigured=ref(false)
-const filteredEmbedded=computed(()=>embeddedModules.value.filter(m=>[m.label,m.ref,m.category,m.dcc].join(' ').toLowerCase().includes(search.value.toLowerCase())))
-const filteredInstalled=computed(()=>installedModules.value.filter(m=>[m.label,m.ref,m.category,m.dcc].join(' ').toLowerCase().includes(search.value.toLowerCase())))
+const {favoriteBusy,categoryValue,category,onlyFavorites,categories,storageNotice,isFavorite,toggleFavorite,filtered,filteredInstalled,filteredEmbedded}=useNodeLibrary({
+ host,search,builtins:data.modules,installed:installedModules,embedded:embeddedModules,requestPreferences:canAuthor?requestAuthoring:null
+})
 const choices=computed(()=>[...data.templates.filter(t=>t.host===host.value),...(canAuthor?[{id:host.value+'-blank',name:'空白工作流',nodes:0}]:[])])
-const filtered=computed(()=>data.modules.filter(m=>m.visible&&m.enabled&&(m.hosts.length===0||m.hosts.includes(host.value))&&[m.label,m.ref,m.category].join(' ').toLowerCase().includes(search.value.toLowerCase())))
 const current=computed(()=>graph.value?.nodes.find(n=>n.id===selected.value))
 const detail=ref(null), detailStack=[], rootSpecs=ref([])
 const browsing=computed(()=>Boolean(detail.value))
@@ -319,6 +321,12 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
     <aside class="library pane"><div class="pane-heading"><small>WORKSPACE</small><h2>工作流</h2></div>
       <div class="templates"><button v-for="t in choices" :key="t.id" :class="{active:active===t.id}" :disabled="busy" @click="load(t.id)"><span>{{t.name}}</span><small>{{t.nodes}} 节点</small></button></div>
       <ZSearchField v-model="search" placeholder="搜索节点"/>
+      <div class="library-filters">
+        <select v-model="category" data-testid="library-category" aria-label="节点分类"><option value="all">全部分类</option><option v-for="c in categories" :key="c" :value="categoryValue(c)">{{c}}</option></select>
+        <button type="button" data-testid="library-favorites-only" :aria-pressed="onlyFavorites" @click="onlyFavorites=!onlyFavorites">{{onlyFavorites?'★':'☆'}} 只看收藏</button>
+      </div>
+      <small v-if="storageNotice" role="status">{{storageNotice}}</small>
+      <p v-if="onlyFavorites&&!filtered.length&&!filteredInstalled.length&&!filteredEmbedded.length" role="status" class="muted">当前条件下没有收藏的节点。关闭「只看收藏」可浏览并添加收藏。</p>
       <template v-if="canAuthor">
         <template v-if="filteredEmbedded.length"><div class="pane-heading"><small>WORKFLOW MODULES</small><h2>草稿内模块 <ZBadge>{{filteredEmbedded.length}}</ZBadge></h2><p class="muted">加号仅在本草稿复用；存入本地库后，其他工作流也能添加。</p></div>
         <p v-if="!libraryConfigured" class="muted">未配置本地模块库，仍可在当前草稿复用。</p>
@@ -327,16 +335,16 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
             <span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small>
               <button v-if="m.canSave" type="button" class="module-store" :disabled="!libraryConfigured||busy||browsing||composing" :aria-label="'保存到本地模块库 '+m.label" title="仅保存此模块及其依赖到项目，不发布，不复制实例参数。" @dblclick.stop @click.stop="saveEmbedded(m)">{{isInstalled(m)?'✓ 已在本地库':'保存到本地库'}}</button>
             </div>
-            <button class="module-add" :disabled="busy||browsing||composing" :aria-label="'复用 '+m.label" @dblclick.stop @click.stop="newModule(m,true)">+</button>
+            <LibraryFavorite :disabled="favoriteBusy" :module="m" source="embedded" :pressed="isFavorite(m,'embedded')" @toggle="toggleFavorite"/><button class="module-add" :disabled="busy||browsing||composing" :aria-label="'复用 '+m.label" @dblclick.stop @click.stop="newModule(m,true)">+</button>
           </div>
         </div></template>
         <div class="pane-heading"><small>INSTALLED</small><h2>已安装模块 <ZBadge>{{filteredInstalled.length}}</ZBadge></h2><ZButton :disabled="busy||browsing" @click="refreshInstalled">刷新模块库</ZButton></div>
         <p v-if="installedNotice" class="warning installed-status">{{installedNotice}}</p>
-        <p v-else-if="!filteredInstalled.length" class="muted installed-status">{{search?'没有匹配的已安装模块':'当前 DCC 没有已安装模块'}}</p>
-        <div class="module-list installed-list"><div v-for="m in filteredInstalled" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small></div><button class="module-add" :disabled="busy||browsing||composing" :aria-label="'添加已安装 '+m.label+' '+m.ref.split('@').at(-1)" @click="newModule(m)">+</button></div></div>
+        <p v-else-if="!filteredInstalled.length" class="muted installed-status">{{search||category!=='all'||onlyFavorites?'没有匹配的已安装模块':'当前 DCC 没有已安装模块'}}</p>
+        <div class="module-list installed-list"><div v-for="m in filteredInstalled" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small></div><LibraryFavorite :disabled="favoriteBusy" :module="m" source="installed" :pressed="isFavorite(m,'installed')" @toggle="toggleFavorite"/><button class="module-add" :disabled="busy||browsing||composing" :aria-label="'添加已安装 '+m.label+' '+m.ref.split('@').at(-1)" @click="newModule(m)">+</button></div></div>
       </template>
       <div class="pane-heading"><small>MODULES</small><h2>基础节点 <ZBadge>{{filtered.length}}</ZBadge></h2></div>
-      <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><button v-if="canAuthor" class="module-add" :disabled="busy||browsing||composing" :aria-label="'添加 '+m.label" @click="newModule(m)">+</button></div></div>
+      <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" @dblclick="newModule(m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><LibraryFavorite :disabled="favoriteBusy" :module="m" source="builtin" :pressed="isFavorite(m,'builtin')" @toggle="toggleFavorite"/><button v-if="canAuthor" class="module-add" :disabled="busy||browsing||composing" :aria-label="'添加 '+m.label" @click="newModule(m)">+</button></div></div>
 
     </aside>
     <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><ZButton v-if="browsing" :disabled="busy" @click="leaveComposite">返回上一级</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canUndo" title="Ctrl+Z" @click="applyHistory('undo')">撤销</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</ZButton><ZButton v-if="canAuthor&&!browsing&&!composing" :disabled="busy||!graph?.nodes.length" @click="startCompose">封装节点</ZButton><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy||browsing||composing" @click="exportGraph">导出 JSON</ZButton></div>
@@ -371,3 +379,10 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
 </div>
 </ZThemeProvider>
 </template>
+
+<style scoped>
+.library-filters{display:flex;gap:6px;margin:7px 0;align-items:center;flex-wrap:wrap}
+.library-filters select,.library-filters button{min-height:28px;border:1px solid rgba(145,160,180,.3);border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:12px;padding:3px 6px;cursor:pointer}
+.library-filters select option{color:CanvasText;background:Canvas}
+.library-filters button[aria-pressed=true]{background:rgba(120,155,180,.22);font-weight:600}
+</style>

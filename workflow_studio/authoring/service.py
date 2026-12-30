@@ -11,6 +11,7 @@ from contextlib import contextmanager
 
 from workflow_studio import templates
 from workflow_studio.compiler import PlanError
+from .favorites import favorites
 from .node_search import node_choices
 from workflow_studio.graph import GraphWorkflow
 from workflow_studio.graph_compiler import compile_graph
@@ -214,6 +215,12 @@ class GraphAuthoring:
         if not isinstance(request, dict) or type(request.get("api")) is not int or request.get("api") != API:
             raise ValidationError("Unsupported authoring API")
         action = request.get("action")
+        if action == "favorites-list":
+            _shape(request, ("api", "action"))
+            return dict(api=API, pins=favorites(self.directory))
+        if action == "favorite-set":
+            _shape(request, ("api", "action", "pin", "selected"))
+            return dict(api=API, pins=favorites(self.directory, selection=(request["pin"], request["selected"])))
         variants = {
             "load": ("api", "action", "workspace"),
             "inspect": ("api", "action", "workspace", "revision", "path"),

@@ -1,0 +1,101 @@
+// Real Chromium -> authenticated HTTP authoring -> explicit scene-report confirmation.
+// Without Blender, exercise preview and abandon only; never claim native export.
+// ZGY_TEST_BLENDER is a trusted absolute executable path, supplied only to the server.
+import assert from 'node:assert/strict'
+import {spawn, spawnSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
+import {once} from 'node:events'
+import {mkdtemp, mkdir, readFile, readdir, rm, writeFile, chmod} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join,isAbsolute} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {chromium} from '@playwright/test'
+
+const native=process.env.ZGY_TEST_BLENDER
+if(native)assert.ok(isAbsolute(native),'ZGY_TEST_BLENDER must be absolute')
+const root=fileURLToPath(new URL('../../../', import.meta.url))
+const tmp=await mkdtemp(join(tmpdir(),'zgy-web-run-ui-'))
+const src=join(tmp,'src'), out=join(tmp,'out'), drafts=join(tmp,'drafts'), scene=join(src,'shot.blend')
+const hash=async p=>createHash('sha256').update(await readFile(p)).digest('hex')
+const blender=native || join(tmp,process.platform==='win32'?'blender.exe':'blender')
+let server,browser
+try {
+  await Promise.all([mkdir(src),mkdir(out)])
+  if(native){
+  const fixture=spawnSync(blender,['--background','--factory-startup','--disable-autoexec','--threads','1',
+    '--python-exit-code','17','--python-expr',
+    "import bpy,sys; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.mesh.primitive_cube_add(); bpy.context.object.name='ReportMesh'; bpy.ops.object.camera_add(); bpy.context.object.name='ReportCamera'; s=bpy.context.scene; s.frame_start=101; s.frame_end=104; s.render.fps=30; bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])",
+    '--',scene],{cwd:tmp,env:{...process.env,BLENDER_USER_CONFIG:join(tmp,'cfg'),BLENDER_USER_SCRIPTS:join(tmp,'scripts'),BLENDER_USER_DATAFILES:join(tmp,'data')},encoding:'utf8',timeout:90000})
+  assert.equal(fixture.status,0,fixture.stdout+'\n'+fixture.stderr)
+  }else{await writeFile(blender,'preflight only - not a native executable');await chmod(blender,0o700);await writeFile(scene,'synthetic preflight only')}
+  const before=await hash(scene)
+  server=spawn(process.env.STUDIO_PYTHON||'python',['-B','launch_web_studio.py','--no-browser','--authoring','--draft-directory',drafts,
+    '--execution','--execution-source-root',src,'--execution-output-root',out,'--blender-program',blender],
+    {cwd:root,stdio:['ignore','pipe','pipe']})
+  const url=await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error('Timed out starting Web Studio')),10000)
+    server.stdout.on('data',b=>{const u=String(b).match(/http:\/\/127\.0\.0\.1:\d+\//);if(u){clearTimeout(timer);resolve(u[0])}})
+    server.once('exit',code=>{clearTimeout(timer);reject(new Error('Server exited '+code))})
+  })
+  browser=await chromium.launch({headless:true,...(process.env.STUDIO_BROWSER_EXECUTABLE?{executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}:process.env.STUDIO_BROWSER_CHANNEL?{channel:process.env.STUDIO_BROWSER_CHANNEL}:{})})
+  const page=await browser.newPage({viewport:{width:1440,height:900}})
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000)
+  await page.goto(url)
+  // Exercise the real draft API for fixture setup, not a mock of Vue or execution.
+  await page.evaluate(async ({scene,out})=>{
+    const token=document.querySelector('meta[name="studio-session"]').content
+    const call=async p=>{
+      const r=await fetch('/api/authoring',{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Session':token},body:JSON.stringify({api:1,workspace:'blender-report',...p})})
+      const result=await r.json()
+      if(!r.ok)throw Error(JSON.stringify(result))
+      return result
+    }
+    const state=await call({action:'load'})
+    await call({action:'edit',revision:state.revision,operations:[
+      {kind:'params',id:'source',values:{source:scene}},
+      {kind:'params',id:'output',values:{directory:out,name:'ui'}}
+    ]})
+  },{scene,out})
+  await page.locator('.topbar').getByRole('combobox').first().click()
+  await page.getByRole('option',{name:'Blender',exact:true}).click()
+  await page.waitForFunction(()=>document.querySelector('.canvas-toolbar small')?.textContent==='BLENDER')
+  await page.locator('.templates').getByRole('button',{name:'场景检查报告'}).click()
+  await page.getByRole('button',{name:'后台运行',exact:true}).click()
+  await page.getByTestId('run-prepare').click()
+  await page.getByTestId('run-start').waitFor()
+  assert.deepEqual(await readdir(out),[],'Previewing must not write JSON')
+  assert.match(await page.locator('.local-run .confirm').innerText(),/\.json/)
+  let starts=0
+  page.on('request',r=>{if(r.url().endsWith('/api/execution')&&r.postDataJSON()?.action==='start')starts++})
+  assert.equal(starts,0)
+  await page.getByRole('button',{name:'放弃',exact:true}).click()
+  await page.getByTestId('run-start').waitFor({state:'detached'})
+  assert.deepEqual(await readdir(out),[],'Abandoning approval must not write report')
+  assert.equal(starts,0)
+  if(native){
+    await page.getByTestId('run-prepare').click()
+    await page.getByTestId('run-start').click()
+    await page.getByRole('button',{name:'返回画布',exact:true}).click()
+    await page.getByRole('button',{name:'后台运行',exact:true}).click()
+    await page.locator('[data-testid="run-status"][data-state="succeeded"]').waitFor({timeout:100000})
+    assert.equal(starts,1)
+    const files=await readdir(out)
+    assert.equal(files.length,1)
+    assert.match(files[0],/\.json$/)
+    assert.ok((await page.getByTestId('run-output').allTextContents()).some(t=>t.includes(files[0])))
+    const report=JSON.parse(await readFile(join(out,files[0]),'utf8'))
+    assert.equal(report.fps,30)
+    assert.deepEqual(report.timeline.saved,{minTime:101,maxTime:104})
+    assert.deepEqual(report.meshes.names,['ReportMesh'])
+    assert.deepEqual(report.cameras.names,['ReportCamera'])
+  }
+  assert.equal(await hash(scene),before)
+  assert.deepEqual(errors,[])
+  console.log(native?'PASS Chromium + actual Blender: verified scene report, explicit start, no replay, source unchanged':'PASS Chromium: scene report JSON preview and abandoned approval; native export not tested')
+} finally {
+  if(browser)await browser.close()
+  if(server && server.exitCode===null && server.signalCode===null){
+    const exit=once(server,'exit');server.kill();await exit
+  }
+  await rm(tmp,{recursive:true,force:true})
+}

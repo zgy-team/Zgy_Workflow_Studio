@@ -151,3 +151,11 @@ jobs:
           STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/canvas-frame-authoring.mjs
         working-directory: desktop/web
+      - run: node tests/library-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/report-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge

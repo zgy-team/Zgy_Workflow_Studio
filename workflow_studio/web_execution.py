@@ -80,7 +80,11 @@ class WebExecution:
         flat, _ = flatten_graph(graph)
         registry = Registry(flat.composites)
         prefix = "builtin." + host + "."
-        exports = {prefix + "export." + fmt + "@1.0.0": fmt for fmt in ("fbx", "obj-snapshot")}
+        tasks = {
+            prefix + "export.fbx@1.0.0": ("export.cli", "fbx"),
+            prefix + "export.obj-snapshot@1.0.0": ("export.cli", "obj-snapshot"),
+            prefix + "inspect.scene@1.1.0": ("export.cli", "scene-report"),
+        }
         contexts = {
             prefix + "scene.source@1.0.0": "context.scene",
             prefix + "context.frames@1.0.0": "context.frames",
@@ -89,11 +93,12 @@ class WebExecution:
         }
         for leaf in flat.nodes:
             inst = leaf.instance
-            executor = getattr(registry.get(inst.ref), "executor", None)
+            spec = registry.get(inst.ref)
+            executor = getattr(spec, "executor", None)
             if inst.ref in contexts and executor != contexts[inst.ref]:
                 raise ValidationError("内置上下文与授权执行器不一致")
-            if inst.ref not in contexts and (inst.ref not in exports or executor != "export.cli"):
-                raise ValidationError("当前仅允许基础 FBX、指定帧 OBJ 及其上下文节点")
+            if inst.ref not in contexts and (executor, getattr(spec, "format_id", None)) != tasks.get(inst.ref):
+                raise ValidationError("当前仅允许基础 FBX、指定帧 OBJ、场景检查报告及其上下文节点")
             if executor == "context.scene":
                 if inst.params["host"] != host:
                     raise ValidationError("场景与工作区宿主不一致")
@@ -110,17 +115,19 @@ class WebExecution:
         # Re-check compiled tasks independently: in particular no arbitrary
         # options, external media tools, reference-replacement or custom code.
         for node in plan.nodes:
-            if (node.ref not in contexts and node.ref not in exports
-                    or node.executor != contexts.get(node.ref, "export.cli")
-                    or (node.draft is not None) != (node.ref in exports)):
+            if (node.ref not in contexts and node.ref not in tasks
+                    or node.executor != (contexts[node.ref] if node.ref in contexts else tasks[node.ref][0])
+                    or (node.draft is not None) != (node.ref in tasks)):
                 raise ValidationError("此节点尚未开放 Web 后台执行：" + node.label)
             if node.source is not None:
                 _inside(node.source.path, self.source_root)
             if node.draft is not None:
                 d = node.draft
-                fmt = exports[node.ref]
+                fmt = tasks[node.ref][1]
                 if d["host"] != host or d["formats"] != [fmt] or d["options"] != {}:
                     raise ValidationError("后台导出计划含未授权格式或选项")
+                if fmt == "scene-report" and (d["targets"] or d["frames"] is not None):
+                    raise ValidationError("场景检查报告只能读取整个已保存的场景，不接受对象或帧范围")
                 if fmt == "obj-snapshot":
                     frames = d["frames"]
                     if not (d["targets"] and frames and len(frames) == 2 and frames[0] == frames[1]):
