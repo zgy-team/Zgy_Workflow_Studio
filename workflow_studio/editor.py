@@ -430,7 +430,12 @@ class StudioWindow(w.QWidget):
         from .runtime.bridge.connections import ConnectionHub
         from .bridge_ui import BridgeMonitor
         if self._bridge_hub is None:self._bridge_hub=ConnectionHub()
-        dialog=BridgeMonitor(self._bridge_hub,self)
+        graph=getattr(self,"_graph_window",None)
+        def read_graph():
+            if graph.pending:raise ValueError("节点属性尚未应用，请先完成编辑再预览。")
+            return graph.document(allow_pending=True)
+        provider=read_graph if graph is not None and self.pages.currentWidget() is graph else None
+        dialog=BridgeMonitor(self._bridge_hub,self,graph_provider=provider)
         try:(getattr(dialog,"exec",None) or dialog.exec_)()
         finally:dialog.deleteLater()
 

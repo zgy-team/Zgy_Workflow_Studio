@@ -138,3 +138,20 @@ unknown 状态、独立 native 当前 window/attempt/截止时间与 seal 证据
 gate，模拟实际请求入场及并发锁，不注册生产 HTTP 路由，也不启动 Native
 EXE。独立 JS 合同同样不是 Windows 窗口实测。后续通过实际入口验收前，
 不能将这些结果写为已完成原生关闭功能。
+
+### Windows 原生窗口保留试验（独立 CI 程序，不发布）
+
+`owner-window-fixture` 只在显式 Cargo example + 专用 feature + 隔离归档标记下启动。
+它使用真正项目入口的路径/资源/就绪校验，协商真实 P4；生产启动仍明确走 P3。
+试验等待真实 WebView2 项目页就绪，然后对同一窗口发出三次原生 close 请求。
+窗口回调同步 `prevent_close`；首次请求交给 owner，重复请求不再入队。owner
+在 UI 线程以外创建随机 closeId，经私有 OS 管道向 Python 请求 arm 并验证对应回执。
+**已 arm 不等于可以关窗**。页面的 freeze/drain/checkpoint 尚未接入原生窗口，
+因此第三次请求仍必须保留同一窗口和运行中的 sidecar，不能发送 prepare 或销毁窗口。
+CI 同时检查进程退出码与完成标记，以免提前销毁窗口的正常退出被误判通过。
+通过后的进程退出是隔离 fixture 清理，不是授权正式窗口关闭。实际 Windows job
+结果须在该提交推送后另行记录；本试验不能代替用户桌面、长 ACK 或成功关窗实测。
+
+这个一次性试验不会在拿不到可信 checkpoint 时伪造 workspace/revision 来 cancel。
+它只发一次 arm，没有第二个独立关闭尝试；正式工作流需先绑定可取消的当前 checkpoint，
+才能处理页面失败、解冻和后续重试。CI 成功标记还要求真实回收自有子进程。

@@ -28,9 +28,9 @@ class _BridgeWorker(c.QThread):
         except (BridgeError,OSError,ValueError,RuntimeError) as exc:self.result.emit(None,_error_text(exc))
 
 class BridgeMonitor(w.QDialog):
-    def __init__(self,hub,parent=None):
+    def __init__(self,hub,parent=None,*,graph_provider=None):
         super().__init__(parent);self.hub=hub;self.worker=None;self._callback=None
-        self._records={};self._snapshot_binding=None
+        self._records={};self._snapshot_binding=None;self._graph_provider=graph_provider
         self.setWindowTitle("本机宿主连接 · 只读");self.resize(670,510)
         layout=w.QVBoxLayout(self);layout.setContentsMargins(14,14,14,14);layout.setSpacing(7)
         layout.addWidget(label("Maya / Blender 本机连接","heading"))
@@ -44,6 +44,8 @@ class BridgeMonitor(w.QDialog):
         self.hosts=w.QListWidget();v.addWidget(self.hosts,1)
         self.refresh_button=button("读取当前场景",self.refresh);v.addWidget(self.refresh_button)
         self.inspect_button=button("检查当前场景",self.inspect);v.addWidget(self.inspect_button)
+        self.frame_preview_button=button("预览画布 FBX 帧范围",self.preview_frames);v.addWidget(self.frame_preview_button)
+        self.frame_preview_button.setVisible(graph_provider is not None)
         self.disconnect_button=button("断开所选连接",self.disconnect);v.addWidget(self.disconnect_button)
         split.addWidget(left)
         right=w.QWidget();v=w.QVBoxLayout(right);v.setContentsMargins(0,0,0,0);v.addWidget(label("场景状态","heading"))
@@ -80,6 +82,9 @@ class BridgeMonitor(w.QDialog):
         record=self._records.get(self._current(),{})
         supported="scene.report" in record.get("capabilities",())
         bound=bool(self._snapshot_binding and self._snapshot_binding[0]==self._current())
+        self.frame_preview_button.setEnabled(self._graph_provider is not None and not busy and bound and
+            record.get("host")=="blender" and record.get("state")=="paired")
+        self.frame_preview_button.setToolTip("从当前画布的 Blender 动画 FBX 节点读取帧范围；不会执行导出。")
         self.inspect_button.setEnabled(not busy and selected and supported and bound and record.get("state")=="paired")
         self.inspect_button.setToolTip(
             "检查已读取的当前场景，不修改或保存场景" if supported and bound
@@ -130,6 +135,38 @@ class BridgeMonitor(w.QDialog):
         self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)))
         self._start(lambda:self.hub.inspect_scene(ident,snapshot),done)
         self.status.setText("正在检查当前场景…")
+    def preview_frames(self):
+        from .bridge_frame_preview import frame_requests, preview_lines
+        ident=self._current();record=self._records.get(ident,{})
+        if (self.worker is not None or self._graph_provider is None or record.get("host")!="blender"
+            or record.get("state")!="paired" or not self._snapshot_binding or self._snapshot_binding[0]!=ident):
+            return
+        snapshot=self._snapshot_binding[1]
+        self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)))
+        try:
+            requests=frame_requests(self._graph_provider())
+            lines=preview_lines(requests,snapshot)
+        except (ValueError,RuntimeError,OSError) as exc:
+            self.status.setText(str(exc));return
+        def read():
+            fresh=self.hub.snapshot(ident)
+            if fresh!=snapshot:raise BridgeError("scene_changed","Read the new scene first")
+            return lines
+        def done(lines):
+            self._list(ident)
+            if self._snapshot_binding!=(ident,snapshot) or self._current()!=ident:
+                self._clear_snapshot();return
+            try:
+                current=frame_requests(self._graph_provider())
+            except (ValueError,RuntimeError,OSError):
+                current=None
+            if current!=requests:
+                self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)))
+                self.status.setText("画布帧参数已变化，请重新预览");return
+            self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)+[""]+lines))
+            self.status.setText("已预览画布 FBX 帧范围 · 未执行导出")
+        self._start(read,done)
+
     def disconnect(self):
         ident=self._current()
         if ident:self.hub.disconnect(ident);self._clear_snapshot();self._list();self.status.setText("已断开此客户端连接")

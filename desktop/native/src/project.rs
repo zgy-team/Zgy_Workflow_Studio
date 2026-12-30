@@ -77,15 +77,15 @@ fn version(root:&Path)->Result<String,String>{
         _=>Err("无法识别项目版本".into()),
     }
 }
-fn open(project_only:bool)->Result<(ChildGuard,protocol::Ready,String,bool),String>{
+type Handshake = fn(String, String) -> Result<protocol::Session, &'static str>;
+
+fn open(handshake_factory: Handshake)->Result<(ChildGuard,protocol::Ready,String,bool),String>{
     let root=checkout()?; let expected=version(&root)?;
     let python=pinned(&root,".venv/Scripts/python.exe")?;
     let entry=pinned(&root,"tools/studio_native_authoring.py")?;
     let mut random=[0u8;16]; getrandom::fill(&mut random).map_err(|_|"无法创建启动握手")?;
     let nonce=random.iter().map(|b|format!("{b:02x}")).collect::<String>();
-    let mut handshake=if project_only {
-        protocol::Session::new_project_only(nonce.clone(),expected)
-    }else{protocol::Session::new_broker(nonce.clone(),expected)}.map_err(|_|"启动身份无效")?;
+    let mut handshake=handshake_factory(nonce.clone(),expected).map_err(|_|"启动身份无效")?;
     let mut cmd=Command::new(python);
     cmd.args(["-I","-S","-B"]).arg(entry).current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)] { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
@@ -104,12 +104,38 @@ fn open(project_only:bool)->Result<(ChildGuard,protocol::Ready,String,bool),Stri
 // Stable smoke-stage exit codes disclose no paths, token, key or raw frame.
 pub fn start(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>,
              attempt:Arc<Attempt>,project_only:bool,old_port:Option<u16>)->Result<(),(i32,String)>{
+    // Normal launch always uses P3, including project-only recovery.
+    let handshake: Handshake = if project_only {protocol::Session::new_project_only}
+                               else {protocol::Session::new_broker};
+    start_with(handle, smoke, expected_resource_status, attempt, project_only, old_port, handshake)
+}
+
+#[cfg(feature="owner-window-fixture")]
+pub(crate) fn start_owner_fixture(handle:AppHandle, attempt:Arc<Attempt>)->Result<(),(i32,String)> {
+    start_with(handle, true, Some("publisher_unconfigured"), attempt, false, None, protocol::Session::new_owner)
+}
+
+#[cfg(feature="owner-window-fixture")]
+impl Session {
+    /// The fixture has one private owner and never exposes prepare or destroy.
+    pub(crate) fn arm_fixture(&self, close_id:String)->Result<(), &'static str> {
+        use protocol::owner::{CloseRequest, CloseStatus};
+        let slot=self.0.lock().map_err(|_|"session unavailable")?;
+        let broker=slot.as_ref().and_then(|child|child.1.as_ref()).ok_or("broker unavailable")?;
+        let reply=broker.close_control(CloseRequest::arm(close_id)?)?;
+        if reply.status()!=CloseStatus::Armed { return Err("owner refused arm") }
+        Ok(())
+    }
+}
+
+fn start_with(handle:AppHandle,smoke:bool,expected_resource_status:Option<&str>,
+              attempt:Arc<Attempt>,project_only:bool,old_port:Option<u16>,handshake:Handshake)->Result<(),(i32,String)>{
     {
         let state=handle.state::<Session>();
         let slot=state.0.lock().map_err(|_|(4,"项目进程状态异常".to_owned()))?;
         if slot.is_some(){return Err((4,"旧项目进程仍在运行".into()))}
     }
-    let (guard,ready,nonce,expected_manager)=open(project_only).map_err(|e|(4,e))?;
+    let (guard,ready,nonce,expected_manager)=open(handshake).map_err(|e|(4,e))?;
     attempt.signed.store(ready.resource_status=="verified_snapshot",Ordering::Release);
     *attempt.port.lock().map_err(|_|(4,"项目启动状态异常".to_owned()))?=Some(ready.port);
     if old_port==Some(ready.port){return Err((4,"恢复入口必须使用新端口".into()))}

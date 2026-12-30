@@ -41,6 +41,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_snapshot_commands.py
       - run: python -m unittest discover -s tests -p test_live_workflow.py
       - run: python -m unittest discover -s tests -p test_host_bridge.py
+      - run: python -m unittest discover -s tests -p test_bridge_frame_preview.py
       - run: python -m unittest discover -s tests -p test_transform_report.py
       - run: python -m unittest discover -s tests -p test_mcp_stdio.py
       - run: python tools/verify_builtin_catalog.py

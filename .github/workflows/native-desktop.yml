@@ -98,6 +98,31 @@ jobs:
           if (!$p.WaitForExit(60000)) { $p.Kill(); throw 'Native project relaunch timed out' }
           if ($p.ExitCode -ne 0) { throw "Native project relaunch failed: $($p.ExitCode)" }
           Write-Host 'Project-authoring WebView2 first render and relaunch passed'
+      - name: Hold actual repeated WebView2 close requests with isolated P4 owner
+        shell: pwsh
+        run: |
+          cargo build --manifest-path desktop/native/Cargo.toml --release --locked --example owner-window-fixture --features custom-protocol,owner-window-fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated owner-window fixture build failed' }
+          $root = Join-Path $env:RUNNER_TEMP "Studio isolated owner window"
+          $zip = Join-Path $env:RUNNER_TEMP "studio-owner-window-fixture.zip"
+          git archive --format=zip -o $zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to archive fixture source' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $root
+          [IO.File]::WriteAllText((Join-Path $root ".p4-owner-window-fixture"), "isolated-ci")
+          python -m venv --without-pip (Join-Path $root ".venv")
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to create fixture Python' }
+          $exe = Join-Path $root "launchers/windows/native/ZgyWorkflowStudio.exe"
+          Copy-Item "desktop/native/target/release/examples/owner-window-fixture.exe" $exe -Force
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "studio-webview-p4-retain"
+          $log = Join-Path $env:RUNNER_TEMP "p4-window-stdout.log"
+          $err = Join-Path $env:RUNNER_TEMP "p4-window-stderr.log"
+          $p = Start-Process $exe -PassThru -WorkingDirectory $root -RedirectStandardOutput $log -RedirectStandardError $err
+          if (!$p.WaitForExit(90000)) { $p.Kill($true); throw 'P4 retained-window fixture timed out' }
+          if ($p.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Pattern '^P4_WINDOW_HELD$' -Quiet)) {
+            Get-Content -LiteralPath $err
+            throw "Real P4 window did not prove retention: $($p.ExitCode)"
+          }
+          Write-Host 'Three native close requests held one real project window; one private P4 arm observed'
       - name: Package only after both native smoke tests pass
         shell: pwsh
         run: |

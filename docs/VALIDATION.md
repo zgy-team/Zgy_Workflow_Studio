@@ -1,6 +1,18 @@
 # 当前框架验证记录
 
+## Unreleased · FBX 帧范围预览 / 隔离窗口保留（0.1.67-dev）
+
+- B2：当前独立 Qt 编排画布通过已配对 Blender 的实际快照对 FBX 节点真实连线求值，仅预览帧数和按 FPS 播放时间。支持场景范围、自定义、嵌套图及多个 FBX 各自时间；无有效唯一 Blender 场景、错接、非整数、反序、负起始帧（真实 Blender 4.3.2 的 Scene.frame_start 最低0）、旧 host 快照/在途图变化均拒绝，不自动裁剪，不执行导出。独立开发和复审各自实测，整合源码 Qt6.8.3 工作台菜单→真实 Blender 4.3.2 背景合成场景主线程（101–105 共5帧、100–102共3帧及越界），旧场景与在途换图拒绝并显式重读，画布和场景 fingerprint 不变；Qt 两个本机 host synthetic smoke 通过，Maya 预览禁用；.66 实际只读 count 回归也通过。6 个独立逻辑测试及 Qt synthetic 已进入 CI。实际 Qt/Blender 入口，不冒称 Tauri Web/Maya 在线执行。
+- 全量 Python3.12 首轮 584 项、581 通过、1 Windows skip、2 fixture 启动失败（1054.030s）。两失败均是旧 CommitMarkerHTTPTests 的子进程未就绪（stdout EOF，未进入断言），本轮误与 Vite 重构 dist 并行；实际空 dist 时 server_for 明确 FileNotFoundError，原 stderr 被原测试丢弃，故不能声称已确定原错误根因。冻结资源后同一三项完整 suite 两次独立复验 3/3（23.101s / 7.016s），无改代码或降低门禁，全部非skip项目已有独立通过证据；不把首次全量称为零失败。远端 .67 全量合同仍待 CI。
+- 冻结真实 Chromium158 / Node 30 个入口全通过，包含 Kit/preview、close admission/controller、实际 B/C 与丢ACK、连线像素/命中、相机/节点/注释/组、工具栏及历史/模块/恢复/原生项目/signed/两版 manager。未修改 Web 行为；隔离 close fixture 不等于真实生产关窗。
+- P0：新增 feature-gated Cargo example 隔离真实 Windows 生命周期验收，CI 临时源码归档、独立 venv、临时复制测试程序，非正常 Launcher；真实项目 WebView2 就绪后，后台线程三次调用 close()，UI CloseRequested 同步 prevent_close 并只投递一次私有 P4 arm，保留相同窗口/子进程；无 trusted page checkpoint 不会退出，测试成功要求明确 marker、回收自有子进程及退出码0。独立核对锁定官方 Tauri 2.13.1/Wry 2.14.0 close() 事件 API 原始源码及 feature/CI 边界；实际 Windows 待本次推送后运行。生产仍 P3，不支持正常安全关窗，未替换 EXE、不放宽公开接口。
+- 整合源码 Rust locked 14 pass、3 显式隔离入口默认 skip；随后真实 P4 owner/P2 pipe/P3 signed manager 三个新归档 fixture 3/3通过（4.18s/3.58s/14.37s）。Cargo metadata 确认 example 需要独立 feature，正常 native binary 版本 .67。构建固定官方 Kit1.19.1 source，snapshot 产品版本 .67；JS index-Ch5HPUGS.js，CSS index-OE9Wtf_i.css 与 .66 字节一致。普通完整 ZIP 130625B/6文件 SHA256 0efc661960d7abfbfb32093c6d47b9b58f94327414e2e8ba2d516cdcb665a8b9；46 内置模块、4 bundled composite 校验通过；固定 0.1.51 PE SHA256 dad430b74039ad30aa28cbfb76f601c3be931ba4e59a536f57709cfd0fe47366 不变。无 Tag/Release 或正式签名。
+
+- P1 独立研究候选（未并入）：viewport 有界 Canvas2D 普通线、原始 SVG 命中与失败回退，真实 Chromium158 DPR1/2 三主题/两相机432配对样本，笔画对比度中位差≤1、单点最大损失4、两端离屏仍显示跨视口线、实际插线/选组/注释/Undo及无Canvas回退。独立研究未做独占性能对照，未断言更快或默认启用。本版 CSS 无变化，待同核心/同Kit六轮独占测量后决定是否引入。
+
 ## Unreleased · Blender 只读场景检查 / 私有 P4 协商（0.1.66-dev）
+
+- 后续真实 CI（main 90d740d）：[原生 Windows 52799692080](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52799692080) 3/3 成功，实际 Windows x64 job 163433704225 的 P4 私有 Python 试验、常规 EXE 源码构建、embedded/project WebView2 smoke 均通过；signed fixture 与 license-evidence 成功。 [contracts 52799692067](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52799692067) 8/8 成功，含实际 Edge admission 163433703198、旧固定壳和 Qt modal；[普通包 52799692021](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52799692021) 成功，unsigned manual 正常跳过。这仍不代表实际 Windows 安全关窗或正式发行。
 
 - 实际 .65 [contracts 52793638603](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52793638603) 8项跨平台 job 全绿；Windows web-close-admission 163413025685 实际使用固定官方 build-only Kit 七文件，严格锁通过后运行真实 Edge close B/C 和普通丢ACK fixture，production marker 检查通过。普通资源包52793638689成功；不是跳过上轮失败门禁。固定旧壳真实 project smoke 通过，.65没有新Rust编译。
 - B2 首个真实用户入口：Blender 仅显式配对的有限只读场景检查。实际 Blender4.3.2 原生隔离未保存合成场景、现有 owner main-thread pump，真实 Qt6.8.3 过渡独立工作台通过配对读取 BridgeBody、点击检查2个网格/0相机/0骨架/0文件外部库；切换实际合成场景后旧快照请求明确拒绝、清空旧结果、用户显式重新读取 BridgeNext 后检查成功（111–115 范围），断开后不可检查，宿主 fixture fingerprint 保持无修改。实际 Qt 双 loopback 组件 smoke（旧Maya snapshot-only/newBlender report）通过，切换/无能力/旧结果清理/密码清空/断开。CLI --report 只显式请求已公布能力，默认仍快照；静态 contract 确保不打印配对材料。仍非原生 Web工作台已接 DCC，不执行导出或写入、Maya 检查暂不可用；Blender 背景主线程手动 pump 是真实 native bpy 查询，不冒称交互定时器或真实用户场景。
