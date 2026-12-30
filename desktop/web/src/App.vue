@@ -216,9 +216,34 @@ function fit(){
 function wheel(e){const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
  const z=Math.max(.25,Math.min(2.5,old*Math.exp(-e.deltaY*.0015)))
  pan.value={x:px-(px-pan.value.x)*z/old,y:py-(py-pan.value.y)*z/old};zoom.value=z;nextTick(scheduleEdges)}
-function startPan(e){if(e.target===viewport.value&&e.button===0)wire.value?.cancel();if(e.button!==1&&!(e.button===0&&e.target===viewport.value))return;e.preventDefault();drag={x:e.clientX,y:e.clientY,px:pan.value.x,py:pan.value.y};viewport.value.setPointerCapture(e.pointerId)}
-function movePan(e){if(drag)pan.value={x:drag.px+e.clientX-drag.x,y:drag.py+e.clientY-drag.y}}
-function endPan(){drag=null}
+// Ignore a double-click synthesized from a drag, never a fresh pair of clicks
+// immediately after panning. Middle-button movements are not left clicks.
+const lastLeftDrags=[]
+function showNodeSearch(e){
+ if(drag||e.type==='dblclick'&&lastLeftDrags.some(Boolean))return
+ wire.value?.openPalette(e)
+}
+function startPan(e){
+ if(e.target===viewport.value&&e.button===0)wire.value?.cancel()
+ if(drag||e.button!==1&&!(e.button===0&&e.target===viewport.value))return
+ e.preventDefault()
+ drag={pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,px:pan.value.x,py:pan.value.y}
+ viewport.value.setPointerCapture(e.pointerId)
+}
+function movePan(e){
+ if(!drag||e.pointerId!==drag.pointer)return
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+ if(Math.hypot(dx,dy)>=5)drag.moved=true
+ pan.value={x:drag.px+dx,y:drag.py+dy}
+}
+function endPan(e){
+ if(!drag||e.pointerId!==drag.pointer)return
+ if(drag.button===0){
+   lastLeftDrags.push(e.type==='pointercancel'||drag.moved||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=5)
+   if(lastLeftDrags.length>2)lastLeftDrags.shift()
+ }
+ drag=null
+}
 function exportGraph(){
  if(browsing.value)return
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
@@ -260,7 +285,7 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);obser
     </aside>
     <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><ZButton v-if="browsing" :disabled="busy" @click="leaveComposite">返回上一级</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canUndo" title="Ctrl+Z" @click="applyHistory('undo')">撤销</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</ZButton><ZButton v-if="canAuthor&&!browsing&&!composing" :disabled="busy||!graph?.nodes.length" @click="startCompose">封装节点</ZButton><ZButton @click="fit">适应画布</ZButton><ZButton v-if="canAuthor" :disabled="busy||browsing||composing" @click="runPreflight">执行预检</ZButton><ZButton :disabled="busy||browsing||composing" @click="exportGraph">导出 JSON</ZButton></div>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><ZButton :disabled="busy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</ZButton><ZButton :disabled="busy" @click="cancelCompose">取消</ZButton></div>
-    <div ref="viewport" class="viewport" @click.capture="wire?.keyClick($event)" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan">
+    <div ref="viewport" class="viewport" tabindex="-1" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="wire?.keyClick($event)" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan">
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <svg class="wires"><ZGraphEdge v-for="e in edges" :key="e.id" v-bind="e"/></svg>
         <div v-for="n in graph.nodes" :key="n.id" :data-node-id="n.id" class="node-anchor" @dblclick="enterComposite(n,$event)">
@@ -275,7 +300,7 @@ onBeforeUnmount(()=>{window.removeEventListener('keydown',historyShortcut);obser
         :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps"
         :enabled="Boolean(canAuthor&&graph&&!busy&&!browsing&&!composing&&page==='graph')"
         @pending="pendingPort=$event" @notice="notice=$event" @created="selected=$event"/>
-    </div><footer class="canvas-footer"><span>{{notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"中键平移 · 拖线到空白处添加兼容节点 · Esc 取消":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>
+    </div><footer class="canvas-footer"><span>{{notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"空白处双击或右键添加节点 · 拖线到空白处筛选兼容节点 · 中键平移":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><ZButton v-if="canAuthor" :disabled="busy" @click="reloadDraft">重新读取</ZButton><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
       <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><template v-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="busy" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="busy" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>

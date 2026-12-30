@@ -179,7 +179,8 @@ class WebRunContract(unittest.TestCase):
             revision = self.configure()
             prepared = self.expect_ok(self.request_prepare(revision))
             output = Path(prepared["outputs"][0])
-            self.assertEqual(output.parent, self.outputs)
+            # Windows can spell the same temp directory with its 8.3 alias.
+            self.assertTrue(output.parent.samefile(self.outputs))
             output.write_bytes(b"do not replace")
             start = dict(action="start", workspace=self.workspace, revision=revision,ticket=prepared["ticket"])
             self.assertGreaterEqual(self.post(start)[0], 400)

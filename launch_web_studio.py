@@ -146,7 +146,7 @@ def main():
     parser.add_argument("--authoring", action="store_true", help="Enable local validated graph editing; no execution")
     parser.add_argument("--draft-directory", type=Path, help="Override authoring draft directory")
     parser.add_argument("--module-directory", type=Path, help="Override installed module configuration directory")
-    parser.add_argument("--execution", action="store_true", help="Enable explicitly confirmed local background FBX export")
+    parser.add_argument("--execution", action="store_true", help="Enable explicitly confirmed local background FBX / single-frame OBJ export")
     parser.add_argument("--execution-source-root", type=Path, help="Trusted existing source scene directory")
     parser.add_argument("--execution-output-root", type=Path, help="Separate existing export directory")
     parser.add_argument("--blender-program", type=Path, help="Trusted absolute path to Blender")

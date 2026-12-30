@@ -14,7 +14,9 @@ const problemNodes = computed(() => (run.value?.receipt?.nodes || []).filter(n =
 const nodeLabels = {pending:'待运行',starting:'启动中',running:'运行中',succeeded:'已验证',failed:'失败',unknown:'待核实',cancelled:'已取消',validated:'已检查',skipped:'未执行'}
 const active = computed(() => ['running','cancelling'].includes(run.value?.status))
 const labels = {idle:'尚未运行',running:'正在后台运行',cancelling:'正在取消',succeeded:'已验证成功',failed:'运行失败',cancelled:'已取消',unknown:'结果待核实'}
-let timer, disposed = false, sequence = 0
+const historyOpen = ref(false), history = ref([]), nextCursor = ref(null), loadingHistory = ref(false)
+const historyError = ref(''), selectedId = ref(null), detail = ref(null), detailError = ref('')
+let timer, disposed = false, sequence = 0, pageSequence = 0, detailSequence = 0
 
 async function request(action, fields = {}) {
   const response = await fetch('/api/execution', {
@@ -30,6 +32,42 @@ async function request(action, fields = {}) {
   }
   return value
 }
+// History reads never touch the live status, its confirmation ticket, polling,
+// or its cancellation target. Late replies to a closed view are discarded.
+async function readHistory(append = false) {
+  if (!enabled || disposed || !historyOpen.value) return
+  const seq = ++pageSequence, cursor = append ? nextCursor.value : null
+  loadingHistory.value = true; historyError.value = ''
+  try {
+    const result = await request('history', cursor ? {cursor} : {})
+    if (disposed || seq !== pageSequence) return
+    const known = new Set(append ? history.value.map(item => item.runId) : [])
+    const items = result.items.filter(item => !known.has(item.runId))
+    history.value = append ? [...history.value, ...items] : items
+    nextCursor.value = result.nextCursor
+  } catch (e) {
+    if (!disposed && seq === pageSequence) historyError.value = e.message
+  } finally {
+    if (seq === pageSequence) loadingHistory.value = false
+  }
+}
+function toggleHistory() {
+  historyOpen.value = !historyOpen.value
+  ++pageSequence; ++detailSequence
+  selectedId.value = null; detail.value = null; detailError.value = ''
+  history.value = []; nextCursor.value = null; loadingHistory.value = false
+  if (historyOpen.value) readHistory()
+}
+async function readDetail(id) {
+  const seq = ++detailSequence
+  selectedId.value = id; detail.value = null; detailError.value = ''
+  try {
+    const result = await request('status', {runId:id})
+    if (!disposed && seq === detailSequence && result.runId === id) detail.value = result
+  } catch (e) {
+    if (!disposed && seq === detailSequence) detailError.value = e.message
+  }
+}
 function later() {
   clearTimeout(timer)
   if (!disposed && (active.value || uncertain.value)) timer = setTimeout(reconcile, 1000)
@@ -40,7 +78,9 @@ async function reconcile() {
   try {
     const value = await request('status')
     if (disposed || id !== sequence) return
+    const previousStatus = run.value?.status
     run.value = value
+    if (historyOpen.value && previousStatus !== value.status) readHistory()
     uncertain.value = false
     error.value = ''
   } catch {
@@ -51,6 +91,7 @@ async function reconcile() {
 }
 async function perform(action) {
   if (!enabled || pending.value || (action !== 'cancel' && (!props.workspace || !props.revision || props.disabled))) return
+  if (action === 'cancel' && (!active.value || !run.value?.runId)) return
   const id = ++sequence, ws = props.workspace, rev = props.revision
   clearTimeout(timer)
   const approval = plan.value
@@ -64,6 +105,7 @@ async function perform(action) {
       if (props.workspace === ws && props.revision === rev && !props.disabled) plan.value = result
     } else {
       run.value = result
+      if (historyOpen.value) readHistory()
       uncertain.value = false
     }
   } catch (e) {
@@ -83,7 +125,7 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
 
 <template>
   <section v-if="enabled" class="local-run" aria-label="后台运行">
-    <header><strong>后台运行</strong><small>独立进程 · FBX 导出</small></header>
+    <header><strong>后台运行</strong><small>独立进程 · FBX / 指定帧 OBJ</small></header>
     <p v-if="!active && !plan">仅执行已保存的工作流，不修改打开的场景或覆盖已有文件。</p>
     <ZButton data-testid="run-prepare" :disabled="disabled || pending || active || uncertain || run?.blocked || !revision" @click="perform('prepare')">预检后台运行</ZButton>
     <div v-if="plan" class="confirm">
@@ -110,6 +152,38 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
     </template>
     <small v-if="error" role="alert">{{ error }}</small>
     <ZButton v-if="uncertain || run?.runId || run?.blocked" data-testid="run-reconcile" :disabled="pending" @click="reconcile">读取运行状态</ZButton>
+    <div class="history">
+      <ZButton data-testid="run-history-toggle" :aria-expanded="historyOpen" @click="toggleHistory">最近运行</ZButton>
+      <template v-if="historyOpen">
+        <header><strong>最近运行记录</strong><small>只读 · 最近 100 条</small>
+          <ZButton :disabled="loadingHistory" @click="readHistory(false)">刷新列表</ZButton>
+        </header>
+        <small v-if="historyError" role="alert">{{ historyError }}</small>
+        <small v-else-if="loadingHistory" role="status">正在读取记录…</small>
+        <small v-else-if="!history.length">还没有运行记录。</small>
+        <ul v-if="history.length"><li v-for="item in history" :key="item.runId">
+          <button type="button" data-testid="run-history-item" :data-run-id="item.runId"
+            :aria-pressed="selectedId===item.runId" @click="readDetail(item.runId)">
+            <strong>{{ item.workspace || '记录待核实' }}</strong>
+            <span>{{ labels[item.status] || item.status }} · {{ item.runId.slice(0,8) }}</span>
+          </button>
+        </li></ul>
+        <ZButton v-if="nextCursor" data-testid="run-history-more" :disabled="loadingHistory" @click="readHistory(true)">更多记录</ZButton>
+        <div v-if="selectedId" class="history-detail" data-testid="run-history-detail" :data-run-id="selectedId">
+          <strong>运行详情 · {{ selectedId.slice(0,8) }}</strong>
+          <small v-if="detailError" role="alert">{{ detailError }}</small>
+          <small v-else-if="!detail" role="status">正在读取回执…</small>
+          <template v-else>
+            <p>{{ detail.workspace }} · {{ labels[detail.status] || detail.status }} · {{ detail.progress.done }}/{{ detail.progress.total }} 项已验证</p>
+            <small>{{ detail.message }}</small>
+            <p v-for="n in detail.receipt?.nodes || []" :key="n.path.join('/')">
+              {{ n.path.join(' › ') }} · {{ nodeLabels[n.state] || n.state }}<br><small>{{ n.message }}</small>
+            </p>
+            <p v-for="path in detail.outputs" :key="path">{{ path }}</p>
+          </template>
+        </div>
+      </template>
+    </div>
   </section>
 </template>
 
@@ -119,4 +193,9 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
 .local-run p,.local-run small{margin:0;opacity:.8;font-size:.8rem}
 .confirm{display:grid;gap:.35rem}
 .local-run button{justify-self:start}
+.history,.history-detail{display:grid;gap:.4rem;border-top:1px solid var(--border,#575b66);padding-top:.55rem}
+.history ul{display:grid;gap:.2rem;list-style:none;margin:0;padding:0}
+.history li button{display:flex;width:100%;gap:.45rem;align-items:baseline;justify-content:space-between;flex-wrap:wrap;text-align:left;font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:.4rem;padding:.35rem .45rem;cursor:pointer}
+.history li button:hover,.history li button[aria-pressed="true"]{border-color:var(--border,#575b66)}
+.history li span{font-size:.75rem;opacity:.78}
 </style>

@@ -1,21 +1,36 @@
 """Durable index into native ledgers. A crash never becomes permission to rerun."""
-import json
 import os
 import re
 from pathlib import Path
 
 from .authoring import RevisionConflict
+from .module_paths import decode_json, read_bytes, safe_path
 from .runtime.model import ValidationError
 from .runtime.task_profile import _bytes, _replace
+
+MAX_RECENT = 100
+MAX_PAGE = 20
+
+
+def _run_id(value):
+    return isinstance(value, str) and re.fullmatch(r"[a-f0-9]{32}", value) is not None
+
 
 TERMINAL = {"succeeded", "failed", "cancelled", "unknown"}
 
 
+def _safe(path):
+    try:
+        return safe_path(path)
+    except ValidationError as exc:
+        raise ValidationError("运行记录路径不安全或无法访问") from exc
+
+
 def _read(path):
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024 * 1024:
-        raise ValidationError("运行记录不可读或超出限制")
-    with path.open(encoding="utf8") as stream:
-        record = json.load(stream)
+    try:
+        record = decode_json(read_bytes(path, 1024 * 1024))
+    except ValidationError as exc:
+        raise ValidationError("运行记录不可读、内容无效或超出限制") from exc
     if not isinstance(record, dict):
         raise ValidationError("运行记录不是有效对象")
     return record
@@ -30,35 +45,79 @@ class RunHistory:
 
     @property
     def blocked(self):
-        return not self.owned and os.path.lexists(self.marker)
+        try:
+            marker = _safe(self.marker)
+        except ValidationError:
+            return True
+        return not self.owned and os.path.lexists(marker)
 
     def reserve(self):
-        if self.directory.is_symlink():
-            raise ValidationError("运行目录不能是符号链接")
-        self.directory.mkdir(parents=True, exist_ok=True)
+        directory = _safe(self.directory)
+        marker = _safe(self.marker)
+        _safe(self.latest)
+        directory.mkdir(parents=True, exist_ok=True)
         try:
-            with self.marker.open("xb") as stream:
+            with _safe(marker).open("xb") as stream:
                 stream.write(_bytes({"schema": 1, "runId": None}))
                 stream.flush()
                 os.fsync(stream.fileno())
         except FileExistsError:
             raise RevisionConflict("已有执行记录尚未结束。请先核实后台进程及输出，不会自动重发。") from None
         self.owned = True
+        try:
+            # Fail before allocating a new run directory or replacing the last
+            # receipt if the index is damaged; bind rechecks it before writing.
+            self._recent()
+        except (OSError, ValueError):
+            self.release()
+            raise
+
+    def _recent(self):
+        latest = _safe(self.latest)
+        if not os.path.lexists(latest):
+            return []
+        record = _read(latest)
+        # Older versions persisted only the most recent ID. Keep that entry
+        # without scanning an unbounded directory on the interaction thread.
+        ids = record.get("recent", [record.get("runId")])
+        if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_RECENT
+                or not all(_run_id(i) for i in ids) or len(set(ids)) != len(ids)
+                or ids[0] != record.get("runId")):
+            raise ValidationError("最近运行索引损坏，不会覆盖原记录")
+        return ids
+
+    def page(self, limit, cursor=None):
+        if type(limit) is not int or not 1 <= limit <= MAX_PAGE:
+            raise ValidationError("每页运行记录需为 1 至 20 条")
+        ids = self._recent()
+        if cursor is not None and (not _run_id(cursor) or cursor not in ids):
+            raise ValidationError("运行历史游标无效或已过期，请刷新列表")
+        start = ids.index(cursor) if cursor is not None else 0
+        end = start + limit
+        return ids[start:end], ids[end] if end < len(ids) else None
 
     def bind(self, run_id, workspace, revision):
         info = {"runId": run_id, "workspace": workspace, "revision": revision}
+        if not _run_id(run_id):
+            raise ValidationError("无效的运行记录编号")
+        previous = [i for i in self._recent() if i != run_id]
         # Complete worker metadata and journal before a child may start.
-        _replace(self.directory / run_id / "web.json", _bytes(info))
-        _replace(self.marker, _bytes(info))
-        _replace(self.latest, _bytes(info))
+        journal = _safe(self.directory / run_id / "web.json")
+        marker = _safe(self.marker)
+        latest = _safe(self.latest)
+        _safe(self.directory / run_id / "ledger.json")
+        _replace(journal, _bytes(info))
+        _replace(marker, _bytes(info))
+        _replace(latest, _bytes(dict(info, recent=[run_id] + previous[:MAX_RECENT - 1])))
 
     def release(self):
         if self.owned:
-            self.marker.unlink()
+            _safe(self.marker).unlink()
             self.owned = False
 
     def read(self, requested=None):
         if not requested:
+            _safe(self.directory)
             interrupted = os.path.lexists(self.marker)
             pointer = self.marker if interrupted else self.latest
             if not os.path.lexists(pointer):
@@ -70,10 +129,10 @@ class RunHistory:
             if not requested:
                 # Startup interrupted before the run ID was durably stored.
                 return None, None, None, "unknown", "运行索引不完整，请核实后台状态；不会自动重试", []
-        if not re.fullmatch("[a-f0-9]{32}", requested):
+        if not _run_id(requested):
             raise ValidationError("无效的运行记录编号")
-        folder = self.directory / requested
-        if folder.is_symlink() or not folder.is_dir():
+        folder = _safe(self.directory / requested)
+        if not folder.is_dir():
             raise ValidationError("找不到指定的运行记录")
         info = _read(folder / "web.json")
         ledger = _read(folder / "ledger.json")
@@ -89,7 +148,12 @@ class RunHistory:
                                for k in ("path", "outputs"))):
                 raise ValidationError("运行记录缺少有效节点信息")
         state = ledger.get("state")
-        if state not in TERMINAL:
+        if state == "succeeded":
+            nodes = ledger["nodes"]
+            if not any(n["outputs"] for n in nodes) or not all(
+                    n["state"] == ("succeeded" if n["outputs"] else "validated") for n in nodes):
+                state = "unknown"
+        elif state not in TERMINAL:
             state = "unknown"
         msg = ("上次执行状态待核实，不会自动重试" if state == "unknown"
                else "已读取本地运行记录")

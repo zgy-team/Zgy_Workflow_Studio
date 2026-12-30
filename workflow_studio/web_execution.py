@@ -71,53 +71,94 @@ class WebExecution:
         # composites are deliberately not an escape hatch into another executor.
         flat, _ = flatten_graph(graph)
         registry = Registry(flat.composites)
-        approved_export = "builtin." + host + ".export.fbx@1.0.0"
+        prefix = "builtin." + host + "."
+        exports = {prefix + "export." + fmt + "@1.0.0": fmt for fmt in ("fbx", "obj-snapshot")}
+        contexts = {
+            prefix + "scene.source@1.0.0": "context.scene",
+            prefix + "context.frames@1.0.0": "context.frames",
+            prefix + "context.selection@1.0.0": "context.selection",
+            "builtin.context.output@1.0.0": "context.output",
+        }
         for leaf in flat.nodes:
             inst = leaf.instance
             executor = getattr(registry.get(inst.ref), "executor", None)
+            if inst.ref in contexts and executor != contexts[inst.ref]:
+                raise ValidationError("内置上下文与授权执行器不一致")
+            if inst.ref not in contexts and (inst.ref not in exports or executor != "export.cli"):
+                raise ValidationError("当前仅允许基础 FBX、指定帧 OBJ 及其上下文节点")
             if executor == "context.scene":
+                if inst.params["host"] != host:
+                    raise ValidationError("场景与工作区宿主不一致")
                 _inside(inst.params["source"], self.source_root)
             elif executor == "context.output":
                 _inside(inst.params["directory"], self.output_root)
             elif executor in {"context.selection", "context.frames"}:
                 continue
-            elif inst.ref != approved_export or inst.params.get("options") or inst.params.get("zip"):
-                raise ValidationError("当前仅允许基础 FBX 及其场景、目录、选择和帧范围节点")
+            elif inst.params.get("options") != {} or inst.params.get("zip"):
+                raise ValidationError("后台导出不允许高级选项或 ZIP")
         plan = compile_graph(graph)
         if plan.conflicts:
             raise ValidationError("输出已存在，请更换名称；不会覆盖文件")
-        # First verified slice: built-in FBX only. In particular no arbitrary
+        # Re-check compiled tasks independently: in particular no arbitrary
         # options, external media tools, reference-replacement or custom code.
         for node in plan.nodes:
-            if node.executor not in {"context.scene", "context.output", "context.selection",
-                                     "context.frames", "export.cli"}:
+            if (node.ref not in contexts and node.ref not in exports
+                    or node.executor != contexts.get(node.ref, "export.cli")
+                    or (node.draft is not None) != (node.ref in exports)):
                 raise ValidationError("此节点尚未开放 Web 后台执行：" + node.label)
             if node.source is not None:
                 _inside(node.source.path, self.source_root)
             if node.draft is not None:
                 d = node.draft
-                if (d["host"] != host or d["formats"] != ["fbx"] or d["options"]
-                        or node.ref != "builtin." + host + ".export.fbx@1.0.0"):
-                    raise ValidationError("当前仅支持内置基础 FBX 导出，不支持高级选项、ZIP 或其他执行器")
+                fmt = exports[node.ref]
+                if d["host"] != host or d["formats"] != [fmt] or d["options"] != {}:
+                    raise ValidationError("后台导出计划含未授权格式或选项")
+                if fmt == "obj-snapshot":
+                    frames = d["frames"]
+                    if not (d["targets"] and frames and len(frames) == 2 and frames[0] == frames[1]):
+                        raise ValidationError("指定帧 OBJ 需要明确的网格对象和单帧范围")
                 _inside(d["source"], self.source_root)
                 _inside(d["output_dir"], self.output_root)
         for a in plan.outputs:
             _inside(a.path, self.output_root)
         return plan
 
+    def _history_page(self, req):
+        with self.lock:
+            if self.closed:
+                raise RuntimeError("后台运行服务已关闭")
+            ids, next_cursor = self.history.page(req.get("limit", 10), req.get("cursor"))
+            live = (self.run_id, self.workspace, self.revision, self.runner.state)
+        # Read bounded receipts outside the worker lock: browsing old runs
+        # should never delay cancellation or a child-process poll.
+        items = []
+        for ident in ids:
+            if ident == live[0]:
+                _, ws, rev, state = live
+            else:
+                try:
+                    _, ws, rev, state, _, _ = self.history.read(ident)
+                except (ValueError, OSError):
+                    # One damaged receipt must not hide the other runs.
+                    ws, rev, state = None, None, "unknown"
+            items.append(dict(runId=ident, workspace=ws, revision=rev, status=state))
+        return dict(api=1, ok=True, items=items, nextCursor=next_cursor)
+
     def dispatch(self, req):
         shapes = {"prepare": {"workspace", "revision"}, "start": {"workspace", "revision", "ticket"},
-                  "cancel": {"runId"}, "status": set()}
+                  "cancel": {"runId"}, "status": set(), "history": set()}
         if not isinstance(req, dict) or type(req.get("api")) is not int or req["api"] != 1:
             raise ValidationError("不支持的执行协议")
         action = req.get("action")
         if not isinstance(action, str) or action not in shapes:
             raise ValidationError("未知执行操作")
         fields = set(req) - {"api", "action"}
-        if not (fields == shapes[action] or (action == "status" and fields == {"runId"})):
+        if not (fields == shapes[action] or action == "history" and fields <= {"limit", "cursor"} or (action == "status" and fields == {"runId"})):
             raise ValidationError("不支持的执行字段")
-        if any(not isinstance(req[k], str) or not 1 <= len(req[k]) <= 256 for k in fields):
+        if any(not isinstance(req[k], str) or not 1 <= len(req[k]) <= 256 for k in fields if k != "limit"):
             raise ValidationError("无效执行请求")
+        if action == "history":
+            return self._history_page(req)
         with self.lock:
             if self.closed:
                 raise RuntimeError("后台运行服务已关闭")

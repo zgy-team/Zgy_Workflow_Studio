@@ -7,12 +7,11 @@ accepted by this service.
 import copy
 import hashlib
 from pathlib import Path
-from dataclasses import asdict
 from contextlib import contextmanager
 
 from workflow_studio import templates
 from workflow_studio.compiler import PlanError
-from workflow_studio.connection_choices import compatible_connections
+from .node_search import node_choices
 from workflow_studio.graph import GraphWorkflow
 from workflow_studio.graph_compiler import compile_graph
 from workflow_studio.graph_composite import compose_graph
@@ -181,6 +180,7 @@ class GraphAuthoring:
         variants = {
             "load": ("api", "action", "workspace"),
             "inspect": ("api", "action", "workspace", "revision", "path"),
+            "palette": ("api", "action", "workspace", "revision"),
             "catalog": ("api", "action", "workspace", "revision"),
             "save-embedded": ("api", "action", "workspace", "revision", "ref", "sha256"),
             "edit": ("api", "action", "workspace", "revision", "operations"),
@@ -219,14 +219,15 @@ class GraphAuthoring:
                 return dict(api=API, revision=request["revision"], available=False, modules=[], message=str(exc))
         if action == "inspect":
             return dict(api=API, revision=request["revision"], **inspect_composite(graph, request["path"]))
-        if action == "choices":
-            if type(request["output"]) is not bool or not isinstance(request["port"], str):
-                raise ValidationError("Invalid port selector")
-            row = _node(graph.document(), request["id"])
-            reg = authoring_registry(graph.composites)
-            return {"api": API, "revision": request["revision"], "choices": [
-                dict(asdict(choice), label=reg.get(choice.ref).label) for choice in compatible_connections(reg, row["ref"], request["port"], request["output"], host)
-            ]}
+        if action in ("palette", "choices"):
+            origin = None
+            if action == "choices":
+                if type(request["output"]) is not bool or not isinstance(request["port"], str):
+                    raise ValidationError("Invalid port selector")
+                row = _node(graph.document(), request["id"])
+                origin = row["ref"], request["port"], request["output"]
+            choices, message = node_choices(graph, host, self.module_directory, origin)
+            return dict(api=API, revision=request["revision"], choices=choices, message=message)
         if action == "preflight":
             try:
                 plan = compile_graph(graph)

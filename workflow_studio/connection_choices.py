@@ -30,7 +30,7 @@ def _port_hosts(reg,ref,name,output,stack=()):
         return set(host_specs()) if tags=={"common"} else set(tags)&set(host_specs())
     return set(spec.hosts)
 
-def compatible_connections(reg,ref,port_name,output,host_filter=None):
+def compatible_connections(reg,ref,port_name,output,host_filter=None,*,candidate_registry=None,refs=None):
     """Enumerate exact opposite ports with matching artifact and host scope.
 
     Input fan-out inside a composite must accept the same host at all mapped
@@ -42,12 +42,15 @@ def compatible_connections(reg,ref,port_name,output,host_filter=None):
     if origin is None:raise ValidationError("Unknown origin port")
     allowed=_port_hosts(reg,ref,port_name,output)
     if host_filter:allowed&={host_filter}
+    # Keep the pinned origin and an optional installed catalog in separate registries.
+    candidates=reg if candidate_registry is None else candidate_registry
     choices=[]
-    for candidate,other in reg.entries.items():
-        if not reg.visible(candidate) or not reg.enabled(candidate):continue
-        if host_filter and not reg.dcc_tags(candidate)<={host_filter,"common"}:continue
+    for candidate in candidates.entries if refs is None else refs:
+        other=candidates.get(candidate)
+        if not candidates.visible(candidate) or not candidates.enabled(candidate):continue
+        if host_filter and not candidates.dcc_tags(candidate)<={host_filter,"common"}:continue
         for port in ports(other)[int(not output)]:
             if port.artifact!=origin.artifact:continue
-            hosts=allowed&_port_hosts(reg,candidate,port.name,not output)
+            hosts=allowed&_port_hosts(candidates,candidate,port.name,not output)
             if hosts:choices.append(ConnectionChoice(candidate,port.name,port.artifact,not output,tuple(sorted(hosts))))
-    return tuple(sorted(choices,key=lambda choice:(reg.get(choice.ref).category,reg.get(choice.ref).label,choice.ref,choice.port)))
+    return tuple(sorted(choices,key=lambda choice:(candidates.get(choice.ref).category,candidates.get(choice.ref).label,choice.ref,choice.port)))
