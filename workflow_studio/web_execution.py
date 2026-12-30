@@ -66,6 +66,8 @@ class WebExecution:
         self.queue_id = self.batch_id = self._running_item = None
         self.queue_tail = []
         self.queue_fault = False
+        self.batch_states = {}  # Only the last locally confirmed batch, never persisted.
+        self.run_clock = None  # (run_id, monotonic start, optional monotonic end)
         self.lock = threading.RLock()
         self.retry_ticket = None
         self.ticket = self.run_id = self.workspace = self.revision = None
@@ -190,7 +192,20 @@ class WebExecution:
                 item["canReconcile"] = True
             if item["status"] == "running" and (item["id"] != self.queue_id or self.queue_fault):
                 item.update(status="unknown", message="需核实原运行，不会自动重发")
-        return dict(api=1, ok=True, queueRevision=doc["revision"], items=items,
+        batch = None
+        if self.batch_states:
+            by_id = {i["id"]: i["status"] for i in items}
+            counts = dict.fromkeys(("pending", "running", "succeeded", "failed", "cancelled", "unknown", "removed"), 0)
+            for ident, saved in self.batch_states.items():
+                # An item can be removed or retried after this batch ends.
+                # Never credit a later batch's work to the old confirmation.
+                state = saved
+                if self.queue_id and saved == "pending":
+                    state = by_id.get(ident, "removed")
+                counts[state] += 1
+            batch = dict(total=len(self.batch_states), counts=counts,
+                         active=bool(self.queue_id and not self.queue_fault))
+        return dict(api=1, ok=True, batchProgress=batch, queueRevision=doc["revision"], items=items,
                     active=bool(self.queue_id and not self.queue_fault),
                     batchId=self.batch_id if self.queue_id and not self.queue_fault else None)
 
@@ -207,6 +222,7 @@ class WebExecution:
             raise RevisionConflict("准备启动时场景已变，请重新预检")
         self.report_entries = {}
         self.history.bind(self.run_id, ws, rev, queue_item=queue_item)
+        self.run_clock = (self.run_id, time.monotonic(), None)
 
     def _start_poll(self):
         self.thread = threading.Thread(target=self._poll, name="zgy-web-run", daemon=True)
@@ -280,7 +296,7 @@ class WebExecution:
             self.queue_tail = []
             # Child creation is confined to _poll; shutdown requests cancel
             # before polling, so a failed preflight cannot start a process.
-            self.runner.shutdown()
+            self._shutdown_after_launch_error()
             self._end_claim("failed", str(exc))
 
     def _start_queue(self, revision):
@@ -296,6 +312,7 @@ class WebExecution:
             # Capture only IDs visible at this explicit confirmation. Neither
             # subsequent enqueues nor restart can extend the authorized batch.
             self.queue_tail = pending[1:]
+            self.batch_states = dict.fromkeys(pending, "pending")
             self.batch_id = secrets.token_hex(16)
         except Exception:
             self.history.release()
@@ -325,6 +342,11 @@ class WebExecution:
             self.queue_tail = []
             self.queue_fault = True
             return  # Retain the history guard; terminal state wasn't persisted.
+        self.batch_states[self.queue_id] = status
+        present = {i["id"] for i in doc["items"]}
+        for ident in self.batch_states:
+            if self.batch_states[ident] == "pending" and ident not in present:
+                self.batch_states[ident] = "removed"
         self.queue_id = self._running_item = None
         if next_item:
             self.queue_tail.remove(next_item["id"])
@@ -434,7 +456,7 @@ class WebExecution:
                     self._launch(graph, ws, rev, t[4])
                     self._start_poll()
                 except Exception:
-                    self.runner.shutdown()
+                    self._shutdown_after_launch_error()
                     self.history.release()
                     raise
                 return self._status()
@@ -460,7 +482,24 @@ class WebExecution:
                     return
             time.sleep(.12)
 
+    def _shutdown_after_launch_error(self):
+        # Keep launch-error handling and exception semantics unchanged.
+        # A terminal duration is only credible when the worker has stopped.
+        try:
+            self.runner.shutdown()
+        finally:
+            if self.run_clock and self.run_clock[0] == self.run_id:
+                if not self.runner.busy and self.runner.child is None:
+                    self._stop_clock()
+                else:
+                    self.run_clock = None
+
+    def _stop_clock(self):
+        if self.run_clock and self.run_clock[0] == self.run_id and self.run_clock[2] is None:
+            self.run_clock = (*self.run_clock[:2], time.monotonic())
+
     def _finish_polled(self):
+        self._stop_clock()
         state, message = self.runner.state, self.runner.message
         if self._running_item is not None and state in recovery.VERIFIABLE:
             # poll()/shutdown() has reaped the child and verified the original
@@ -490,9 +529,11 @@ class WebExecution:
             except (OSError, TimeoutError, subprocess.TimeoutExpired):
                 self.queue_tail = []
                 self.queue_fault = True
+                self.run_clock = None  # No confirmed terminal instant.
                 self.runner.state = "unknown"
                 self.runner.message = "无法确认后台进程已停止；禁止重试"
                 return
+        self._stop_clock()
         self.runner._cleanup()
         self.runner._finish("unknown", "运行状态无法验证：" + str(error))
         self._end_claim("unknown", self.runner.message)
@@ -504,13 +545,18 @@ class WebExecution:
         done = sum(n["state"] == "succeeded" for n in tasks)
         outputs = [path for n in tasks if n["state"] == "succeeded" for path in n["outputs"]]
         return dict(api=1, ok=True, runId=run_id, status=state, message=message, blocked=self.history.blocked or self.queue_fault,
-                    workspace=workspace, revision=revision, progress={"done": done, "total": len(tasks)},
+                    workspace=workspace, revision=revision, elapsedSeconds=None, progress={"done": done, "total": len(tasks)},
                     outputs=outputs, receipt={"verified": state == "succeeded", "nodes": nodes}
                     if run_id else None)
 
     def _status(self):
-        return self._summary(self.run_id, self.workspace, self.revision, self.runner.state,
+        view = self._summary(self.run_id, self.workspace, self.revision, self.runner.state,
                              self.runner.message, (self.runner.ledger or {}).get("nodes", []))
+
+        if self.run_clock and self.run_clock[0] == self.run_id:
+            _, start, end = self.run_clock
+            view["elapsedSeconds"] = int((time.monotonic() if end is None else end) - start)
+        return view
 
     def close(self):
         with self.lock:

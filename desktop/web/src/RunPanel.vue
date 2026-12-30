@@ -6,7 +6,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 const props = defineProps({
   workspace: { type: String, default: '' },
   revision: { type: String, default: '' },
-  disabled: { type: Boolean, default: false }
+  disabled: { type: Boolean, default: false },
+  visible: { type: Boolean, default: true }
 })
 const token = document.querySelector('meta[name="studio-session"]')?.content || ''
 const enabled = !!token && document.querySelector('meta[name="studio-execution"]')?.content === 'enabled'
@@ -18,7 +19,33 @@ const labels = {idle:'尚未运行',running:'正在后台运行',cancelling:'正
 const historyOpen = ref(false), history = ref([]), nextCursor = ref(null), loadingHistory = ref(false)
 const historyError = ref(''), selectedId = ref(null), detail = ref(null), detailError = ref('')
 const logId = ref(null), logData = ref(null), logError = ref('')
-let logSequence = 0
+const logFollow = ref(false)
+let logSequence = 0, logTimer
+const taskRows = computed(() => (run.value?.receipt?.nodes || []).filter(n => n.outputs?.length))
+const currentNode = computed(() => active.value && taskRows.value.find(n => ['starting','running'].includes(n.state)))
+const breakdown = computed(() => {
+  const counts = {}
+  for (const n of taskRows.value) {
+    const observed = !active.value && ['starting','running'].includes(n.state) ? 'unknown' : n.state
+    counts[observed] = (counts[observed] || 0) + 1
+  }
+  return Object.entries(counts).map(([state, count]) => (nodeLabels[state] || state) + ' ' + count).join(' · ')
+})
+const followAllowed = computed(() => props.visible && !!logId.value && active.value && logId.value === run.value?.runId)
+function stopFollow() { clearTimeout(logTimer); logFollow.value = false }
+watch(followAllowed, ok => {
+  if (ok) return
+  const finalId = props.visible && logFollow.value && !disposed && logId.value === run.value?.runId &&
+    ['succeeded','failed','cancelled','unknown'].includes(run.value?.status) ? logId.value : null
+  stopFollow()
+  // Status polling can observe the terminal receipt before the next tail.
+  // One final read of this same opted-in run, with no further scheduling.
+  if (finalId) readLog(finalId)
+})
+function toggleFollow() {
+  if (logFollow.value) stopFollow()
+  else if (followAllowed.value) { logFollow.value = true; readLog(logId.value) }
+}
 const queue = ref(null), queueError = ref(''), queueBusy = ref(false)
 const queuedCount = computed(() => queue.value?.items.filter(i => i.status === 'pending').length || 0)
 const retryPlan = ref(null)
@@ -40,14 +67,22 @@ async function request(action, fields = {}) {
   return value
 }
 async function readLog(id) {
+  if (disposed || !props.visible) return
   const seq = ++logSequence
-  logId.value = id; logData.value = null; logError.value = ''
+  clearTimeout(logTimer)
+  if (logId.value !== id) { stopFollow(); logData.value = null }
+  logId.value = id; logError.value = ''
   try {
     const data = await request('log', {runId:id})
     if (!disposed && seq === logSequence && data.runId === id) logData.value = data
-  } catch (e) { if (!disposed && seq === logSequence) logError.value = e.message }
+  } catch (e) {
+    if (!disposed && seq === logSequence) { logError.value = e.message; stopFollow() }
+  } finally {
+    if (!disposed && seq === logSequence && logFollow.value && followAllowed.value)
+      logTimer = setTimeout(() => readLog(id), 2500)
+  }
 }
-function closeLog() { ++logSequence; logId.value = null; logData.value = null; logError.value = '' }
+function closeLog() { stopFollow(); ++logSequence; logId.value = null; logData.value = null; logError.value = '' }
 async function readQueue() {
   if (!enabled || disposed || queueBusy.value) return
   const id = ++queueSequence
@@ -56,6 +91,7 @@ async function readQueue() {
     if (!disposed && id === queueSequence) {
       if (retryPlan.value?.queueRevision !== value.queueRevision) retryPlan.value = null
       queue.value = value; queueError.value = ''
+      if (value.active) later()
     }
   } catch (e) {
     if (!disposed && id === queueSequence) { retryPlan.value = null; queue.value = null; queueError.value = e.message }
@@ -181,9 +217,10 @@ async function perform(action) {
     if (id === sequence) later()
   }
 }
+watch(() => props.visible, visible => { if (!visible) closeLog() }, {flush: 'sync'})
 watch(() => [props.workspace, props.revision, props.disabled], () => { plan.value = null })
 onMounted(() => { if (enabled) { readQueue(); reconcile() } })
-onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
+onUnmounted(() => { disposed = true; ++sequence; closeLog(); clearTimeout(timer) })
 </script>
 
 <template>
@@ -206,6 +243,10 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
     </div>
     <small v-if="run?.blocked" role="alert">上次后台执行尚待核实。请人工检查宿主进程、导出文件与运行记录；有已封存回执时可在对应队列项核对，不会重新导出。</small>
     <template v-if="run?.runId">
+      <small data-testid="run-task-progress">{{ breakdown || '暂无任务回执' }}</small>
+      <small v-if="currentNode" data-testid="run-current-node">当前节点：{{ currentNode.path.join(' › ') }} · 节点内进度未知</small>
+      <small data-testid="run-elapsed">已用时间：{{ Number.isInteger(run.elapsedSeconds) ? run.elapsedSeconds + ' 秒' : '未知' }}<template v-if="active"> · 剩余时间未知</template></small>
+      <ZButton data-testid="run-open-log" @click="readLog(run.runId)">查看本次宿主日志</ZButton>
       <small v-if="run.message && !run.receipt?.verified">{{ run.message }}</small>
       <div v-for="n in problemNodes" :key="n.path.join('/')" role="alert">{{ n.path.join(' › ') }}：{{ n.message || nodeLabels[n.state] }}</div>
       <details v-if="run.receipt?.nodes?.length"><summary>节点运行记录（{{ run.receipt.nodes.length }}）</summary>
@@ -223,6 +264,10 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
       </header>
       <small>入队保存预检时的工作流，不会立即导出。启动后依次运行本次已确认的项目；失败、取消或重启后不会自动继续。</small>
       <small v-if="queueError" role="alert">{{ queueError }}</small>
+      <div v-if="queue?.batchProgress" data-testid="queue-batch-progress">
+        <strong>{{ queue.batchProgress.active ? '当前批次' : '最近批次' }} · 已验证 {{ queue.batchProgress.counts.succeeded }}/{{ queue.batchProgress.total }} 项</strong>
+        <small v-for="(count, state) in queue.batchProgress.counts" :key="state"><template v-if="count"> · {{ state === 'removed' ? '已移出' : state === 'pending' && !queue.batchProgress.active ? '本批未启动' : (nodeLabels[state] || state) }} {{ count }}</template></small>
+      </div>
       <ul data-testid="queue-list">
         <li v-for="item in queue?.items || []" :key="item.id" :data-state="item.status" class="queue-row">
           <strong>{{ item.workspace }} · {{ nodeLabels[item.status] || item.status }}</strong>
@@ -289,6 +334,7 @@ onUnmounted(() => { disposed = true; ++sequence; clearTimeout(timer) })
         <small v-if="logData.truncated">仅显示最近 16 KiB</small>
         <pre data-testid="run-log-text">{{ logData.text || '暂无宿主日志输出。' }}</pre>
       </template>
+      <ZButton v-if="followAllowed" data-testid="run-log-follow" :aria-pressed="logFollow" @click="toggleFollow">{{ logFollow ? '停止跟随' : '跟随当前日志' }}</ZButton>
       <ZButton @click="readLog(logId)">刷新日志</ZButton>
     </section>
   </section>

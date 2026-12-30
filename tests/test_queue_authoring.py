@@ -122,6 +122,7 @@ class QueueAuthoringTests(unittest.TestCase):
             self.add("A")
             self.start(self.add("B"))
             stopped = self.wait(lambda q: not q["active"] and q["items"][0]["status"] == expected)
+            self.assert_batch(stopped, 2, False, **{expected:1, "pending":1})
             self.assertEqual(stopped["items"][1]["status"], "pending")
             self.assertEqual(marker.read_bytes(), b"x")
             ident = stopped["items"][0]["runId"]
@@ -143,30 +144,62 @@ class QueueAuthoringTests(unittest.TestCase):
         marker = w.programs / "started"
         child = ("from pathlib import Path\nimport time\nwith Path(__file__).with_name('started').open('ab') as f:"
                  " f.write(b'x')\ntime.sleep(30)")
-        with w.controlled_child(child), w.serving() as a:
-            self.add("Slow")
-            q = self.add("Later")
-            with w.serving() as b:
-                req = dict(action="queueStart", queueRevision=q["queueRevision"])
-                barrier = threading.Barrier(2)
-                def start(session):
-                    barrier.wait(timeout=5)
-                    return w.post(req, session=session)
-                with ThreadPoolExecutor(max_workers=2) as pool:
-                    replies = list(pool.map(start, (a,b)))
-                winners = [session for session, (code, _) in zip((a,b),replies) if code==200]
-                self.assertEqual(len(winners), 1, replies)
-                until = time.monotonic() + 10
-                while not marker.exists() and time.monotonic() < until:
-                    time.sleep(.04)
-                self.assertEqual(marker.read_bytes(), b"x")
-                running = self.wait(lambda v: bool(v["items"][0]["runId"]))
-                ident = running["items"][0]["runId"]
-                code, data = w.post(dict(action="cancel",runId=ident),session=winners[0])
-                self.assertEqual(code,200,data)
-                final = self.wait(lambda v: not v["active"] and v["items"][0]["status"]=="cancelled")
-                self.assertEqual(final["items"][1]["status"], "pending")
-                self.assertEqual(marker.read_bytes(), b"x")
+        for preferred in (None, 0, 1):
+            with self.subTest(preferred=preferred), w.controlled_child(child), w.serving() as a:
+                self.add("Slow%s"%preferred)
+                q = self.add("Later%s"%preferred)
+                with w.serving() as b:
+                    req = dict(action="queueStart", queueRevision=q["queueRevision"])
+                    barrier = threading.Barrier(2)
+                    accepted = threading.Event()
+                    def start(index):
+                        barrier.wait(timeout=5)
+                        if preferred is not None and index != preferred:
+                            self.assertTrue(accepted.wait(timeout=5))
+                        result = w.post(req, session=(a,b)[index])
+                        if index == preferred:
+                            accepted.set()
+                        return result
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        replies = list(pool.map(start, (0,1)))
+                    winners = [i for i,(code,_) in enumerate(replies) if code==200]
+                    self.assertEqual(len(winners),1,replies)
+                    if preferred is not None:
+                        self.assertEqual(winners,[preferred],replies)
+                    winner, loser = (a,b)[winners[0]], (a,b)[1-winners[0]]
+                    until = time.monotonic() + 10
+                    while (not marker.exists() or not marker.stat().st_size) and time.monotonic() < until:
+                        time.sleep(.04)
+                    self.assertEqual(marker.read_bytes(), b"x")
+                    running = w.post(dict(action="queue"),session=winner)[1]
+                    self.assert_batch(running, 2, True, running=1, pending=1)
+                    ident = running["items"][0]["runId"]
+                    self.assertTrue(ident)
+                    other = w.post(dict(action="queue"),session=loser)[1]
+                    self.assertIsNone(other["batchProgress"])
+                    self.assertFalse(other["active"])
+                    self.assertEqual([(i["id"],i["runId"]) for i in other["items"]],
+                                     [(i["id"],i["runId"]) for i in running["items"]])
+                    code, data = w.post(dict(action="cancel",runId=ident),session=winner)
+                    self.assertEqual(code,200,data)
+                    until = time.monotonic() + 10
+                    while True:
+                        final = w.post(dict(action="queue"),session=winner)[1]
+                        if not final["active"] and final["items"][0]["status"]=="cancelled":
+                            break
+                        self.assertLess(time.monotonic(),until,final)
+                        time.sleep(.04)
+                    self.assert_batch(final, 2, False, cancelled=1, pending=1)
+                    self.assertEqual(final["items"][1]["status"], "pending")
+                    self.assertEqual(marker.read_bytes(), b"x")
+                    other = w.post(dict(action="queue"),session=loser)[1]
+                    self.assertIsNone(other["batchProgress"])
+                    self.assertEqual(other["items"],final["items"])
+                    self.assertEqual(other["queueRevision"],final["queueRevision"])
+                    for item in final["items"]:
+                        final = w.post(dict(action="queueRemove",id=item["id"],
+                                           queueRevision=final["queueRevision"]),session=winner)[1]
+                    marker.unlink()
 
     def test_malformed_queue_rejects_reads_and_mutations_without_overwriting(self):
         w = self.web
@@ -210,15 +243,15 @@ class QueueAuthoringTests(unittest.TestCase):
             self.assertFalse(list(w.outputs.rglob("*.fbx")))
 
     @contextmanager
-    def gated_child(self, gate_for):
+    def gated_child(self, gate_for, timeout=15):
         from workflow_studio.runtime.task_profile import prepare_run
         w = self.web
         child = w.programs/"gate.py"
         child.write_text(
             "import json,sys,time\nfrom pathlib import Path\ngate,token,receipt,*outs=sys.argv[1:]\n"
-            "deadline=time.monotonic()+15\nwhile not Path(gate).exists():\n"
+            f"print('worker opened',flush=True)\ndeadline=time.monotonic()+{int(timeout)}\nwhile not Path(gate).exists():\n"
             " if time.monotonic()>deadline: raise SystemExit(19)\n time.sleep(.02)\n"
-            "for p in outs: Path(p).write_bytes(b'synthetic export')\n"
+            "print('worker finished',flush=True)\nfor p in outs: Path(p).write_bytes(b'synthetic export')\n"
             "Path(receipt).write_text(json.dumps(dict(schema=1,run_id=token,outputs=outs)))",encoding="utf8")
         def gated(*args,**kwargs):
             req = prepare_run(*args,**kwargs)
@@ -226,6 +259,63 @@ class QueueAuthoringTests(unittest.TestCase):
             return req
         with patch("workflow_studio.native_run.prepare_run",side_effect=gated):
             yield
+
+    def assert_batch(self, queue, total, active, **counts):
+        batch = queue["batchProgress"]
+        self.assertEqual(batch["active"], active)
+        self.assertEqual(batch["total"], total)
+        self.assertEqual(sum(batch["counts"].values()), total)
+        self.assertEqual({k:v for k,v in batch["counts"].items() if v}, counts)
+
+    def test_poll_thread_startup_failure_stops_clock_without_launching_child(self):
+        w = self.web
+        with w.serving(), w.controlled_child("raise AssertionError('unexpected child')"), patch(
+                "workflow_studio.web_execution.WebExecution._start_poll",
+                side_effect=RuntimeError("synthetic thread start failure")):
+            self.start(self.add("NeverStarted"))
+            queue = self.wait(lambda q: not q["active"])
+            self.assert_batch(queue, 1, False, failed=1)
+            ident = queue["items"][0]["runId"]
+            first = self.call("status", runId=ident)
+            self.assertIsInstance(first["elapsedSeconds"], int)
+            time.sleep(1.05)
+            self.assertEqual(self.call("status",runId=ident)["elapsedSeconds"],first["elapsedSeconds"])
+            self.assertFalse(list(w.outputs.rglob("*.fbx")))
+
+    def test_batch_progress_counts_only_confirmed_ids_and_elapsed_is_observed(self):
+        w = self.web
+        with w.serving(), self.gated_child(lambda _: w.root/"done"):
+            self.assertIsNone(self.call("queue")["batchProgress"])
+            self.add("First")
+            second = self.add("Remove")["items"][-1]
+            self.start(self.add("Last"))
+            active = self.wait(lambda q: q["items"][0]["runId"])
+            ident = active["items"][0]["runId"]
+            self.assert_batch(active, 3, True, running=1, pending=2)
+            late = self.add("Outside")
+            removed = self.call("queueRemove", id=second["id"], queueRevision=late["queueRevision"])
+            self.assert_batch(removed, 3, True, running=1, pending=1, removed=1)
+            before = self.call("status", runId=ident)
+            self.assertEqual(before["progress"], {"done":0, "total":1})
+            time.sleep(1.05)
+            during = self.call("status", runId=ident)
+            self.assertGreater(during["elapsedSeconds"], before["elapsedSeconds"])
+            self.assertEqual(during["progress"], before["progress"])
+            (w.root/"done").touch()
+            final = self.wait(lambda q: not q["active"])
+            self.assert_batch(final, 3, False, succeeded=2, removed=1)
+            last = final["items"][1]["runId"]
+            complete = self.call("status", runId=last)
+            self.assertEqual(complete["progress"], {"done":1, "total":1})
+            time.sleep(1.05)
+            self.assertEqual(self.call("status",runId=last)["elapsedSeconds"], complete["elapsedSeconds"])
+            cleaned = self.call("queueRemove",id=final["items"][0]["id"],queueRevision=final["queueRevision"])
+            self.assert_batch(cleaned, 3, False, succeeded=2, removed=1)
+            self.assertFalse((w.outputs/"Outside"/"Outside.fbx").exists())
+        with w.serving():
+            self.assertIsNone(self.call("queue")["batchProgress"])
+            self.assertIsNone(self.call("status",runId=last)["elapsedSeconds"])
+            self.assertEqual(len(self.call("history")["items"]),2)
 
     def test_later_item_revalidated_and_new_entries_not_in_confirmed_batch(self):
         # A controlled child writes a valid synthetic receipt only after the test releases
@@ -312,6 +402,7 @@ class QueueAuthoringTests(unittest.TestCase):
             self.start(self.call("queue"))
             final = self.wait(lambda v:not v["active"] and all(i["status"]=="succeeded" for i in v["items"]),120)
             self.assertEqual([i["id"] for i in final["items"]],[i["id"] for i in queued["items"]])
+            self.assert_batch(final, 2, False, succeeded=2)
             verified_outputs = []
             for name,row in zip(src,final["items"]):
                 state = self.call("status",runId=row["runId"])

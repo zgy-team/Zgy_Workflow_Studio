@@ -1,5 +1,6 @@
 // A selection is local UI state. Commit only the final relative gesture, never pointer moves.
 import {ref} from 'vue'
+import {snapshot,position} from './canvasMotion.js'
 
 export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice}) {
   const ids=ref([]), marquee=ref(null),nodeDown=ref(false)
@@ -28,22 +29,8 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     if(editable()&&multi(e))return
     if(!ids.value.includes(id))only(id)
     else selected.value=id
-    const members=new Set(ids.value), nodes=graph.value.nodes.filter(n=>members.has(n.id))
-    const affected=[]
-    for(const edge of edges.value){
-      const e=edge.link
-      if(e&&(members.has(e.source)||members.has(e.target)))
-        affected.push({edge,from:members.has(e.source),to:members.has(e.target),x1:edge.x1,y1:edge.y1,x2:edge.x2,y2:edge.y2})
-    }
-    nodeDown.value=true;motion={id,pointer:e.pointerId,ids:[...members],nodes:nodes.map(n=>({n,x:n.x,y:n.y})),affected,
+    nodeDown.value=true;motion={id,pointer:e.pointerId,...snapshot(graph.value.nodes,edges.value,ids.value),
       x:e.clientX,y:e.clientY,scale:zoom.value,dx:0,dy:0,drawX:0,drawY:0,frame:null,moved:false}
-  }
-  function position(m,dx,dy){
-    for(const {n,x,y} of m.nodes){n.x=x+dx;n.y=y+dy}
-    for(const {edge,from,to,x1,y1,x2,y2} of m.affected){
-      if(from){edge.x1=x1+dx;edge.y1=y1+dy}
-      if(to){edge.x2=x2+dx;edge.y2=y2+dy}
-    }
   }
   // 预览只绘制本次手势的最新位置；结束/取消时不得留下延迟回调。
   function paint(m){

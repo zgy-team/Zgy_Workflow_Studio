@@ -78,12 +78,36 @@ try {
   await receipt('load',()=>page.reload())
   await page.getByTestId('create-canvas-note').click()
   await page.getByTestId('annotation-input').fill('布局不能改动此便签')
+  await receipt('layout',()=>page.getByTestId('annotation-save').click())
+  await selectAllThree();await page.getByTestId('create-visual-group').click()
+  await page.getByTestId('annotation-input').fill('键盘预览选区')
   const {state:baseline}=await receipt('layout',()=>page.getByTestId('annotation-save').click())
   await selectAllThree()
   const arrow=page.keyboard,focus=()=>area().focus()
   assert.ok(await area().evaluate(el=>el===document.activeElement),'选中节点后画布应直接接收键盘操作')
+  const geometry=()=>page.evaluate(()=>{
+    const w=document.querySelector('.workspace'), scale=new DOMMatrix(getComputedStyle(w).transform).a
+    const point=el=>{const r=el.getBoundingClientRect();return [r.x,r.y]}
+    const nodes=Object.fromEntries([...w.querySelectorAll('article[data-node-id]')].map(el=>[el.dataset.nodeId,point(el)]))
+    const edges=[...w.querySelectorAll('[data-edge-source]')].map(el=>{
+      const path=el.matches('path')?el:el.querySelector('path')
+      const endpoints=[0,path.getTotalLength()].map(d=>{const p=path.getPointAtLength(d);return [p.x,p.y]})
+      return {ends:[el.dataset.edgeSource,el.dataset.edgeTarget],endpoints}
+    })
+    return {scale,nodes,group:point(w.querySelector('.visual-group')),edges}
+  })
+  const moved=async(before,dx,dy)=>{
+    await redraw();const after=await geometry()
+    const compare=(p,q,k,selected)=>[dx,dy].forEach((d,i)=>assert.ok(Math.abs(q[i]-p[i]-(selected?k*d:0))<.2,
+      JSON.stringify({p,q,k,selected,dx,dy})))
+    for(const id of Object.keys(before.nodes))compare(before.nodes[id],after.nodes[id],before.scale,ids.includes(id))
+    compare(before.group,after.group,before.scale,true)
+    assert.ok(before.edges.length>0);assert.deepEqual(after.edges.map(e=>e.ends),before.edges.map(e=>e.ends))
+    before.edges.forEach((e,i)=>e.ends.forEach((id,j)=>compare(e.endpoints[j],after.edges[i].endpoints[j],1,ids.includes(id))))
+  }
+  const initialGeometry=await geometry()
   const start=edits()
-  for(let i=0;i<3;i++)await arrow.down('ArrowRight')
+  for(let i=1;i<=3;i++){await arrow.down('ArrowRight');await moved(initialGeometry,i,0);assert.equal(edits(),start)}
   await arrow.down('Shift');await arrow.down('ArrowUp')
   await arrow.up('ArrowRight');await redraw();assert.equal(edits(),start)
   const {state:saved,op}=await receipt('edit',()=>arrow.up('ArrowUp'))
@@ -100,8 +124,8 @@ try {
   assert.deepEqual(redone.state.graph,expected)
   const loaded=await receipt('load',()=>page.reload());assert.deepEqual(loaded.state.graph,expected)
   await selectAllThree();const writes=edits(),bytes=await disk()
-  await arrow.down('ArrowLeft');await arrow.press('Escape');await arrow.up('ArrowLeft')
-  await arrow.down('ArrowDown');await page.getByTestId('focus-selection').focus();await focus();await arrow.up('ArrowDown')
+  const cancelBase=await geometry();await arrow.down('ArrowLeft');await moved(cancelBase,-1,0);await arrow.press('Escape');await arrow.up('ArrowLeft');await moved(cancelBase,0,0)
+  await arrow.down('ArrowDown');await page.getByTestId('focus-selection').focus();await focus();await arrow.up('ArrowDown');await moved(cancelBase,0,0)
   await page.getByTestId('focus-selection').focus()
   await arrow.press('ArrowDown')
   await page.getByTestId('create-canvas-note').click()
@@ -114,11 +138,22 @@ try {
       if(document.elementFromPoint(x,y)===el)return {x,y}
     throw Error('无空白画布')
   })
+  await focus();const pointerBase=await geometry();await arrow.down('ArrowDown');await moved(pointerBase,0,1)
   await receipt('palette',()=>page.mouse.click(blank.x,blank.y,{button:'right'}))
+  await arrow.up('ArrowDown');await moved(pointerBase,0,0)
   const search=page.locator('[data-node-picker] input')
   await search.fill('场景');await search.press('ArrowDown');await search.press('f')
   assert.ok((await search.inputValue()).includes('f'))
   await search.press('Escape');await selectAllThree()
+  // 保持节点尺寸不变来验证不同倍率；其后再单独检验非默认节点尺寸的聚焦。
+  const scales=[]
+  for(const wheel of [-200,300]){
+    const v=await area().boundingBox();await page.mouse.move(v.x+25,v.y+25)
+    await page.mouse.wheel(0,wheel);await redraw();await focus()
+    const scaled=await geometry();scales.push(scaled.scale)
+    await arrow.down('ArrowDown');await moved(scaled,0,1);await arrow.press('Escape');await arrow.up('ArrowDown');await moved(scaled,0,0)
+  }
+  assert.notEqual(scales[0],scales[1])
   await page.addStyleTag({content:'article[data-node-id="frames"]{width:245px!important;min-height:145px!important}'})
   for(const [i,trigger] of ['f','button'].entries()){
     const v=await area().boundingBox()
@@ -145,7 +180,9 @@ try {
   await selectAllThree()
   const winner=await external(current.revision,[{kind:'rename',name:'其他客户端的新名称'}])
   assert.equal(winner.status(),200,await winner.text());const winning=await disk()
-  const [res]=await Promise.all([page.waitForResponse(r=>actionOf(r)==='edit'),arrow.press('ArrowRight')])
+  const conflictBase=await geometry();await arrow.down('ArrowRight');await moved(conflictBase,1,0)
+  const [res]=await Promise.all([page.waitForResponse(r=>actionOf(r)==='edit'),receipt('load',()=>arrow.up('ArrowRight'))])
+  await moved(conflictBase,0,0)
   assert.equal(res.status(),409);await redraw();assert.equal(await disk(),winning);assert.deepEqual(errors,[])
   console.log('PASS: held/chorded arrows, one revision, focus guards, history, framing and concurrent-edit protection')
 } finally {

@@ -172,6 +172,9 @@ try{
  const abcPage=page.getByRole('button',{name:/精确模型导出 ABC/})
  await abcPage.click()
  const outerNode=page.locator('.zgy-gnode').filter({hasText:'Nested delivery'})
+ // 草稿图会先呈现，模块库异步读取结束前仍处于 busy，双击不会触发进入。
+ await outerNode.waitFor()
+ await page.waitForFunction(()=>{const b=document.querySelector('.templates button.active');return b?.textContent.includes('精确模型导出 ABC')&&!b.disabled})
  await outerNode.locator('.zgy-gnode__header').dblclick()
  await page.getByText(/复合节点内部 · 第 1 层 · 只读/).waitFor()
  const nestedBefore=await readFile(join(drafts,'maya-abc','workspace.json'),'utf8')

@@ -72,11 +72,13 @@ function focusSelection(){
    if(camera){pan.value=camera.pan;zoom.value=camera.zoom;viewport.value.focus({preventScroll:true})}
  }catch(e){notice.value=e.message}
 }
+import {createNudgePreview,snapshot} from './canvasMotion.js'
+const nudgePreview=createNudgePreview(()=>snapshot(graph.value.nodes,edges.value,composeIds.value))
 const keyboardOffset=ref('')
 const keyboard=createCanvasKeyboard({
  allowed:e=>e.target===viewport.value&&document.activeElement===viewport.value&&canArrange()&&!viewport.value.querySelector('[role=dialog]'),
  ids:()=>composeIds.value,commit:saveOps,focus:focusSelection,
- changed:offset=>{keyboardOffset.value=offset?`微移 ΔX ${offset.dx} · ΔY ${offset.dy} · 松开方向键保存 · Esc 取消`:''}
+ changed:offset=>{nudgePreview.update(offset);if(!offset)nextTick(scheduleEdges);keyboardOffset.value=offset?`微移 ΔX ${offset.dx} · ΔY ${offset.dy} · 松开方向键保存 · Esc 取消`:''}
 })
 watch([revision,graph,composeIds,active,page,browsing,busy,composing,annotationDraft],keyboard.cancel,{flush:'sync'})
 function focusNodeCanvas(e){
@@ -132,7 +134,11 @@ async function saveOps(operations){
  }catch(e){
    if(lastSaved)graph.value=copyGraph(lastSaved)
    fieldDrafts.value={}
-   notice.value=e.message;nextTick(scheduleEdges)
+   if(e.status===409){
+     try{stateToGraph(await requestAuthoring('load',active.value),active.value);notice.value='草稿已在另一个窗口更改，已重新读取，未重复提交。'}
+     catch{notice.value=e.message+'；重新读取失败，请手动重新读取。'}
+   }else notice.value=e.message
+   nextTick(scheduleEdges)
  }finally{busy.value=false}
 }
 async function applyHistory(action){
@@ -258,7 +264,7 @@ async function load(id){
 function switchHost(value){load(data.templates.find(t=>t.host===value)?.id)}
 function scheduleEdges(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;measureEdges()})}
 function measureEdges(){
- if(selection.active()||page.value!=='graph'||!workspace.value||!graph.value)return
+ if(nudgePreview.active()||selection.active()||page.value!=='graph'||!workspace.value||!graph.value)return
  const root=workspace.value.getBoundingClientRect(), sockets=new Map(),heights={}
  workspace.value.querySelectorAll('article[data-node-id]').forEach(el=>{
    if(layout.value.groups.length) heights[el.dataset.nodeId]=el.offsetHeight
@@ -397,7 +403,7 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
     <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移，松开保存（Shift ×10）</small><select data-testid="selection-arrange" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><button data-testid="focus-selection" :disabled="!composeIds.length||!canArrange()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</button><button data-testid="duplicate-selection" :disabled="busy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</button><button data-testid="create-visual-group" :disabled="busy||!composeIds.length" @click="openAnnotation('group')">创建分组</button><button data-testid="create-canvas-note" :disabled="busy" @click="openAnnotation('note')">添加注释</button></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy" @submit="submitAnnotation" @cancel="annotationDraft=null" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><ZButton :disabled="busy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</ZButton><ZButton :disabled="busy" @click="cancelCompose">取消</ZButton></div>
-    <div ref="viewport" class="viewport" tabindex="0" @keydown="keyboard.down" @keyup="keyboard.up" @blur="keyboard.cancel" @pointerdown.capture="keyboard.cancel()" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="wire?.keyClick($event);focusNodeCanvas($event)" @wheel.prevent="wheel" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
+    <div ref="viewport" class="viewport" tabindex="0" @keydown="keyboard.down" @keyup="keyboard.up" @blur="keyboard.cancel" @pointerdown.capture="keyboard.cancel()" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="wire?.keyClick($event);focusNodeCanvas($event)" @wheel.prevent="keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
       <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="!busy&&!composing&&page==='graph'" @gesture="annotationMoving=$event" @move="saveAnnotation" @open="openAnnotation"/>
@@ -419,7 +425,7 @@ onBeforeUnmount(()=>{clearGesture();window.removeEventListener('blur',clearGestu
       <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><div class="property" v-for="b in detail.bindings" :key="b.step_id+'.'+b.field"><label>{{b.parameter}}</label><small>{{b.step_id}}.{{b.field}}</small></div><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
     </aside>
   </div>
-  <div v-if="executionEnabled" v-show="page==='run'" class="update-panel"><RunPanel :workspace="active" :revision="revision" :disabled="busy||browsing||composing||!active"/></div>
+  <div v-if="executionEnabled" v-show="page==='run'" class="update-panel"><RunPanel :visible="page==='run'" :workspace="active" :revision="revision" :disabled="busy||browsing||composing||!active"/></div>
   <UpdateManager v-if="page==='updates'" @close="page='graph'"/>
   <footer class="statusbar"><span class="status-dot"/>Web UI Kit {{kit.version}} <span>·</span> Python 核心目录 <strong>{{data.modules.filter(m=>m.visible&&m.enabled).length}} 节点 / {{data.templates.length}} 模板</strong><div class="spacer"/>{{canAuthor?"本机工作流基座已连接 · 未连接 DCC":"独立渲染预览 · 未连接 DCC"}}</footer>
 </div>
