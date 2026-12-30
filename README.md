@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.63--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.64--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.63-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.64-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -171,6 +171,8 @@
 参考：ComfyUI 官方 [节点与端口](https://docs.comfy.org/basic-concepts/nodes)、[子图](https://docs.comfy.org/zh/interface/features/subgraph)、[节点管理器](https://docs.comfy.org/manager/pack-management)、[Registry](https://docs.comfy.org/registry/overview)。借鉴交互和生态理念，而非照搬 AI 推理调度或混用 DCC API。
 
 ## 最近更新
+
+- **0.1.64-dev**：独立 Web 对应源码审核包与严格核验；关闭前置入场保护；三主题真实画布层诊断，未声称性能达标。正式在线发行、固定 EXE 和真正窗口关闭入口不变。
 
 - **0.1.63-dev**：独立核对 Windows 发行证据和五项原包许可补充；原生安全关闭预备合同（尚未接入窗口）；实际画布追踪及性能回退实验，不保留变慢的候选。固定 EXE 及正式在线发行状态不变。
 - **0.1.62-dev**：画布平移合帧、缩放锚点与连线状态修复；拒绝请求时有界处理已发送请求体；实验 C 成功回执携带准确持久标记；原生发行许可独立证据 CI，不改变固定 EXE。

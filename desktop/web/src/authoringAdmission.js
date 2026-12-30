@@ -1,0 +1,105 @@
+// Trusted in-page admission accounting. No native IPC, endpoint, browser
+// event or close action is exposed by this module. An ordinary failed write
+// has no exact idempotent receipt: retain uncertainty, never infer success
+// from a later unrelated load.
+const READS=new Set(['load','inspect','palette','catalog','preflight','insert-choices','choices',
+ 'favorites-list','journal-list','journal-load','gesture-receipt'])
+const WRITES=new Set(['edit','layout','expand','compose','undo','redo','save-embedded','favorite-set'])
+const GESTURE_DRAIN=new Set(['load','gesture-commit','gesture-receipt','journal-append','journal-append-batch',
+ 'journal-dispatch','journal-commit','journal-commit-with-marker','journal-proof-state','journal-load','journal-confirm','journal-close'])
+const RESOURCE=new Set(['status','check','prepare','select','check-local','select-local'])
+const revision=x=>typeof x==='string'&&/^(?:stored|new):[a-f0-9]{64}$/.test(x)
+function fields(extra){
+ if(!extra||typeof extra!=='object'||Array.isArray(extra)||
+    ['api','action','workspace'].some(key=>Object.hasOwn(extra,key)))
+   throw Error('工作流请求字段无效')
+}
+function validPin(pin){
+ if(!Array.isArray(pin)||pin.length!==4)return false
+ const [host,source,ref,sha]=pin
+ return ['maya','blender'].includes(host)&&typeof ref==='string'&&/^[^@\s]{1,160}@[^@\s]{1,48}$/.test(ref)&&
+  (source==='builtin'?sha==='':['installed','embedded'].includes(source)&&typeof sha==='string'&&/^[a-f0-9]{64}$/.test(sha))
+}
+function validMutationReceipt(action,value,extra){
+ if(value?.api!==1)return false
+ if(action==='favorite-set')return validPin(extra.pin)&&typeof extra.selected==='boolean'&&Array.isArray(value.pins)&&value.pins.length<=1000&&value.pins.every(validPin)&&
+   value.pins.some(pin=>pin.every((field,index)=>field===extra.pin[index]))===extra.selected
+ if(action==='save-embedded')return value.revision===extra.revision&&value.ref===extra.ref&&value.sha256===extra.sha256&&
+   Number.isInteger(value.added)&&value.added>=0&&value.status===(value.added?'saved':'already-saved')
+ return revision(value.revision)&&['maya','blender'].includes(value.host)&&value.graph?.schema===2&&
+   Array.isArray(value.graph.nodes)&&Array.isArray(value.graph.edges)&&Array.isArray(value.graph.composites)&&
+   Array.isArray(value.layout?.groups)&&Array.isArray(value.layout?.notes)&&
+   typeof value.canUndo==='boolean'&&typeof value.canRedo==='boolean'&&
+   Array.isArray(value.modules)&&Array.isArray(value.embedded)&&typeof value.moduleLibraryConfigured==='boolean'
+}
+export function createAuthoringAdmission(transport){
+ let frozen=false,ordinaryInFlight=0,ordinaryWrites=0,ordinaryUnknown=false
+ let resourceInFlight=0,resourceRunning=false,resourceUnknown=false,runningEpoch=0
+ const listeners=new Set()
+ function ensureOpen(){if(frozen)throw Error('正在进行关闭检查，未接受新的操作')}
+ async function ordinary(action,workspace,extra={}){
+   ensureOpen();fields(extra)
+   if(!READS.has(action)&&!WRITES.has(action))throw Error('不支持的普通工作流请求')
+   const writes=WRITES.has(action)
+   ordinaryInFlight++;if(writes)ordinaryWrites++
+   try{
+     const result=await transport(action,workspace,extra)
+     if(writes&&!validMutationReceipt(action,result,extra))throw Error('工作流写入结果未确认')
+     return result
+   }catch(e){
+     // Includes malformed success/HTTP rejection: old ordinary actions have
+     // no exact per-operation receipt, so we cannot prove they never wrote.
+     if(writes)ordinaryUnknown=true
+     throw e
+   }finally{ordinaryInFlight--;if(writes)ordinaryWrites--}
+ }
+ async function drainGesture(action,workspace,extra={}){
+   fields(extra)
+   if(!GESTURE_DRAIN.has(action))throw Error('不支持的手势队列请求')
+   // Only injected into the pre-accepted actor; UI entry is synchronously
+   // frozen before close. Existing actor must still resolve exact receipts.
+   return transport(action,workspace,extra)
+ }
+ async function resource(action,invoke){
+   ensureOpen()
+   if(!RESOURCE.has(action))throw Error('不支持的资源操作')
+   const observedEpoch=runningEpoch,mutating=action!=='status'
+   resourceInFlight++
+   try{
+     const value=await invoke()
+     if(!['idle','running','complete','failed'].includes(value?.state))throw Error('资源操作状态未确认')
+     if(value.selectionState==='unverified'||(value.state==='failed'&&(mutating||resourceRunning)))resourceUnknown=true
+     // HTTP request order is not the server's admission/observation order.
+     // Never discard a running response just because an idle request was
+     // started later. Only an uncontested status initiated AFTER the latest
+     // observed running evidence can conclusively clear it.
+     if(value.state==='running'){resourceRunning=true;runningEpoch++}
+     else if(action==='status'&&resourceInFlight===1&&observedEpoch===runningEpoch)resourceRunning=false
+     return value
+   }catch(e){
+     if(mutating||resourceRunning)resourceUnknown=true
+     throw e
+   }finally{resourceInFlight--}
+ }
+ return {
+   ordinary,drainGesture,resource,
+   freeze(value){
+     if(typeof value!=='boolean')throw Error('无效的编辑冻结状态')
+     if(frozen!==value){frozen=value;for(const listener of listeners)listener(value)}
+   },
+   subscribeFrozen(listener){listeners.add(listener);return ()=>listeners.delete(listener)},
+   snapshot:()=>({frozen,ordinaryInFlight,ordinaryWrites,ordinaryUnknown,resourceInFlight,resourceRunning,resourceUnknown})
+ }
+}
+
+// The App supplies its actual refs and actor recovery snapshot, not DOM text.
+// A close context is intentionally not exposed via window or Tauri IPC here.
+export function classifyTrustedCloseState({workspace,revision:baseRevision,durable,pending,admission,active,busy,drafts,fault,executionEnabled}){
+ const count=pending.length
+ return {
+   workspace,revision:baseRevision,mode:durable?'durable':'memory',pending:count,
+   undurable:durable?pending.filter(item=>item.durable!==true).length:count,
+   active:Boolean(active),busy:Boolean(busy||executionEnabled||admission.ordinaryInFlight||admission.resourceInFlight||admission.resourceRunning),
+   drafts:Boolean(drafts),unknown:Boolean(admission.ordinaryUnknown||admission.resourceUnknown),fault:Boolean(fault)
+ }
+}

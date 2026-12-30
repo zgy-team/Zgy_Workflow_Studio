@@ -1,0 +1,4653 @@
+{
+  "sourceCommit": "914c851f5945f27a1e4ea3eaeef361fde0a0a642",
+  "kitVersion": "1.19.1",
+  "kitCommit": "6842edc36b20071049313bbc8f8fc9622f075cde",
+  "sourceAssets": [
+    "index-DKKczXWX.js",
+    "index-DYfprLJG.css"
+  ],
+  "nodes": 100,
+  "edges": 150,
+  "viewport": [
+    1600,
+    1000
+  ],
+  "order": [
+    "liquid-dark",
+    "daiqing-dark",
+    "heritage"
+  ],
+  "scope": "Three actual Chromium 158 headless diagnostics on the unmodified .63 production assets. One run per theme; diagnostic overhead, not performance comparison. The first run preceded defensive null-count/size guard, neither condition observed. Layer sizes not VRAM; clip total may overlap; no layerPainted events observed, paintCount counters separately recorded. No causal attribution of root layer repaint to SVG; no optimization adopted.",
+  "reports": {
+    "liquid-dark": {
+      "rawDiagnosticBytes": 691978,
+      "rawDiagnosticSha256": "2c8f2c968df9c1a4617bae33985d65fe050dfcfbd1c1caa4efee43d63856a84b",
+      "browser": "158.0.8127.0",
+      "metricsWithDiagnosticOverhead": {
+        "drag": {
+          "frames": 181,
+          "p50Ms": 33.29999999999927,
+          "p95Ms": 83.39999999999964,
+          "maxMs": 183.29999999999927,
+          "over16_7": 107,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 3316.62,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 66,
+          "p50Ms": 66.70000000000073,
+          "p95Ms": 166.6999999999971,
+          "maxMs": 283.3000000000011,
+          "over16_7": 63,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 3296.44,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 131,
+          "p50Ms": 33.29999999999927,
+          "p95Ms": 66.69999999999709,
+          "maxMs": 100.09999999999854,
+          "over16_7": 88,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 1765.71,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 114,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 49.89999999999782,
+          "maxMs": 100,
+          "over16_7": 34,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1201.58,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 182,
+          "p50Ms": 33.299999999995634,
+          "p95Ms": 66.70000000000437,
+          "maxMs": 216.6999999999971,
+          "over16_7": 101,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 3676.07,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 151,
+          "p50Ms": 16.700000000004366,
+          "p95Ms": 50,
+          "maxMs": 100,
+          "over16_7": 59,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1803.39,
+          "mutationRequests": []
+        }
+      },
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "graphAtomicWrites": 15,
+      "undoRedoVerified": 4,
+      "stages": {
+        "drag": {
+          "treeEvents": 60,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 60,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2335061
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "pan": {
+          "treeEvents": 64,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2348055
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 64,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 64,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "zoom": {
+          "treeEvents": 32,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 50,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2348055
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 32,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "21",
+              "parentId": "6",
+              "backendNodeId": 4086,
+              "owner": {
+                "category": "other-dom",
+                "name": "footer",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1036,
+              "height": 50,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                263,
+                908,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 18,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 32,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "wire": {
+          "treeEvents": 38,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 23,
+              "drawsContentAtEnd": 20,
+              "created": 1,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 1,
+              "contentLayerAreaAtEnd": 3110915
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 1,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "132",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 700,
+              "owner": {
+                "category": "node-card",
+                "name": "article",
+                "nodeId": "source0"
+              },
+              "category": "node-card",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 284,
+              "height": 134,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                390.3336486816406,
+                243.76829528808594,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": [
+            {
+              "id": "132",
+              "parentId": "6",
+              "backendNodeId": 6167,
+              "owner": {
+                "category": "other-dom",
+                "name": "svg",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1036,
+              "height": 731,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                263,
+                177,
+                0,
+                1
+              ],
+              "presentBefore": false,
+              "presentAfter": true,
+              "paintCountDelta": null,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ]
+        },
+        "groupDrag": {
+          "treeEvents": 60,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2362317
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "124",
+              "parentId": "6",
+              "backendNodeId": 4097,
+              "owner": {
+                "category": "other-dom",
+                "name": "::before",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 276,
+              "height": 178,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                1312,
+                196,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "125",
+              "parentId": "6",
+              "backendNodeId": 4098,
+              "owner": {
+                "category": "other-dom",
+                "name": "header",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 248,
+              "height": 150,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                1326,
+                210,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "126",
+              "parentId": "6",
+              "backendNodeId": 24,
+              "owner": {
+                "category": "other-dom",
+                "name": "button",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 188,
+              "height": 100,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                1292,
+                515,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "146",
+              "parentId": "6",
+              "backendNodeId": 4116,
+              "owner": {
+                "category": "other-dom",
+                "name": "p",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 250,
+              "height": 35,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                1325,
+                585,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "noteDrag": {
+          "treeEvents": 56,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 22,
+              "drawsContentAtEnd": 19,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2362317
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "21",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "94",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        }
+      }
+    },
+    "daiqing-dark": {
+      "rawDiagnosticBytes": 614073,
+      "rawDiagnosticSha256": "40875263d99cb3c3f92b8e2ddc73c794cbbc90cb1b5866663b83a9f55630ba41",
+      "browser": "158.0.8127.0",
+      "metricsWithDiagnosticOverhead": {
+        "drag": {
+          "frames": 200,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 83.29999999999927,
+          "maxMs": 116.60000000000036,
+          "over16_7": 96,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 3642.47,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 68,
+          "p50Ms": 66.59999999999854,
+          "p95Ms": 150,
+          "maxMs": 283.2999999999993,
+          "over16_7": 63,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 3883.09,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 153,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 66.60000000000218,
+          "maxMs": 150,
+          "over16_7": 60,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 1843.1,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 177,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50.10000000000218,
+          "maxMs": 166.70000000000073,
+          "over16_7": 41,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1845.28,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 188,
+          "p50Ms": 16.799999999995634,
+          "p95Ms": 83.30000000000291,
+          "maxMs": 250.09999999999854,
+          "over16_7": 95,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 4142.49,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 191,
+          "p50Ms": 16.69999999999709,
+          "p95Ms": 16.80000000000291,
+          "maxMs": 66.69999999999709,
+          "over16_7": 17,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1336.23,
+          "mutationRequests": []
+        }
+      },
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "graphAtomicWrites": 15,
+      "undoRedoVerified": 4,
+      "stages": {
+        "drag": {
+          "treeEvents": 62,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 6,
+              "drawsContentAtEnd": 3,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 60,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2053204
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 2,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5941984
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "123",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 697,
+              "owner": {
+                "category": "node-card",
+                "name": "article",
+                "nodeId": "source0"
+              },
+              "category": "node-card",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 368,
+              "height": 218,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                347.1385498046875,
+                217.7718048095703,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 2,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "pan": {
+          "treeEvents": 64,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 6,
+              "drawsContentAtEnd": 3,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2053204
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5941984
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "123",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 64,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 64,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "zoom": {
+          "treeEvents": 32,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 8,
+              "drawsContentAtEnd": 3,
+              "created": 2,
+              "removed": 2,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 32,
+              "unknownPaintCountLayers": 2,
+              "contentLayerAreaAtEnd": 2053204
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5941984
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "123",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 32,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 32,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "wire": {
+          "treeEvents": 39,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 9,
+              "drawsContentAtEnd": 4,
+              "created": 1,
+              "removed": 2,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 1,
+              "unknownPaintCountLayers": 3,
+              "contentLayerAreaAtEnd": 2810520
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 2,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5941984
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "156",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 697,
+              "owner": {
+                "category": "node-card",
+                "name": "article",
+                "nodeId": "source0"
+              },
+              "category": "node-card",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 368,
+              "height": 218,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                379.1385498046875,
+                235.7718048095703,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 2,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": [
+            {
+              "id": "156",
+              "parentId": "6",
+              "backendNodeId": 6135,
+              "owner": {
+                "category": "other-dom",
+                "name": "svg",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1036,
+              "height": 731,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                263,
+                177,
+                0,
+                1
+              ],
+              "presentBefore": false,
+              "presentAfter": true,
+              "paintCountDelta": null,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ]
+        },
+        "groupDrag": {
+          "treeEvents": 60,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 6,
+              "drawsContentAtEnd": 3,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 60,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2053204
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5967808
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "123",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "34",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "noteDrag": {
+          "treeEvents": 56,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 6,
+              "drawsContentAtEnd": 3,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2053204
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5967808
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "123",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "34",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        }
+      }
+    },
+    "heritage": {
+      "rawDiagnosticBytes": 612255,
+      "rawDiagnosticSha256": "e1971dbd0dc011225a1ffbc0f7519620ef168ee8b18c068694c78fb91f7cb33d",
+      "browser": "158.0.8127.0",
+      "metricsWithDiagnosticOverhead": {
+        "drag": {
+          "frames": 173,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 66.69999999999891,
+          "maxMs": 133.40000000000146,
+          "over16_7": 86,
+          "rectReads": 0,
+          "svgPathChanges": 960,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 2729.09,
+          "mutationRequests": []
+        },
+        "pan": {
+          "frames": 66,
+          "p50Ms": 50,
+          "p95Ms": 83.30000000000109,
+          "maxMs": 133.29999999999927,
+          "over16_7": 62,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 2652.56,
+          "mutationRequests": []
+        },
+        "zoom": {
+          "frames": 134,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 50,
+          "maxMs": 66.60000000000218,
+          "over16_7": 53,
+          "rectReads": 32,
+          "svgPathChanges": 0,
+          "pointerMoves": 0,
+          "wheelEvents": 32,
+          "rendererMainThreadTaskMs": 1712.43,
+          "mutationRequests": []
+        },
+        "wire": {
+          "frames": 119,
+          "p50Ms": 16.700000000000728,
+          "p95Ms": 33.39999999999782,
+          "maxMs": 66.5,
+          "over16_7": 14,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 48,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 895.97,
+          "mutationRequests": []
+        },
+        "groupDrag": {
+          "frames": 171,
+          "p50Ms": 33.29999999999927,
+          "p95Ms": 83.29999999999927,
+          "maxMs": 100.09999999999854,
+          "over16_7": 100,
+          "rectReads": 0,
+          "svgPathChanges": 1180,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 3193.54,
+          "mutationRequests": []
+        },
+        "noteDrag": {
+          "frames": 166,
+          "p50Ms": 16.69999999999709,
+          "p95Ms": 33.299999999995634,
+          "maxMs": 50,
+          "over16_7": 11,
+          "rectReads": 0,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "rendererMainThreadTaskMs": 1439.69,
+          "mutationRequests": []
+        }
+      },
+      "endpointErrorPx": {
+        "before": 1.52587890625e-05,
+        "singleDrag": 1.7059844799040144e-05,
+        "after": 3.411968959808029e-05,
+        "groupDrag": 2.1579186437577746e-05
+      },
+      "graphAtomicWrites": 15,
+      "undoRedoVerified": 4,
+      "stages": {
+        "drag": {
+          "treeEvents": 62,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 6,
+              "drawsContentAtEnd": 3,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 60,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2053204
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 2,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5941984
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "123",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 697,
+              "owner": {
+                "category": "node-card",
+                "name": "article",
+                "nodeId": "source0"
+              },
+              "category": "node-card",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 368,
+              "height": 218,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                347.1385498046875,
+                217.7718048095703,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 2,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "pan": {
+          "treeEvents": 65,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 6,
+              "drawsContentAtEnd": 3,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2053204
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 1,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5941984
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "123",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 64,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 697,
+              "owner": {
+                "category": "node-card",
+                "name": "article",
+                "nodeId": "source0"
+              },
+              "category": "node-card",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 368,
+              "height": 218,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                379.1385498046875,
+                235.7718048095703,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 64,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "zoom": {
+          "treeEvents": 32,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 8,
+              "drawsContentAtEnd": 3,
+              "created": 2,
+              "removed": 2,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 32,
+              "unknownPaintCountLayers": 2,
+              "contentLayerAreaAtEnd": 2053204
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5941984
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "123",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 32,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 32,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "wire": {
+          "treeEvents": 39,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 7,
+              "drawsContentAtEnd": 4,
+              "created": 1,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 1,
+              "contentLayerAreaAtEnd": 2810520
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 2,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5941984
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "147",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "93",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "23",
+              "parentId": "6",
+              "backendNodeId": 697,
+              "owner": {
+                "category": "node-card",
+                "name": "article",
+                "nodeId": "source0"
+              },
+              "category": "node-card",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 368,
+              "height": 218,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                0.2665500044822693,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                379.1385498046875,
+                235.7718048095703,
+                0,
+                1
+              ],
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 2,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": [
+            {
+              "id": "147",
+              "parentId": "6",
+              "backendNodeId": 6135,
+              "owner": {
+                "category": "other-dom",
+                "name": "svg",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1036,
+              "height": 731,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                263,
+                177,
+                0,
+                1
+              ],
+              "presentBefore": false,
+              "presentAfter": true,
+              "paintCountDelta": null,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ]
+        },
+        "groupDrag": {
+          "treeEvents": 60,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 6,
+              "drawsContentAtEnd": 3,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 60,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2053204
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5967808
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "123",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "34",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 60,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        },
+        "noteDrag": {
+          "treeEvents": 56,
+          "paintEvents": 0,
+          "mappedPaintEvents": 0,
+          "unmappedPaintEventCount": 0,
+          "truncated": false,
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 6,
+              "drawsContentAtEnd": 3,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2053204
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 5967808
+            }
+          },
+          "reasonSamples": [
+            {
+              "id": "6",
+              "category": "anonymous-or-unmapped",
+              "reasonIds": [],
+              "reasons": []
+            },
+            {
+              "id": "9",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "11",
+              "category": "other-dom",
+              "reasonIds": [
+                "Overlap"
+              ],
+              "reasons": [
+                "Overlaps other composited content."
+              ]
+            },
+            {
+              "id": "123",
+              "category": "other-dom",
+              "reasonIds": [
+                "RootScroller",
+                "OverflowScrolling"
+              ],
+              "reasons": [
+                "Is the document.rootScroller.",
+                "Is a scrollable overflow element using accelerated scrolling."
+              ]
+            },
+            {
+              "id": "23",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "34",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            },
+            {
+              "id": "92",
+              "category": "node-card",
+              "reasonIds": [
+                "Trivial3DTransform",
+                "WillChangeTransform"
+              ],
+              "reasons": [
+                "Has a trivial 3d transform.",
+                "Has a will-change: transform compositing hint."
+              ]
+            }
+          ],
+          "nonzeroPaintCountLayers": [],
+          "documentLayers": [
+            {
+              "id": "129",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "7",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": false,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            },
+            {
+              "id": "9",
+              "parentId": "6",
+              "backendNodeId": 2,
+              "owner": {
+                "category": "other-dom",
+                "name": "#document",
+                "nodeId": null
+              },
+              "category": "other-dom",
+              "drawsContent": true,
+              "invisible": null,
+              "width": 1600,
+              "height": 1000,
+              "offsetX": 0,
+              "offsetY": 0,
+              "transform": null,
+              "presentBefore": true,
+              "presentAfter": true,
+              "paintCountDelta": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0
+            }
+          ],
+          "observedWireOwnedLayers": []
+        }
+      }
+    }
+  }
+}

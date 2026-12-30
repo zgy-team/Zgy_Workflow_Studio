@@ -10,6 +10,8 @@ on:
       - 'workflow_studio/runtime/web_identity.py'
       - 'tools/build_web_studio.py'
       - 'tools/build_web_release.py'
+      - 'tools/build_web_source_companion.py'
+      - 'tests/test_web_source_companion.py'
       - 'tests/test_web_release.py'
       - '.github/workflows/web-resources.yml'
   pull_request:
@@ -22,6 +24,8 @@ on:
       - 'workflow_studio/runtime/web_identity.py'
       - 'tools/build_web_studio.py'
       - 'tools/build_web_release.py'
+      - 'tools/build_web_source_companion.py'
+      - 'tests/test_web_source_companion.py'
       - 'tests/test_web_release.py'
       - '.github/workflows/web-resources.yml'
   workflow_dispatch:
@@ -46,6 +50,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_web_release.py
+      - run: python -m unittest discover -s tests -p test_web_source_companion.py
       - run: python tools/build_web_release.py --output web-artifact
       - uses: actions/upload-artifact@v4
         with:
@@ -84,11 +89,44 @@ jobs:
       - name: Build pinned complete frontend
         env:
           STUDIO_WEB_RESOURCE_VERSION: ${{ inputs.resource_version }}
-        run: python tools/build_web_studio.py
+        run: |
+          python - <<'PYTHON'
+          import json, subprocess
+          from pathlib import Path
+          commands = {"python": ["python", "--version"], "node": ["node", "--version"],
+                      "npm": ["npm", "--version"], "pnpm": ["pnpm", "--version"], "git": ["git", "--version"]}
+          values = {name: subprocess.check_output(cmd, text=True).strip() for name, cmd in commands.items()}
+          Path("web-build-tools.json").write_text(json.dumps(values, sort_keys=True) + "\n", encoding="utf8")
+          print(values)
+          PYTHON
+          python tools/build_web_studio.py
       - name: Package the exact independent resource
         env:
           STUDIO_WEB_RESOURCE_VERSION: ${{ inputs.resource_version }}
         run: python tools/build_web_release.py --resource-version "$STUDIO_WEB_RESOURCE_VERSION" --output web-resource-candidate
+      - name: Collect exact corresponding-source review companion
+        env:
+          STUDIO_WEB_RESOURCE_VERSION: ${{ inputs.resource_version }}
+        run: |
+          # Review materials only. No third-party scripts execute in this step.
+          vue_source="$RUNNER_TEMP/vue-source-review"
+          vue_npm="$RUNNER_TEMP/vue-npm-review"
+          mkdir "$vue_npm"
+          git clone --depth 1 --branch v3.5.30 https://github.com/vuejs/core.git "$vue_source"
+          curl --proto '=https' --fail --location --max-time 60 -o "$vue_npm/vue-3.5.30.tgz" https://registry.npmjs.org/vue/-/vue-3.5.30.tgz
+          for pkg in shared reactivity runtime-core runtime-dom; do
+            curl --proto '=https' --fail --location --max-time 60 -o "$vue_npm/$pkg-3.5.30.tgz" "https://registry.npmjs.org/@vue/$pkg/-/$pkg-3.5.30.tgz"
+          done
+          digest="$(cut -d ' ' -f 1 web-resource-candidate/WEB-MANIFEST-SHA256.txt)"
+          args=(--studio . --kit .ui-kit-web-cache --vue-source "$vue_source" --vue-npm "$vue_npm" --resource-manifest web-resource-candidate/studio-web-manifest.json --resource-zip "web-resource-candidate/studio-web-$STUDIO_WEB_RESOURCE_VERSION.zip" --manifest-sha256 "$digest" --build-tools web-build-tools.json --output web-source-review)
+          python -B tools/build_web_source_companion.py "${args[@]}"
+          python -B tools/build_web_source_companion.py "${args[@]}" --verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Web-Source-Review-${{ inputs.resource_version }}
+          path: web-source-review/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: Studio-Web-Resource-Unsigned-${{ inputs.resource_version }}

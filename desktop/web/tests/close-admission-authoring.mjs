@@ -1,0 +1,153 @@
+// Real browser App wiring, in a temporary test-only Vite bundle. The test
+// transform exposes a private component context solely to this fixture;
+// the production App source and dist are never changed or given a new IPC.
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {mkdir,mkdtemp,readFile,readdir,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {build} from 'vite'
+import {chromium} from '@playwright/test'
+import config from '../vite.config.js'
+const root=fileURLToPath(new URL('../../../',import.meta.url)),web=fileURLToPath(new URL('../',import.meta.url))
+const temp=await mkdtemp(join(tmpdir(),'studio-close-admission-browser-'))
+const dist=join(temp,'test-dist'),marker='__STUDIO_TEST_ONLY_CLOSE_CONTEXT__'
+let browser
+const waitFor=async(fn,name)=>{const end=Date.now()+20000;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,20))}throw Error('timeout: '+name)}
+const contextCode='window.'+marker+'=Object.freeze(trustedCloseContext)'
+const testPlugin={name:'close-admission-test-only',enforce:'pre',transform(code,id){
+ if(id.endsWith('/App.vue')||id.endsWith('\\App.vue')){
+  const needle='function warnClose(e){'
+  assert(code.includes(needle),'App close context moved')
+  return code.replace(needle,contextCode+'\n'+needle)
+ }
+}}
+const serverCode=`
+import sys
+from launch_web_studio import server_for
+s=server_for(sys.argv[1],sys.argv[2],module_directory=sys.argv[3],durable_gestures=sys.argv[4]=='1')
+print("http://127.0.0.1:%d/"%s.server_port,flush=True)
+s.serve_forever()
+`
+async function start(name,durable){
+ const folder=join(temp,name),drafts=join(folder,'drafts')
+ await mkdir(folder,{recursive:true})
+ const child=spawn(process.env.STUDIO_PYTHON||'python',['-B','-u','-c',serverCode,dist,drafts,join(folder,'modules'),durable?'1':'0'],{cwd:root,stdio:['ignore','pipe','pipe']})
+ const ended=once(child,'exit');let errors='',ctx
+ child.stderr.on('data',b=>errors=(errors+String(b)).slice(-3000))
+ try{
+  const origin=await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error('server timeout '+errors)),15000)
+   child.stdout.on('data',b=>{const m=String(b).match(/http:\/\/127\.0\.0\.1:\d+\//);if(m){clearTimeout(timer);resolve(m[0])}})
+   ended.then(v=>{clearTimeout(timer);reject(Error('server exited '+v+' '+errors))})
+  })
+  ctx=await browser.newContext({viewport:{width:1680,height:980}})
+  const page=await ctx.newPage(),requests=[],pageErrors=[]
+  page.on('pageerror',e=>pageErrors.push(String(e)))
+  page.on('request',r=>{if(r.url().endsWith('/api/authoring'))requests.push(r.postDataJSON())})
+  await page.goto(origin)
+  const read=()=>page.evaluate(key=>window[key].readState(),marker)
+  const freeze=value=>page.evaluate(({key,value})=>window[key].freeze(value),{key:marker,value})
+  const drain=()=>page.evaluate(key=>window[key].drain(),marker)
+  await waitFor(async()=>{try{const s=await read();return s.workspace==='maya-fbx'&&!s.busy&&s.revision}catch{return false}},'initial authoritative graph')
+  return {folder,drafts,child,ended,page,requests,pageErrors,read,freeze,drain,
+    async stop(){await ctx.close();if(child.exitCode===null&&!child.signalCode){child.kill();await ended}}}
+ }catch(e){if(ctx)await ctx.close();if(child.exitCode===null&&!child.signalCode){child.kill();await ended}throw e}
+}
+const header=s=>s.page.locator('article[data-node-id="source"] header')
+const redraw=s=>s.page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+async function drag(s,dx,dy){
+ const box=await header(s).boundingBox(),x=box.x+box.width*.38,y=box.y+Math.min(box.height*.5,14)
+ await s.page.mouse.move(x,y);await s.page.mouse.down();await s.page.mouse.move(x+dx,y+dy,{steps:8});await s.page.mouse.up();await redraw(s)
+}
+const actions=(s,name)=>s.requests.filter(p=>p.action===name)
+try{
+ assert(!(await readFile(join(web,'src/App.vue'),'utf8')).includes(marker),'test-only marker must not be in production App')
+ await build({...config,configFile:false,root:web,plugins:[testPlugin,...config.plugins],build:{...config.build,outDir:dist,emptyOutDir:true}})
+ const assets=await readdir(join(dist,'assets'))
+ assert((await Promise.all(assets.filter(f=>f.endsWith('.js')).map(f=>readFile(join(dist,'assets',f),'utf8')))).some(code=>code.includes(marker)))
+ browser=await chromium.launch({headless:true,...(process.env.STUDIO_BROWSER_EXECUTABLE?{executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}:process.env.STUDIO_BROWSER_CHANNEL?{channel:process.env.STUDIO_BROWSER_CHANNEL}:{})})
+ for(const durable of [false,true]){
+  const s=await start(durable?'durable':'memory',durable),phase=durable?'journal-append-batch':'gesture-commit'
+  let release,closeRelease
+  try{
+   assert.deepEqual(await s.read(),{workspace:'maya-fbx',revision:(await s.read()).revision,mode:durable?'durable':'memory',
+     pending:0,undurable:0,active:false,busy:false,drafts:false,unknown:false,fault:false})
+   await s.page.route('**/api/authoring',async route=>{
+    const p=route.request().postDataJSON()
+    if(p.action===phase&&!release){
+     const response=await route.fetch();assert.equal(response.status(),200)
+     await new Promise(r=>release=r);return route.fulfill({response})
+    }
+    if(durable&&p.action==='journal-close'&&!closeRelease){
+     const response=await route.fetch();assert.equal(response.status(),200)
+     await new Promise(r=>closeRelease=r);return route.fulfill({response})
+    }
+    return route.continue()
+   })
+   await drag(s,26,16);await waitFor(()=>Boolean(release),'first accepted actor ACK held')
+   let pending=await s.read();assert.equal(pending.pending,1);assert.equal(pending.undurable,1)
+   assert.equal(pending.active,false);assert.equal(pending.unknown,false)
+   const projected=await header(s).boundingBox(),before=s.requests.length
+   await s.freeze(true);await redraw(s)
+   assert(await s.page.getByTestId('create-canvas-note').isDisabled())
+   assert(await s.page.getByRole('button',{name:'重新读取',exact:true}).isDisabled())
+   // Try new real pointer and keyboard operations while the accepted actor
+   // is still in flight. They cannot enter the projection or graph API.
+   await drag(s,20,12);await s.page.keyboard.press('ArrowRight');await redraw(s)
+   assert.deepEqual(await header(s).boundingBox(),projected)
+   assert.equal(s.requests.length,before)
+   const drained=s.drain();release()
+   if(durable){
+    await waitFor(()=>Boolean(closeRelease),'durable cleanup ACK held')
+    assert.equal((await s.read()).pending,0)
+    closeRelease()
+   }
+   assert.equal(await drained,true)
+   assert.equal((await s.read()).pending,0);assert.equal((await s.read()).fault,false)
+   assert.equal(actions(s,durable?'journal-commit-with-marker':'gesture-commit').length,1)
+   await s.freeze(false);await redraw(s)
+   assert(!await s.page.getByTestId('create-canvas-note').isDisabled())
+   await s.page.unroute('**/api/authoring')
+   if(!durable){
+    // A normal mutation that has actually reached the server but loses ACK
+    // must stay unknown even if a later load observes an authoritative graph.
+    let layoutRelease
+    await s.page.route('**/api/authoring',async route=>{
+     const p=route.request().postDataJSON()
+     if(p.action!=='layout')return route.continue()
+     const response=await route.fetch();assert.equal(response.status(),200)
+     await new Promise(r=>layoutRelease=r);return route.abort('failed')
+    })
+    await s.page.getByTestId('create-canvas-note').click();await s.page.getByTestId('annotation-input').fill('未确认注释文字')
+    assert((await s.read()).drafts)
+    await s.page.getByTestId('annotation-save').click()
+    await waitFor(()=>Boolean(layoutRelease),'ordinary write ACK held')
+    assert((await s.read()).busy);assert(!(await s.read()).unknown)
+    layoutRelease();await waitFor(async()=>{const q=await s.read();return q.unknown&&!q.busy},'ordinary unknown retained')
+    assert.equal(await s.page.getByTestId('annotation-input').inputValue(),'未确认注释文字')
+    await s.page.getByTestId('annotation-cancel').click()
+    await s.page.unroute('**/api/authoring')
+    await s.page.getByRole('button',{name:'重新读取',exact:true}).click()
+    await waitFor(async()=>!(await s.read()).busy,'reload after ordinary ambiguity')
+    assert((await s.read()).unknown,'unrelated load does not clear unknown')
+    // A buffered ordinary parameter remains visible after failed ACK.
+    await header(s).click()
+    const input=s.page.getByLabel('源场景',{exact:true})
+    await input.fill('C:/Synthetic/close-contract.ma');assert((await s.read()).drafts)
+    await s.page.route('**/api/authoring',async route=>{
+     if(route.request().postDataJSON().action!=='edit')return route.continue()
+     const response=await route.fetch();assert.equal(response.status(),200);return route.abort('failed')
+    })
+    await input.press('Tab')
+    await waitFor(async()=>actions(s,'edit').length>0&&!(await s.read()).busy,'failed ordinary field write')
+    assert.equal(await input.inputValue(),'C:/Synthetic/close-contract.ma')
+    assert((await s.read()).drafts);assert((await s.read()).unknown)
+   }
+   assert.deepEqual(s.pageErrors,[])
+  }finally{release?.();closeRelease?.();await s.stop()}
+ }
+ console.log('PASS: isolated real App admission classifier, B/C accepted drain, frozen real user inputs, ordinary lost ACK and buffered draft retention')
+}finally{if(browser)await browser.close();await rm(temp,{recursive:true,force:true})}

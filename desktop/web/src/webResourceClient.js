@@ -1,3 +1,4 @@
+import {authoringAdmission} from './authoringClient.js'
 // Dedicated same-origin resource-manager protocol. Upstream UI Kit release
 // listings are not installable resources and never pass through this client.
 const meta=name=>document.querySelector('meta[name="'+name+'"]')?.content||''
@@ -39,6 +40,7 @@ export async function requestResource(action,entry,signal){
     if(!resourceId(entry?.version)||!digest(entry?.manifestSha256))throw Error('资源标识无效')
     body.version=entry.version;body.manifestSha256=entry.manifestSha256
   }
+  return authoringAdmission.resource(action,async()=>{
   const controller=new AbortController(), cancel=()=>controller.abort()
   if(signal?.aborted)cancel()
   else signal?.addEventListener('abort',cancel,{once:true})
@@ -55,4 +57,5 @@ export async function requestResource(action,entry,signal){
   }finally{
     clearTimeout(timer);signal?.removeEventListener('abort',cancel)
   }
+  })
 }

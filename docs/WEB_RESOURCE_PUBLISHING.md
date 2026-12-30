@@ -32,6 +32,23 @@
    不从 release、下载页面、Web 调用或当前网络响应自动学习公钥。
    正常密钥轮换需另设经审核迁移流程，禁止回退到未签名模式。
 
+## 对应源码审核 companion（开发候选，非安装包）
+
+独立资源手动 CI 另外生成 `Studio-Web-Source-Review-web-N` artifact；工具
+`tools/build_web_source_companion.py` 和独立 `--verify` 从给定的确切 Git 树、
+完整 schema 2 资源清单和 ZIP、官方 Kit 固定 tag/lock/七份运行文件及 Vue
+3.5.30 官方 Git 源码与五份原始 npm 归档生成/重验证据。实际 CI 输出构建工具
+版本；Studio 生成 snapshot 必须与该提交的 tracked 内容一致；允许重新生成
+dist，不允许其他 tracked 源码变化。原始 npm 归档按 package-lock SHA512 SRI
+核对，仅读取原始许可证、声明，不执行其中脚本。源树、各文件模式/摘要、
+排除的旧生成二进制/历史资源文件及来源全部列于 SOURCE-COMPANION.json。
+
+审核 ZIP 和 JSON 是单独证据，不能被运行时下载、安装、签名或当作正式发布。
+源码身份和可追溯构建说明不是字节级可重复编译证明，也不替代其他构建依赖
+及实际许可条款审核。正式发行仍需要维护者审批、受控发行者和对应源码交付；
+不要把开发 artifact 当成可安装发行。原始项目 AGPL、Kit Apache LICENSE/NOTICE、
+Vue 原始 npm LICENSE 与官方源码 LICENSE 分别保存，不互相代替。
+
 ## 实际官方索引
 
 固定公共 endpoint：

@@ -1,5 +1,16 @@
 # 当前框架验证记录
 
+## Unreleased · 对应源码审核 / 关闭入场 / 三主题图层诊断（0.1.64-dev）
+
+- 实际 Chromium 158，固定 0.1.63 资源和 Kit 1.19.1、100 节点/150 连线、1600×1000，新增独立 LayerTree/CDP 诊断，液态/黛青扁平/国风扁平顺序各一轮。三轮均保持 15 次原子图替换、四笔独立撤销重做、端点误差 <0.00004 px（详[三主题测量](benchmarks/large-canvas-0.1.64-layer-diagnostic.json)）。三种主题的 document 根 layer paintCount 单拖+60、平移+64、缩放+32、组拖+60、注释0；100张节点卡片在平移时液态0/黛青0/国风+1，图层身份稳定；普通 SVG 连线未观察到独立明确 owner，临时拖线出现独立 SVG 层。没有收到 layerPainted 事件，不把缺失数据解释为没有重绘；clip面积不等于 GPU成本。诊断带额外开销，不能比较性能或推断文档重绘均由连线造成。下一轮单独尝试普通 SVG 局部合成提示，必须保留视觉、完整连线与交互并真实 3+3 测量，变慢撤回；未达到严格 16.7ms，不声称已加速。最终 .64 生产 CSS 与 .63 均为 224305B，除 Vue SFC scope 哈希按同一占位归一后逐字节一致，未调整光学材料/视觉样式。
+- 独立 Web 审核候选实际从 .63 exact main、官方 Kit 1.19.1 和 Vue 3.5.30 构建临时资源 `web-900000004`（仅隔离测试 ID，不发行）。完整资源 128740B/6 文件，manifest SHA256 `7dd123d9ce0d4a8301da05c5c8e29cea5d5c632409e2b9eab1127f69d0a12675`、ZIP `00104dd849eebd4a90853cb1bbb17d2430e729a3d955ef02dd5729b46a09207e`。对应源码 companion 13,611,290B/1608 项，SHA256 `d29799b768a3ed56df5d4d712b1a759838c123d074ea5649991dbac839d423bb`，JSON `b5f4aa1da1172ef2afdaf332c5c55a3cf1af27583ca063df3c01a979d4fcd6da`；最终集成工具实际复验 Studio 610 原文件/14 明确排除两份历史 EXE 和生成资源、Kit 272/4 排除预览视频、Vue 701 文件、7 Kit runtime、5 原始 npm SRI 归档，实际 snapshot 与 Git 原 blob 一致、dist 文件集与资源 ZIP 逐字节一致。生成及独立重新计算验证和 1608 个归档文件逐项 SHA/长度/无 EXE 核对通过。CRLF 以原 Git blob 标记而非 checkout/archive 转换字节，实际构建工具版本另记录。仅 reviewOnly，不宣称正式法律通过、签名或发布。
+- 可信 Web 关闭前置分类：普通请求入场和既有 B/C actor drain 分离；普通写入丢 ACK 保守 unknown，保留原注释及参数草稿，无关重读不消除；资源交错响应保守计数。临时独立 Vite 真实 Chromium B/C 测试 freeze 后拖动/键盘/注释/重读不产生新请求，已接纳 actor drain，C pending0 尚有 journal-close ACK 时仍等待；普通真实 CAS 后丢 ACK 保留 unknown/草稿，正常 beforeunload 提示范围不变。未接 Native 窗口、真实执行态或用户恢复入口。
+- 私有后台资源 activity factory：真实签名合成 fixture 与真实 checkpoint gate，检查/下载/选择读回未完成时拒绝 seal，释放后准确 checkpoint；sealed 拒绝新任务，线程启动/worker 失败释放；本地检查失败不残留 checking，意外退出待选标 unverified。4 项私有合同和既有管理入口复验，仍未注册生产关闭通道。
+
+- 冻结最终集成 .64：Python3.12.16 554 项运行、553 通过、1 Windows 专项跳过、0 error/failed（790.110s，真实 Blender4.3.2 合成场景；与浏览器非性能测试并行）。29 个真实 Chromium158 / Node 合同入口通过（含三主题 toolbar、实际 B/C FIFO/恢复、隔离 close App、普通编辑/历史/模块/收藏、native project 签名资源及管理、关闭诊断合成合同）；生产 dist 无测试 marker。46+4 内置/组合清单核验。普通资源 ZIP 130383B/6 文件 SHA256 `1fcbaf0ab4985effb66328e8216d97e08b1c188dff84eb8499dd2639259f11d4`，固定旧 EXE SHA 不变。原生 Rust/固定 EXE 未重编，新增实际 Windows Edge 隔离 close fixture CI 待复验。
+
+- 实际 0.1.63 Windows [原生构建与签名 fixture、许可补充三 job](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52776476986) 全绿；[跨平台合同七 job](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52776477040) 全绿，包括 Windows 2022 Python 3.8、Edge Web、固定原生项目及 Qt；[普通资源包](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52776476877) 成功，手动未签独立资源仍跳过。未批准正式发行。
+
 ## Unreleased · 旧 Windows 请求边界 / 画布合帧 / 发行证据（0.1.62-dev）
 
 - 0.1.61 [实际 Windows native 52766409972](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52766409972) 普通、独立 signed fixture 两 job 全绿，上轮新增的**真实签名但 DOM 不挂载 → 回收旧候选、新项目真实 WebView2**门禁通过，草稿/pending SHA保持，P3 live实际验证通过；Web package52766409832成功。contracts52766409766 六组通过，Windows2022 Python3.8 job163319811809 在257项中1 error/9 skip：历史授权测试空session token期望403，实际 http.client.getresponse 读取状态行前 WinError10053，不掩盖或判为成功。此轮 Rust 源未改、源壳仍0.1.61-dev；固定0.1.51 EXE未替换。

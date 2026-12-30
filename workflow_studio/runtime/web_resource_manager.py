@@ -4,6 +4,7 @@ No route serves a remote payload. A selected resource becomes only a pending
 preference; the actual HTTP resource mapping remains frozen for this session.
 """
 import copy
+from contextlib import nullcontext
 import threading
 import time
 
@@ -18,8 +19,13 @@ class ResourceBusy(RuntimeError):
 
 
 class WebResourceManager:
-    def __init__(self, config, *, core_version, loaded):
+    def __init__(self, config, *, core_version, loaded, activity=None):
         from .web_release_index import OfficialReleaseIndex
+        if activity is not None and not callable(activity):
+            raise ValueError("Trusted resource activity factory required")
+        # Optional private launcher admission lease. Ordinary launchers have
+        # no close gate. Do not expose this factory through Web request data.
+        self._activity = nullcontext if activity is None else activity
         self._config = config
         self._core = core_version
         self._index = OfficialReleaseIndex(config, core_version=core_version)
@@ -148,26 +154,55 @@ class WebResourceManager:
                     raise ValueError("Release check expired; check again before downloading")
                 if action in ("select", "select-local") and not selected["prepared"]:
                     raise ValueError("Prepare this resource before choosing it")
-            if action == "check":
-                self._entries = []
-                self._valid_until = 0
-                self._truncated = False
-            if action == "check-local":
-                self._local_entries = []
-                self._local_state = "checking"
-                self._local_truncated = False
-            self._running = identity
-            self._operation = action
-            self._state = "running"
-            self._message = ""
+            # Obtain the worker's lease *before* launching the thread.
+            # The HTTP request can return while this operation continues;
+            # acquiring inside _perform would allow a close seal to race it.
+            # The trusted close verifier must not acquire the manager mutex.
+            lease = self._activity()
+            lease.__enter__()
             try:
-                threading.Thread(target=self._perform,args=(identity,copy.deepcopy(selected)),daemon=True).start()
-            except RuntimeError:
+                if action == "check":
+                    self._entries = []
+                    self._valid_until = 0
+                    self._truncated = False
+                if action == "check-local":
+                    self._local_entries = []
+                    self._local_state = "checking"
+                    self._local_truncated = False
+                self._running = identity
+                self._operation = action
+                self._state = "running"
+                self._message = ""
+                threading.Thread(target=self._perform_admitted,args=(identity,copy.deepcopy(selected),lease),daemon=True).start()
+            except Exception:
+                # No worker owns the lease when construction/start fails.
+                # The pre-existing manager contract reports failure, never
+                # repeats a resource mutation or claims success.
+                lease.__exit__(None,None,None)
                 self._running = None
+                if action == "check-local":
+                    self._local_state = "unavailable"
                 self._state = "failed"
                 self._message = "无法开始资源操作。"
                 return self._status()
             return self._status()
+
+    def _perform_admitted(self, identity, selected, lease):
+        try:
+            self._perform(identity, selected)
+        except Exception:
+            # A projection failure must not leave a forever-running label,
+            # stale selected identity, or a leaked admission reservation.
+            # The result is unknown; no additional mutation is attempted.
+            with self._lock:
+                self._pending_state, self._pending = "unverified",None
+                if identity[0] == "check-local":
+                    self._local_state = "unavailable"
+                self._state = "failed"
+                self._message = "资源操作结果未确认，请核对待选记录。"
+                self._running = None
+        finally:
+            lease.__exit__(None,None,None)
 
     def _perform(self, identity, selected):
         action, version, digest = identity

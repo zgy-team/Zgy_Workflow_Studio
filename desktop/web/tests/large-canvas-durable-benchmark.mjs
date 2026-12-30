@@ -8,12 +8,17 @@ import { cpus, platform, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
+import { createLayerDiagnostic } from './canvas-layer-diagnostic.mjs'
 
 const root = resolve(process.env.STUDIO_BENCH_ROOT || fileURLToPath(new URL('../../../', import.meta.url)))
 const durable=process.env.STUDIO_BENCH_DURABLE==='1'
 // Diagnostic tracing changes timings; never mix traced runs with comparison data.
 // Set STUDIO_BENCH_TRACE to an isolated local JSON output path.
 const tracePath=process.env.STUDIO_BENCH_TRACE
+const layerPath=process.env.STUDIO_BENCH_LAYER_PATH
+const theme=process.env.STUDIO_BENCH_THEME || 'liquid-dark'
+const themes={'liquid-dark':'液态玻璃','daiqing-dark':'黛青 · 扁平','heritage':'国风 · 扁平'}
+if(!Object.hasOwn(themes,theme) || (tracePath && layerPath))throw Error('Invalid theme or mixed diagnostic mode')
 const batched=durable&&process.env.STUDIO_BENCH_BATCH==='1'
 const appendAction=batched?'journal-append-batch':'journal-append'
 const joinedProof=durable&&process.env.STUDIO_BENCH_JOINED_PROOF==='1'
@@ -54,7 +59,7 @@ const audit=join(temp,'draft-replacements.log'),journalAudit=join(temp,'journal-
 await writeFile(audit,'');await writeFile(journalAudit,'')
 const journalEvents=async()=>(await readFile(journalAudit,'utf8')).split('\n').filter(Boolean).map(JSON.parse)
 const diskReplacements=async()=>(await readFile(audit,'utf8')).length
-let server,browser,page,cdp
+let server,browser,page,cdp,layerDiagnostic
 const requests=[],errors=[],metrics={},receipts=[],endpoints={},gestureRequests=[],network=[]
 const graphCommit=durable?(bundledMarker?'journal-commit-with-marker':'journal-commit'):'gesture-commit'
 const gestureFinal=durable?'journal-confirm':'load'
@@ -112,6 +117,7 @@ async function stroke(p,dx,dy,steps){
 }
 async function measure(name,operation){
   await settle()
+  if(layerDiagnostic)await layerDiagnostic.begin(name)
   await page.evaluate(()=>window.startBench())
   if(tracePath)await page.evaluate(label=>performance.mark('studio-'+label+'-start'),name)
   const rendererMs=async()=>1000*(await cdp.send('Performance.getMetrics')).metrics.find(m=>m.name==='TaskDuration').value
@@ -121,6 +127,7 @@ async function measure(name,operation){
   metrics[name]=await page.evaluate(()=>window.endBench())
   metrics[name].rendererMainThreadTaskMs=+(await rendererMs()-start).toFixed(2)
   metrics[name].mutationRequests=requests.slice(at)
+  if(layerDiagnostic)await layerDiagnostic.end(name)
   assert.ok(metrics[name].frames>=20,name+': not enough active rAF samples')
 }
 const header=id=>page.locator('[data-node-id="'+id+'"] header')
@@ -205,7 +212,13 @@ s.serve_forever()`,
   assert.equal(await page.locator('meta[name=studio-durable-gestures]').count(),durable?1:0)
   assert.equal(load.graph.nodes.length,100);assert.equal(load.graph.edges.length,150)
   await page.waitForFunction(()=>document.querySelectorAll('.zgy-gnode').length===100 && document.querySelectorAll('.zgy-gedge').length===150)
+  if(theme!=='liquid-dark'){
+    await page.locator('.topbar').getByRole('combobox').nth(1).click()
+    await page.getByRole('option',{name:themes[theme],exact:true}).click()
+  }
+  await page.waitForFunction(expected=>document.querySelector('.zgy-root')?.getAttribute('data-zgy-theme')===expected,theme)
   await settle()
+  if(layerPath){layerDiagnostic=await createLayerDiagnostic(cdp);await settle()}
   if(tracePath)await cdp.send('Tracing.start',{categories:'devtools.timeline,disabled-by-default-devtools.timeline.frame,blink.user_timing,cc,v8.execute',transferMode:'ReturnAsStream'})
   endpoints.before=await endpointError()
   const before=await disk(), start=before.nodes.find(n=>n.id==='source0')
@@ -397,6 +410,10 @@ s.serve_forever()`,
     viewport:[1600,1000],deviceScaleFactor:1,headless:true,nodes:100,edges:150,framesTargetMs:16.7,
     metrics,receipts,endpointErrorPx:endpoints,mutationRequests:requests,gestureRequests,draftAtomicReplacements:await diskReplacements(), thresholdMet:Object.values(metrics).every(s=>s.p95Ms<=16.7+1e-6)}
   assert.equal(result.draftAtomicReplacements,15)
+  if(layerDiagnostic){
+    const diagnostic=await layerDiagnostic.stop()
+    await writeFile(layerPath,JSON.stringify({...diagnostic,theme,browser:browser.version(),metrics,endpointErrorPx:endpoints,graphAtomicWrites:result.draftAtomicReplacements,undoRedoVerified:throughput.undoRedoVerified},null,2))
+  }
   console.log(JSON.stringify(result,null,2))
 } finally{
   if(browser)await browser.close()
