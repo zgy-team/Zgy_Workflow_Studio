@@ -259,6 +259,9 @@ function canvasKeyDown(e){
  if(!e.isComposing&&e.keyCode!==229&&(e.target===viewport.value||e.target?.matches?.('article[data-node-id]'))&&(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)){
    contextNode(e,true);return
  }
+ if(e.isTrusted&&e.target===viewport.value&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)&&!projectionCurrent()&&!refreshGraphProjection()){
+   e.preventDefault();return
+ }
  keyboard.down(e)
 }
 watch([graph,active,page,revision,composeIds,browsing,hardBusy,composing,annotationDraft,pendingPort],()=>closeNodeMenu(),{flush:'sync'})
@@ -304,7 +307,7 @@ async function commitCompose(){
    const state=await requestAuthoring('compose',active.value,{revision:revision.value,ids:composeIds.value,name:composeName.value})
    const created=state.graph.nodes.find(n=>!oldIds.has(n.id))
    stateToGraph(state,active.value);if(created)selection.only(created.id)
-   notice.value='复合节点已封装并保存';nextTick(fit)
+   notice.value='复合节点已封装并保存';nextTick(()=>fit(false))
  }catch(e){notice.value=e.message}finally{busy.value=false}
 }
 let lastSaved=null,lastLayout=null
@@ -387,7 +390,7 @@ const copyGraph=value=>JSON.parse(JSON.stringify(value))
 function stateToGraph(state,id,reset=false,preserveCamera=false){
   clearGesture(preserveCamera&&!reset&&id===active.value&&page.value==='graph');cancelCompose();annotationDraft.value=null;layout.value=state.layout||{groups:[],notes:[]};detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];libraryConfigured.value=Boolean(state.moduleLibraryConfigured);graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);lastLayout=copyGraph(layout.value);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
   selection.reconcile(reset)
-  if(reset){zoom.value=1;pan.value={x:36,y:40};nextTick(fit)}else nextTick(scheduleEdges)
+  if(reset){zoom.value=1;pan.value={x:36,y:40};nextTick(()=>fit(false))}
 }
 // Layout-only receipts still carry the full authoritative graph. Preserve
 // node/edge objects only if the entire executable graph and metadata match.
@@ -426,7 +429,8 @@ async function saveOps(operations,{preserveCamera=false}={}){
      try{stateToGraph(await requestAuthoring('load',active.value),active.value,false,preserveCamera);fieldDrafts.value=unsavedFields;notice.value='草稿已在另一个窗口更改，已重新读取，未重复提交。'}
      catch{notice.value=e.message+'；重新读取失败，请手动重新读取。'}
    }else notice.value=e.message
-   nextTick(scheduleEdges)
+   // Replacing the graph above invalidates its projection; the post-DOM
+   // graph watcher owns the rebuild.
  }finally{busy.value=false}
 }
 async function applyHistory(action){
@@ -562,7 +566,7 @@ async function enterComposite(n,event){
    clearGesture()
    detailStack.push({graph:graph.value,detail:detail.value,selected:selected.value,ids:[...composeIds.value],zoom:zoom.value,pan:{...pan.value},plan:plan.value})
    detail.value=result;graph.value=copyGraph(result.graph);selection.only(graph.value.nodes[0]?.id)
-   plan.value=null;nextTick(fit)
+   plan.value=null;nextTick(()=>fit(false))
  }catch(e){notice.value=e.message}
  finally{busy.value=false}
 }
@@ -572,7 +576,6 @@ function leaveComposite(){
  clearGesture()
  const parent=detailStack.pop();graph.value=parent.graph;detail.value=parent.detail;selection.set(parent.ids,parent.selected)
  zoom.value=parent.zoom;pan.value=parent.pan;plan.value=parent.plan;notice.value='';pendingPort.value=null
- nextTick(scheduleEdges)
 }
 function newModule(m,embedded=false,dropPosition=null){
  if(!canAuthor||busy.value||closeFrozen.value||!graph.value||browsing.value||composing.value)return
@@ -641,6 +644,10 @@ const panning=ref(false),annotationMoving=ref(false),spaceArmed=ref(false),space
 const spaceClicks=createSpaceClickGuard()
 let clipboardSpaceHeld=false
 let observer, frame=0, drag=null, nativeReady=false, cameraEpoch=0
+// Geometry carries the exact graph object whose links and node DOM were
+// measured. Coordinate-only gestures mutate that object in place and never
+// invalidate this identity. Full structural receipts replace it.
+let projectedGraph=null,projectedWorkspace=null,projectionDisposed=false,projectionIncomplete=false
 const cameraMotion=createPanCoalescer(value=>{pan.value=value})
 async function load(id){
  libraryDrag.cancel()
@@ -656,25 +663,63 @@ async function load(id){
     return
   }
   const t=data.templates.find(x=>x.id===id);if(!t)return
-  host.value=t.host;graph.value=copyGraph(t.graph);active.value=id;selection.only(graph.value.nodes[0]?.id);zoom.value=1;pan.value={x:36,y:40};nextTick(fit)
+  host.value=t.host;graph.value=copyGraph(t.graph);active.value=id;selection.only(graph.value.nodes[0]?.id);zoom.value=1;pan.value={x:36,y:40};nextTick(()=>fit(false))
 }
 function switchHost(value){load(data.templates.find(t=>t.host===value)?.id)}
 function scheduleEdges(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;measureEdges()})}
+function projectionCurrent(){return projectedGraph===graph.value&&projectedWorkspace===workspace.value}
+function refreshGraphProjection(force=false){
+ if(projectionDisposed)return false
+ if(force)projectedWorkspace=null
+ if(projectionCurrent()||!graph.value)return true
+ // A regular queued measurement can be superseded by this structural pass.
+ // New Vue DOM is already patched in the post watcher; publish once before
+ // the next user task/paint instead of waiting for the ordinary rAF lane.
+ if(frame){cancelAnimationFrame(frame);frame=0}
+ if(measureEdges())return true
+ // A hidden/unmounted/incomplete graph is not ready. Do not hit or drag its
+ // predecessor's links. Keep the identity dirty, with one bounded rAF retry
+ // while visible; later show/resize/input checkpoints can recover it.
+ if(edges.value.length)edges.value=[]
+ if(page.value==='graph'&&workspace.value&&viewport.value?.clientWidth&&viewport.value?.clientHeight)scheduleEdges()
+ return false
+}
 function measureEdges(){
- if(nudgePreview.active()||selection.active()||page.value!=='graph'||!workspace.value||!graph.value)return
- const root=workspace.value.getBoundingClientRect(), sockets=new Map(),heights={}
- workspace.value.querySelectorAll('article[data-node-id]').forEach(el=>{
-   if(layout.value.groups.length) heights[el.dataset.nodeId]=el.offsetHeight
+ const target=graph.value,rootEl=workspace.value,view=viewport.value,structural=!projectionCurrent()
+ if(projectionDisposed||nudgePreview.active()||selection.active()||page.value!=='graph'||!rootEl||!target||!view||(structural&&(!view.clientWidth||!view.clientHeight)))return false
+ const root=rootEl.getBoundingClientRect(), sockets=new Map(),heights={}
+ const articles=rootEl.querySelectorAll('article[data-node-id]')
+ if(structural&&articles.length!==target.nodes.length)return false
+ const ids=structural?new Set(target.nodes.map(n=>n.id)):null
+ for(const el of articles){
+   const id=el.dataset.nodeId
+   if(ids&&(!ids.delete(id)||el.offsetWidth<=0))return false
+   if(layout.value.groups.length) heights[id]=el.offsetHeight
    el.querySelectorAll('[data-port-id]').forEach(port=>{
      const socket=port.querySelector('button');if(!socket)return;const r=socket.getBoundingClientRect()
-     sockets.set(el.dataset.nodeId+'|'+port.dataset.portDirection+'|'+port.dataset.portId,{x:(r.left+r.width/2-root.left)/zoom.value,y:(r.top+r.height/2-root.top)/zoom.value})
+     const x=(r.left+r.width/2-root.left)/zoom.value,y=(r.top+r.height/2-root.top)/zoom.value
+     if(r.width>0&&r.height>0&&Number.isFinite(x)&&Number.isFinite(y))
+       sockets.set(id+'|'+port.dataset.portDirection+'|'+port.dataset.portId,{x,y})
    })
- })
- nodeHeights.value=heights
- edges.value=graph.value.edges.flatMap((e,i)=>{
+ }
+ if(ids?.size)return false
+ const next=[]
+ for(const [i,e] of target.edges.entries()){
    const a=sockets.get(e.source+'|output|'+e.output),b=sockets.get(e.target+'|input|'+e.input)
-   return a&&b?[{id:'edge-'+i,key:JSON.stringify([e.source,e.output,e.target,e.input]),link:e,revision:revision.value,x1:a.x,y1:a.y,x2:b.x,y2:b.y}]:[]
- })
+   // Preserve the prior editor's degraded behavior for a truly absent
+   // visible port (e.g. unsupported preview metadata): omit that edge,
+   // never retain a previous graph's path or block every unrelated node.
+   if(!a||!b)continue
+   next.push({id:'edge-'+i,key:JSON.stringify([e.source,e.output,e.target,e.input]),link:e,revision:revision.value,x1:a.x,y1:a.y,x2:b.x,y2:b.y})
+ }
+ nodeHeights.value=heights
+ edges.value=next
+ projectedGraph=target;projectedWorkspace=rootEl
+ projectionIncomplete=next.length!==target.edges.length
+ // A partial but CURRENT graph is safe for its other nodes. Attempt one
+ // ordinary retry for delayed DOM, not a loop on a missing port. If it is
+ // deferred by a real gesture, the idle checkpoint below can retry.
+ if(structural&&projectionIncomplete)scheduleEdges()
  if(!nativeReady && embeddedPreview && graph.value.nodes.length===4 && edges.value.length===5){
    nativeReady=true
    nextTick(()=>window.__TAURI__.core.invoke('studio_ready',{
@@ -683,8 +728,9 @@ function measureEdges(){
      edges:workspace.value.querySelectorAll('.zgy-gedge').length
    }).catch(e=>{nativeReady=false;console.error('Native readiness:',e)}))
  }
+ return true
 }
-function fit(){
+function fit(remeasure=true){
  if(closeFrozen.value)return
  libraryDrag.cancel();cameraEpoch++
  if(drag)clearGesture();else cameraMotion.flush()
@@ -696,7 +742,7 @@ function fit(){
  const minX=Math.min(0,...graph.value.nodes.map(n=>n.x-margin),...rootLayout.notes.map(n=>n.x)),minY=Math.min(0,...graph.value.nodes.map(n=>n.y-margin),...rootLayout.notes.map(n=>n.y))
  const rect=viewport.value.getBoundingClientRect()
  zoom.value=Math.max(.25,Math.min(1,(rect.width-65)/(x-minX),(rect.height-65)/(y-minY)))
- pan.value={x:Math.max(32,(rect.width-(x-minX)*zoom.value)/2)-minX*zoom.value,y:Math.max(32,(rect.height-(y-minY)*zoom.value)/2)-minY*zoom.value};nextTick(scheduleEdges)
+ pan.value={x:Math.max(32,(rect.width-(x-minX)*zoom.value)/2)-minX*zoom.value,y:Math.max(32,(rect.height-(y-minY)*zoom.value)/2)-minY*zoom.value};if(remeasure!==false)nextTick(scheduleEdges)
 }
 function wheel(e){if(closeFrozen.value)return;if(libraryDrag.active())libraryDrag.cancel();if(selection.active()||annotationMoving.value)return;cameraMotion.flush();const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
  const z=Math.max(.25,Math.min(2.5,old*Math.exp(-e.deltaY*.0015)))
@@ -746,6 +792,12 @@ function cancelSpacePan(){
 }
 function canvasPointerDown(e){
  if(e.target?.closest?.('.canvas-find'))return
+ if(graph.value&&!projectionCurrent()&&e.isTrusted&&!refreshGraphProjection()&&e.target?.closest?.('article[data-node-id],[data-insert-edge]')){
+   // No valid geometry for this graph yet. Do not let a stale edge or a node
+   // gesture take a snapshot of the preceding graph. Ordinary pan/search
+   // and toolbar admission stay independent.
+   e.preventDefault();e.stopImmediatePropagation();return
+ }
  cameraMotion.flush();keyboard.cancel();spaceClicks.fresh(e)
  if(!spaceArmed.value||!primaryLeft(e))return
  if(!spacePanEligible()){spaceArmed.value=false;return}
@@ -759,6 +811,9 @@ function canvasPointerDown(e){
 }
 function canvasClick(e){
  if(e.target?.closest?.('.canvas-find'))return
+ if(e.isTrusted&&e.detail===0&&e.target?.closest?.('[data-port-id]')&&!projectionCurrent()&&!refreshGraphProjection()){
+   e.preventDefault();e.stopImmediatePropagation();return
+ }
  if(spaceClicks.click(e)){e.preventDefault();e.stopImmediatePropagation();return}
  canvasKeyClick(e);focusNodeCanvas(e)
 }
@@ -877,6 +932,7 @@ function beginLibraryDrag(event,m,source){
  if(event.button!==0||event.pointerType!=='mouse'||event.target?.closest('button,input,textarea,select,a,label,[role=button],[contenteditable=true]'))return
  const identity={source,ref:m.ref,sha256:m.sha256||'',workspace:active.value,revision:revision.value,host:host.value,height:libraryNodeHeight(m),obstacles:[]}
  if(libraryAllowed(identity,event.currentTarget)){
+   if(!projectionCurrent()&&!refreshGraphProjection())return
    cameraMotion.flush()
    identity.obstacles=libraryObstacles()
  }
@@ -890,11 +946,26 @@ watch([page,browsing,active],()=>{cameraEpoch++;clearGesture()},{flush:'sync'})
 watch([closeFrozen,hardBusy,composing,annotationDraft],()=>{if(closeFrozen.value||hardBusy.value||composing.value||annotationDraft.value)cancelSpacePan()},{flush:'sync'})
 // 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
 watch([composing,theme,quality,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
+// Graph is a ref identity watch, NOT a deep watch: dragging/nudging in-place
+// never invokes this structural pass. A hidden graph can recover on show.
+watch([graph,page,workspace],([,currentPage],[,previousPage])=>{
+ const becomingVisible=currentPage==='graph'&&previousPage!=='graph'
+ if(projectionCurrent()&&!becomingVisible)return
+ // A structural load/compose may already have queued its local fit in
+ // nextTick. Let that fit's own DOM transform flush first, then measure
+ // the final camera. Both waits are Vue microtasks, not browser frames.
+ nextTick(()=>nextTick(()=>refreshGraphProjection(becomingVisible)))
+},{flush:'post'})
+// Only an incomplete projection can request an extra idle retry. Normal
+// selection/keyboard gesture movement never introduces a geometry scan.
+watch([()=>selection.active(),keyboardOffset],([active,offset])=>{
+ if(!active&&!offset&&projectionIncomplete&&page.value==='graph')scheduleEdges()
+},{flush:'post'})
 watch([graph,active,host,revision,detail,page,layout,hardBusy,gestureSaving,composing,annotationDraft,pendingPort,theme,quality,()=>Object.keys(fieldDrafts.value).length],()=>closeCanvasFind(),{flush:'sync'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
 onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
-onBeforeUnmount(()=>{appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);window.removeEventListener('keyup',spaceKeyUp,true);window.removeEventListener('pointermove',checkSpaceCapture,true);window.removeEventListener('pointerup',checkSpaceCapture,true);window.removeEventListener('pointercancel',checkSpaceCapture,true);document.removeEventListener('visibilitychange',spaceVisibility);observer?.disconnect();cancelAnimationFrame(frame)})
+onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);window.removeEventListener('keyup',spaceKeyUp,true);window.removeEventListener('pointermove',checkSpaceCapture,true);window.removeEventListener('pointerup',checkSpaceCapture,true);window.removeEventListener('pointercancel',checkSpaceCapture,true);document.removeEventListener('visibilitychange',spaceVisibility);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
 <ZThemeProvider :theme="theme" :quality="quality">

@@ -1,0 +1,446 @@
+{
+  "comparison": "actual baseline A/B, independently launched contexts and Python servers, ordinary full/liquid/DPR1; 2nd self repeat with exact post-undo DOM readiness added",
+  "strict_pass": false,
+  "pairs": 52,
+  "results": [
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-capture-lost-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "2bc64235a27dab867b9bb99e6f60d191511d0a89f8015699c46aeecd6f2e9f06",
+      "sha_b": "2bc64235a27dab867b9bb99e6f60d191511d0a89f8015699c46aeecd6f2e9f06"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-capture-lost-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-capture-lost-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-capture-lost.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "2bc64235a27dab867b9bb99e6f60d191511d0a89f8015699c46aeecd6f2e9f06",
+      "sha_b": "2bc64235a27dab867b9bb99e6f60d191511d0a89f8015699c46aeecd6f2e9f06"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-drag-saved-repeat.png",
+      "pixel_count": 8,
+      "max_channel": 1,
+      "bbox": [
+        430,
+        200,
+        433,
+        204
+      ],
+      "sha_a": "2a4bb4bcc5cf8a4e63f6db816da977a06b189456e04b0d1c8623b1de55fbe9e3",
+      "sha_b": "646a8c6fdd366030c242bab651c5863cf81868eb44e21f599e9c8f2f2918c8ec"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-drag-saved-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-drag-saved-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-drag-saved.png",
+      "pixel_count": 8,
+      "max_channel": 1,
+      "bbox": [
+        430,
+        200,
+        433,
+        204
+      ],
+      "sha_a": "2a4bb4bcc5cf8a4e63f6db816da977a06b189456e04b0d1c8623b1de55fbe9e3",
+      "sha_b": "646a8c6fdd366030c242bab651c5863cf81868eb44e21f599e9c8f2f2918c8ec"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-escape-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "50bdc46cdb396ce96d6c8e0a5c75d47ca9429ade90253a5f84b425d8e38c2212",
+      "sha_b": "50bdc46cdb396ce96d6c8e0a5c75d47ca9429ade90253a5f84b425d8e38c2212"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-escape-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-escape-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-escape.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "50bdc46cdb396ce96d6c8e0a5c75d47ca9429ade90253a5f84b425d8e38c2212",
+      "sha_b": "50bdc46cdb396ce96d6c8e0a5c75d47ca9429ade90253a5f84b425d8e38c2212"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-fit-return-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "abb22eaeec51b15fc9d6407d6fad57e61d37066b552a2ebf9c0067ce42f0a17d",
+      "sha_b": "abb22eaeec51b15fc9d6407d6fad57e61d37066b552a2ebf9c0067ce42f0a17d"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-fit-return-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-fit-return-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-fit-return.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "abb22eaeec51b15fc9d6407d6fad57e61d37066b552a2ebf9c0067ce42f0a17d",
+      "sha_b": "abb22eaeec51b15fc9d6407d6fad57e61d37066b552a2ebf9c0067ce42f0a17d"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-held-drag-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "2b33886bc03bbbd9e4798c30ddcaeb7068de71a47f19e5b59d88b08f5922264f",
+      "sha_b": "2b33886bc03bbbd9e4798c30ddcaeb7068de71a47f19e5b59d88b08f5922264f"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-held-drag-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-held-drag-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-held-drag.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "2b33886bc03bbbd9e4798c30ddcaeb7068de71a47f19e5b59d88b08f5922264f",
+      "sha_b": "2b33886bc03bbbd9e4798c30ddcaeb7068de71a47f19e5b59d88b08f5922264f"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-hover-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "0276835139d622a943f461fb9e328a1d0fb233163e64a91649bcbd96c281c3e8",
+      "sha_b": "0276835139d622a943f461fb9e328a1d0fb233163e64a91649bcbd96c281c3e8"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-hover-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-hover-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-hover.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "0276835139d622a943f461fb9e328a1d0fb233163e64a91649bcbd96c281c3e8",
+      "sha_b": "0276835139d622a943f461fb9e328a1d0fb233163e64a91649bcbd96c281c3e8"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-initial-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "86da3d3071b53eb5309bb3e95d0458416701834b2206e6a38c248825d6d4042f",
+      "sha_b": "86da3d3071b53eb5309bb3e95d0458416701834b2206e6a38c248825d6d4042f"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-initial-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-initial-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-initial.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "86da3d3071b53eb5309bb3e95d0458416701834b2206e6a38c248825d6d4042f",
+      "sha_b": "86da3d3071b53eb5309bb3e95d0458416701834b2206e6a38c248825d6d4042f"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-leave-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "42088127a77d97c2fd05423e137a5306c9d5d1e5616b79f1dc612ef180fa44de",
+      "sha_b": "42088127a77d97c2fd05423e137a5306c9d5d1e5616b79f1dc612ef180fa44de"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-leave-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-leave-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-leave.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "42088127a77d97c2fd05423e137a5306c9d5d1e5616b79f1dc612ef180fa44de",
+      "sha_b": "42088127a77d97c2fd05423e137a5306c9d5d1e5616b79f1dc612ef180fa44de"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-page-return-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "9c2b21db1808158714de1568e779280a7e4f670a76153ccac8a259e6434aa735",
+      "sha_b": "9c2b21db1808158714de1568e779280a7e4f670a76153ccac8a259e6434aa735"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-page-return-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-page-return-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-page-return.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "9c2b21db1808158714de1568e779280a7e4f670a76153ccac8a259e6434aa735",
+      "sha_b": "9c2b21db1808158714de1568e779280a7e4f670a76153ccac8a259e6434aa735"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-pan-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "be04135422e7ebd5b83487c508cafe94d526bc585cc2dcd4acdc14706e32fd2b",
+      "sha_b": "be04135422e7ebd5b83487c508cafe94d526bc585cc2dcd4acdc14706e32fd2b"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-pan-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "80b3015dd3a9e4e95baeb430d810b42863f5c950cd95db634d90f48e838d8c14",
+      "sha_b": "80b3015dd3a9e4e95baeb430d810b42863f5c950cd95db634d90f48e838d8c14"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-pan-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "80b3015dd3a9e4e95baeb430d810b42863f5c950cd95db634d90f48e838d8c14",
+      "sha_b": "80b3015dd3a9e4e95baeb430d810b42863f5c950cd95db634d90f48e838d8c14"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-pan.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "be04135422e7ebd5b83487c508cafe94d526bc585cc2dcd4acdc14706e32fd2b",
+      "sha_b": "be04135422e7ebd5b83487c508cafe94d526bc585cc2dcd4acdc14706e32fd2b"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-selected-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "abb22eaeec51b15fc9d6407d6fad57e61d37066b552a2ebf9c0067ce42f0a17d",
+      "sha_b": "abb22eaeec51b15fc9d6407d6fad57e61d37066b552a2ebf9c0067ce42f0a17d"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-selected-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-selected-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-selected.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "abb22eaeec51b15fc9d6407d6fad57e61d37066b552a2ebf9c0067ce42f0a17d",
+      "sha_b": "abb22eaeec51b15fc9d6407d6fad57e61d37066b552a2ebf9c0067ce42f0a17d"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-wire-connected-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "9a0b127559d14a8e2bb2fee9f6e6fc2a14f52df1ab6698f025768327c20b924e",
+      "sha_b": "9a0b127559d14a8e2bb2fee9f6e6fc2a14f52df1ab6698f025768327c20b924e"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-wire-connected-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-wire-connected-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508",
+      "sha_b": "c6961ad23d89bdc2b602e15c783c3c3943d5a16b86b5625d0ea4f47a0b26a508"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-wire-connected.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "9a0b127559d14a8e2bb2fee9f6e6fc2a14f52df1ab6698f025768327c20b924e",
+      "sha_b": "9a0b127559d14a8e2bb2fee9f6e6fc2a14f52df1ab6698f025768327c20b924e"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-zoom-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "d1664eff6868ce0dbe4045fa2fc962d165700e3b86a924b17cfd2dc68ea6050a",
+      "sha_b": "d1664eff6868ce0dbe4045fa2fc962d165700e3b86a924b17cfd2dc68ea6050a"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-zoom-roi-repeat.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "cd9a90ac8595c34dd2cec365850ed006954b06978c18fe0144f97990f2ce1eb6",
+      "sha_b": "cd9a90ac8595c34dd2cec365850ed006954b06978c18fe0144f97990f2ce1eb6"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-zoom-roi.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "cd9a90ac8595c34dd2cec365850ed006954b06978c18fe0144f97990f2ce1eb6",
+      "sha_b": "cd9a90ac8595c34dd2cec365850ed006954b06978c18fe0144f97990f2ce1eb6"
+    },
+    {
+      "name": "full-liquid-dark-dpr1-baseline-A-zoom.png",
+      "pixel_count": 0,
+      "max_channel": 0,
+      "bbox": null,
+      "sha_a": "d1664eff6868ce0dbe4045fa2fc962d165700e3b86a924b17cfd2dc68ea6050a",
+      "sha_b": "d1664eff6868ce0dbe4045fa2fc962d165700e3b86a924b17cfd2dc68ea6050a"
+    }
+  ],
+  "geometry_failure": {
+    "label": "wire-connected",
+    "tuple": [
+      "source",
+      "scene",
+      "output",
+      "scene"
+    ],
+    "end_y_a": 103.39061435167197,
+    "end_y_b": 103.39063145645228,
+    "delta_world": 1.7104780312138246e-05
+  },
+  "reason": "Reference itself not stable under byte-exact native d and pixel comparison; candidate equivalence remains unproven. No production change."
+}

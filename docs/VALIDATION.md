@@ -1,5 +1,17 @@
 # 当前框架验证记录
 
+
+## Unreleased · 结构编辑后连线几何一致性（0.1.88-dev）
+
+- .87 实际 main 5647032，687 项 Python（678 pass、9 Windows skip）和 18 个真实 Web/Node 回归通过；[Windows contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52981820997) 8/8，实际 Edge 查找合同与编排回归全部通过；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52981820993)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52981820985)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52981821006) 均成功。
+- 发现结构编辑/撤销的真实响应已返回、节点已更新而旧 SVG 路径仍存在的瞬时状态。进一步用实际 Chromium158 与真实 Python 临时草稿，隔离 test-only 调度门仅延迟目标连线测量 RAF，不干预其它 RAF：旧版本在插入/撤销/重做后快速拖动剩余节点时，旧线测量因手势进行直接跳过，拖动完成仍残留两条指向已经移除节点的连线，并缺少应恢复的一条连线，直到后续重测。实际右键旧线不会发送插入请求，草稿数据正确。**这是受控调度复现，不等于设备实屏必现或频率证据。**
+- 修复仅以 graph 与 workspace identity（非深监听坐标）控制结构投影，结构 DOM 和相机变换就绪后在 Vue 微任务一次性重建，并取消被取代的测量任务；不新增普通拖动/平移/缩放逐帧测量，不灰化工具栏或重放操作。隐藏恢复、未完整节点 DOM 和缺失端口安全降级，保留有效当前连线及可编辑节点。相同受控测试：真实拖动的一次 CAS/精确回执/持久化坐标一致，候选结构直接测量 1 次、拖动期间 0 次；撤销后及保存后均为预期两条真实 SVG，独立端口中心误差 0，双路径及原生 hit 正确。两组各 7 次真实原子写、真实 undo/redo 均通过。[受控实际原始记录](benchmarks/canvas-structure-0.1.87-geometry-race-actual.json.gz)。
+- 官方固定 Kit1.19.1 七运行时文件校验和正式构建通过，JS `index-D1rRjEX-.js` SHA256 `9dde6b1e604ebcf0a015f83a931a9bbaa60cc784889cca3e32b95e3d0685ec62`、CSS `index-Ly1nWsxB.css` SHA256 `925f2cce3e64c232b724be2fb8bdc03b3a38daa21e74f0ee4e0193a4370213e7`；26 项最终 Web/Node 回归均通过（新增真实几何一致性、插线/撤销、连线显示、实际连续拖动截图、帧合并、延迟放置、展开及原有 18 项回归）。 Linux Python 3.12 完整 687 项（678 pass、9 Windows 专属 skip，0 failure/error，410.159s，明确启用隔离真实 Blender 4.3.2）；Windows CI 待推送复验。固定 EXE 0.1.51 不变，不创建 Tag/Release。
+- 独立源码审查未发现本轮新增 P0/P1；后续可对长期缺失端口的空闲重试预算、不同图旧高度清理及既有原生 ready 回调卸载保护继续加固。正常已验证图的拖动仍为零额外测量。
+- 性能研究保留隔离而非默认启用：P-edge 首个完整视觉对照在 drag-saved 8px（最大通道差 1）和 wire-connected 338px（最大 3）未过严格门。基线自身独立重复 52 个 PNG 对照中，drag-saved 的两张重复截图也有相同位置 8px 差；同一基线 wire-connected 原生路径端点 Y 在不同运行相差约 0.00001715 逻辑像素。说明参考严格字节/逐像素稳定性不能假定，不代表候选已证等价；[基线自身实际对照摘要](benchmarks/canvas-0.1.86-edge-visual-baseline-self.json)。
+- 语义低缩放简化实际首对 100/150 fit liquid/minimal：严格布局/端点/可访问性、阈值切换、真实连线/撤销通过；P95 drag/pan/zoom 33.3/83.3/50→50/83.4/33.4ms，CPU task 1396/2012/1400→2378/2509/1178ms，单对混合且拖动退化，保持隔离。[实际原始记录](benchmarks/large-canvas-0.1.86-semantic-lod-first-pair.json.gz)。
+- 只读取已连接端口矩形的独立首对 100/150 fit liquid/minimal：真实 load/fit/resize/undo/redo/页返回及连线、全边独立几何和 5 原子写通过；P95 drag/pan/zoom 33.4/83.2/33.4→50/66.7/50.1ms，CPU task 1676/1808/939→2170/844/1170ms。阶段耗时包含完整独立几何检查且是观察上界，并非内部测量耗时或物理呈现；首对混合，**不合入**。[实际原始记录](benchmarks/large-canvas-0.1.87-connected-port-measure-first-pair.json.gz)。
+
 ## Unreleased · 当前画布节点查找（0.1.87-dev）
 
 - .86 实际 main cb5810b，687 Python（678 pass/9 Windows skip）与 17 个真实 Web/Node 回归通过；[Windows contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52976525922) 8/8，实际 Edge 164025037803 验证菜单、剪贴板、工具栏；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52976525866)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52976525900)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52976525864) 全部成功。
