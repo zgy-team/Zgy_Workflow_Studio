@@ -18,6 +18,7 @@ import {chooseNodePlacement,revealNodeAtZoom,dropNodePlacement} from './nodePlac
 import {createLibraryDrag} from './libraryDrag.js'
 import {arrangements,arrangeNodes,measureSelection} from './selectionArrangement.js'
 import AnnotationEditor from './AnnotationEditor.vue'
+import {clipboardTTL,validClipboardCopyReceipt,clipboardWorldAnchor,clipboardNewIds} from './nodeClipboard.js'
 import {useCanvasSelection} from './useCanvasSelection.js'
 import {createGestureQueue,applyPosition} from './gestureQueue.js'
 import {createDurableGestureQueue,capturePosition} from './durableGestureQueue.js'
@@ -199,7 +200,7 @@ function canvasKeyDown(e){
  }
  if(plainSpace(e)&&e.target===viewport.value&&document.activeElement===viewport.value){
    if(spaceArmed.value||!e.repeat&&spacePanEligible()){
-     spaceArmed.value=true;e.preventDefault();e.stopPropagation();return
+     spaceArmed.value=true;clipboardSpaceHeld=true;e.preventDefault();e.stopPropagation();return
    }
  }
  if(!isSpace(e)&&spaceArmed.value)spaceArmed.value=false
@@ -387,6 +388,66 @@ async function applyHistory(action){
  }catch(e){notice.value=e.message}
  finally{busy.value=false}
 }
+// A short-lived server-side snapshot token, strictly in this renderer's
+// memory. Control+C/V never call navigator.clipboard or read pasted text.
+const nodeClipboard=ref(null),clipboardCopyPending=ref(false),clipboardBlocked=new Set()
+let copyTicket=0,clipboardPointer=null
+function invalidateClipboardCopy(){if(clipboardCopyPending.value){copyTicket++;clipboardCopyPending.value=false}}
+function clipboardDraftBlocked(){if(!Object.keys(fieldDrafts.value).length)return false;notice.value='请先处理未应用的节点参数，再复制或粘贴。';return true}
+function clipboardEligible(){return !Object.keys(fieldDrafts.value).length&&canArrange()&&!nudgePreview.active()&&!libraryDrag.active()&&!spaceArmed.value&&!spaceDragging.value&&!clipboardSpaceHeld&&!nodeMenu.value&&!viewport.value?.querySelector('[role=dialog],dialog')}
+function clipboardFocus(event){
+ const el=event.target
+ return event.isTrusted&&!event.isComposing&&event.keyCode!==229&&!event.shiftKey&&el===document.activeElement&&
+   (el===viewport.value||el?.matches?.('article[data-node-id]')&&viewport.value?.contains(el))&&
+   (window.getSelection()?.isCollapsed!==false)
+}
+function rememberClipboardPointer(e){if(e.isTrusted&&e.pointerType==='mouse'&&Number.isFinite(e.clientX)&&Number.isFinite(e.clientY))clipboardPointer={x:e.clientX,y:e.clientY}}
+function forgetClipboardPointer(){clipboardPointer=null}
+function clipboardAnchor(){
+ const v=viewport.value;if(!v)return null
+ const p=clipboardPointer,hit=p?document.elementFromPoint(p.x,p.y):null
+ return clipboardWorldAnchor({pointer:hit&&v.contains(hit)?p:null,viewport:v.getBoundingClientRect(),pan:pan.value,zoom:zoom.value})
+}
+async function copySelectedNodes(){
+ if(clipboardDraftBlocked()||!clipboardEligible()||clipboardCopyPending.value||!composeIds.value.length)return
+ const id=active.value,scopeHost=host.value,ids=[...composeIds.value]
+ const sameSelection=()=>id===active.value&&scopeHost===host.value&&JSON.stringify(ids)===JSON.stringify(composeIds.value)
+ if(!await gestureBarrier()||clipboardDraftBlocked()||!clipboardEligible()||!sameSelection()||clipboardCopyPending.value)return
+ const rev=revision.value,extra={revision:rev,ids},ticket=++copyTicket,started=performance.now()
+ clipboardCopyPending.value=true
+ try{
+   const result=await requestAuthoring('clipboard-copy',id,extra)
+   if(ticket!==copyTicket||!sameSelection()||rev!==revision.value||!clipboardEligible())return
+   if(!validClipboardCopyReceipt(result,id,extra)||result.host!==scopeHost)throw Error('工作流复制结果未确认')
+   nodeClipboard.value={token:result.clipboardToken,count:result.count,host:result.host,expires:started+clipboardTTL}
+   notice.value='已复制 '+result.count+' 个节点；Ctrl+V 粘贴（同 DCC）'
+ }catch(e){if(ticket===copyTicket)notice.value='复制失败，保留上次剪贴板。'+e.message}
+ finally{if(ticket===copyTicket)clipboardCopyPending.value=false}
+}
+async function pasteCopiedNodes(){
+ if(clipboardDraftBlocked()||!clipboardEligible()||clipboardCopyPending.value)return
+ const id=active.value,scopeHost=host.value,clip=nodeClipboard.value
+ if(!clip||performance.now()>=clip.expires){notice.value='剪贴板为空或已过期，请先 Ctrl+C 复制节点。';return}
+ if(clip.host!==scopeHost){notice.value='剪贴板只能粘贴到同一 DCC 的工作流。';return}
+ if(clipboardBlocked.has(id)){notice.value='上次粘贴结果未确认，请重新读取当前草稿并核对后再粘贴。';return}
+ const anchor=clipboardAnchor();if(!anchor){notice.value='粘贴位置超出画布坐标范围。';return}
+ if(!await gestureBarrier()||clipboardDraftBlocked()||!clipboardEligible()||id!==active.value||scopeHost!==host.value||clip!==nodeClipboard.value||performance.now()>=clip.expires)return
+ const newIds=clipboardNewIds(clip.count,graph.value.nodes.map(n=>n.id));if(!newIds){notice.value='无法生成唯一粘贴节点标识，请重试。';return}
+ const extra={revision:revision.value,clipboardToken:clip.token,newIds,...anchor},unsavedFields={...fieldDrafts.value}
+ busy.value=true;notice.value='';plan.value=null
+ try{
+   const state=await requestAuthoring('clipboard-paste',id,extra)
+   if(id!==active.value||state.host!==scopeHost)throw Error('工作流粘贴结果未确认')
+   stateToGraph(state,id,false,true);selection.set(newIds,newIds.at(-1))
+   notice.value='已粘贴 '+newIds.length+' 个节点'
+ }catch(e){
+   // HTTP status alone cannot prove the write did not happen (a proxy or
+   // server may fail after the atomic commit). Never automatically replay.
+   clipboardBlocked.add(id);fieldDrafts.value=unsavedFields;notice.value='粘贴结果未确认，请重新读取当前草稿并核对。'+e.message
+ }finally{busy.value=false}
+}
+watch([active,revision,host,page,browsing,composing,composeIds,hardBusy,closeFrozen],invalidateClipboardCopy,{flush:'sync'})
+watch([active,page,host],forgetClipboardPointer,{flush:'sync'})
 function historyShortcut(event){
  if(closeFrozen.value)return
  if(!canAuthor||annotationDraft.value||page.value!=='graph'||event.defaultPrevented||event.isComposing||event.altKey)return
@@ -394,6 +455,11 @@ function historyShortcut(event){
  if(event.key==='Escape'&&selection.active()){event.preventDefault();selection.cancel();return}
  if(!(event.ctrlKey||event.metaKey))return
  const key=event.key.toLowerCase()
+ if((key==='c'||key==='v')&&clipboardFocus(event)){
+   event.preventDefault()
+   if(!event.repeat){if(key==='c')copySelectedNodes();else pasteCopiedNodes()}
+   return
+ }
  const inCanvas=event.target?.closest?.('.viewport,.selection-tools')
  if(inCanvas&&editable()&&!pendingPort.value&&!viewport.value?.querySelector('[role=dialog]')&&(key==='a'||key==='d')){
    event.preventDefault();if(!event.repeat){if(key==='a')selection.selectAll();else selection.duplicate()}return
@@ -428,7 +494,7 @@ async function refreshInstalled(){
  if(!canAuthor||busy.value||browsing.value||!active.value)return
  busy.value=true;try{await readInstalled()}finally{busy.value=false}
 }
-async function reloadDraft(){if(canAuthor&&active.value)await load(active.value)}
+async function reloadDraft(){if(canAuthor&&active.value){const id=active.value;if(await load(id)&&active.value===id)clipboardBlocked.delete(id)}}
 async function enterComposite(n,event){
  if(!canAuthor||busy.value||composing.value||!isComposite(n)||event?.target?.closest?.('button'))return
  if(!await gestureBarrier())return
@@ -517,6 +583,7 @@ async function runPreflight(){
 const width=248
 const panning=ref(false),annotationMoving=ref(false),spaceArmed=ref(false),spaceDragging=ref(false)
 const spaceClicks=createSpaceClickGuard()
+let clipboardSpaceHeld=false
 let observer, frame=0, drag=null, nativeReady=false, cameraEpoch=0
 const cameraMotion=createPanCoalescer(value=>{pan.value=value})
 async function load(id){
@@ -527,8 +594,8 @@ async function load(id){
   clearGesture();pendingPort.value=null;plan.value=null;notice.value=''
   if(canAuthor){
     busy.value=true
-    try{stateToGraph(await requestAuthoring('load',id),id,true);await readInstalled()}
-    catch(e){notice.value=e.message}
+    try{stateToGraph(await requestAuthoring('load',id),id,true);await readInstalled();return true}
+    catch(e){notice.value=e.message;return false}
     finally{busy.value=false}
     return
   }
@@ -608,14 +675,14 @@ function spacePanEligible(){
  return Boolean(graph.value&&page.value==='graph'&&!hardBusy.value&&!composing.value&&!annotationDraft.value&&!nodeMenu.value&&!drag&&!selection.active()&&!annotationMoving.value&&!nudgePreview.active()&&!libraryDrag.active()&&!pendingPort.value&&!wire.value?.interactionActive&&
    !viewport.value?.querySelector('[role=dialog],dialog'))
 }
-function spaceKeyUp(e){if(e.isTrusted&&isSpace(e))spaceArmed.value=false}
+function spaceKeyUp(e){if(e.isTrusted&&isSpace(e)){spaceArmed.value=false;clipboardSpaceHeld=false}}
 function canvasBlur(){keyboard.cancel();cancelSpacePan()}
 function spaceVisibility(){if(document.hidden)cancelSpacePan()}
 function checkSpaceCapture(e){
  if(drag?.kind==='space'&&e.pointerId===drag.pointer&&(e.type==='pointercancel'||!viewport.value?.hasPointerCapture(e.pointerId)))cancelSpacePan()
 }
 function cancelSpacePan(){
- spaceArmed.value=false
+ spaceArmed.value=false;clipboardSpaceHeld=false
  if(drag?.kind!=='space')return
  const pointer=drag.pointer;drag=null;spaceDragging.value=false;panning.value=false;cameraMotion.cancel()
  recordLeftDrag(true)
@@ -692,7 +759,7 @@ async function exportGraph(){
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 function clearGesture(preserveCamera=false){
- cancelSpacePan();libraryDrag.cancel();cameraMotion.flush();keyboard.cancel();selection.cancel()
+ invalidateClipboardCopy();cancelSpacePan();libraryDrag.cancel();cameraMotion.flush();keyboard.cancel();selection.cancel()
  if(preserveCamera===true){annotationMoving.value=false;return}
  const pointer=drag?.pointer;drag=null;panning.value=false;annotationMoving.value=false
  if(pointer!==undefined&&viewport.value?.hasPointerCapture(pointer))viewport.value.releasePointerCapture(pointer)
@@ -810,10 +877,10 @@ onBeforeUnmount(()=>{appearance.dispose();unsubscribeCloseAdmission();clearGestu
 
     </aside>
     <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><StudioAction  v-if="browsing" :disabled="hardBusy" @click="leaveComposite">返回上一级</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||(!canUndo&&!gestureSaving)" title="Ctrl+Z" @click="applyHistory('undo')">撤销</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing" :disabled="hardBusy||!graph?.nodes.length" @click="startCompose">封装节点</StudioAction><ZButton @click="fit">适应画布</ZButton><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing" @click="runPreflight">执行预检</StudioAction><StudioAction  :disabled="hardBusy||browsing||composing" @click="exportGraph">导出 JSON</StudioAction></div>
-    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除选区</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
+    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除 · Ctrl+C/V 复制/粘贴</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy||closeFrozen" @submit="submitAnnotation" @cancel="!closeFrozen&&(annotationDraft=null)" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy||closeFrozen" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><StudioAction  :disabled="hardBusy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</StudioAction><StudioAction  :disabled="hardBusy" @click="cancelCompose">取消</StudioAction></div>
-    <div ref="viewport" class="viewport" :class="{'space-pan-ready':spaceArmed,'space-pan-dragging':spaceDragging}" tabindex="0" @keydown="canvasKeyDown" @keyup="keyboard.up" @blur="canvasBlur" @pointerdown.capture="canvasPointerDown" @dblclick.capture="canvasDoubleClick" @dblclick.self="showNodeSearch" @contextmenu="contextNode($event)" @contextmenu.self="showNodeSearch" @click.capture="canvasClick" @wheel.prevent="closeNodeMenu();keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
+    <div ref="viewport" class="viewport" :class="{'space-pan-ready':spaceArmed,'space-pan-dragging':spaceDragging}" tabindex="0" @keydown="canvasKeyDown" @keyup="keyboard.up" @blur="canvasBlur" @pointerdown.capture="canvasPointerDown" @dblclick.capture="canvasDoubleClick" @dblclick.self="showNodeSearch" @contextmenu="contextNode($event)" @contextmenu.self="showNodeSearch" @click.capture="canvasClick" @wheel.prevent="closeNodeMenu();keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove.capture="rememberClipboardPointer" @pointerleave="forgetClipboardPointer" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
       <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="editable()" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>

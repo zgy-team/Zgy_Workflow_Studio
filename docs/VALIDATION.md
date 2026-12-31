@@ -1,5 +1,13 @@
 # 当前框架验证记录
 
+## Unreleased · 工作流节点剪贴板（0.1.85-dev）
+
+- .84 实际 main a76c535，Linux 678 项（669 pass/9 Windows skip）与 16 项实际 Web/Node 回归通过；固定 Kit1.19.1 重新构建后字节一致，[Windows contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52965302942) 8/8，真实 Edge 163987817800 包含 prepare-only、外观和 Space 专项全部成功；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52965302920) 与 [Web package](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52965303060) 成功，[独立 host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52965302905) 也成功，四套 CI 全绿。
+- 应用内短期服务实例剪贴板：已确认源 revision 的节点/内部边/参数和递归嵌入模块快照；随机 256-bit token、30 分钟绝对 TTL、16 条 LRU 和 4 MiB 总容量、单条 1 MiB，重启或不同服务失效。不同工作流必须同 DCC，不把配置、外部连线、已有授权、分组注释、执行记录或系统剪贴板带入；禁止自动安装、网络和执行。目标 CAS、唯一新 ID、同 ref 同 SHA 合并、异 SHA/未应用参数/不可新增模块/容量失效全拒绝，保留一次撤销。
+- 真实 100/150 DOM 单轮性能研究（非性能验收）：仅流畅优先模式独立减小节点阴影 A / 视口 paint containment B，fit 液态玻璃 baseline P95 拖动/平移/缩放 33.3/33.4/33.3ms，A 33.4/33.4/33.3ms，B 66.7/49.9/33.3ms；flat 黛青 focus A 50/66.6/33.4 vs baseline 50/66.7/50.1ms，累计 renderer task 混合且拖动/平移无收益。每轮实际 64 拖、64 平移、32 缩放，真实拖一笔 CAS、独立连线/撤销与端点/可见集合对照通过；初次 focus 因 Chromium DOMMatrix 精度舍入拒绝，按预先量化的 1e-5 scale 容差重测（屏幕位移和 reference exact 不放宽）。单轮候选不合并、不改变画质默认值，不声称普遍优化；[真实原始数据](benchmarks/large-canvas-0.1.84-dom-material-exploratory.json.gz)。
+- 实际独立 Python 8 项+真实 HTTP 1 项全部通过（源快照与删除、跨工作流、深层 pin、损坏安装库、未知与过期、LRU、容量、另服务 token、竞争 CAS、目标 pending、不可新增模块）；现有 session/Origin/关闭门未放宽，读取不创建草稿目录。
+- 实际 Chromium158 专项：复制时源快照、迟到 copy ACK、跨 Maya 工作流、拒绝异 DCC、在鼠标世界坐标/视口中心粘贴，不跳相机、重复生成独立 ID、单次 undo/redo、原生输入和只读/冻结保护。未应用的参数文本保持；实际服务器已保存但被隔离代理替换成 HTTP 400 的回执按未知处理，明确重新读取前不重放。Node 剪贴板及原关闭合同通过。官方固定 Kit1.19.1 七运行时文件校验、最终生产构建通过，JS `index-Djdk3gSd.js` SHA256 `87c443ff653866932ea199214548739a2b369f2833640f0f2e6485d78f5864bc`、CSS `index-BZwSGCG5.css` SHA256 `21aacd7276a0e233198fb70da269bed0eba548221b6c26429ce5554e37e9ccec`；17 项最终 Web/Node 真实回归入口通过（剪贴板、外观、Space、中键和 Del、现有 authoring/菜单/连线/键盘/分组注释/相机/模块库拖拽/展开及真实关闭合同）；Linux Python 3.12 完整 687 项（678 pass、9 Windows 专属 skip，0 failure/error，413.411s，隔离实际 Blender 4.3.2）；Windows CI 待推送复验。固定 EXE 0.1.51 不变，不创建 Tag/Release。
+
 ## Unreleased · 临时画布平移与 Worker 研究门（0.1.84-dev）
 
 - .83 实际主分支 afaf803，Windows [contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52960816064) 7/8，实际 Edge job 163972933954 的 Delete/菜单及其它已执行用例通过；新增外观专项在启动 Vite 前因未准备固定 UI Kit cache 失败，未执行其行为断言。补充官方 release prepare-only 步骤，不关闭身份校验，不跳过测试。[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52960816140)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52960816094)、[Web package](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52960816129) 均通过。

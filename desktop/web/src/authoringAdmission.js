@@ -1,11 +1,12 @@
 import {isAppearanceChange,isAppearanceReceipt} from './appearancePreferences.js'
+import {validClipboardCopy,validClipboardPaste,validClipboardCopyReceipt,validClipboardPasteReceipt} from './nodeClipboard.js'
 // Trusted in-page admission accounting. No native IPC, endpoint, browser
 // event or close action is exposed by this module. An ordinary failed write
 // has no exact idempotent receipt: retain uncertainty, never infer success
 // from a later unrelated load.
 const READS=new Set(['load','inspect','palette','catalog','preflight','insert-choices','choices',
- 'favorites-list','appearance-get','journal-list','journal-load','gesture-receipt'])
-const WRITES=new Set(['edit','layout','expand','compose','undo','redo','save-embedded','favorite-set','appearance-set'])
+ 'favorites-list','appearance-get','clipboard-copy','journal-list','journal-load','gesture-receipt'])
+const WRITES=new Set(['edit','layout','expand','compose','undo','redo','save-embedded','favorite-set','appearance-set','clipboard-paste'])
 const GESTURE_DRAIN=new Set(['load','gesture-commit','gesture-receipt','journal-append','journal-append-batch',
  'journal-dispatch','journal-commit','journal-commit-with-marker','journal-proof-state','journal-load','journal-confirm','journal-close'])
 const RESOURCE=new Set(['status','check','prepare','select','check-local','select-local'])
@@ -21,14 +22,14 @@ function validPin(pin){
  return ['maya','blender'].includes(host)&&typeof ref==='string'&&/^[^@\s]{1,160}@[^@\s]{1,48}$/.test(ref)&&
   (source==='builtin'?sha==='':['installed','embedded'].includes(source)&&typeof sha==='string'&&/^[a-f0-9]{64}$/.test(sha))
 }
-function validMutationReceipt(action,value,extra){
+function validMutationReceipt(action,value,extra,workspace){
  if(value?.api!==1)return false
  if(action==='appearance-set')return isAppearanceChange(extra)&&isAppearanceReceipt(value)&&Object.keys(extra).every(k=>value.appearance[k]===extra[k])
  if(action==='favorite-set')return validPin(extra.pin)&&typeof extra.selected==='boolean'&&Array.isArray(value.pins)&&value.pins.length<=1000&&value.pins.every(validPin)&&
    value.pins.some(pin=>pin.every((field,index)=>field===extra.pin[index]))===extra.selected
  if(action==='save-embedded')return value.revision===extra.revision&&value.ref===extra.ref&&value.sha256===extra.sha256&&
    Number.isInteger(value.added)&&value.added>=0&&value.status===(value.added?'saved':'already-saved')
- return revision(value.revision)&&['maya','blender'].includes(value.host)&&value.graph?.schema===2&&
+ return (action!=='clipboard-paste'||validClipboardPasteReceipt(value,extra,workspace))&&revision(value.revision)&&['maya','blender'].includes(value.host)&&value.graph?.schema===2&&
    Array.isArray(value.graph.nodes)&&Array.isArray(value.graph.edges)&&Array.isArray(value.graph.composites)&&
    Array.isArray(value.layout?.groups)&&Array.isArray(value.layout?.notes)&&
    typeof value.canUndo==='boolean'&&typeof value.canRedo==='boolean'&&
@@ -43,11 +44,13 @@ export function createAuthoringAdmission(transport){
    ensureOpen();fields(extra)
    if(!READS.has(action)&&!WRITES.has(action))throw Error('不支持的普通工作流请求')
    if(action==='appearance-get'&&(workspace!==undefined||Object.keys(extra).length)||action==='appearance-set'&&(workspace!==undefined||!isAppearanceChange(extra)))throw Error('外观设置请求字段无效')
+   if(action==='clipboard-copy'&&(!workspace||!validClipboardCopy(extra))||action==='clipboard-paste'&&(!workspace||!validClipboardPaste(extra)))throw Error('工作流剪贴板请求字段无效')
    const writes=WRITES.has(action)
    ordinaryInFlight++;if(writes)ordinaryWrites++
    try{
      const result=await transport(action,workspace,extra)
-     if(writes&&!validMutationReceipt(action,result,extra))throw Error('工作流写入结果未确认')
+     if(action==='clipboard-copy'&&!validClipboardCopyReceipt(result,workspace,extra))throw Error('工作流复制结果未确认')
+     if(writes&&!validMutationReceipt(action,result,extra,workspace))throw Error('工作流写入结果未确认')
      return result
    }catch(e){
      // Includes malformed success/HTTP rejection: old ordinary actions have

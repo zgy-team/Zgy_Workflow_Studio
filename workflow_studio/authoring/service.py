@@ -13,6 +13,7 @@ from workflow_studio import templates
 from workflow_studio.compiler import PlanError
 from .favorites import favorites
 from .appearance import appearance
+from .clipboard import GraphClipboard
 from .node_search import node_choices
 from workflow_studio.graph import GraphWorkflow
 from workflow_studio.graph_compiler import compile_graph
@@ -231,6 +232,7 @@ def _gesture_result(request, digest, store, doc):
 class GraphAuthoring:
     def __init__(self, directory, *, module_directory=None):
         self.directory = Path(directory)
+        self.clipboard = GraphClipboard()
         self.module_directory = Path(module_directory) if module_directory is not None else None
 
     def _load(self, workspace):
@@ -504,6 +506,8 @@ class GraphAuthoring:
             "inspect": ("api", "action", "workspace", "revision", "path"),
             "palette": ("api", "action", "workspace", "revision"),
             "catalog": ("api", "action", "workspace", "revision"),
+            "clipboard-copy": ("api", "action", "workspace", "revision", "ids"),
+            "clipboard-paste": ("api", "action", "workspace", "revision", "clipboardToken", "newIds", "x", "y"),
             "save-embedded": ("api", "action", "workspace", "revision", "ref", "sha256"),
             "edit": ("api", "action", "workspace", "revision", "operations"),
             "layout": ("api", "action", "workspace", "revision", "operation"),
@@ -525,6 +529,10 @@ class GraphAuthoring:
             return self._state(host, store, doc, graph)
         if request["revision"] != _revision(store, doc):
             raise RevisionConflict("工作流已在另一个窗口修改，请重新读取")
+        if action == "clipboard-copy":
+            token, count = self.clipboard.copy(graph, host, request["ids"])
+            return dict(api=API, workspace=request["workspace"], revision=request["revision"],
+                        host=host, clipboardToken=token, count=count)
         if action == "save-embedded":
             if self.module_directory is None:
                 raise ValidationError("未配置本地模块库，请使用项目的编辑模式或指定模块库目录。")
@@ -607,6 +615,13 @@ class GraphAuthoring:
             _, updated = compose_graph(graph, ids, name.strip())
             updated = require_host(updated, host)
             candidate = store.transition(doc, host, edited=updated.document())
+        elif action == "clipboard-paste":
+            if doc.get("pending") is not None:
+                raise ValidationError("请先处理当前未应用的参数草稿")
+            updated = self.clipboard.paste(graph, host, request["clipboardToken"], request["newIds"], request["x"], request["y"])
+            candidate = store.transition(doc, host, edited=updated.document())
+            if candidate is doc or not candidate["undo"]:
+                raise ValidationError("草稿空间不足，无法保存可撤销的粘贴操作")
         elif action == "edit":
             ops = request["operations"]
             installed = None
@@ -625,4 +640,9 @@ class GraphAuthoring:
             store.save(candidate)
         except RuntimeError as exc:
             raise RevisionConflict("草稿提交冲突，请重新读取") from exc
-        return self._state(host, store, candidate, updated)
+        result = self._state(host, store, candidate, updated)
+        if action == "clipboard-paste":
+            result["pastedIds"] = list(request["newIds"])
+            result["workspace"] = request["workspace"]
+            result["clipboardToken"] = request["clipboardToken"]
+        return result
