@@ -15,15 +15,19 @@ import { fileURLToPath } from 'node:url'
 
 const root=fileURLToPath(new URL('../../../',import.meta.url))
 const web=fileURLToPath(new URL('../',import.meta.url))
-const mode=process.env.STUDIO_RESEARCH_CASE||'isolated'
-const modes=['legacy-all','isolated']
+// The node-transform experiment reuses this fixture, physical gesture,
+// store/receipt checks, and sampler. Its Vite hook affects only test builds.
+const nodeExperiment=process.env.STUDIO_RESEARCH_EXPERIMENT==='node-transform'
+const modes=nodeExperiment?['with-kit-position','without-kit-position']:['legacy-all','isolated']
+const mode=process.env.STUDIO_RESEARCH_CASE||(nodeExperiment?'without-kit-position':'isolated')
+const prefix=nodeExperiment?'studio-node-transform-ab-':'studio-groups-ab-'
 assert.ok(modes.includes(mode),'invalid research mode')
-const dist=resolve(process.env.STUDIO_RESEARCH_DIST||'/tmp/studio-groups-ab-1')
+const dist=resolve(process.env.STUDIO_RESEARCH_DIST||'/tmp/'+prefix+'1')
 assert.equal(dirname(dist),'/tmp','research build must be in /tmp directly')
-assert.ok(/^studio-groups-ab-[a-zA-Z0-9_-]+$/.test(basename(dist)),'unsafe research dist name')
+assert.ok(basename(dist).startsWith(prefix)&&/^[a-zA-Z0-9_-]+$/.test(basename(dist).slice(prefix.length)),'unsafe research dist name')
 assert.notEqual(dist,resolve(web,'dist'))
-const marker='studio-groups-research-only.json'
-const probe='__STUDIO_GROUPS_RENDER_AB_ONLY__'
+const marker=nodeExperiment?'studio-node-transform-research-only.json':'studio-groups-research-only.json'
+const probe=nodeExperiment?'__STUDIO_NODE_TRANSFORM_AB_ONLY__':'__STUDIO_GROUPS_RENDER_AB_ONLY__'
 function exact(source,before,after){
  const i=source.indexOf(before);assert.ok(i>=0,'research transform missing '+before)
  assert.equal(source.indexOf(before,i+before.length),-1,'research transform ambiguous '+before)
@@ -39,6 +43,12 @@ onBeforeUpdate(()=>window.${probe}?.updated('app'))`)
 }
 function transformAnnotations(code){
  code=exact(code,"import {computed,ref,watch,onBeforeUnmount,onMounted} from 'vue'","import {computed,ref,watch,onBeforeUnmount,onMounted,onBeforeUpdate} from 'vue'")
+ if(nodeExperiment){
+   code=exact(code,'const groups=computed(previous=>visualGroupRows(props.layout.groups,positions.value,previous))',`const groups=computed(previous=>{window.${probe}?.updated('rows');return visualGroupRows(props.layout.groups,positions.value,previous)})
+onBeforeUpdate(()=>window.${probe}?.updated('annotations'))`)
+   return exact(code,'function notePosition(n){',`function notePosition(n){
+ window.${probe}?.note(n.id)`)
+ }
  code=exact(code,'const groups=computed(previous=>visualGroupRows(props.layout.groups,positions.value,previous))',`const groups=computed(previous=>{window.${probe}?.updated('rows');return visualGroupRows(props.layout.groups,positions.value,previous)})
 const researchCase=window.${probe}?.mode||'isolated'
 onBeforeUpdate(()=>window.${probe}?.updated('annotations'))
@@ -79,29 +89,46 @@ function transformEdge(code){
  // Hook import independently of any unrelated edge source changes.
  return exact(code,'<script setup>',`<script setup>\nimport {onBeforeUpdate as __researchEdgeUpdate} from 'vue'\n__researchEdgeUpdate(()=>window.${probe}?.updated('edgeItems'))`)
 }
+function transformNode(code){
+ // Mount exactly one generated branch in the same bundle. Both preserve
+ // the outer 3D attr and every handler/slot; the second omits the x/y keys
+ // entirely, including their compiler dynamic-prop list (not undefined).
+ code=exact(code,"import {computed} from 'vue'","import {computed,onBeforeUpdate} from 'vue'")
+ code=exact(code,"const spec=computed",`const researchKitPosition=window.${probe}?.mode==='with-kit-position'
+onBeforeUpdate(()=>window.${probe}?.node(props.n.id))
+const spec=computed`)
+ const start=code.indexOf('<ZGraphNode '),end=code.indexOf('</ZGraphNode>',start)+'</ZGraphNode>'.length
+ assert.ok(start>=0&&end>start&&code.indexOf('<ZGraphNode ',start+1)===-1)
+ const node=code.slice(start,end),basis=' :x="n.x" :y="n.y"'
+ const legacy=node.includes(basis)?node:exact(node,' :subtitle="spec?.category" :width="width"',' :subtitle="spec?.category"'+basis+' :width="width"')
+ const removed=exact(legacy,basis,'')
+ return exact(code,node,legacy.replace('<ZGraphNode ','<ZGraphNode v-if="researchKitPosition" ')+'\n   '+removed.replace('<ZGraphNode ','<ZGraphNode v-else '))
+}
 function transformMain(code){
  return exact(code,"createApp(App).mount('#app')",`const researchApp=createApp(App)
 researchApp.mixin({beforeUpdate(){window.${probe}?.vueUpdated(this.$options?.name||this.$options?.__name||'(anonymous)')}})
 researchApp.mount('#app')`)
 }
+const supported=[['App.vue',transformApp],['CanvasGraphItems.vue',transformGraph],['CanvasEdgeItem.vue',transformEdge],
+ ['CanvasAnnotations.vue',transformAnnotations],['CanvasVisualGroup.vue',transformGroup],['main.js',transformMain],
+ ...(nodeExperiment?[['CanvasNodeItem.vue',transformNode]]:[])]
 function testPlugin(){
  const counts=new Map()
  return {
   name:'studio-groups-render-ab-only',enforce:'pre',
   transform(code,id){
    if(id.includes('?'))return
-   const supported=[['App.vue',transformApp],['CanvasGraphItems.vue',transformGraph],['CanvasEdgeItem.vue',transformEdge],['CanvasAnnotations.vue',transformAnnotations],['CanvasVisualGroup.vue',transformGroup],['main.js',transformMain]]
    for(const [name,fn] of supported)if(id.endsWith('/src/'+name)||id.endsWith('\\src\\'+name)){
      counts.set(name,(counts.get(name)||0)+1)
      return {code:fn(code),map:null}
    }
   },
-  closeBundle(){for(const name of ['App.vue','CanvasGraphItems.vue','CanvasEdgeItem.vue','CanvasAnnotations.vue','CanvasVisualGroup.vue','main.js'])assert.equal(counts.get(name),1,name+' not transformed once')}
+  closeBundle(){for(const [name] of supported)assert.equal(counts.get(name),1,name+' not transformed once')}
  }
 }
 if(process.env.STUDIO_RESEARCH_CHECK==='1'){
  const {parse,compileScript,compileTemplate}=await import('@vue/compiler-sfc')
- for(const [name,fn] of [['App.vue',transformApp],['CanvasGraphItems.vue',transformGraph],['CanvasEdgeItem.vue',transformEdge],['CanvasAnnotations.vue',transformAnnotations],['CanvasVisualGroup.vue',transformGroup]]){
+ for(const [name,fn] of supported.filter(([name])=>name.endsWith('.vue'))){
    const {descriptor,errors}=parse(fn(await readFile(join(web,'src',name),'utf8')),{filename:name});assert.deepEqual(errors,[])
    const script=compileScript(descriptor,{id:'research-check'}),tpl=compileTemplate({id:'research-check',filename:name,source:descriptor.template.content,compilerOptions:{bindingMetadata:script.bindings}});assert.deepEqual(tpl.errors,[])
  }
@@ -122,6 +149,12 @@ if(process.env.STUDIO_RESEARCH_CHECK==='1'){
 async function run(){
  assert.equal(JSON.parse(await readFile(join(dist,marker),'utf8')).probe,probe,'wrong research bundle')
  const {chromium}=await import('@playwright/test')
+ const dpr=nodeExperiment?Number(process.env.STUDIO_RESEARCH_DPR||1):1
+ const themes={'liquid-dark':'液态玻璃','daiqing-dark':'黛青 · 扁平',heritage:'国风 · 扁平'}
+ const theme=nodeExperiment?(process.env.STUDIO_RESEARCH_THEME||'liquid-dark'):'liquid-dark'
+ assert.ok([1,2].includes(dpr)&&Object.hasOwn(themes,theme))
+ const screenshotDir=nodeExperiment&&process.env.STUDIO_RESEARCH_SCREENSHOTS?resolve(process.env.STUDIO_RESEARCH_SCREENSHOTS):null
+ if(screenshotDir){assert.equal(dirname(screenshotDir),'/tmp');assert.ok(/^studio-node-transform-[a-zA-Z0-9_-]+$/.test(basename(screenshotDir)));await mkdir(screenshotDir,{recursive:true})}
  const temp=await mkdtemp(join(tmpdir(),'studio-library-render-ab-run-'))
  const drafts=join(temp,'drafts'),draft=join(drafts,'maya-fbx','workspace.json')
  const example=JSON.parse(await readFile(join(root,'workflow_studio/workflows/maya/maya-fbx/1.0.0/workflow.json'),'utf8'))
@@ -161,7 +194,7 @@ s.serve_forever()`,dist,drafts,join(temp,'modules'),audit],{cwd:root,stdio:['ign
    server.once('error',no);server.once('exit',code=>{clearTimeout(timer);no(Error('服务退出 '+code))})
   })
   browser=await chromium.launch({headless:true,...(process.env.STUDIO_BROWSER_EXECUTABLE?{executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}:{})})
-  page=await browser.newPage({viewport:{width:1900,height:1080},deviceScaleFactor:1})
+  page=await browser.newPage({viewport:{width:1900,height:1080},deviceScaleFactor:dpr})
   page.setDefaultTimeout(20000)
   cdp=await page.context().newCDPSession(page);await cdp.send('Performance.enable')
   await page.addInitScript(({probe,mode})=>{
@@ -181,6 +214,7 @@ s.serve_forever()`,dist,drafts,join(temp,'modules'),audit],{cwd:root,stdio:['ign
      if(r.attributeName==='d')s.paths++
      if(r.attributeName==='style'&&r.target.matches?.('.visual-group')){const id=r.target.dataset.annotationId;s.groupStyleWrites[id]=(s.groupStyleWrites[id]||0)+1}
      if(r.attributeName==='style'&&r.target.matches?.('.canvas-note'))s.noteStyleWrites++
+     if(r.attributeName==='style'&&r.target.matches?.('article[data-node-id]')){const id=r.target.dataset.nodeId;s.nodeStyleWrites[id]=(s.nodeStyleWrites[id]||0)+1}
     }
    }
    function frame(t){const s=sample;if(!s)return
@@ -196,11 +230,12 @@ s.serve_forever()`,dist,drafts,join(temp,'modules'),audit],{cwd:root,stdio:['ign
     geometry(id){if(sample)sample.groupGeometry[id]=(sample.groupGeometry[id]||0)+1},
     group(id){if(sample)sample.groupRender[id]=(sample.groupRender[id]||0)+1},
     note(id){if(sample)sample.noteRender[id]=(sample.noteRender[id]||0)+1},
+    node(id){if(sample)sample.nodeRender[id]=(sample.nodeRender[id]||0)+1},
     vueUpdated(name){if(sample)sample.vue[name]=(sample.vue[name]||0)+1},
     start(){
      assertNoSample()
      Object.keys(counters).forEach(k=>counters[k]=0)
-     const s=sample={at:performance.now(),times:[],inputToSampledRAF:[],prev:null,latestInput:null,moves:0,rects:0,heights:0,paths:0,groupStyleWrites:{},noteStyleWrites:0,hits:0,stacks:0,indexQueries:0,groupGeometry:{},groupRender:{},noteRender:{},vue:{}}
+     const s=sample={at:performance.now(),times:[],inputToSampledRAF:[],prev:null,latestInput:null,moves:0,rects:0,heights:0,paths:0,groupStyleWrites:{},noteStyleWrites:0,hits:0,stacks:0,indexQueries:0,groupGeometry:{},groupRender:{},noteRender:{},nodeRender:{},nodeStyleWrites:{},vue:{}}
      s.obs=new MutationObserver(records=>observerRecords(records,s))
      s.obs.observe(document.querySelector('.workspace'),{subtree:true,attributes:true,attributeFilter:['d','style']})
      s.frameId=requestAnimationFrame(frame)
@@ -209,7 +244,7 @@ s.serve_forever()`,dist,drafts,join(temp,'modules'),audit],{cwd:root,stdio:['ign
      observerRecords(s.obs.takeRecords(),s);s.obs.disconnect()
      return {elapsedMs,frames:s.times.length,p50Ms:percentile(s.times,.5),p95Ms:percentile(s.times,.95),maxMs:percentile(s.times,1),over16_7:s.times.filter(x=>x>16.7+1e-6).length,
       trustedPointerMoves:s.moves,inputToSampledRAFSamples:s.inputToSampledRAF.length,inputToSampledRAFP50Ms:percentile(s.inputToSampledRAF,.5),inputToSampledRAFP95Ms:percentile(s.inputToSampledRAF,.95),
-      rectReads:s.rects,heightReads:s.heights,svgPathChanges:s.paths,groupStyleWrites:s.groupStyleWrites,noteStyleWrites:s.noteStyleWrites,elementHits:s.hits,hitStacks:s.stacks,wireIndexQueries:s.indexQueries,updates:{...counters},vueUpdates:s.vue,groupGeometry:s.groupGeometry,groupRender:s.groupRender,noteRender:s.noteRender}
+      rectReads:s.rects,heightReads:s.heights,svgPathChanges:s.paths,groupStyleWrites:s.groupStyleWrites,noteStyleWrites:s.noteStyleWrites,elementHits:s.hits,hitStacks:s.stacks,wireIndexQueries:s.indexQueries,updates:{...counters},vueUpdates:s.vue,groupGeometry:s.groupGeometry,groupRender:s.groupRender,noteRender:s.noteRender,nodeRender:s.nodeRender,nodeStyleWrites:s.nodeStyleWrites}
     }
    }
    function assertNoSample(){if(sample)throw Error('research sample already active')}
@@ -220,6 +255,13 @@ s.serve_forever()`,dist,drafts,join(temp,'modules'),audit],{cwd:root,stdio:['ign
   await page.goto(url);const loaded=await load;assert.equal(loaded.status(),200);assert.equal((await loaded.json()).graph.nodes.length,100)
   await page.waitForFunction(()=>document.querySelectorAll('.zgy-gnode').length===100&&document.querySelectorAll('.zgy-gedge').length===150)
   assert.equal(await page.evaluate(p=>window[p].mode,probe),mode)
+  assert.equal(await page.evaluate(()=>devicePixelRatio),dpr)
+  if(theme!=='liquid-dark'){
+   await page.getByRole('combobox',{name:'界面主题'}).click()
+   const changed=page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON().action==='appearance-set')
+   await page.getByRole('option',{name:themes[theme],exact:true}).click();assert.equal((await changed).status(),200)
+  }
+  await page.waitForFunction(theme=>document.querySelector('[data-zgy-theme]')?.getAttribute('data-zgy-theme')===theme,theme)
   const settle=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
   await settle()
   assert.equal(await page.locator('.visual-group').count(),20);assert.equal(await page.locator('.canvas-note').count(),5)
@@ -237,15 +279,45 @@ s.serve_forever()`,dist,drafts,join(temp,'modules'),audit],{cwd:root,stdio:['ign
   await settle();assert.deepEqual(await selected(),selectionIds)
   const camera=()=>page.locator('.workspace').evaluate(e=>e.style.transform),oldCamera=await camera(),beforeGraph=await readFile(draft,'utf8')
   const vp=await page.locator('.viewport').boundingBox();assert.ok(vp)
-  const visual=()=>page.evaluate(()=>{
+  const visual=()=>page.evaluate(nodeExperiment=>{
     const w=document.querySelector('.workspace'),rect=e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}
     return {groups:[...w.querySelectorAll('.visual-group')].map(e=>({id:e.dataset.annotationId,style:e.getAttribute('style'),rect:rect(e),label:e.textContent,disabled:e.querySelector('button').disabled})),
       notes:[...w.querySelectorAll('.canvas-note')].map(e=>({id:e.dataset.annotationId,style:e.getAttribute('style'),rect:rect(e),text:e.textContent})),
-      nodes:[...w.querySelectorAll('article[data-node-id]')].map(e=>({id:e.dataset.nodeId,rect:rect(e),selected:e.getAttribute('aria-selected')})),
-      wires:[...w.querySelectorAll('[data-insert-edge]')].map(e=>({id:e.getAttribute('data-insert-edge'),source:e.dataset.edgeSource,target:e.dataset.edgeTarget,path:e.querySelector('.zgy-gedge__hit').getAttribute('d')})),
+      nodes:[...w.querySelectorAll('article[data-node-id]')].map(e=>({id:e.dataset.nodeId,rect:rect(e),selected:e.getAttribute('aria-selected'),
+        ...(nodeExperiment?{inlineStyle:e.getAttribute('style'),transform:getComputedStyle(e).transform,willChange:getComputedStyle(e).willChange,
+          ports:[...e.querySelectorAll('[data-port-id] button')].map(b=>({port:b.closest('[data-port-id]').dataset.portId,dir:b.closest('[data-port-id]').dataset.portDirection,rect:rect(b)}))}:{})})),
+      wires:[...w.querySelectorAll('[data-insert-edge]')].map(e=>({id:e.getAttribute('data-insert-edge'),source:e.dataset.edgeSource,target:e.dataset.edgeTarget,path:e.querySelector('.zgy-gedge__hit').getAttribute('d'),...(nodeExperiment?{visiblePath:e.querySelector('.zgy-gedge__line').getAttribute('d'),hitPointerEvents:getComputedStyle(e.querySelector('.zgy-gedge__hit')).pointerEvents}:{})})),
       toolbar:[...document.querySelectorAll('.canvas-toolbar button,.selection-tools button')].map(e=>({text:e.textContent,title:e.title,disabled:e.disabled,ariaDisabled:e.getAttribute('aria-disabled')}))}
-  })
-  const originalVisual=await visual()
+  },nodeExperiment)
+  async function actualNativeHits(){
+   if(!nodeExperiment)return null
+   return page.evaluate(ids=>{
+    const vp=document.querySelector('.viewport').getBoundingClientRect(),rows=[]
+    for(const edge of document.querySelectorAll('[data-insert-edge]')){
+     if(!ids.includes(edge.dataset.edgeSource)&&!ids.includes(edge.dataset.edgeTarget))continue
+     const hit=edge.querySelector('.zgy-gedge__hit'),m=hit.getScreenCTM(),length=hit.getTotalLength()
+     let point=null
+     for(let i=2;i<19;i++){
+      const q=hit.getPointAtLength(length*i/20).matrixTransform(m),x=Math.round(q.x),y=Math.round(q.y)
+      if(x>vp.left+2&&x<vp.right-2&&y>vp.top+2&&y<vp.bottom-2&&[[0,0],[-1,0],[1,0],[0,-1],[0,1]].every(([dx,dy])=>document.elementFromPoint(x+dx,y+dy)===hit)){point={x,y};break}
+     }
+     rows.push({id:edge.getAttribute('data-insert-edge'),point})
+    }
+    return rows
+   },selectionIds)
+  }
+  async function nodePixels(stage){
+   if(!nodeExperiment)return null
+   const r=await page.locator('article[data-node-id="'+selectionIds[0]+'"]').boundingBox()
+   assert.ok(r)
+   const x=Math.ceil(Math.max(r.x,vp.x)),y=Math.ceil(Math.max(r.y,vp.y)),
+    width=Math.floor(Math.min(r.x+r.width,vp.x+vp.width))-x,height=Math.floor(Math.min(r.y+r.height,vp.y+vp.height))-y
+   assert.ok(width>10&&height>10)
+   const clip={x,y,width,height},bytes=await page.screenshot({clip})
+   if(screenshotDir)await writeFile(join(screenshotDir,`${mode}-${gesture}-${theme}-dpr${dpr}-${stage}.png`),bytes)
+   return {clip,sha256:createHash('sha256').update(bytes).digest('hex')}
+  }
+  const originalVisual=await visual(),nativeBefore=await actualNativeHits(),pixelsBefore=await nodePixels('original')
   // Fixed physical stroke; prime real Kit drag threshold before measuring.
   p=await headerPoint(selectionIds[0]);const warm={x:p.x+6,y:p.y+4},endpoint={x:p.x+40,y:p.y+24}
   assert.ok(endpoint.x<vp.x+vp.width&&endpoint.y<vp.y+vp.height)
@@ -279,7 +351,7 @@ s.serve_forever()`,dist,drafts,join(temp,'modules'),audit],{cwd:root,stdio:['ign
    if(Number.isFinite(start[k])&&Number.isFinite(end[k]))task[k]=(end[k]-start[k])*(k.endsWith('Duration')?1000:1)
   }
   await settle()
-  const afterVisual=await visual(),clipAfter=await pixel()
+  const afterVisual=await visual(),clipAfter=await pixel(),nativeAfter=await actualNativeHits(),pixelsAfter=await nodePixels('moved')
   assert.ok(sample.frames>=20&&sample.trustedPointerMoves===64,'physical sample insufficient')
   assert.equal(sample.heightReads,0);assert.ok(sample.svgPathChanges>0)
   assert.deepEqual(requests.slice(beforeRequests),[],'held drag produces no API request')
@@ -290,11 +362,18 @@ s.serve_forever()`,dist,drafts,join(temp,'modules'),audit],{cwd:root,stdio:['ign
   assert.deepEqual(nonmember(afterVisual),nonmember(originalVisual));assert.deepEqual(afterVisual.notes,originalVisual.notes)
   assert.ok(affectedGroups.every(id=>afterVisual.groups.find(g=>g.id===id).rect[2]>originalVisual.groups.find(g=>g.id===id).rect[2]))
   assert.equal(sample.noteStyleWrites,0);assert.ok(Object.keys(sample.groupStyleWrites).every(id=>affectedGroups.includes(id)))
-  if(mode==='isolated'){
+  if(mode==='isolated'||nodeExperiment){
     assert.ok(Object.keys(sample.groupGeometry).every(id=>affectedGroups.includes(id)))
     assert.ok(Object.keys(sample.groupRender).every(id=>affectedGroups.includes(id)))
     assert.equal(Object.keys(sample.noteRender).length,0)
   }else assert.equal(Object.keys(sample.groupGeometry).length,20)
+  if(nodeExperiment){
+    assert.ok(nativeBefore.some(row=>row.point)&&nativeAfter.some(row=>row.point),'no visible real native affected stroke')
+    assert.ok(selectionIds.every(id=>sample.nodeRender[id]>0),'missing real selected-node render counts')
+    assert.ok(Object.keys(sample.nodeStyleWrites).every(id=>selectionIds.includes(id)))
+    assert.ok(afterVisual.nodes.every(n=>n.willChange.includes('transform')&&n.inlineStyle.includes('translate3d')))
+    assert.ok(afterVisual.wires.every(w=>w.path===w.visiblePath&&w.hitPointerEvents==='stroke'))
+  }
   const nodeMap=new Map(originalVisual.nodes.map(n=>[n.id,n])),wireMap=new Map(originalVisual.wires.map(e=>[e.id,e.path]))
   for(const row of afterVisual.nodes){const prior=nodeMap.get(row.id);if(selectionIds.includes(row.id)){
     assert.ok(Math.abs(row.rect[0]-prior.rect[0]-40)<1.5&&Math.abs(row.rect[1]-prior.rect[1]-24)<1.5)
@@ -333,14 +412,14 @@ s.serve_forever()`,dist,drafts,join(temp,'modules'),audit],{cwd:root,stdio:['ign
   }else assert.deepEqual(n,old)}
   assert.deepEqual(afterDoc.graph.edges,graph.edges);await settle();assert.equal(await camera(),oldCamera)
   assert.deepEqual(await selected(),selectionIds)
-  const committedVisual=await visual()
+  const committedVisual=await visual(),nativeCommitted=await actualNativeHits(),pixelsCommitted=await nodePixels('committed')
   // Undo is its own explicit single mutation and returns original graph.
   const undo=reply('undo');await page.getByRole('button',{name:'撤销',exact:true}).click();assert.equal((await undo).status(),200)
   await settle();assert.equal(await readFile(audit,'utf8'),'11')
   const restored=JSON.parse(await readFile(draft,'utf8'));assert.deepEqual(restored.graph,graph);assert.deepEqual(restored.layout,layout)
   assert.deepEqual(requests.slice(beforeRequests).filter(a=>['edit','layout','undo','redo','gesture-commit'].includes(a)),['gesture-commit','undo'])
   assert.deepEqual(errors,[])
-  console.log(JSON.stringify({purpose:'same-bundle group-rich real node drag; sampled RAF is not physical paint',mode,gesture,browser:browser.version(),os:platform(),cpu:cpus()[0]?.model,logicalCpus:cpus().length,viewport:vp,camera:oldCamera,nodes:100,edges:150,groups:20,notes:5,selectionIds,affectedGroups,origin:p,warm,endpoint,clip,clipBefore,clipAfter,originalVisual,beforeVisual,afterVisual,committedVisual,wallElapsedMs:ms,metrics:sample,cdp:task,taskPerInputMs:task.TaskDuration/64,taskPerFrameMs:task.TaskDuration/sample.frames,taskPerRendererElapsed:task.TaskDuration/sample.elapsedMs,endpointErrors,translate:sent.operation,atomicDraftWrites:2},null,2))
+  console.log(JSON.stringify({purpose:nodeExperiment?'same-bundle redundant Kit xy props, real node drag; sampled RAF is not physical paint':'same-bundle group-rich real node drag; sampled RAF is not physical paint',mode,gesture,theme,dpr,browser:browser.version(),os:platform(),cpu:cpus()[0]?.model,logicalCpus:cpus().length,viewport:vp,camera:oldCamera,nodes:100,edges:150,groups:20,notes:5,selectionIds,affectedGroups,origin:p,warm,endpoint,clip,clipBefore,clipAfter,originalVisual,beforeVisual,afterVisual,committedVisual,wallElapsedMs:ms,metrics:sample,cdp:task,taskPerInputMs:task.TaskDuration/64,taskPerFrameMs:task.TaskDuration/sample.frames,taskPerRendererElapsed:task.TaskDuration/sample.elapsedMs,endpointErrors,nativeBefore,nativeAfter,nativeCommitted,pixelsBefore,pixelsAfter,pixelsCommitted,translate:sent.operation,atomicDraftWrites:2},null,2))
  }finally{
   if(browser)await browser.close()
   if(server&&server.exitCode===null&&!server.signalCode){const stopped=once(server,'exit');server.kill();await stopped}

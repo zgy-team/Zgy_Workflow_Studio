@@ -10,6 +10,7 @@ import RunPanel from './RunPanel.vue'
 import CanvasGraphItems from './CanvasGraphItems.vue'
 import CanvasAnnotations from './CanvasAnnotations.vue'
 import NodeContextMenu from './NodeContextMenu.vue'
+import {canvasChainMenuItems,resolveCanvasChainSelection} from './canvasChainSelection.js'
 import CanvasFind from './CanvasFind.vue'
 import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
 import {captureEdgeSelection,captureGraphEdge,sameEdgeSelection,disconnectEdgeOperation,createDisconnectReceiptVerifier,isEdgeCommand,isEdgeSelectEvent} from './edgeSelection.js'
@@ -207,23 +208,31 @@ function contextNode(e,keyboard=false){
  if(!composeIds.value.includes(id))selection.only(id);else selection.set(composeIds.value,id)
  const r=viewport.value.getBoundingClientRect(),anchor=keyboard?[...workspace.value.querySelectorAll('article[data-node-id]')].find(a=>a.dataset.nodeId===id)?.getBoundingClientRect():null
  const point={x:keyboard?(anchor?anchor.left-r.left+12:r.width/2):e.clientX-r.left,y:keyboard?(anchor?anchor.top-r.top+24:r.height/2):e.clientY-r.top}
- nodeMenu.value={id,ids:[...composeIds.value],workspace:active.value,revision:revision.value,point,returnArticle,items:[
+ nodeMenu.value={id,ids:[...composeIds.value],graph:graph.value,workspace:active.value,revision:revision.value,point,returnArticle,items:[
  ...(composeIds.value.length===1&&isComposite(n)?[{id:'open',label:'进入复合节点'}]:[]),
  {id:'focus',label:'聚焦选区',shortcut:'F'},
  {id:'copy',label:'复制到工作流剪贴板',shortcut:'Ctrl+C',keyShortcut:'Control+C',title:'保存选区快照，不修改草稿；Ctrl+V 粘贴到同 DCC 工作流',disabled:!clipboardMenuEligible()},
  {id:'duplicate',label:'克隆选区',shortcut:'Ctrl+D',keyShortcut:'Control+D',title:'立即创建副本，仅保留选区内部连线，不替换工作流剪贴板'},
+ ...canvasChainMenuItems(graph.value,composeIds.value),
  {id:'group',label:'创建分组'},{id:'delete',label:'删除选区',shortcut:'Del'}]}
 }
 async function invokeNodeMenu(action,e){
  const menu=nodeMenu.value
  if(!menu||!e.isTrusted||!menu.items.some(item=>item.id===action&&!item.disabled))return
- closeNodeMenu(['delete','duplicate','copy'].includes(action)?'viewport':false)
+ const chainAction=action==='select-upstream'||action==='select-downstream'
+ if(chainAction&&(menu.graph!==graph.value||menu.id!==selected.value||!menu.ids.includes(menu.id))){closeNodeMenu();return}
+ closeNodeMenu(['delete','duplicate','copy','select-upstream','select-downstream'].includes(action)?'viewport':false)
  if(!menuEligible()||menu.workspace!==active.value||menu.revision!==revision.value||JSON.stringify(menu.ids)!==JSON.stringify(composeIds.value))return
  const n=graph.value.nodes.find(n=>n.id===menu.id);if(!n)return
  if(action==='open'&&menu.ids.length===1&&isComposite(n))enterComposite(n)
  else if(action==='focus')focusSelection()
  else if(action==='copy'){if(clipboardMenuEligible())copySelectedNodes()}
  else if(action==='duplicate')selection.duplicate()
+ else if(action==='select-upstream'||action==='select-downstream'){
+   if(menu.graph!==graph.value)return
+   const ids=resolveCanvasChainSelection(graph.value,menu.ids,action)
+   if(ids)selection.set(ids,menu.id)
+ }
  else if(action==='group'){
    await openAnnotation('group')
    if(annotationDraft.value?.type==='group'&&!annotationDraft.value.existing&&active.value===menu.workspace)
