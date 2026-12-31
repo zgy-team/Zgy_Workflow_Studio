@@ -1,10 +1,11 @@
+import {isAppearanceChange,isAppearanceReceipt} from './appearancePreferences.js'
 // Trusted in-page admission accounting. No native IPC, endpoint, browser
 // event or close action is exposed by this module. An ordinary failed write
 // has no exact idempotent receipt: retain uncertainty, never infer success
 // from a later unrelated load.
 const READS=new Set(['load','inspect','palette','catalog','preflight','insert-choices','choices',
- 'favorites-list','journal-list','journal-load','gesture-receipt'])
-const WRITES=new Set(['edit','layout','expand','compose','undo','redo','save-embedded','favorite-set'])
+ 'favorites-list','appearance-get','journal-list','journal-load','gesture-receipt'])
+const WRITES=new Set(['edit','layout','expand','compose','undo','redo','save-embedded','favorite-set','appearance-set'])
 const GESTURE_DRAIN=new Set(['load','gesture-commit','gesture-receipt','journal-append','journal-append-batch',
  'journal-dispatch','journal-commit','journal-commit-with-marker','journal-proof-state','journal-load','journal-confirm','journal-close'])
 const RESOURCE=new Set(['status','check','prepare','select','check-local','select-local'])
@@ -22,6 +23,7 @@ function validPin(pin){
 }
 function validMutationReceipt(action,value,extra){
  if(value?.api!==1)return false
+ if(action==='appearance-set')return isAppearanceChange(extra)&&isAppearanceReceipt(value)&&Object.keys(extra).every(k=>value.appearance[k]===extra[k])
  if(action==='favorite-set')return validPin(extra.pin)&&typeof extra.selected==='boolean'&&Array.isArray(value.pins)&&value.pins.length<=1000&&value.pins.every(validPin)&&
    value.pins.some(pin=>pin.every((field,index)=>field===extra.pin[index]))===extra.selected
  if(action==='save-embedded')return value.revision===extra.revision&&value.ref===extra.ref&&value.sha256===extra.sha256&&
@@ -40,6 +42,7 @@ export function createAuthoringAdmission(transport){
  async function ordinary(action,workspace,extra={}){
    ensureOpen();fields(extra)
    if(!READS.has(action)&&!WRITES.has(action))throw Error('不支持的普通工作流请求')
+   if(action==='appearance-get'&&(workspace!==undefined||Object.keys(extra).length)||action==='appearance-set'&&(workspace!==undefined||!isAppearanceChange(extra)))throw Error('外观设置请求字段无效')
    const writes=WRITES.has(action)
    ordinaryInFlight++;if(writes)ordinaryWrites++
    try{

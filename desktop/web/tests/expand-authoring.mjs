@@ -35,7 +35,7 @@ try {
   await expect(outer).toBeVisible();assert.deepEqual(await graph(),before)
   const redone=wait('redo');await page.getByRole('button',{name:'重做',exact:true}).click();assert.equal((await redone).status(),200)
   await expect(outer).toHaveCount(0);assert.deepEqual(await graph(),after)
-  assert.equal(actions.filter(a=>a==='expand').length,1);assert.deepEqual(actions.filter(a=>!['load','catalog','inspect','palette','choices','favorites-list','expand','undo','redo'].includes(a)),[])
+  assert.equal(actions.filter(a=>a==='expand').length,1);assert.deepEqual(actions.filter(a=>!['load','catalog','inspect','palette','choices','favorites-list','appearance-get','expand','undo','redo'].includes(a)),[])
   assert.deepEqual(errors,[]);console.log('Nested composite expand, read-only guard, cold reload and undo/redo passed in Chromium.')
 } finally {
   await browser?.close()

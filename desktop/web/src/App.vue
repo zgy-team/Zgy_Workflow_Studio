@@ -11,6 +11,8 @@ import CanvasGraphItems from './CanvasGraphItems.vue'
 import CanvasAnnotations from './CanvasAnnotations.vue'
 import NodeContextMenu from './NodeContextMenu.vue'
 import LibraryFavorite from './LibraryFavorite.vue'
+import {useAppearance} from './useAppearance.js'
+import {appearanceThemes,appearanceQualities} from './appearancePreferences.js'
 import {useNodeLibrary} from './useNodeLibrary.js'
 import {chooseNodePlacement,revealNodeAtZoom,dropNodePlacement} from './nodePlacement.js'
 import {createLibraryDrag} from './libraryDrag.js'
@@ -70,7 +72,7 @@ function submitAnnotation(value){
  else saveAnnotation(d.existing?{kind:'edit-note',id:d.id,text:value}:{kind:'add-note',id:d.id,text:value,x:d.x,y:d.y})
 }
 function removeAnnotation(){const d=annotationDraft.value;if(d?.existing)saveAnnotation({kind:'remove-'+d.type,id:d.id})}
-const host=ref('maya'), theme=ref('liquid-dark'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
+const host=ref('maya'), search=ref(''), active=ref(''), graph=ref(null), selected=ref(''), page=ref('graph'), zoom=ref(1), pan=ref({x:36,y:40}), viewport=ref(null), workspace=ref(null)
 // Trust the served project identity for presentation, not an injected IPC object.
 const durableGestures=canAuthor&&document.querySelector('meta[name=studio-durable-gestures]')?.content==='enabled'
 const localProject=canAuthor&&document.querySelector('meta[name=studio-host]')?.content==='local-project'
@@ -95,6 +97,8 @@ import {classifyTrustedCloseState} from './authoringAdmission.js'
 const busy=ref(false), gestureCount=ref(0),gestureFault=ref(false),gestureSessionId=ref(null), gestureSaving=computed(()=>gestureCount.value>0), revision=ref(''), notice=ref(''), pendingPort=ref(null), plan=ref(null), canUndo=ref(false), canRedo=ref(false)
 const composing=ref(false), composeName=ref(''), edges=ref([])
 const closeFrozen=ref(authoringAdmission.snapshot().frozen)
+const appearance=useAppearance({request:canAuthor?requestAuthoring:null,isFrozen:()=>closeFrozen.value})
+const {theme,quality,disabled:appearanceDisabled,notice:appearanceNotice,loading:appearanceLoading}=appearance
 const unsubscribeCloseAdmission=authoringAdmission.subscribeFrozen(value=>{closeFrozen.value=value})
 const hardBusy=computed(()=>busy.value||gestureFault.value||closeFrozen.value)
 const wireWaitNotice='正在保存刚才的画布位置，完成后可继续连线或添加节点。'
@@ -701,21 +705,22 @@ function beginLibraryDrag(event,m,source){
 function libraryDoubleClick(event,m,embedded=false){
  if(!libraryDrag.suppressClick(event))newModule(m,embedded)
 }
-watch([active,revision,host,page,browsing,busy,composing,closeFrozen,gestureSaving,gestureFault,annotationDraft,theme],()=>libraryDrag.cancel(),{flush:'sync'})
+watch([active,revision,host,page,browsing,busy,composing,closeFrozen,gestureSaving,gestureFault,annotationDraft,theme,quality],()=>libraryDrag.cancel(),{flush:'sync'})
 watch([page,browsing,active],()=>{cameraEpoch++;clearGesture()},{flush:'sync'})
 // 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
-watch([composing,theme,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
+watch([composing,theme,quality,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
-onMounted(()=>{window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
-onBeforeUnmount(()=>{unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);observer?.disconnect();cancelAnimationFrame(frame)})
+onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
+onBeforeUnmount(()=>{appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
-<ZThemeProvider :theme="theme">
+<ZThemeProvider :theme="theme" :quality="quality">
 <div class="studio-shell">
   <header class="topbar"><div class="brand-mark">Z</div><div class="brand"><strong>Workflow Studio</strong><small>{{data.productVersion}} · {{modeLabel}}{{durableGestures?' · 实验恢复日志':''}}</small></div><div class="spacer"/>
-  <ZSelect :disabled="hardBusy" :model-value="host" :options="[{value:'maya',label:'Maya'},{value:'blender',label:'Blender'}]" @update:model-value="switchHost"/>
-  <ZSelect v-model="theme" :options="[{value:'liquid-dark',label:'液态玻璃'},{value:'daiqing-dark',label:'黛青 · 扁平'},{value:'heritage',label:'国风 · 扁平'}]"/>
+  <ZSelect aria-label="制作软件" :disabled="hardBusy" :model-value="host" :options="[{value:'maya',label:'Maya'},{value:'blender',label:'Blender'}]" @update:model-value="switchHost"/>
+  <ZSelect aria-label="界面主题" :disabled="appearanceDisabled" :model-value="theme" :options="appearanceThemes" @update:model-value="appearance.change('theme',$event)"/>
+  <ZSelect class="appearance-quality" aria-label="界面画质" :disabled="appearanceDisabled" :model-value="quality" :options="appearanceQualities" @update:model-value="appearance.change('quality',$event)"/>
   <ZButton v-if="executionEnabled" @click="switchPage(page==='run'?'graph':'run')">{{page==='run'?'返回画布':'后台运行'}}</ZButton><ZButton @click="switchPage(page==='updates'?'graph':'updates')">更新管理</ZButton></header>
   <div v-show="page==='graph'" class="workbench">
     <aside class="library pane" :data-library-drag-enabled="editable()&&!gestureSaving&&!annotationDraft?'true':undefined"><div class="pane-heading"><small>WORKSPACE</small><h2>工作流</h2></div>
@@ -780,7 +785,7 @@ onBeforeUnmount(()=>{unsubscribeCloseAdmission();clearGesture();cameraMotion.can
   </div>
   <div v-if="executionEnabled" v-show="page==='run'" class="update-panel"><RunPanel :visible="page==='run'" :workspace="active" :revision="revision" :disabled="busy||gestureSaving||gestureFault||browsing||composing||!active"/></div>
   <UpdateManager v-if="page==='updates'" :studio-version="data.productVersion" :mode-label="modeLabel" :local-project="localProject" :embedded-preview="embeddedPreview" :can-author="canAuthor" @close="!closeFrozen&&(page='graph')"/>
-  <footer class="statusbar"><span class="status-dot"/>Web UI Kit {{kit.version}} <span>·</span> Python 核心目录 <strong>{{data.modules.filter(m=>m.visible&&m.enabled).length}} 节点 / {{data.templates.length}} 模板</strong><div class="spacer"/>{{canAuthor?"本机工作流基座已连接 · 未连接 DCC":"独立渲染预览 · 未连接 DCC"}}</footer>
+  <footer class="statusbar"><span class="status-dot"/>Web UI Kit {{kit.version}} <span>·</span> Python 核心目录 <strong>{{data.modules.filter(m=>m.visible&&m.enabled).length}} 节点 / {{data.templates.length}} 模板</strong><div class="spacer"/>{{canAuthor?"本机工作流基座已连接 · 未连接 DCC":"独立渲染预览 · 未连接 DCC"}}<div v-if="appearanceNotice" class="appearance-status" role="status" data-testid="appearance-status"><span :title="appearanceNotice">{{appearanceNotice}}</span><StudioAction native :disabled="appearanceLoading||closeFrozen" @click="appearance.load()">重新读取外观</StudioAction></div></footer>
 </div>
 </ZThemeProvider>
 </template>

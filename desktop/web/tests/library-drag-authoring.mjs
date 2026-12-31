@@ -17,7 +17,7 @@ const fixture=(args)=>{const p=spawnSync(py,['-B',...args],{cwd:root,encoding:'u
 const bytes=async(id)=>readFile(join(drafts,id,'workspace.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return null;throw e})
 const graph=async(id)=>JSON.parse(await bytes(id)).graph
 const edits=()=>requests.filter(r=>r.action==='edit')
-const mutation=()=>requests.filter(r=>!['load','catalog','inspect','palette','choices','favorites-list','favorite-set'].includes(r.action))
+const mutation=()=>requests.filter(r=>!['load','catalog','inspect','palette','choices','favorites-list','favorite-set','appearance-get'].includes(r.action))
 const wait=action=>page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action===action)
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
 const row=(source,identity)=>page.locator('.module-row[data-library-source="'+source+'"][data-library-ref="'+identity+'"]')

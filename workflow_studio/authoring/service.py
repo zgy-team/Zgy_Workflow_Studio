@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from workflow_studio import templates
 from workflow_studio.compiler import PlanError
 from .favorites import favorites
+from .appearance import appearance
 from .node_search import node_choices
 from workflow_studio.graph import GraphWorkflow
 from workflow_studio.graph_compiler import compile_graph
@@ -481,6 +482,15 @@ class GraphAuthoring:
             if "workspace" not in request:
                 raise ValidationError("恢复日志缺少工作区")
             return self._journal(request)
+        if action == "appearance-get":
+            _shape(request, ("api", "action"))
+            return dict(api=API, appearance=appearance(self.directory))
+        if action == "appearance-set":
+            fields = set(request) - {"api", "action"}
+            if fields not in ({"theme"}, {"quality"}):
+                raise ValidationError("每次只能修改一个外观设置")
+            field = next(iter(fields))
+            return dict(api=API, appearance=appearance(self.directory, change=(field, request[field])))
         if action == "favorites-list":
             _shape(request, ("api", "action"))
             return dict(api=API, pins=favorites(self.directory))

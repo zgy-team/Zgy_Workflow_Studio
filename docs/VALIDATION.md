@@ -1,5 +1,13 @@
 # 当前框架验证记录
 
+## Unreleased · 外观与可选流畅画质（0.1.83-dev）
+
+- .82 实际 main d9fc064，Windows [contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52954428725) 8/8，实际 Edge job163951727932 的节点右键菜单、Delete、连线、键盘步骤成功；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52954428758)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52954428738)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52954428721) 全部成功。
+- 真实 .82 DOM 串行对照，仅使用固定官方 Kit1.19.1 ThemeProvider quality full/minimal（不改节点材质、业务或画布结构），100节点150连线、1600×1000 fit及2240×1280 1x局部30节点，各模式各3轮、共12轮，真实64/64/32物理输入、拖动中零写、释放一次权威事务/收据/读回与连线端点正确。三轮中位P95 full→minimal：fit drag50→33.4ms、pan83.3→50.1ms、zoom33.4ms持平；1x局部83.4→66.6、133.3→99.9、49.9→50.0ms。累计 renderer task 仍混合（fit平移1389→1674ms，focus缩放1073→1323ms）；不声称普遍性能或60fps，保留完整效果默认值，让用户自行选择流畅优先，节点颜色、几何、端口和业务不改变。[12轮原始记录](benchmarks/large-canvas-0.1.82-quality-mode-actual.json.gz)。
+- 主题三种、画质两档的本机项目偏好使用同一固定 preferences/appearance.json 严格1KiB schema、单字段写、跨进程锁、原子替换和锁内读回。无配置GET与默认重复值不写；坏格式、越界值、写入或回执失败不覆盖/不切换。HTTP现有 session/origin/Host与native close admission不放宽，普通手势及图事务/历史不修改。实际后端6项通过（跨端口/跨进程锁、损坏与失败、真实已写入未返回阻断close seal、sealed拒绝、图字节不变）。
+- 单Canvas研究：V3真实三主题双DPR小图严格phase-on视觉全部通过，分组/注释native AX、Tab/Enter/Space、真CAS及held ACK guard通过；phase-off仍复现原2个小icon失败。实际旧冻结100/150 P2静态图层、P3safe严格cache、整数相位sprite P4、Bitmap P5、光学降级P8、P7 CSS camera及world memo等单轮探索未全面达到基线及交互门，P7仅局部pan任务减少、zoom回归，全部保持隔离；不能以小图视觉或单轮结果宣称新画布流畅。[真实研究记录](benchmarks/large-canvas-0.1.82-cache-research.json.gz)。正式默认 DOM 继续使用。
+- 实际 Chromium158 外观专项通过：六个主题/画质组合、不同 sidecar 端口重启、真实持久化与历史字节不变、窄屏键盘、关闭冻结、真实写入但回执异常的显式重读、损坏配置不覆盖、离线预览本地持久化。失败提示固定在状态栏，浏览器验证画布坐标/尺寸不变；跨端口持久化指重新读取/重启，不承诺多窗口实时同步。正式固定 Kit1.19.1 完整构建通过（7 个运行时文件），JS `index-BU2MrrST.js` SHA256 `bd5d7583b5af829c202ee847922831ce06d65e8765790ba2fa8f17abfcdfcd10`，CSS `index-Dd6_GCOT.css` SHA256 `7e7a088639741b65fae0e0c302cb7dccb51cd5ecccdd04e0a1fad0e283679d07`；最终 17 项实际 Chromium/Node 回归入口全部通过（含外观专项、节点右键、Del、连线、图库、键盘、相机、拖拽、注释、分组、展开、插线、搜索）；Linux Python 3.12 完整 678 项（669 pass、9 Windows 专属 skip，0 failure/error，404.966s，隔离真实 Blender4.3.2）。最终 Windows CI 待推送复验。固定 EXE 0.1.51 不变，不创建 Tag/Release。
+
 ## Unreleased · 节点快捷菜单与真实画布渲染研究（0.1.82-dev）
 
 - .81 固定提交 57ad542 的实际 Windows CI: [contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52943324621) 8/8（真实 Edge 含 Delete/收藏）、[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52943324814)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52943324695)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52943324739) 全部成功。
