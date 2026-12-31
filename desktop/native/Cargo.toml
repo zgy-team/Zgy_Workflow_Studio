@@ -1,6 +1,6 @@
 [package]
 name = "zgy-workflow-studio"
-version = "0.1.78-dev"
+version = "0.1.79-dev"
 description = "Zgy Workflow Studio native desktop"
 edition = "2021"
 license = "AGPL-3.0-only"

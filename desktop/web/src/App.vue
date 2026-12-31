@@ -11,6 +11,7 @@ import CanvasGraphItems from './CanvasGraphItems.vue'
 import CanvasAnnotations from './CanvasAnnotations.vue'
 import LibraryFavorite from './LibraryFavorite.vue'
 import {useNodeLibrary} from './useNodeLibrary.js'
+import {chooseNodePlacement,revealNodeAtZoom} from './nodePlacement.js'
 import {arrangements,arrangeNodes,measureSelection} from './selectionArrangement.js'
 import AnnotationEditor from './AnnotationEditor.vue'
 import {useCanvasSelection} from './useCanvasSelection.js'
@@ -120,7 +121,7 @@ function focusSelection(){
  try{
    const rect=viewport.value.getBoundingClientRect()
    const camera=selectionCamera(measureSelection(workspace.value,graph.value.nodes,composeIds.value,zoom.value),rect.width,rect.height)
-   if(camera){pan.value=camera.pan;zoom.value=camera.zoom;viewport.value.focus({preventScroll:true})}
+   if(camera){cameraEpoch++;pan.value=camera.pan;zoom.value=camera.zoom;viewport.value.focus({preventScroll:true})}
  }catch(e){notice.value=e.message}
 }
 import {createNudgePreview,snapshot,position} from './canvasMotion.js'
@@ -248,8 +249,8 @@ async function switchPage(next){
 }
 
 const copyGraph=value=>JSON.parse(JSON.stringify(value))
-function stateToGraph(state,id,reset=false){
-  clearGesture();cancelCompose();annotationDraft.value=null;layout.value=state.layout||{groups:[],notes:[]};detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];libraryConfigured.value=Boolean(state.moduleLibraryConfigured);graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);lastLayout=copyGraph(layout.value);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
+function stateToGraph(state,id,reset=false,preserveCamera=false){
+  clearGesture(preserveCamera&&!reset&&id===active.value&&page.value==='graph');cancelCompose();annotationDraft.value=null;layout.value=state.layout||{groups:[],notes:[]};detail.value=null;detailStack.length=0;fieldDrafts.value={};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];libraryConfigured.value=Boolean(state.moduleLibraryConfigured);graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);lastLayout=copyGraph(layout.value);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
   selection.reconcile(reset)
   if(reset){zoom.value=1;pan.value={x:36,y:40};nextTick(fit)}else nextTick(scheduleEdges)
 }
@@ -272,7 +273,7 @@ function applyLayoutReceipt(state,id){
  // The first group needs node heights; no other layout-only receipt changes ports.
  if(!hadGroups&&layout.value.groups.length)nextTick(scheduleEdges)
 }
-async function saveOps(operations){
+async function saveOps(operations,{preserveCamera=false}={}){
  if(closeFrozen.value)return false
  if(operations.length===1&&operations[0].kind==='translate')return gestures.enqueue(active.value,operations[0])
  if(!await gestureBarrier())return
@@ -281,13 +282,13 @@ async function saveOps(operations){
  busy.value=true;notice.value='';plan.value=null
  try{
    const state=await requestAuthoring('edit',active.value,{revision:revision.value,operations})
-   stateToGraph(state,active.value)
+   stateToGraph(state,active.value,false,preserveCamera)
    notice.value='草稿已保存'
    return true
  }catch(e){
    if(lastSaved)graph.value=copyGraph(lastSaved)
    if(e.status===409){
-     try{stateToGraph(await requestAuthoring('load',active.value),active.value);fieldDrafts.value=unsavedFields;notice.value='草稿已在另一个窗口更改，已重新读取，未重复提交。'}
+     try{stateToGraph(await requestAuthoring('load',active.value),active.value,false,preserveCamera);fieldDrafts.value=unsavedFields;notice.value='草稿已在另一个窗口更改，已重新读取，未重复提交。'}
      catch{notice.value=e.message+'；重新读取失败，请手动重新读取。'}
    }else notice.value=e.message
    nextTick(scheduleEdges)
@@ -370,13 +371,28 @@ function leaveComposite(){
  nextTick(scheduleEdges)
 }
 function newModule(m,embedded=false){
- if(!canAuthor||busy.value||!graph.value||browsing.value||composing.value)return
+ if(!canAuthor||busy.value||closeFrozen.value||!graph.value||browsing.value||composing.value)return
  const id='n_'+crypto.randomUUID().replaceAll('-','')
- const x=graph.value.nodes.length?Math.max(...graph.value.nodes.map(n=>n.x))+width+64:0
- const y=graph.value.nodes.length?Math.min(...graph.value.nodes.map(n=>n.y)):0
- const op={kind:!embedded&&m.sha256?'add-installed':'add',id,ref:m.ref,params:{},x,y}
+ cameraMotion.flush()
+ const view=viewport.value?.getBoundingClientRect()
+ const startPan={...pan.value}, startZoom=zoom.value, basis=active.value, startCameraEpoch=cameraEpoch
+ const nodeHeight=Math.max(210,90+32*Math.max(m.inputs?.length||0,m.outputs?.length||0))
+ // Measure existing rendered nodes only when adding, not on every camera frame.
+ const heights=Object.fromEntries(Array.from(workspace.value?.querySelectorAll('article[data-node-id]')||[],el=>[el.dataset.nodeId,el.offsetHeight]))
+ const position=chooseNodePlacement({nodes:graph.value.nodes,notes:layout.value.notes,heights,viewport:view,pan:startPan,zoom:startZoom,width,height:nodeHeight})
+ if(!position)return
+ const op={kind:!embedded&&m.sha256?'add-installed':'add',id,ref:m.ref,params:{},...position}
  if(op.kind==='add-installed')op.sha256=m.sha256
- saveOps([op]).then(()=>{if(graph.value?.nodes.some(n=>n.id===id)){selection.only(id);fit()}})
+ saveOps([op],{preserveCamera:true}).then(async saved=>{
+   if(!saved||active.value!==basis||page.value!=='graph'||browsing.value||composing.value||!graph.value?.nodes.some(n=>n.id===id))return
+   selection.only(id)
+   await nextTick()
+   // Never overwrite a camera gesture that happened while the node saved.
+   if(active.value!==basis||page.value!=='graph'||browsing.value||composing.value||closeFrozen.value||cameraEpoch!==startCameraEpoch||zoom.value!==startZoom||pan.value.x!==startPan.x||pan.value.y!==startPan.y||drag)return
+   const currentView=viewport.value?.getBoundingClientRect()
+   if(!currentView)return
+   pan.value=revealNodeAtZoom({position,viewport:currentView,pan:startPan,zoom:startZoom,width,height:Math.max(nodeHeight,workspace.value?.querySelector('article[data-node-id="'+id+'"]')?.offsetHeight||0)})
+ })
 }
 function socketPress(node,port,direction,event){
  if(closeFrozen.value)return
@@ -417,7 +433,7 @@ async function runPreflight(){
 
 const width=248
 const panning=ref(false),annotationMoving=ref(false)
-let observer, frame=0, drag=null, nativeReady=false
+let observer, frame=0, drag=null, nativeReady=false, cameraEpoch=0
 const cameraMotion=createPanCoalescer(value=>{pan.value=value})
 async function load(id){
  if(busy.value||!id)return
@@ -462,6 +478,7 @@ function measureEdges(){
 }
 function fit(){
  if(closeFrozen.value)return
+ cameraEpoch++
  if(drag)clearGesture();else cameraMotion.flush()
  if(!viewport.value||!graph.value)return
  const rootLayout=!browsing.value&&canAuthor?layout.value:{notes:[],groups:[]}
@@ -476,6 +493,7 @@ function fit(){
 function wheel(e){if(closeFrozen.value)return;if(selection.active()||annotationMoving.value)return;cameraMotion.flush();const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
  const z=Math.max(.25,Math.min(2.5,old*Math.exp(-e.deltaY*.0015)))
  if(z===old)return
+ cameraEpoch++
  // 缩放和平移共同作用于端口及 SVG；端点已经是逻辑坐标，不重测。
  pan.value={x:px-(px-pan.value.x)*z/old,y:py-(py-pan.value.y)*z/old};zoom.value=z
  // A wheel event during a captured pan changes the camera origin. Rebase the
@@ -509,7 +527,7 @@ function startPan(e){
  if(drag||e.button!==1&&!(e.button===0&&e.target===viewport.value))return
  e.preventDefault()
  cameraMotion.flush()
- panning.value=true;drag={pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,px:pan.value.x,py:pan.value.y}
+ cameraEpoch++;panning.value=true;drag={pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,px:pan.value.x,py:pan.value.y}
  viewport.value.setPointerCapture(e.pointerId)
 }
 function movePan(e){
@@ -544,12 +562,13 @@ async function exportGraph(){
  if(busy.value||browsing.value||composing.value||!graph.value)return
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
-function clearGesture(){
+function clearGesture(preserveCamera=false){
  cameraMotion.flush();keyboard.cancel();selection.cancel()
+ if(preserveCamera===true){annotationMoving.value=false;return}
  const pointer=drag?.pointer;drag=null;panning.value=false;annotationMoving.value=false
  if(pointer!==undefined&&viewport.value?.hasPointerCapture(pointer))viewport.value.releasePointerCapture(pointer)
 }
-watch([page,browsing,active],clearGesture,{flush:'sync'})
+watch([page,browsing,active],()=>{cameraEpoch++;clearGesture()},{flush:'sync'})
 // 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
 watch([composing,theme,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))

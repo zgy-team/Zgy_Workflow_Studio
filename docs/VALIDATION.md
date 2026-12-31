@@ -1,5 +1,15 @@
 # 当前框架验证记录
 
+## Unreleased · 画布模块库添加与相机连续性（0.1.79-dev）
+
+- 实际 .78 最终 Windows contracts [52854760085](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52854760085) 8/8；Windows 3.8/3.12 各 353 项、335 pass、18 skip，真实 Edge 产物场景通过；native [52854760062](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52854760062) 3/3、host [52854760102](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52854760102) 1/1、Web [52854760059](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52854760059) 成功。
+- 对照 [ComfyUI 官方画布编辑](https://docs.comfy.org/get_started/first_generation)；真实 Chromium158 1680×980 同一模板，中键平移并滚轮后相机 (250.079,286.98,1.29046)，旧 .78 侧栏添加“输出位置”后 (32.5,192.297,0.883193)，根因是无条件 fit。最终候选同样操作后 (250.079,317.968,1.29046)，仅约31px揭示，原缩放不变、一次真实 add 事务。
+- 仅模块库加号/双击：近可视中心的整数合法空位，覆盖现有节点实际 DOM 高度和注释、坐标限制 ±100000。区间搜索替代初版笛卡尔积 O(N³)，独立 6200 随机/小网格穷举合法、无碰撞；128 节点合成算法约 3–5ms（Node、未含 DOM，非浏览器帧性能）。只在用户添加时测量，不增加平移/缩放逐帧 DOM 读取。密集区域最小移动揭示、非常大或极端缩放的卡片保留缩放，必要时居中；不宣称全部卡片可见。
+- 独立真实延迟回执测试先复现旧候选中键捕获被 ACK 中断、隐藏更新页造成跳动；最终保持同图 add ACK 中的真实中键捕获，继续拖动+60/+40 CSS px 正确，主动缩放/平移/切页前后不覆盖相机；不改变 CAS、重复添加拦截、原有编辑/执行安全边界。未分组真实高480px节点避让、极端坐标及多高度、注释边界验证。新增 3 个永久测试入口和 Windows Edge CI。
+- Linux 云实际 Python 3.12 共 668 项（659 pass、9 Windows skip、0 failure/error，482.343s，隔离真实 Blender4.3.2）；本机 Chromium158 / Node 13 定向入口全部通过：placement pure/真实添加/延迟 ACK（最终有界等待版再次通过）、camera motion/真实相机、connection、group、keyboard、search、authoring、library、preview、kit identity。最终官方固定 Kit 1.19.1 完整根构建，与独立测试目录 dist 所有文件逐字节一致；JS `index-Dgf18TGY.js`、CSS `index-BFSVHqGD.css`。固定 EXE 0.1.51 不替换。此次修复交互正确性，未宣称 100/150 画布普遍达到帧率目标；新 Windows CI 待推送复验。
+
+- 独占真实Chromium158 同一 100节点/150边普通 SVG 画布单对功能烟测（先候选后基线，同 .79 core）：两轮实际 3 次图原子替换、拖动/连线/撤销与端点误差 <0.00004px 均通过。P95基线→候选：drag 33.4→33.4ms；pan 66.6→66.7ms；zoom 33.4→33.4ms；wire 16.8→16.8ms；groupDrag 33.4→66.6ms；两者严格帧门槛均未达。仅一对，不能推断性能回归/提速，[原始数据](benchmarks/large-canvas-0.1.79-smoke.json)。
+
 ## Unreleased · Windows 私有证据目录规范化（0.1.78-dev）
 
 - .77 实际 contracts [52851881455](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52851881455) 5/8：Windows3.8 job163611298380 与 Windows3.12 job163611298395 均349项、3失败18skip、无直接身份异常；原 Windows 3.12 直接两项异常已消失，新增真实原生文件身份专项通过。Edge163611298052 新固定响应验证明确400 missing-witness，原导出仍成功。
