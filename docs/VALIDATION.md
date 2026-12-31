@@ -1,6 +1,14 @@
 # 当前框架验证记录
 
 
+## Unreleased · 固定内置时间范围批量编辑（0.1.99-dev）
+
+- .98 actual main `3b5af69` 四组远端 CI 全绿：[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53050846668) 8/8，实际 Windows Edge 164272595121 topology/readback 三步通过、私有 close 164272595502 通过；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53050846717)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53050846693)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53050846684) 成功。
+- 固定两个宿主内置时间范围模块（同精确 ref、固定 snapshot pin、rootSpecs 权威字段，非复合）、2–64 个显式选中唯一节点。混合值无默认覆盖，单值亦需明确选择；仅真实点击应用，Enter/失焦/切选区/Esc 取消或不提交；全相等零写。已有单节点自动保存不改。独立提案阻止旧图预检/导出/新后台任务及普通结构编辑，既有队列读状态/管理不变。
+- 精确批次 2–64 个唯一 params ops，同内置 ref/宿主/frames 字段/合法一致值，包含已相等的选中节点；服务器若存在 pending 草稿或 legacy 容量不能保留新 undo 则在原子保存前拒绝；旧单节点和普通 params 行为不改。完整图/布局/模块/host/revision/undo 回执 immutable，真实冻结或被动切页时已受理成功不误报。未知原工作区独立记录意图，Esc 不清、不重播；同 workspace/host/scope 权威只读 shape 校验联合原 frame/topology guards，读回仅报告当前匹配计数，不将其当作历史某次提交已成功的证明。
+- 真实 Chromium 初版实际 DPR1/2、隔离 opt-in 运行面板、2/64节点、mixed 无默认/单CAS/undo/redo、all equal/普通无效输入/拓扑未知/合成事件拒绝、真实 409/已入盘伪成功/wrong-host 或 shape 不解锁、真实读回、passive ACK/旧单帧自动保存均通过；private 冻结与帧/拓扑原回归通过，7 项 targeted Python（四项 batch 三项 topology）通过。正式版新增主题token交互样式，真实批量控件三主题双 DPR 外框/取消检查通过，未新增全局动画。
+- 正式官方 Kit1.19.1 七文件构建，JS `index-Cwx45IiT.js` SHA256 `15e4107ed63581ea3359ac6557e05fe95c84f8410554509a9413329f1892d933`，CSS `index-BSLJ77HT.css` SHA256 `8195d2cec17338c68b5515d106de5aae0f7091cc11bf11650f645cfdb3357e3e`。正式 67 个 Web/Node 入口全部通过，包括批量合同、真实运行面板和双 DPR 三主题、原63入口及实际隔离 Blender4.3.2 FBX（仅一次启动、源文件不变、产物验证）；Linux 完整 Python 702 项（693 pass、9 Windows 专属 skip、0 fail/error，343.576秒，实际隔离 Blender4.3.2），Windows 远端 CI 待复验。固定 EXE 不变，无 Tag/Release。
+
 ## Unreleased · 选区拓扑排列与权威读回（0.1.98-dev）
 
 - .97 actual main `0e8c09b` 四组远端 CI 全绿：[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53046580292) 8/8，实际 Windows Edge 164258585997 的 frames 合同和 authoring 通过，私有 close 164258586455 通过；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53046580455)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53046580344)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53046580364) 均通过。

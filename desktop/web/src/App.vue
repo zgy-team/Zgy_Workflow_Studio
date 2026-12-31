@@ -31,6 +31,8 @@ import {createTopologyReceiptVerifier} from './topologyReceipt.js'
 import {validAuthoringReadback} from './authoringReadback.js'
 import AnnotationEditor from './AnnotationEditor.vue'
 import FrameRangeEditor from './FrameRangeEditor.vue'
+import FrameBatchEditor from './FrameBatchEditor.vue'
+import {frameBatchSelection,createFrameBatchReceiptVerifier} from './frameBatch.js'
 import {storedFrameRange,isFrameRangeDraft,parseFrameRangeDraft,frameFieldKey,makeFrameDraftRecord,sameFrameDraftField,displayFrameDraft,
  restoreFrameReadbackDrafts,createFrameRangeReceiptVerifier,unresolvedFrameDraft,validFrameReadback} from './frameRange.js'
 import {sameJson} from './edgeSelection.js'
@@ -53,7 +55,7 @@ async function openAnnotation(type,row=null){
 }
 async function saveAnnotation(operation){
  if(closeFrozen.value)return false
- if(operation.kind==='move-note')return gestures.enqueue(active.value,operation)
+ if(operation.kind==='move-note'){if(batchBlocksParameters.value){notice.value='请先应用、取消或核对批量时间范围。';return false}return gestures.enqueue(active.value,operation)}
  if(frameDraftWouldBeLost()||!await gestureBarrier()||frameDraftWouldBeLost()||!editable())return
  const id=active.value,basis=revision.value,draft=annotationDraft.value
  const stillCurrent=()=>id===active.value&&basis===revision.value
@@ -512,7 +514,7 @@ const trustedCloseContext={
    active:libraryDrag.active()||selection.active()||Boolean(drag)||panning.value||annotationMoving.value||nudgePreview.active()||
      Boolean(pendingPort.value)||Boolean(wire.value?.interactionActive),
    busy:busy.value||barrierActive||favoriteBusy.value,
-   drafts:Boolean(annotationDraft.value)||composing.value||Object.keys(fieldDrafts.value).length>0,
+   drafts:Boolean(annotationDraft.value)||composing.value||Object.keys(fieldDrafts.value).length>0||Boolean(batchProposal.value),
    fault:gestures.blocked(),executionEnabled
  }),
  freeze:value=>authoringAdmission.freeze(value),
@@ -520,7 +522,7 @@ const trustedCloseContext={
 }
 function warnClose(e){
  const state=trustedCloseContext.readState()
- if(state.pending||state.fault||frameSaving||frameBlocked.size||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value)){e.preventDefault();e.returnValue=''}
+ if(state.pending||state.fault||frameSaving||frameBlocked.size||batchProposal.value||batchUnknown.size||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value)){e.preventDefault();e.returnValue=''}
 }
 async function switchPage(next){
  libraryDrag.cancel();selection.cancelGroup()
@@ -564,6 +566,7 @@ function blockedDisconnectOps(operations){
 }
 async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt,insertScope,insertChoice,insertPermitGuard,frameScope,topologyScope}={}){
  const hasDisconnect=operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true)
+ if(batchBlocksParameters.value&&operations.length===1&&operations[0].kind==='translate'){notice.value='请先应用、取消或核对批量时间范围。';return false}
  if(closeFrozen.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady())return false
  if(insertScope&&(!currentInsertScope(insertScope,edgeAuthority())||!isInsertChoice(insertChoice,operations)||insertPermitGuard&&!insertPermitGuard()))return false
  if(operations.length===1&&operations[0].kind==='translate')return gestures.enqueue(active.value,operations[0])
@@ -662,7 +665,7 @@ const nodeClipboard=ref(null),clipboardCopyPending=ref(false),clipboardBlocked=n
 let copyTicket=0,clipboardPointer=null
 function invalidateClipboardCopy(){if(clipboardCopyPending.value){copyTicket++;clipboardCopyPending.value=false}}
 function clipboardDraftBlocked(){if(!Object.keys(fieldDrafts.value).length)return false;notice.value='请先处理未应用的节点参数，再复制或粘贴。';return true}
-function clipboardAvailable(){return !Object.keys(fieldDrafts.value).length&&canArrange()&&!nudgePreview.active()&&!libraryDrag.active()&&!spaceArmed.value&&!spaceDragging.value&&!clipboardSpaceHeld&&!viewport.value?.querySelector('[role=dialog],dialog')}
+function clipboardAvailable(){return !batchBlocksParameters.value&&!Object.keys(fieldDrafts.value).length&&canArrange()&&!nudgePreview.active()&&!libraryDrag.active()&&!spaceArmed.value&&!spaceDragging.value&&!clipboardSpaceHeld&&!viewport.value?.querySelector('[role=dialog],dialog')}
 function clipboardEligible(){return clipboardAvailable()&&!nodeMenu.value}
 // Menu display uses the same admission, without rejecting its own open state.
 // Requests still go through clipboardEligible after the menu has closed.
@@ -770,13 +773,18 @@ async function reloadDraft(){if(canAuthor&&active.value){
  const id=active.value,prior=frameBlocked.has(id)?{graph:graph.value,host:host.value,drafts:{...fieldDrafts.value}}:null
  const topologyReadback=topologyBlocked.value.has(id)?
    {workspace:id,host:host.value,graph:graph.value,layout:layout.value,revision:revision.value}:null
- if(await load(id,prior,topologyReadback)&&active.value===id){
+ const batchIntent=batchUnknown.get(id),batchReadback=batchIntent?{intent:batchIntent,workspace:id,host:host.value,graph:graph.value,layout:layout.value,revision:revision.value}:null
+ if(await load(id,prior,topologyReadback,batchReadback)&&active.value===id){
    clipboardBlocked.delete(id);edgeDisconnectBlocked.delete(id)
    if(prior&&host.value===prior.host&&prior.graph){
      notice.value='已重新读取时间范围；请核对保留的输入，修改后才会再次保存。已确认相同值或已不存在的字段不再保留。'
      frameBlocked.delete(id)
    }
    if(topologyReadback&&host.value===topologyReadback.host)topologyBlocked.value.delete(id)
+   if(batchReadback&&host.value===batchReadback.host){
+     const matches=batchIntent.ids.filter(id=>graph.value.nodes.some(n=>n.id===id&&n.ref===batchIntent.ref&&sameJson(n.params.frames,batchIntent.value))).length
+     batchUnknown.delete(id);notice.value+=` 批量时间范围当前权威值：${matches}/${batchIntent.ids.length} 个匹配上次请求；不会自动重发。`
+   }
  }
 }}
 async function enterComposite(n,event){
@@ -833,7 +841,7 @@ function socketPress(node,port,direction,event){
 }
 function disconnect(e){return disconnectScope(captureGraphEdge(e,edgeAuthority()))}
 function editParameter(spec,event){
- if(closeFrozen.value)return
+ if(closeFrozen.value||batchBlocksParameters.value)return
  const input=event.target
  try{
    let value
@@ -846,7 +854,9 @@ function editParameter(spec,event){
 }
 const fieldDrafts=ref({})
 const frameBlocked=reactive(new Set())
-const frameOutputUnavailable=computed(()=>Boolean(canAuthor&&(frameBlocked.has(active.value)||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value))))
+const batchProposal=shallowRef(null),batchDraft=shallowRef(null),batchUnknown=reactive(new Map())
+const batchBlocksParameters=computed(()=>Boolean(batchProposal.value||batchUnknown.has(active.value)))
+const frameOutputUnavailable=computed(()=>Boolean(canAuthor&&(batchBlocksParameters.value||frameBlocked.has(active.value)||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value))))
 function frameOutputGuard(action){
  if(!frameOutputUnavailable.value)return false
  notice.value='请先完成或重新读取核对时间范围，未'+action+'。';return true
@@ -869,7 +879,9 @@ function frameScopeAdoptable(scope){
    sameJson(scope.node.params[scope.key],scope.base))
 }
 function frameScopeCurrent(scope){return !closeFrozen.value&&!annotationDraft.value&&page.value==='graph'&&frameScopeAdoptable(scope)}
-function frameDraftWouldBeLost(){
+function frameDraftWouldBeLost(ignoreBatchUnknown=false){
+ if(batchProposal.value){notice.value='请先应用或取消批量时间范围提案。';return true}
+ if(!ignoreBatchUnknown&&batchUnknown.has(active.value)){notice.value='请先重新读取并核对上次批量时间范围保存结果。';return true}
  const pending=unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value)
  if(!pending)return false
  const label=specFor(pending.ref)?.label||pending.id
@@ -881,7 +893,7 @@ function frameDraftFor(p){
  return scope?displayFrameDraft(scope,fieldDrafts.value[frameFieldKey(scope)]):null
 }
 function bufferFrameRange(scope,draft){
- if(!frameScopeCurrent(scope)||hardBusy.value||current.value!==scope.node||!isFrameRangeDraft(draft))return
+ if(batchBlocksParameters.value||!frameScopeCurrent(scope)||hardBusy.value||current.value!==scope.node||!isFrameRangeDraft(draft))return
  fieldDrafts.value[frameFieldKey(scope)]=makeFrameDraftRecord(scope,draft)
 }
 function cancelFrameRange(scope){
@@ -890,7 +902,7 @@ function cancelFrameRange(scope){
  if(sameFrameDraftField(scope,record))delete fieldDrafts.value[key]
 }
 async function commitFrameRange(scope,draft){
- if(!frameScopeCurrent(scope)||hardBusy.value||frameSaving)return
+ if(batchBlocksParameters.value||!frameScopeCurrent(scope)||hardBusy.value||frameSaving)return
  const key=frameFieldKey(scope),record=fieldDrafts.value[key]
  if(!sameFrameDraftField(scope,record)||record.draft!==draft||!sameJson(scope.base,record.base)||draft.blocked)return
  const parsed=parseFrameRangeDraft(draft)
@@ -904,8 +916,54 @@ async function commitFrameRange(scope,draft){
    if(!saved&&!frameBlocked.has(scope.workspace)&&active.value===scope.workspace)notice.value='时间范围尚未保存，已保留本地输入。'
  }finally{if(frameSaving===record)frameSaving=null}
 }
+const batchSelection=computed(()=>frameBatchSelection(graph.value,composeIds.value,host.value,rootSpecs.value,data.modules))
+function batchCanApply(){
+ return Boolean(batchSelection.value&&canArrange()&&!frameSaving&&!frameBlocked.has(active.value)&&!topologyBlocked.value.has(active.value)&&!batchUnknown.has(active.value)&&!findGestureActive()&&!gestureSaving.value&&!gestures.pending()&&!clipboardCopyPending.value&&!nodeMenu.value&&!canvasFind.value&&!Object.keys(fieldDrafts.value).length)
+}
+function batchAdoptable(scope){
+ return Boolean(scope&&scope.graph===graph.value&&scope.layout===layout.value&&scope.workspace===active.value&&scope.host===host.value&&scope.revision===revision.value&&!browsing.value&&!composing.value)
+}
+function batchCurrent(scope){return Boolean(scope&&batchAdoptable(scope)&&sameJson(scope.selection,batchSelection.value))}
+function startBatchFrames(e){
+ if(e.isTrusted!==true||batchProposal.value||!batchCanApply())return
+ batchProposal.value={graph:graph.value,layout:layout.value,workspace:active.value,host:host.value,revision:revision.value,selection:batchSelection.value}
+ batchDraft.value={mode:'',start:'',end:'',blocked:false}
+}
+function cancelBatchFrames(){
+ batchProposal.value=null;batchDraft.value=null
+}
+function updateBatchFrames(draft){
+ if(!hardBusy.value&&batchCurrent(batchProposal.value))batchDraft.value=draft
+}
+watch([graph,layout,active,host,revision,composeIds,browsing,composing],()=>{
+ if(batchProposal.value&&!batchCurrent(batchProposal.value)){
+   cancelBatchFrames();notice.value='选区或草稿已改变，批量提案已取消；仍使用已保存的时间范围。'
+ }
+},{flush:'sync'})
+async function applyBatchFrames(){
+ const scope=batchProposal.value,draft=batchDraft.value
+ if(!batchCurrent(scope)||!batchCanApply())return
+ const parsed=parseFrameRangeDraft(draft);if(!parsed.valid)return
+ if(scope.selection.values.every(v=>sameJson(v,parsed.value))){cancelBatchFrames();notice.value='时间范围未改变，无需保存。';return}
+ if(!await gestureBarrier()||batchProposal.value!==scope||batchDraft.value!==draft||!batchCurrent(scope)||!batchCanApply())return
+ const operations=scope.selection.ids.map(id=>({kind:'params',id,values:{frames:parsed.value===null?null:[...parsed.value]}}))
+ const verify=createFrameBatchReceiptVerifier(scope,{graph:graph.value,layout:layout.value,workspace:active.value,host:host.value,revision:revision.value},{graph:lastSaved,layout:lastLayout},{modules:rootSpecs.value,embedded:embeddedModules.value,moduleLibraryConfigured:libraryConfigured.value},operations,data.modules)
+ if(!verify){notice.value='批量时间范围基线未确认，保留提案。';return}
+ const intent={host:scope.host,workspace:scope.workspace,ref:scope.selection.ref,ids:[...scope.selection.ids],before:scope.selection.values.map(v=>v===null?null:[...v]),value:operations[0].values.frames}
+ busy.value=true;notice.value='';plan.value=null
+ try{
+   const state=await requestAuthoring('edit',scope.workspace,{revision:scope.revision,operations},verify)
+   cancelBatchFrames()
+   if(!batchAdoptable(scope)){
+     batchUnknown.set(scope.workspace,intent);notice.value='批量时间范围已确认保存；原工作区已变化，请返回重新读取。';return
+   }
+   stateToGraph(state,scope.workspace,false,true);notice.value='批量时间范围已保存。'
+ }catch(e){
+   cancelBatchFrames();batchUnknown.set(scope.workspace,intent);notice.value='批量时间范围保存结果未确认，请重新读取核对；不会自动重发。'+e.message
+ }finally{busy.value=false}
+}
 const fieldKey=p=>current.value?.id+'|'+p.key
-function bufferInput(p,event){if(closeFrozen.value)return;fieldDrafts.value[fieldKey(p)]=event.target.value}
+function bufferInput(p,event){if(closeFrozen.value||batchBlocksParameters.value)return;fieldDrafts.value[fieldKey(p)]=event.target.value}
 function fieldValue(p){
  const key=fieldKey(p)
  if(Object.prototype.hasOwnProperty.call(fieldDrafts.value,key))return fieldDrafts.value[key]
@@ -932,15 +990,18 @@ let observer, frame=0, drag=null, nativeReady=false, cameraEpoch=0
 // invalidate this identity. Full structural receipts replace it.
 let projectedGraph=null,projectedWorkspace=null,projectionDisposed=false,projectionIncomplete=false
 const cameraMotion=createPanCoalescer(value=>{pan.value=value})
-async function load(id,frameReadback=null,topologyReadback=null){
+async function load(id,frameReadback=null,topologyReadback=null,batchReadback=null){
  libraryDrag.cancel();selection.cancelGroup()
  const readbackCurrent=()=>Boolean(frameReadback&&frameBlocked.has(id)&&id===active.value&&!browsing.value&&!composing.value&&!closeFrozen.value&&page.value==='graph'&&frameReadback.graph===graph.value&&frameReadback.host===host.value)
  const topologyReadbackCurrent=()=>Boolean(topologyReadback&&topologyBlocked.value.has(id)&&topologyReadback.workspace===id&&
    active.value===id&&topologyReadback.host===host.value&&topologyReadback.graph===graph.value&&topologyReadback.layout===layout.value&&
    topologyReadback.revision===revision.value&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
+ const batchReadbackCurrent=()=>Boolean(batchReadback&&batchUnknown.get(id)===batchReadback.intent&&batchReadback.workspace===id&&active.value===id&&batchReadback.host===host.value&&batchReadback.intent.host===host.value&&batchReadback.graph===graph.value&&batchReadback.layout===layout.value&&batchReadback.revision===revision.value&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
  function readbackAllowed(){
+   if(batchProposal.value){notice.value='请先取消批量时间范围提案。';return false}
+   if(batchReadback&&!batchReadbackCurrent()){notice.value='批量时间范围读回范围已改变，请返回原工作区重新读取。';return false}
    // Topology recovery alone does not grant permission to discard frame drafts.
-   if(frameReadback?!readbackCurrent():frameDraftWouldBeLost())return false
+   if(frameReadback?!readbackCurrent():frameDraftWouldBeLost(Boolean(batchReadback)))return false
    if(topologyReadback&&!topologyReadbackCurrent()){notice.value='节点排列读回范围已改变，请返回原工作区重新读取。';return false}
    return true
  }
@@ -952,6 +1013,7 @@ async function load(id,frameReadback=null,topologyReadback=null){
     busy.value=true
     try{
       const state=await requestAuthoring('load',id)
+      if(batchReadback&&(!batchReadbackCurrent()||!validAuthoringReadback(state,batchReadback.host)))throw Error('批量时间范围读回未确认，保留当前画布；请重新读取。')
       if(topologyReadback&&(!topologyReadbackCurrent()||!validAuthoringReadback(state,topologyReadback.host)))
         throw Error('节点排列读回未确认，保留当前画布；请重新读取。')
       if(frameReadback&&(!readbackCurrent()||!validFrameReadback(state,frameReadback.host)))throw Error('时间范围读回未确认，保留现有输入。')
@@ -1401,11 +1463,12 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
       <LibraryDragPreview :state="libraryPreviewState"/>
     </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 / 连线上停留插入 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
+      <button v-if="canAuthor&&!browsing&&!composing&&batchSelection&&!batchProposal" data-testid="frame-batch-open" class="frame-batch-open" type="button" :disabled="!batchCanApply()" @click="startBatchFrames">批量设置时间范围 · {{batchSelection.ids.length}} 个节点</button><FrameBatchEditor v-if="batchProposal" :scope="batchProposal" :draft="batchDraft" :disabled="hardBusy" @update="updateBatchFrames" @apply="applyBatchFrames" @cancel="cancelBatchFrames"/><p v-if="batchUnknown.has(active)" role="status">批量时间范围结果未确认：{{batchUnknown.get(active).ids.length}} 个节点，目标 {{batchUnknown.get(active).value===null?'源场景时间范围':batchUnknown.get(active).value.join(' – ')}}。请重新读取核对。</p>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
       <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><FrameRangeEditor v-if="p.kind==='frames'" :value="current.params[p.key]" :draft="!browsing&&canAuthor?frameDraftFor(p):null"
-        :scope="frameScopeFor(p)" :disabled="hardBusy" :readonly="!canAuthor||browsing" @draft="bufferFrameRange" @commit="commitFrameRange" @cancel="cancelFrameRange"/>
-        <template v-else-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="hardBusy" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="hardBusy" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
+        :scope="frameScopeFor(p)" :disabled="hardBusy||batchBlocksParameters" :readonly="!canAuthor||browsing" @draft="bufferFrameRange" @commit="commitFrameRange" @cancel="cancelFrameRange"/>
+        <template v-else-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="hardBusy||batchBlocksParameters" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="hardBusy||batchBlocksParameters" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
       <StudioAction  v-if="canAuthor&&isComposite(current)" :disabled="hardBusy" @click="enterComposite(current)">进入复合节点</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing&&isComposite(current)" data-testid="expand-composite" :disabled="hardBusy" title="将当前实例展开一层，保留连线和参数，不修改模块库" @click="expandCurrent">展开为可编辑节点</StudioAction><template v-if="canAuthor&&!browsing"><StudioAction  :disabled="hardBusy" @click="saveOps([{kind:'remove',id:current.id}])">{{composeIds.length>1?'仅删除当前节点':'删除节点'}}</StudioAction><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label>{{edge.input}} · 已连接</label><StudioAction  :disabled="hardBusy" @click="openWireInsert(edges.find(e=>e.link===edge),$event,false)">在线上插入节点</StudioAction><StudioAction  :disabled="hardBusy" @click="disconnect(edge)">断开 {{edge.input}}</StudioAction></div></template>
       <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><div class="property" v-for="b in detail.bindings" :key="b.step_id+'.'+b.field"><label>{{b.parameter}}</label><small>{{b.step_id}}.{{b.field}}</small></div><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
     </aside>
@@ -1422,6 +1485,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
 .library-filters select,.library-filters button{min-height:28px;border:1px solid rgba(145,160,180,.3);border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:12px;padding:3px 6px;cursor:pointer}
 .library-filters select option{color:CanvasText;background:Canvas}
 .library-filters button[aria-pressed=true]{background:rgba(120,155,180,.22);font-weight:600}
+.frame-batch-open{width:100%;margin:0 0 8px;padding:7px 9px;border:1px solid var(--zgy-soft-border,#53606f);border-radius:6px;background:var(--zgy-control-bg,#313641);color:inherit;font:inherit;cursor:pointer}.frame-batch-open:not(:disabled):hover{border-color:var(--zgy-accent,#81af9e)}.frame-batch-open:focus-visible{outline:2px solid var(--zgy-accent,#81af9e);outline-offset:-2px}.frame-batch-open:disabled{opacity:.46;cursor:default}
 </style>
 
 <style scoped>

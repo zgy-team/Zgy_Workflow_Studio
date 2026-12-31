@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.98--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.99--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.98-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.99-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -82,7 +82,7 @@
 
 | 版本 | 含义 |
 | --- | --- |
-| 工作台项目 `0.1.98-dev` | 当前源码、Python 核心和对应的 Web 项目界面 |
+| 工作台项目 `0.1.99-dev` | 当前源码、Python 核心和对应的 Web 项目界面 |
 | 固定 Windows EXE `0.1.51-dev` | 可打开当前项目的原生壳，不会随每次 Web 修订重建 |
 | 离线预览 `0.1.28-dev` | 直接打开固定 EXE 时的内置保底界面 |
 | 当前 Web UI Kit `1.19.1` | 已验证并集成到工作台的组件库版本，不等同上游最新发布 |
@@ -191,6 +191,7 @@
 
 ## 最近更新
 
+- **0.1.99-dev**：同类内置时间范围节点可多选批量设置；明确显示混合值，手动应用，一次撤销，单节点仍自动保存。
 - **0.1.98-dev**：画布多选节点后可按流程从左到右自动排列，保留连接关系和其它节点位置，遇到碰撞安全取消，支持一次撤销。
 - **0.1.97-dev**：时间范围改为中文选择与起止帧输入；有效值离开输入区域或回车自动保存，实时显示帧数，冲突保留输入并核对，不重复写入。
 - **0.1.96-dev**：右键节点可一键选择当前层完整上游或下游链路，多选取并集；仅更新选区，不移动相机或修改工作流。

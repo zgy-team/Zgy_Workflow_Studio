@@ -278,6 +278,20 @@ try{
   await frame.freeze(false);await redraw(frame);await frame.page.unroute('**/api/authoring')
   await area.focus();await frame.page.keyboard.press('Control+a');await redraw(frame)
   assert(!(await option.isDisabled()))
+  // Seed one same-ref builtin through the actual authoring endpoint and reload.
+  const token=await frame.page.locator('meta[name="studio-session"]').getAttribute('content'),origin=new URL(frame.page.url()).origin
+  const external=async(action,extra={})=>{const r=await frame.page.request.post(origin+'/api/authoring',{headers:{Origin:origin,'X-Studio-Session':token,'Content-Type':'application/json'},data:{api:1,action,workspace:'maya-fbx',...extra}});assert.equal(r.status(),200);return r.json()}
+  const authoritative=await external('load');await external('edit',{revision:authoritative.revision,operations:[{kind:'add',id:'batch_extra',ref:'builtin.maya.context.frames@1.0.0',params:{frames:[4,9]},x:1000,y:650}]})
+  await frame.page.getByRole('button',{name:'重新读取',exact:true}).click();await waitFor(async()=>!(await frame.read()).busy,'batch fixture reload');await frame.page.getByRole('button',{name:'适应画布',exact:true}).click();await redraw(frame)
+  await frame.page.locator('article[data-node-id="frames"] header').click();await frame.page.locator('article[data-node-id="batch_extra"] header').click({modifiers:['Control']});await redraw(frame)
+  const batchOpen=frame.page.getByTestId('frame-batch-open');assert(await batchOpen.isEnabled());await batchOpen.click();const batch=frame.page.getByTestId('frame-batch-editor'),bMode=batch.getByLabel('批量时间范围来源'),bStart=batch.getByLabel('批量起始帧'),bEnd=batch.getByLabel('批量结束帧'),bApply=batch.getByRole('button',{name:'应用到 2 个节点'})
+  await bMode.focus();await bMode.press('End');await bStart.fill('0');await bEnd.fill('6');assert(await bApply.isEnabled());const batchBefore=frame.requests.length
+  await frame.freeze(true);await redraw(frame);assert(await bApply.isDisabled());assert((await frame.read()).drafts);assert.equal(frame.requests.length,batchBefore)
+  await frame.freeze(false);await redraw(frame);assert.equal(await bEnd.inputValue(),'6');unlock=undefined
+  const batchAck=frame.page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='edit');await frame.page.route('**/api/authoring',async route=>{if(route.request().postDataJSON()?.action!=='edit')return route.continue();const actual=await route.fetch();assert.equal(actual.status(),200);await new Promise(r=>unlock=r);return route.fulfill({response:actual})})
+  await bApply.click();await waitFor(()=>Boolean(unlock),'real frame batch CAS ACK held');assert((await frame.read()).busy);assert(!(await frame.read()).unknown)
+  const ops=frame.requests.at(-1).operations;assert.equal(ops.length,2);assert.deepEqual(ops.map(o=>o.id).sort(),['batch_extra','frames']);for(const o of ops)assert.deepEqual(o,{kind:'params',id:o.id,values:{frames:[0,6]}})
+  await frame.freeze(true);await redraw(frame);unlock();const batchReceived=await batchAck;assert.equal(batchReceived.status(),200);const batchState=await batchReceived.json();await waitFor(async()=>!(await frame.read()).busy,'exact batch ACK under freeze');const batchCurrent=await frame.read();assert(!batchCurrent.unknown);assert(!batchCurrent.drafts);assert.equal(batchCurrent.revision,batchState.revision);assert.equal(frame.requests.length,batchBefore+1);await frame.freeze(false);await redraw(frame);await frame.page.unroute('**/api/authoring');assert.deepEqual(frame.pageErrors,[])
   assert.deepEqual(frame.pageErrors,[])
  }finally{unlock?.();await frame.stop()}
  console.log('PASS: isolated real App admission classifier, B/C accepted drain, frozen real user inputs, ordinary lost ACK and buffered draft retention')
