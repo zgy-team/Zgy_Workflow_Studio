@@ -52,3 +52,17 @@ export function revealNodeAtZoom({position,viewport,pan,zoom,width=248,height=21
   const dy=h>viewport.height-2*margin?viewport.height/2-(y+h/2):y<margin?margin-y:y+h>viewport.height-margin?viewport.height-margin-(y+h):0
   return {x:pan.x+dx,y:pan.y+dy}
 }
+
+// A deliberate library drop is not the automatic shelf-add search. It keeps
+// the integer top-left under the cursor and declines occupied rectangles.
+export function dropNodePlacement({point,viewport,pan,zoom,width=248,height=210,obstacles=[]}){
+  if(!point||!viewport||![point.x,point.y,viewport.left,viewport.top,viewport.width,viewport.height,
+    pan?.x,pan?.y,zoom,width,height].every(Number.isFinite)||zoom<=0||width<=0||height<=0)return null
+  const px=point.x-viewport.left,py=point.y-viewport.top
+  if(px<0||py<0||px>=viewport.width||py>=viewport.height)return null
+  const position={x:Math.round((px-pan.x)/zoom),y:Math.round((py-pan.y)/zoom)}
+  const valid=Math.abs(position.x)<=LIMIT&&Math.abs(position.y)<=LIMIT&&!obstacles.some(r=>
+    position.x<r.x+r.w&&position.x+width>r.x&&position.y<r.y+r.h&&position.y+height>r.y)
+  return {position,valid,style:{transform:'translate3d('+(position.x*zoom+pan.x)+'px,'+(position.y*zoom+pan.y)+'px,0)',
+    width:width*zoom+'px',height:height*zoom+'px'}}
+}

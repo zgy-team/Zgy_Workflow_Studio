@@ -1,5 +1,14 @@
 # 当前框架验证记录
 
+## Unreleased · 模块库拖拽直接定位（0.1.80-dev）
+
+- .79 最终实际 CI contracts [52935692357](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52935692357) 8/8（真实 Edge163889233010 含三个 library-placement 新入口），Native [52935692394](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52935692394) 3/3、Host [52935692322](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52935692322) 1/1、Web [52935692345](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52935692345) 通过。
+- 真实 .79 1680×980 Chromium158 侧栏卡片鼠标 (103,858.77) 拖到画布 (1044.2,674.65) 前后4节点、0 edit。对照 [ComfyUI 官方画布](https://docs.comfy.org/get_started/first_generation)，.80 新增鼠标卡片拖放：5px 阈值、本地固定身份/版本/摘要、真实 pointer capture、每帧至多一个轻量轮廓；当前变换下取整左上坐标，合法范围 ±100000；既有节点、注释、分组标签、编辑控件、端口和命中线拒绝重叠；仅释放一次真实 CAS add 或 add-installed，保持相机，无自动接线、重排和入组，原加号/双击继续自动找空位。预览高度保守估计，不承诺与最终每种卡片高度完全一致。
+- 预览使用起始逻辑障碍矩形，释放重新实测一次 DOM；无每帧逐节点测高。Escape、外部释放、失捕获、失焦、切换工作区、轮缩放、视窗变化或冻结均清空，不写图；非鼠标/合成 pointerup 不完成提交，普通点击/双击/收藏按钮保留，拖回卡片不误加。仅 Web authoring 显示 grab，不将只读预览冒充可编辑。
+- 独立 QA 实际 Chromium158 三轮全过，最终严格 wheel 实际改变缩放且取消；真实 builtin、已安装旧版 digest 与新版共存、嵌套 composite、精确坐标、一次编辑及撤销/重做、节点/注释/分组标签/矩形冲突、外部释放和切图、原加号/双击。最终严格测试在根和最终独立构建再次通过。原 close-admission test-only bundle B/C 新增真实拖拽 pending 判定、冻结取消与松手零写，无生产 IPC 改变。新增两个永久 CI 入口；触摸未实现，不冒称 Windows WebView2 或真实 DCC 实机。
+- Linux Python3.12 实际668项、659 pass、9 Windows skip、0 failure/error（606.010s，隔离真实 Blender4.3.2）；14个 Web/Node 回归加真实 drag 专项通过；最终 cursor 样式调整后实际 drag/preview 与 close fixture 同样过。正式 pinned Kit1.19.1 完整根构建逐字节等于独立最终测试资源：JS index-6h5v0OKz.js、CSS index-R6Gf47BF.css。固定 EXE 0.1.51 不变，不创建 tag/release；最终 Windows 新 CI 待验。
+- 大图 Chromium158 1600×1000 100节点150连线独占真实烟测：64次鼠标移动有效预览后取消，测得 viewport Rect 64、节点高度读取0、SVG改写0、图持久写0，预览P95 50.0ms，仍明显未达目标；本轮普通手势亦完整验证3次原子图替换、端点<0.00004px，P95 drag 50.0ms、pan 83.4ms、zoom 33.4ms、wire 16.8ms、groupDrag 49.9ms。这是单轮功能诊断非 A/B，不声称帧率改善；[原始数据](benchmarks/large-canvas-0.1.80-library-drag-smoke.json)。后续专项只做有独立真实证据的可见域、合成/栅格和连线优化。
+
 ## Unreleased · 画布模块库添加与相机连续性（0.1.79-dev）
 
 - 实际 .78 最终 Windows contracts [52854760085](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52854760085) 8/8；Windows 3.8/3.12 各 353 项、335 pass、18 skip，真实 Edge 产物场景通过；native [52854760062](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52854760062) 3/3、host [52854760102](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52854760102) 1/1、Web [52854760059](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52854760059) 成功。

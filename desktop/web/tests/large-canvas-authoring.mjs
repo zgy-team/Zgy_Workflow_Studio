@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
+const libraryDragOnly=process.env.STUDIO_BENCH_LIBRARY_DRAG==='1'
 const dist = resolve(process.env.STUDIO_BENCH_DIST || join(root, 'desktop/web/dist'))
 const temp = await mkdtemp(join(tmpdir(), 'studio-large-canvas-'))
 const drafts = join(temp, 'drafts'), draft = join(drafts, 'maya-fbx', 'workspace.json')
@@ -135,9 +136,11 @@ s.serve_forever()`,
   page=await browser.newPage({viewport:{width:1600,height:1000},deviceScaleFactor:1})
   cdp=await page.context().newCDPSession(page);await cdp.send('Performance.enable')
   page.setDefaultTimeout(20000)
-  await page.addInitScript(()=>{
+  await page.addInitScript(libraryDragOnly=>{
     const getRect=Element.prototype.getBoundingClientRect
     let sample=null
+    const offsetHeight=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'offsetHeight')
+    if(libraryDragOnly)Object.defineProperty(HTMLElement.prototype,'offsetHeight',{...offsetHeight,get(){if(sample)sample.heightReads++;return offsetHeight.get.call(this)}})
     Element.prototype.getBoundingClientRect=function(...args){
       if(sample)sample.rects++
       return getRect.apply(this,args)
@@ -148,7 +151,7 @@ s.serve_forever()`,
       sample.prev=t;sample.frameId=requestAnimationFrame(frame)
     }
     window.startBench=()=>{
-      sample={times:[],prev:null,rects:0,paths:0,moves:0,wheels:0}
+      sample={times:[],prev:null,rects:0,paths:0,moves:0,wheels:0,heightReads:0}
       sample.obs=new MutationObserver(records=>{if(sample)sample.paths+=records.length})
       sample.obs.observe(document.querySelector('.workspace svg.wires'),{subtree:true,attributes:true,attributeFilter:['d']})
       sample.frameId=requestAnimationFrame(frame)
@@ -159,9 +162,9 @@ s.serve_forever()`,
       const s=sample; sample=null; cancelAnimationFrame(s.frameId);s.obs.disconnect()
       const times=s.times.sort((a,b)=>a-b),pct=q=>(times[Math.max(0,Math.ceil(q*times.length)-1)]||0)
       return {frames:times.length,p50Ms:pct(.5),p95Ms:pct(.95),maxMs:pct(1),over16_7:times.filter(x=>x>16.7+1e-6).length,
-        rectReads:s.rects, svgPathChanges:s.paths,pointerMoves:s.moves,wheelEvents:s.wheels}
+        rectReads:s.rects, svgPathChanges:s.paths,pointerMoves:s.moves,wheelEvents:s.wheels,...(libraryDragOnly?{heightReads:s.heightReads}:{})}
     }
-  })
+  },libraryDragOnly)
   page.on('pageerror',err=>errors.push(err.message))
   page.on('request',r=>{if(r.url().endsWith('/api/authoring')){
     const a=r.postDataJSON().action;if(['edit','layout','undo','redo','gesture-commit'].includes(a))requests.push(a)
@@ -172,6 +175,26 @@ s.serve_forever()`,
   await page.waitForFunction(()=>document.querySelectorAll('.zgy-gnode').length===100 && document.querySelectorAll('.zgy-gedge').length===150)
   await settle()
   endpoints.before=await endpointError()
+  if(libraryDragOnly){
+    const before=await disk(),oldTransform=await matrix()
+    const label=page.locator('.module-row[data-library-source="builtin"]').filter({has:page.getByRole('button',{name:'添加 输出位置',exact:true})}).locator('strong')
+    await label.scrollIntoViewIfNeeded()
+    const p=await center(label),vp=await page.locator('.viewport').boundingBox(),q={x:vp.x+vp.width*.54,y:vp.y+vp.height*.54}
+    // Initiation may measure all actual node heights once. Only sample the
+    // ongoing pointer moves after the first preview is already mounted.
+    await move(p);await page.mouse.down();await page.mouse.move(q.x,q.y,{steps:16})
+    const preview=page.locator('[data-testid="library-drag-preview"]')
+    await preview.waitFor({state:'visible'})
+    assert.equal(await preview.evaluate(el=>getComputedStyle(el).pointerEvents),'none')
+    await measure('libraryDragPreview',()=>stroke(q,95,76,64))
+    assert.equal(metrics.libraryDragPreview.heightReads,0,'node heights remeasured while dragging library card')
+    assert.equal(metrics.libraryDragPreview.svgPathChanges,0)
+    assert.deepEqual(requests,[]);assert.equal(await diskReplacements(),0)
+    await page.keyboard.press('Escape');await page.mouse.up();await preview.waitFor({state:'detached'})
+    assert.equal(await matrix(),oldTransform);assert.deepEqual(await disk(),before)
+    assert.deepEqual(requests,[]);assert.equal(await diskReplacements(),0);assert.deepEqual(errors,[])
+    console.log(JSON.stringify({purpose:'Library preview motion diagnostic, not a frame-rate acceptance gate',browser:browser.version(),os:platform(),cpu:cpus()[0]?.model,logicalCpus:cpus().length,viewport:[1600,1000],nodes:100,edges:150,metrics,mutationRequests:requests,draftAtomicReplacements:0},null,2))
+  }else{
   const before=await disk(), start=before.nodes.find(n=>n.id==='source0')
   const p=await center(header('source0'))
   await move(p);await page.mouse.down()
@@ -235,6 +258,7 @@ s.serve_forever()`,
     metrics,receipts,endpointErrorPx:endpoints,mutationRequests:requests,gestureRequests,draftAtomicReplacements:await diskReplacements(), thresholdMet:Object.values(metrics).every(s=>s.p95Ms<=16.7+1e-6)}
   assert.equal(result.draftAtomicReplacements,3)
   console.log(JSON.stringify(result,null,2))
+  }
 } finally{
   if(browser)await browser.close()
   if(server && server.exitCode===null && !server.signalCode){const stopped=once(server,'exit');server.kill();await stopped}

@@ -59,3 +59,11 @@
 /* The Studio canvas is a dense moving graph. Keep its prior compositor-backed
    node positioning when consuming Kit 1.18 (which defaults to 2D text positioning). */
 .workspace .zgy-gnode {will-change:transform}
+
+/* Studio-local library dragging. The real node is created only on release. */
+.library[data-library-drag-enabled="true"] .module-row[data-library-source]{cursor:grab;user-select:none}
+.library[data-library-drag-enabled="true"] .module-row[data-library-source]:active{cursor:grabbing}
+.module-row[data-library-source] button{cursor:pointer}
+.library-drag-preview{position:absolute;left:0;top:0;z-index:3;pointer-events:none;overflow:hidden;border:2px dashed var(--zgy-accent,#83bba8);border-radius:10px;background:color-mix(in srgb,var(--zgy-accent,#83bba8) 12%,transparent);padding:8px;color:var(--zgy-text,#e5e9f0)}
+.library-drag-preview strong,.library-drag-preview small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-drag-preview.invalid{border-color:var(--zgy-danger,#e7928f);background:color-mix(in srgb,var(--zgy-danger,#e7928f) 10%,transparent)}

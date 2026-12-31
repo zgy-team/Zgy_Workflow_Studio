@@ -75,6 +75,21 @@ try{
   try{
    assert.deepEqual(await s.read(),{workspace:'maya-fbx',revision:(await s.read()).revision,mode:durable?'durable':'memory',
      pending:0,undurable:0,active:false,busy:false,drafts:false,unknown:false,fault:false})
+   // A library drag is transient authoring state, not a graph mutation.
+   // Freezing the private fixture gate must cancel its pointer lifecycle before
+   // an ordinary mouse release can create a node.
+   const card=s.page.locator('.module-row[data-library-source="builtin"]').filter({has:s.page.getByRole('button',{name:'添加 输出位置',exact:true})})
+   const label=card.locator('strong');await label.scrollIntoViewIfNeeded()
+   const labelBox=await label.boundingBox(),view=await s.page.locator('.viewport').boundingBox()
+   const beforeDragWrites=s.requests.length
+   await s.page.mouse.move(labelBox.x+labelBox.width/2,labelBox.y+labelBox.height/2)
+   await s.page.mouse.down();await s.page.mouse.move(view.x+view.width*.65,view.y+view.height*.65,{steps:9})
+   await waitFor(async()=>Boolean((await s.read()).active),'library pointer active')
+   await s.freeze(true);await waitFor(async()=>!(await s.read()).active,'frozen library drag canceled')
+   await s.page.mouse.up();await redraw(s)
+   assert.equal(await s.page.locator('[data-testid="library-drag-preview"]').count(),0)
+   assert.equal(s.requests.length,beforeDragWrites,'canceled library drag cannot write')
+   await s.freeze(false)
    await s.page.route('**/api/authoring',async route=>{
     const p=route.request().postDataJSON()
     if(p.action===phase&&!release){
