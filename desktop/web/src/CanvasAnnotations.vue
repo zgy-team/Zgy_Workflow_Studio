@@ -3,7 +3,7 @@
 import {computed,ref,watch,onBeforeUnmount,onMounted} from 'vue'
 import CanvasVisualGroup from './CanvasVisualGroup.vue'
 import {visualGroupRows} from './visualGroupGeometry.js'
-const props=defineProps({layout:Object,nodes:Array,heights:Object,zoom:Number,enabled:Boolean,revision:String,commit:Function})
+const props=defineProps({layout:Object,nodes:Array,heights:Object,zoom:Number,enabled:Boolean,revision:String,commit:Function,selection:Object})
 const emit=defineEmits(['open','gesture'])
 const positions=computed(()=>new Map(props.nodes.map(node=>[node.id,node])))
 const groups=computed(previous=>visualGroupRows(props.layout.groups,positions.value,previous))
@@ -52,7 +52,7 @@ function notePosition(n){
 </script>
 <template>
  <CanvasVisualGroup v-for="{group,members} in groups" :key="group.id" :group="group" :members="members"
-  :height-for="heightFor" :enabled="enabled" @open="(type,row)=>emit('open',type,row)"/>
+  :height-for="heightFor" :enabled="enabled" :selection="selection" @open="(type,row)=>emit('open',type,row)"/>
  <button v-for="n in layout.notes" :key="n.id" type="button" :data-annotation-id="n.id" data-testid="note-label"
   class="canvas-note" :disabled="!enabled" :title="n.text" :aria-label="'编辑注释：'+n.text"
   :style="notePosition(n)"

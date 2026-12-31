@@ -2,12 +2,12 @@
 import {ref,shallowRef,markRaw,getCurrentInstance,onMounted,onUnmounted} from 'vue'
 import {snapshot,position} from './canvasMotion.js'
 
-export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice}) {
+export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice,groupScope=()=>null,currentGroupScope=()=>false,sameGroupGraphScope=scope=>scope.graph===graph.value}) {
   const ids=ref([]),nodeDown=ref(false),boxActive=ref(false)
   // Rectangle updates belong only to the stable presentation boundary.
   // The shell and edit guards still observe start/end of the actual box.
   const marqueeState=markRaw({rectangle:shallowRef(null)})
-  let motion=null, box=null, skipClick=null, pending=null
+  let motion=null, box=null, skipClick=null, pending=null,groupSkip=null
   const multi=e=>e.ctrlKey||e.metaKey||e.shiftKey
   function set(list,focus=null){
     ids.value=[...new Set(list)]
@@ -21,6 +21,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     else set(ids.value.filter(i=>valid.has(i)),selected.value)
   }
   function select(id,e){
+    if((motion||pending)?.kind==='group')return
     if(e.type==='pointerup'||e.type==='pointercancel'||e.target?.closest?.('button,input,label'))return
     if(e.type==='click'&&skipClick===id){skipClick=null;return}
     if(editable()&&multi(e))toggle(id);else only(id)
@@ -28,7 +29,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
   // Kit starts drag after its movement threshold; retain the actual press and
   // let the existing gesture lifecycle invalidate it even before drag-start.
   function press(id,e,eligible){
-    if(!e.isPrimary||e.button!==0||motion||box)return
+    if(!e.isPrimary||e.button!==0||motion||box||pending?.kind==='group')return
     pending=null;nodeDown.value=false;skipClick=null
     if(eligible&&(editable()||preview())){
       pending={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,multi:multi(e),capture:e.target?.closest('.zgy-gnode__header'),base:[...ids.value],focus:selected.value}
@@ -36,20 +37,22 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     }
   }
   function releasePending(id,e){
-    if(pending?.id!==id||pending.pointer!==e.pointerId)return
+    if(pending?.kind==='group'||pending?.id!==id||pending.pointer!==e.pointerId)return
     if(e.type!=='pointerup')skipClick=id
     pending=null;nodeDown.value=false
   }
   function start(id,e){
-    if(pending?.id!==id||pending.pointer!==e.pointerId)return
+    if(pending?.kind==='group'||pending?.id!==id||pending.pointer!==e.pointerId)return
     const initial=pending
     pending=null;nodeDown.value=false
     if(motion||box||(!editable()&&!preview())||(editable()&&initial.multi))return
     skipClick=null
     if(!ids.value.includes(id))only(id)
     else selected.value=id
-    nodeDown.value=true;motion={id,pointer:e.pointerId,...snapshot(graph.value.nodes,edges.value,ids.value),
-      x:initial.x,y:initial.y,scale:initial.scale,capture:initial.capture,base:initial.base,focus:initial.focus,dx:0,dy:0,drawX:0,drawY:0,frame:null,moved:false}
+    nodeDown.value=true;motion=makeMotion({id,pointer:e.pointerId,...initial},ids.value)
+  }
+  function makeMotion(initial,members){
+    return {...initial,...snapshot(graph.value.nodes,edges.value,members),dx:0,dy:0,drawX:0,drawY:0,frame:null,moved:false}
   }
   // 预览只绘制本次手势的最新位置；结束/取消时不得留下延迟回调。
   function paint(m){
@@ -61,7 +64,10 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
   }
   function move(id,_delta,e){
     const m=motion
-    if(!m||m.id!==id||m.pointer!==e.pointerId)return
+    if(!m||m.kind==='group'||m.id!==id||m.pointer!==e.pointerId)return
+    moveMotion(m,e)
+  }
+  function moveMotion(m,e){
     const px=e.clientX-m.x,py=e.clientY-m.y
     if(!m.moved&&Math.hypot(px,py)<3)return
     m.moved=true;m.dx=px/m.scale;m.dy=py/m.scale
@@ -69,21 +75,24 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     m.frame=requestAnimationFrame(()=>{m.frame=null;if(motion===m)paint(m)})
   }
   function finish(id,e){
-    if(!motion||motion.id!==id||motion.pointer!==e.pointerId)return
+    if(!motion||motion.kind==='group'||motion.id!==id||motion.pointer!==e.pointerId)return
     // Kit may also emit drag-end on lostpointercapture. Only the real release
     // can commit; cancellation restores position, edges and original selection.
     if(e.type!=='pointerup'){captureLost(e);return}
     move(id,null,e)
-    const m=motion;stopFrame(m);motion=null;nodeDown.value=false
+    const m=motion;finishMotion(m)
+  }
+  function finishMotion(m){
+    stopFrame(m);motion=null;nodeDown.value=false
     if(!m.moved)return
     paint(m)
-    skipClick=id
+    if(m.kind!=='group')skipClick=m.id
     if(!editable()&&!preview()){position(m,0,0);measure();return}
     if((m.dx||m.dy)&&editable()){position(m,0,0);commit([{kind:'translate',ids:m.ids,dx:m.dx,dy:m.dy}])}
     else measure()
   }
   function cancel(){
-    if(pending){skipClick=pending.id;pending=null;nodeDown.value=false}
+    cancelGroup();if(pending){skipClick=pending.id;pending=null;nodeDown.value=false}
     if(motion){skipClick=motion.id;stopFrame(motion);position(motion,0,0);motion=null;nodeDown.value=false;measure()}
     cancelBox()
   }
@@ -96,8 +105,100 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     if((pending&&pending.pointer===e.pointerId)||(motion&&motion.pointer===e.pointerId)||(box&&box.pointer===e.pointerId)){
       const before=motion
       cancel()
-      if(before)set(before.base,before.focus)
+      if(before&&before.kind!=='group')set(before.base,before.focus)
     }
+  }
+  // Group title input uses this same pending/motion/paint/translate actor.
+  // It is a native button until threshold; no edit dialog is suppressed for
+  // a normal click or keyboard activation. Never derive membership from DOM.
+  function groupPress(group,e){
+    if(e.isTrusted!==true)return false
+    groupSkip=null
+    if(e.button!==0||!e.isPrimary||e.pointerType!=='mouse'||multi(e)||e.altKey||!editable()||motion||pending||box)return false
+    const basis=groupScope(group,e.currentTarget)
+    const members=basis?.ids,known=new Set(graph.value.nodes.map(n=>n.id))
+    if(!basis||!Array.isArray(members)||!members.length||new Set(members).size!==members.length||
+       members.some(id=>!known.has(id)))return false
+    const g={kind:'group',id:group.id,group,basis,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,
+      capture:e.currentTarget,base:[...ids.value],focus:selected.value}
+    try{g.capture.setPointerCapture(g.pointer)}catch{return false}
+    pending=g;nodeDown.value=true;e.stopPropagation();return true
+  }
+  function groupSession(group,e){
+    const g=motion||pending
+    return g?.kind==='group'&&g.group===group&&g.pointer===e.pointerId&&g.capture===e.currentTarget?g:null
+  }
+  function holdGroupClick(g){groupSkip={id:g.id,element:g.capture,pointer:g.pointer}}
+  function releaseGroupCapture(g){
+    try{if(g.capture.hasPointerCapture(g.pointer))g.capture.releasePointerCapture(g.pointer)}catch{/* element retired */}
+  }
+  function cancelGroup(){
+    const g=motion||pending
+    if(g?.kind!=='group')return false
+    holdGroupClick(g)
+    if(motion===g){
+      stopFrame(g);position(g,0,0);motion=null
+      if(sameGroupGraphScope(g.basis)){
+        const known=new Set((graph.value?.nodes||[]).map(n=>n.id))
+        set(g.base.filter(id=>known.has(id)),g.focus)
+      }
+      measure()
+    }
+    else pending=null
+    nodeDown.value=false
+    releaseGroupCapture(g)
+    return true
+  }
+  function advanceGroup(g,e){
+    if(!editable()||!currentGroupScope(g.basis)){cancelGroup();return null}
+    if(pending===g){
+      if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<3)return g
+      pending=null
+      // Snapshot precisely the current members and keep the original
+      // pointer origin and prior selection for cancel/rollback.
+      set(g.basis.ids)
+      motion=makeMotion(g,g.basis.ids);g=motion
+      viewport.value?.focus?.({preventScroll:true})
+    }
+    moveMotion(g,e);e.preventDefault();return g
+  }
+  function groupMove(group,e){
+    const g=groupSession(group,e)
+    if(!g||e.isTrusted!==true)return false
+    if(!(e.buttons&1)){cancelGroup();return false}
+    e.stopPropagation();advanceGroup(g,e);return true
+  }
+  function groupRelease(group,e){
+    const g=groupSession(group,e)
+    if(!g||e.isTrusted!==true)return false
+    e.stopPropagation()
+    if(e.type!=='pointerup'||e.button!==0){cancelGroup();return false}
+    const next=advanceGroup(g,e)
+    if(!next)return false
+    if(pending===next){pending=null;nodeDown.value=false;releaseGroupCapture(next);return true}
+    holdGroupClick(next)
+    // Retire before commit; clear/release the capture only after the shared
+    // actor has restored the preview and synchronously admitted the operation.
+    try{finishMotion(next)}finally{releaseGroupCapture(next)}
+    return true
+  }
+  function groupCaptureLost(group,e){
+    if(groupSession(group,e))cancelGroup()
+  }
+  function suppressGroupClick(group,e){
+    if(!groupSkip||e.isTrusted!==true||e.detail===0||groupSkip.id!==group.id||groupSkip.element!==e.currentTarget||
+       (typeof e.pointerId==='number'&&e.pointerId>=0&&groupSkip.pointer!==e.pointerId))return false
+    groupSkip=null;e.preventDefault();return true
+  }
+  // A title gesture may retain capture while keyboard focus moves to an
+  // editor. Escape must still retire only this group before input shortcuts;
+  // an unrelated real pointer press cancels capture without swallowing it.
+  function groupEscape(e){
+    if(e.isTrusted===true&&e.key==='Escape'&&cancelGroup()){e.preventDefault();e.stopPropagation()}
+  }
+  function groupOtherPointer(e){
+    const g=motion||pending
+    if(e.isTrusted===true&&g?.kind==='group'&&(e.pointerId!==g.pointer||e.button!==0))cancelGroup()
   }
   // Pointer capture is pending until the next pointer event; releasing it before
   // gotpointercapture need not dispatch lostpointercapture at all. Check each
@@ -112,11 +213,15 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     window.addEventListener('pointermove',checkCapture,true)
     window.addEventListener('pointerup',checkCapture,true)
     window.addEventListener('pointercancel',captureLost,true)
+    window.addEventListener('keydown',groupEscape,true)
+    window.addEventListener('pointerdown',groupOtherPointer,true)
   })
   onUnmounted(()=>{
     window.removeEventListener('pointermove',checkCapture,true)
     window.removeEventListener('pointerup',checkCapture,true)
     window.removeEventListener('pointercancel',captureLost,true)
+    window.removeEventListener('keydown',groupEscape,true)
+    window.removeEventListener('pointerdown',groupOtherPointer,true)
   })
   }
   function beginBox(e){
@@ -152,5 +257,6 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     }
   }
   return {ids,marqueeState,set,only,toggle,reconcile,select,press,releasePending,start,move,finish,cancel,cancelBox,captureLost,checkCapture,beginBox,updateBox,finishBox,duplicate,
+    groupPress,groupMove,groupRelease,groupCaptureLost,suppressGroupClick,cancelGroup,groupEscape,groupOtherPointer,
     active:()=>nodeDown.value||boxActive.value,selectAll:()=>{if(editable()&&!motion&&!pending&&!box)set(graph.value.nodes.map(n=>n.id),selected.value)}}
 }

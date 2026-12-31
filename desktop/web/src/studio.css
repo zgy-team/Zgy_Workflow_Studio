@@ -31,6 +31,7 @@
 .visual-group{position:absolute;left:0;top:0;pointer-events:none;background:rgba(89,164,143,.07);border:1px solid rgba(120,188,166,.58);border-radius:12px}
 .visual-group>button,.canvas-note{color:var(--zgy-text,#e5e9f0);font:inherit;text-align:left}
 .visual-group>button{pointer-events:auto;position:absolute;top:3px;left:9px;max-width:calc(100% - 18px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:transparent;border:0;cursor:pointer;font-size:13px;padding:4px 7px}
+.visual-group>button:not(:disabled){cursor:grab}.visual-group>button:not(:disabled):active{cursor:grabbing}
 .canvas-note{position:absolute;left:0;top:0;z-index:1;width:212px;max-height:125px;border:1px solid rgba(184,155,107,.61);border-radius:9px;background:var(--zgy-surface,#282b31);padding:9px 12px;cursor:grab;touch-action:none}
 .canvas-note:active{cursor:grabbing}.canvas-note>small,.canvas-note>span{display:block}.canvas-note>small{color:#cfba90;font-size:10px;margin-bottom:4px}.canvas-note>span{font-size:13px;white-space:pre-wrap;overflow:hidden;overflow-wrap:anywhere;line-height:1.4;max-height:5.6em}
 .annotation-editor{width:min(370px,90vw);padding:18px;border-radius:12px;border:1px solid var(--zgy-soft-border,#627183);background:var(--zgy-bg,#20242b);color:var(--zgy-text,#e9edf3);font-family:inherit}.annotation-editor::backdrop{background:rgba(12,16,22,.52)}

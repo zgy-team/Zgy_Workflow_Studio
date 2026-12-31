@@ -97,6 +97,32 @@ try{
    await beginBox();assert.equal(await s.page.locator('.selection-marquee').count(),0);await releaseBox()
    assert.deepEqual(await sel(),initialSelection);assert.equal(s.requests.length,initialRequests)
    await s.freeze(false)
+   // A group-title press/drag is another local selection actor. Freeze
+   // must retire it before its eventual physical release; a frozen native
+   // title cannot start another drag or accidentally enter its edit dialog.
+   await header(s).click()
+   await s.page.locator('article[data-node-id="frames"] header').click({modifiers:['Control']})
+   await s.page.getByTestId('create-visual-group').click()
+   await s.page.getByTestId('annotation-input').fill('冻结标题拖动')
+   const groupSave=s.page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='layout')
+   await s.page.getByTestId('annotation-save').click();assert.equal((await groupSave).status(),200)
+   await waitFor(async()=>!(await s.read()).busy,'group creation settled')
+   await s.page.locator('article[data-node-id="output"] header').click();await redraw(s)
+   assert.deepEqual(await sel(),['output'])
+   const title=s.page.getByTestId('group-label'),titleBox=await title.boundingBox(),sourceBox=await header(s).boundingBox(),groupRequests=s.requests.length
+   assert.ok(titleBox&&sourceBox)
+   const titlePress=async()=>{const x=titleBox.x+titleBox.width*.5,y=titleBox.y+titleBox.height*.5;await s.page.mouse.move(x,y);await s.page.mouse.down();await s.page.mouse.move(x+31,y+19,{steps:8});await redraw(s)}
+   await titlePress();await waitFor(async()=>Boolean((await s.read()).active),'real group title active')
+   assert.notDeepEqual(await header(s).boundingBox(),sourceBox)
+   await s.freeze(true);await waitFor(async()=>!(await s.read()).active,'frozen title actor retired')
+   await s.page.mouse.up();await redraw(s)
+   assert.deepEqual(await header(s).boundingBox(),sourceBox);assert.deepEqual(await sel(),['output'])
+   assert.equal(s.requests.length,groupRequests);assert.equal(await s.page.getByTestId('annotation-input').count(),0)
+   assert.equal(await title.isDisabled(),true)
+   await titlePress();await s.page.mouse.up();await redraw(s)
+   assert.deepEqual(await header(s).boundingBox(),sourceBox);assert.deepEqual(await sel(),['output'])
+   assert.equal(s.requests.length,groupRequests);assert.equal(await s.page.getByTestId('annotation-input').count(),0)
+   await s.freeze(false);await header(s).click();await redraw(s)
    // A library drag is transient authoring state, not a graph mutation.
    // Freezing the private fixture gate must cancel its pointer lifecycle before
    // an ordinary mouse release can create a node.

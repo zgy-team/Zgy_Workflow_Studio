@@ -125,7 +125,31 @@ function canvasKeyClick(e){
 }
 const editable=(visual=false)=>Boolean(canAuthor&&graph.value&&!hardBusy.value&&!browsing.value&&!composing.value&&page.value==='graph')
 const selection=useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,
- preview:()=>!canAuthor&&page.value==='graph',commit:saveOps,measure:scheduleEdges,notice})
+ preview:()=>!canAuthor&&page.value==='graph',commit:saveOps,measure:scheduleEdges,notice,groupScope:captureGroupScope,currentGroupScope,sameGroupGraphScope})
+// A native group-title drag snapshots exact structural and camera identity,
+// not the revision: a prior position-only queue ACK may advance the revision
+// while this next gesture continues on the same graph/projection.
+function groupDragAllowed(){
+ return editable()&&!drag&&!panning.value&&!annotationMoving.value&&!nudgePreview.active()&&!libraryDrag.active()&&
+   !annotationDraft.value&&!nodeMenu.value&&!canvasFind.value&&!spaceArmed.value&&!spaceDragging.value&&!pendingPort.value&&!wire.value?.interactionActive
+}
+function captureGroupScope(group,element){
+ if(!groupDragAllowed()||!viewport.value?.contains(element)||!element?.isConnected||
+    !layout.value.groups.includes(group)||!projectionCurrent()&&!refreshGraphProjection())return null
+ return {group,element,ids:Object.freeze([...group.nodeIds]),layout:layout.value,graph:graph.value,nodes:graph.value.nodes,
+   edges:edges.value,workspace:active.value,host:host.value,root:workspace.value,viewport:viewport.value,
+   cameraEpoch,zoom:zoom.value,pan:pan.value}
+}
+function sameGroupGraphScope(scope){
+ return scope.graph===graph.value&&scope.workspace===active.value&&scope.host===host.value&&scope.root===workspace.value
+}
+function currentGroupScope(scope){
+ return groupDragAllowed()&&sameGroupGraphScope(scope)&&scope.layout===layout.value&&layout.value.groups.includes(scope.group)&&
+   scope.nodes===graph.value.nodes&&scope.edges===edges.value&&scope.viewport===viewport.value&&
+   scope.element.isConnected&&scope.viewport.contains(scope.element)&&scope.cameraEpoch===cameraEpoch&&scope.zoom===zoom.value&&
+   scope.pan===pan.value&&projectionCurrent()&&scope.group.nodeIds.length===scope.ids.length&&
+   scope.group.nodeIds.every((id,i)=>id===scope.ids[i])
+}
 const {ids:composeIds,marqueeState}=selection
 const canArrangeVisual=()=>editable(true)&&!pendingPort.value&&!wire.value?.interactionActive&&!annotationDraft.value
 const arrangementLocked=()=>selection.active()||panning.value||annotationMoving.value
@@ -427,7 +451,7 @@ function warnClose(e){
  if(state.pending||state.fault){e.preventDefault();e.returnValue=''}
 }
 async function switchPage(next){
- libraryDrag.cancel()
+ libraryDrag.cancel();selection.cancelGroup()
  // Passive panel navigation was always possible while the initial graph or a
  // regular service request loads. Only the new gesture lifecycle adds a gate.
  if(gestureFault.value||barrierActive||closeFrozen.value)return
@@ -730,7 +754,7 @@ let observer, frame=0, drag=null, nativeReady=false, cameraEpoch=0
 let projectedGraph=null,projectedWorkspace=null,projectionDisposed=false,projectionIncomplete=false
 const cameraMotion=createPanCoalescer(value=>{pan.value=value})
 async function load(id){
- libraryDrag.cancel()
+ libraryDrag.cancel();selection.cancelGroup()
  if(busy.value||!id)return
  if(!await gestureBarrier())return
   if(busy.value||!id)return
@@ -812,7 +836,7 @@ function measureEdges(){
 }
 function fit(remeasure=true){
  if(closeFrozen.value)return
- libraryDrag.cancel();cameraEpoch++
+ libraryDrag.cancel();selection.cancelGroup();cameraEpoch++
  if(drag)clearGesture();else cameraMotion.flush()
  if(!viewport.value||!graph.value)return
  const rootLayout=!browsing.value&&canAuthor?layout.value:{notes:[],groups:[]}
@@ -867,7 +891,7 @@ function spaceKeyUp(e){if(e.isTrusted&&isSpace(e)){spaceArmed.value=false;clipbo
 // narrow case; a real outside pointer/focus or window blur still clears it.
 function canvasBlur(e){if(e?.relatedTarget)clearEdgeSelection();keyboard.cancel();cancelSpacePan()}
 function edgeOutside(e){if(selectedEdge.value&&!viewport.value?.contains(e.target))clearEdgeSelection()}
-function spaceVisibility(){if(document.hidden)cancelSpacePan()}
+function spaceVisibility(){if(document.hidden){cancelSpacePan();selection.cancelGroup()}}
 function checkSpaceCapture(e){
  if(drag?.kind==='space'&&e.pointerId===drag.pointer&&(e.type==='pointercancel'||!viewport.value?.hasPointerCapture(e.pointerId)))cancelSpacePan()
 }
@@ -1093,6 +1117,9 @@ watch([active,revision,host,page,browsing,busy,composing,closeFrozen,gestureSavi
 watch([page,browsing,active],()=>{cameraEpoch++;clearGesture()},{flush:'sync'})
 watch([closeFrozen,hardBusy,composing,annotationDraft],()=>{if(closeFrozen.value||hardBusy.value||composing.value||annotationDraft.value)cancelSpacePan()},{flush:'sync'})
 watch(closeFrozen,value=>{if(value)selection.cancelBox()},{flush:'sync'})
+// Retire local group preview on a structural or camera change before stale
+// proxies can commit. Do not observe position-only ACK revision/count.
+watch([graph,layout,edges,workspace,viewport,active,host,page,browsing,composing,hardBusy,annotationDraft,theme,quality,zoom,pan],()=>selection.cancelGroup(),{flush:'sync'})
 // 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
 watch([composing,theme,quality,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
 // Graph is a ref identity watch, NOT a deep watch: dragging/nudging in-place
@@ -1114,7 +1141,7 @@ watch([graph,active,host,revision,detail,page,layout,hardBusy,gestureSaving,comp
 watch([graph,active,host,revision,detail,page,composeIds,hardBusy,gestureSaving,composing,annotationDraft,pendingPort],clearEdgeSelection,{flush:'sync'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
-onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('pointerdown',edgeOutside,true);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
+onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('pointerdown',edgeOutside,true);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();selection.cancelGroup();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
 onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);window.removeEventListener('pointerdown',edgeOutside,true);window.removeEventListener('keyup',spaceKeyUp,true);window.removeEventListener('pointermove',checkSpaceCapture,true);window.removeEventListener('pointerup',checkSpaceCapture,true);window.removeEventListener('pointercancel',checkSpaceCapture,true);document.removeEventListener('visibilitychange',spaceVisibility);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
@@ -1163,7 +1190,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
     <div ref="viewport" class="viewport" :class="{'space-pan-ready':spaceArmed,'space-pan-dragging':spaceDragging}" tabindex="0" @keydown="canvasKeyDown" @keyup="keyboard.up" @blur="canvasBlur" @pointerdown.capture="canvasPointerDown" @dblclick.capture="canvasDoubleClick" @dblclick.self="showNodeSearch" @contextmenu="contextNode($event)" @contextmenu.self="showNodeSearch" @click.capture="canvasClick" @wheel.prevent="closeNodeMenu();keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove.capture="rememberClipboardPointer" @pointerleave="forgetClipboardPointer" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
       <SelectionMarquee :state="marqueeState"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
-        <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="editable()" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>
+        <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="editable()" :selection="selection" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>
         <CanvasGraphItems :nodes="graph.nodes" :edges="edges" :enabled="editable()" :busy="hardBusy" :browsing="browsing"
           :composing="composing" :compose-ids="composeIds" :selected-edge-key="selectedEdge?.key||''" :library-edge-key="libraryEdgeKey" :pending-port="pendingPort" :width="width"
           :spec-for="specFor" :connected="connected" :selection="selection"
