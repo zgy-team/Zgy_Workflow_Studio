@@ -75,3 +75,7 @@
 .appearance-status span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.appearance-status button{flex:none;min-height:0;height:100%;padding:0 8px;font-size:11px}
 @media(max-width:900px){.topbar>.appearance-quality{flex-basis:98px;width:98px}}
 @media(max-width:740px){.topbar{height:auto;min-height:64px;flex-wrap:wrap;row-gap:5px}.topbar>.appearance-quality{flex-basis:98px;width:98px}.topbar .spacer{flex-basis:0}}
+
+/* Temporary camera mode; hit targets remain intact, only cursor changes. */
+.viewport.space-pan-ready,.viewport.space-pan-ready .workspace,.viewport.space-pan-ready .workspace *{cursor:grab!important}
+.viewport.space-pan-dragging,.viewport.space-pan-dragging .workspace,.viewport.space-pan-dragging .workspace *{cursor:grabbing!important}

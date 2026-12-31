@@ -1,5 +1,12 @@
 # 当前框架验证记录
 
+## Unreleased · 临时画布平移与 Worker 研究门（0.1.84-dev）
+
+- .83 实际主分支 afaf803，Windows [contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52960816064) 7/8，实际 Edge job 163972933954 的 Delete/菜单及其它已执行用例通过；新增外观专项在启动 Vite 前因未准备固定 UI Kit cache 失败，未执行其行为断言。补充官方 release prepare-only 步骤，不关闭身份校验，不跳过测试。[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52960816140)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52960816094)、[Web package](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52960816129) 均通过。
+- Space + 左键仅在真实画布焦点和无冲突交互时接入既有相机；先点击画布或节点，保留原生 article / 输入 / IME / 修饰键、中键、原图选择、连线、注释及历史。键先释放仍维持当前拖动；取消、关闭冻结、捕获丢失不写图。实际 Chromium158 专项通过六种主题/画质及 900×480 窄屏、节点/端口/精确连线/可见分组/注释/空白、中途松键、双击复合节点不打开、Esc、真实丢捕获、正常节点拖动严格一次 CAS 与磁盘核对。blur/visibility 为事件合同模拟，不冒称 Windows 实机系统失焦；中键仍可用于部分异步忙状态，Space 不抢占这些操作。
+- 真实历史 P1 100/150 fit Worker 研究：直接 Canvas 对照完成一笔 CAS；strict 与 bounded-display 500ms 初始化保护均回退；独立仅初次无输入的1500ms诊断预算保留手势500ms/65ms准入，两个仍拖动饥饿回退，未完成CAS。W1 去双 RAF 后 strict 单轮完成一笔 CAS，主线程 task 2943.71→1629.88ms，但因果追帧 P95 146.8→227ms、最长无 blit 215→308.5ms、释放稳定时间 539→820ms 均回归；B 仍回退。实际小图端口/空白/捕获/迟到工作区/主题保护通过，但两个返回更新页后均25s ready timeout。全部隔离，**不采用为默认渲染器**，不放松保护阈值。[实际研究原始数据](benchmarks/large-canvas-0.1.81-worker-actual.json.gz)。
+- 正式默认 DOM 结构和 .83 可选画质保持不变；官方 Kit 1.19.1 七运行时文件校验及最终生产构建通过，JS `index-C7UMReTv.js` SHA256 `b8ead4d3431411323ca1327c8490c9ed656c08705c408f262363465fb1e146cd`、CSS `index-nB9gi976.css` SHA256 `162b883bccf2b5bbe675fbc7f1a35ac9863dfc955ec379b655b44a7007ad3f97`。独立新云环境重新构建后字节一致。16 项最终 Web/Node 回归实际通过（Space、外观、预览、authoring、键盘、Del、菜单、连线、分组、注释、相机、模块拖放、手势工具栏及实际关闭合同）；Linux Python 3.12 完整 678 项（669 pass、9 Windows 专属 skip，0 failure/error，411.415s，隔离实际 Blender 4.3.2）；Windows CI 待推送复验。固定 EXE 0.1.51 不变，不创建 Tag/Release。
+
 ## Unreleased · 外观与可选流畅画质（0.1.83-dev）
 
 - .82 实际 main d9fc064，Windows [contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52954428725) 8/8，实际 Edge job163951727932 的节点右键菜单、Delete、连线、键盘步骤成功；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52954428758)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52954428738)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52954428721) 全部成功。

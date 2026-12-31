@@ -137,6 +137,7 @@ function focusSelection(){
  }catch(e){notice.value=e.message}
 }
 import {createNudgePreview,snapshot,position} from './canvasMotion.js'
+import {isSpace,plainSpace,primaryLeft,createSpaceClickGuard} from './spacePan.js'
 import {createPanCoalescer} from './cameraMotion.js'
 const nudgePreview=createNudgePreview(()=>snapshot(graph.value.nodes,edges.value,composeIds.value))
 const keyboardOffset=ref('')
@@ -193,6 +194,15 @@ async function invokeNodeMenu(action,e){
  else if(action==='delete')deleteSelectedNodes()
 }
 function canvasKeyDown(e){
+ if(e.key==='Escape'&&!e.isComposing&&e.keyCode!==229&&(spaceArmed.value||drag?.kind==='space')){
+   cancelSpacePan();e.preventDefault();e.stopPropagation();return
+ }
+ if(plainSpace(e)&&e.target===viewport.value&&document.activeElement===viewport.value){
+   if(spaceArmed.value||!e.repeat&&spacePanEligible()){
+     spaceArmed.value=true;e.preventDefault();e.stopPropagation();return
+   }
+ }
+ if(!isSpace(e)&&spaceArmed.value)spaceArmed.value=false
  if(!e.isComposing&&e.keyCode!==229&&(e.target===viewport.value||e.target?.matches?.('article[data-node-id]'))&&(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)){
    contextNode(e,true);return
  }
@@ -505,7 +515,8 @@ async function runPreflight(){
 }
 
 const width=248
-const panning=ref(false),annotationMoving=ref(false)
+const panning=ref(false),annotationMoving=ref(false),spaceArmed=ref(false),spaceDragging=ref(false)
+const spaceClicks=createSpaceClickGuard()
 let observer, frame=0, drag=null, nativeReady=false, cameraEpoch=0
 const cameraMotion=createPanCoalescer(value=>{pan.value=value})
 async function load(id){
@@ -593,17 +604,57 @@ function openWireInsert(line,event,atPointer=true){
    y:rect.top+pan.value.y+zoom.value*(line.y1+line.y2)/2}
  wire.value?.openInsert(line.link,pt,event.currentTarget)
 }
+function spacePanEligible(){
+ return Boolean(graph.value&&page.value==='graph'&&!hardBusy.value&&!composing.value&&!annotationDraft.value&&!nodeMenu.value&&!drag&&!selection.active()&&!annotationMoving.value&&!nudgePreview.active()&&!libraryDrag.active()&&!pendingPort.value&&!wire.value?.interactionActive&&
+   !viewport.value?.querySelector('[role=dialog],dialog'))
+}
+function spaceKeyUp(e){if(e.isTrusted&&isSpace(e))spaceArmed.value=false}
+function canvasBlur(){keyboard.cancel();cancelSpacePan()}
+function spaceVisibility(){if(document.hidden)cancelSpacePan()}
+function checkSpaceCapture(e){
+ if(drag?.kind==='space'&&e.pointerId===drag.pointer&&(e.type==='pointercancel'||!viewport.value?.hasPointerCapture(e.pointerId)))cancelSpacePan()
+}
+function cancelSpacePan(){
+ spaceArmed.value=false
+ if(drag?.kind!=='space')return
+ const pointer=drag.pointer;drag=null;spaceDragging.value=false;panning.value=false;cameraMotion.cancel()
+ recordLeftDrag(true)
+ if(viewport.value?.hasPointerCapture(pointer))viewport.value.releasePointerCapture(pointer)
+}
+function canvasPointerDown(e){
+ cameraMotion.flush();keyboard.cancel();spaceClicks.fresh(e)
+ if(!spaceArmed.value||!primaryLeft(e))return
+ if(!spacePanEligible()){spaceArmed.value=false;return}
+ if(!viewport.value?.contains(e.target)||e.target.closest?.('[role=dialog],dialog,[role=menu],.wire-panel,input,textarea,select,a,[contenteditable=true]'))return
+ // Capture at viewport before Kit node/port/annotation handlers can claim it.
+ // Canvas furniture buttons remain usable normally; a previously armed Space
+ // makes their mouse press a camera gesture instead of editing/connecting.
+ e.preventDefault();e.stopImmediatePropagation();spaceClicks.capture(e.pointerId)
+ try{beginCameraPan(e,'space')}
+ catch{drag=null;panning.value=false;spaceDragging.value=false;spaceArmed.value=false;cameraMotion.cancel()}
+}
+function canvasClick(e){
+ if(spaceClicks.click(e)){e.preventDefault();e.stopImmediatePropagation();return}
+ canvasKeyClick(e);focusNodeCanvas(e)
+}
+function canvasDoubleClick(e){
+ if(spaceClicks.double(e)){e.preventDefault();e.stopImmediatePropagation()}
+}
+function beginCameraPan(e,kind='normal'){
+ e.preventDefault();cameraMotion.flush()
+ cameraEpoch++;panning.value=true;drag={kind,pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,px:pan.value.x,py:pan.value.y}
+ if(kind==='space')spaceDragging.value=true
+ viewport.value.setPointerCapture(e.pointerId)
+}
 function startPan(e){
  if(closeFrozen.value)return
  if(annotationMoving.value)return
  if(e.target===viewport.value&&e.button===0){viewport.value.focus({preventScroll:true});wire.value?.cancel()}
  if(selection.beginBox(e)||selection.active())return
  if(drag||e.button!==1&&!(e.button===0&&e.target===viewport.value))return
- e.preventDefault()
- cameraMotion.flush()
- cameraEpoch++;panning.value=true;drag={pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,px:pan.value.x,py:pan.value.y}
- viewport.value.setPointerCapture(e.pointerId)
+ beginCameraPan(e)
 }
+function recordLeftDrag(value){lastLeftDrags.push(value);if(lastLeftDrags.length>2)lastLeftDrags.shift()}
 function movePan(e){
  if(selection.updateBox(e))return
  if(!drag||e.pointerId!==drag.pointer)return
@@ -618,11 +669,15 @@ function movePan(e){
 function endPan(e){
  if(selection.finishBox(e)){lastLeftDrags.push(true);if(lastLeftDrags.length>2)lastLeftDrags.shift();return}
  if(!drag||e.pointerId!==drag.pointer)return
+ if(drag.kind==='space'){
+   if(e.type==='pointerup')movePan(e)
+   else spaceArmed.value=false
+   cameraMotion.flush();drag=null;spaceDragging.value=false;panning.value=false;recordLeftDrag(true);return
+ }
  cameraMotion.flush()
  if(drag.button===0){
    if(!drag.moved&&e.type==='pointerup'&&!browsing.value&&!composing.value)selection.set([])
-   lastLeftDrags.push((e.type==='pointercancel'||e.type==='lostpointercapture')||drag.moved||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=5)
-   if(lastLeftDrags.length>2)lastLeftDrags.shift()
+   recordLeftDrag((e.type==='pointercancel'||e.type==='lostpointercapture')||drag.moved||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=5)
  }
  drag=null;panning.value=false
 }
@@ -637,7 +692,7 @@ async function exportGraph(){
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 function clearGesture(preserveCamera=false){
- libraryDrag.cancel();cameraMotion.flush();keyboard.cancel();selection.cancel()
+ cancelSpacePan();libraryDrag.cancel();cameraMotion.flush();keyboard.cancel();selection.cancel()
  if(preserveCamera===true){annotationMoving.value=false;return}
  const pointer=drag?.pointer;drag=null;panning.value=false;annotationMoving.value=false
  if(pointer!==undefined&&viewport.value?.hasPointerCapture(pointer))viewport.value.releasePointerCapture(pointer)
@@ -707,12 +762,13 @@ function libraryDoubleClick(event,m,embedded=false){
 }
 watch([active,revision,host,page,browsing,busy,composing,closeFrozen,gestureSaving,gestureFault,annotationDraft,theme,quality],()=>libraryDrag.cancel(),{flush:'sync'})
 watch([page,browsing,active],()=>{cameraEpoch++;clearGesture()},{flush:'sync'})
+watch([closeFrozen,hardBusy,composing,annotationDraft],()=>{if(closeFrozen.value||hardBusy.value||composing.value||annotationDraft.value)cancelSpacePan()},{flush:'sync'})
 // 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
 watch([composing,theme,quality,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
-onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
-onBeforeUnmount(()=>{appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);observer?.disconnect();cancelAnimationFrame(frame)})
+onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
+onBeforeUnmount(()=>{appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);window.removeEventListener('keyup',spaceKeyUp,true);window.removeEventListener('pointermove',checkSpaceCapture,true);window.removeEventListener('pointerup',checkSpaceCapture,true);window.removeEventListener('pointercancel',checkSpaceCapture,true);document.removeEventListener('visibilitychange',spaceVisibility);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
 <ZThemeProvider :theme="theme" :quality="quality">
@@ -757,7 +813,7 @@ onBeforeUnmount(()=>{appearance.dispose();unsubscribeCloseAdmission();clearGestu
     <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除选区</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy||closeFrozen" @submit="submitAnnotation" @cancel="!closeFrozen&&(annotationDraft=null)" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy||closeFrozen" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><StudioAction  :disabled="hardBusy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</StudioAction><StudioAction  :disabled="hardBusy" @click="cancelCompose">取消</StudioAction></div>
-    <div ref="viewport" class="viewport" tabindex="0" @keydown="canvasKeyDown" @keyup="keyboard.up" @blur="keyboard.cancel" @pointerdown.capture="cameraMotion.flush();keyboard.cancel()" @dblclick.self="showNodeSearch" @contextmenu="contextNode($event)" @contextmenu.self="showNodeSearch" @click.capture="canvasKeyClick($event);focusNodeCanvas($event)" @wheel.prevent="closeNodeMenu();keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
+    <div ref="viewport" class="viewport" :class="{'space-pan-ready':spaceArmed,'space-pan-dragging':spaceDragging}" tabindex="0" @keydown="canvasKeyDown" @keyup="keyboard.up" @blur="canvasBlur" @pointerdown.capture="canvasPointerDown" @dblclick.capture="canvasDoubleClick" @dblclick.self="showNodeSearch" @contextmenu="contextNode($event)" @contextmenu.self="showNodeSearch" @click.capture="canvasClick" @wheel.prevent="closeNodeMenu();keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
       <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="editable()" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>
@@ -774,7 +830,7 @@ onBeforeUnmount(()=>{appearance.dispose();unsubscribeCloseAdmission();clearGestu
       <div v-if="libraryPreview" data-testid="library-drag-preview" class="library-drag-preview" :class="{'invalid':!libraryPreview.valid}" :style="libraryPreview.style" aria-hidden="true">
         <strong>{{libraryPreview.label}}</strong><small>{{libraryPreview.valid?'释放添加':'此处无法放置'}}</small>
       </div>
-    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||notice||(browsing?"只读子画布 · 中键平移 · 滚轮缩放":canAuthor?"拖动模块库到空白处添加 · 双击空白搜索 · 拖线筛选节点 · 右键连线插入节点 · 中键平移":"中键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><span>{{Math.round(zoom*100)}}%</span></footer></main>
+    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||notice||(browsing?"只读子画布 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"拖动模块库到空白处添加 · 双击空白搜索 · 拖线筛选节点 · 右键连线插入节点 · 中键 / Space+左键平移":"中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
