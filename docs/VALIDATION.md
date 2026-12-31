@@ -1,5 +1,14 @@
 # 当前框架验证记录
 
+## Unreleased · 节点快捷菜单与真实画布渲染研究（0.1.82-dev）
+
+- .81 固定提交 57ad542 的实际 Windows CI: [contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52943324621) 8/8（真实 Edge 含 Delete/收藏）、[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52943324814)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52943324695)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52943324739) 全部成功。
+- 选区节点右键菜单只复用已有图编辑、聚焦、复制、分组、删除及复合节点控制器；菜单是临时视图，保存前核对工作区、修订号、选区及当前真实入场状态；单/多选覆盖，输入框、端口、连线和空白搜索行为独立。独立审查发现窄窗滚轮会关闭菜单并缩放画布、焦点项滚动不可见，最终增加菜单内原生滚轮隔离、键盘焦点揭示；原生 Kit article 的 Shift+F10 以实际焦点节点为准，Esc 恢复触发焦点；窗口缩放、页面隐藏与失焦清理。
+- 真实 Chromium158：初版及最终精修菜单专项均通过；最终实际 Shift+F10、原生 Tab 至另一 article、方向/Home/End/Enter/Esc、窗口窄至 900px 后溢出菜单的滚轮/焦点显现、三个主题、聚焦中心 2 CSS px、创建分组一次 layout 与 undo、复制/Delete 一次 edit 与 undo、复合节点进入/只读返回、端口/精确连线命中/空白右键、输入框与取消无写入均通过。合成 window blur 仅监听合同烟测，不冒称 Windows 实际窗口切换。原 13 项 Web/Node 回归（Delete、键盘、连接、插入、分组、注释、相机、模块拖拽/收藏、搜索、编排、preview）全部通过；最终固定 Kit 1.19.1 七文件官方构建 JS `index-DAxi_vwp.js`、CSS `index-BShv5o83.css`，固定 EXE 0.1.51 不变。Linux Python 3.12 完整 672 项，663 pass、9 Windows skip、0 failure/error（401.749s，隔离真实 Blender 4.3.2）；Windows 新 CI 待复验。
+- 性能专项（**研究不入产品**）：2240×1280 zoom1，100节点150边、30可见，O/A2/B2 独占9轮全部通过真实15次图替换及4次 undo/redo，平移 P95 100→116.6/116.7ms，缩放50.1→66.6/66.7ms，拖动83.4ms持平。候选不采用，[原始记录](benchmarks/large-canvas-0.1.81-envelope-cull-rejected.json.gz)。
+- 独立单 Canvas 原型与真实 DOM 共18轮（两尺寸、O/C/S各3）：1600×1000 fit，单Canvas静态拖动版本 P95 drag 49.9→16.8、pan66.7→16.8、zoom33.4→16.8ms；2240×1280 1x 局部 drag83.3→16.8、pan116.7→33.4、zoom50→16.8ms。但局部renderer任务累计反而增加，且原型无真实编辑事务/完整材质/键盘无障碍，不是产品性能；[原始记录](benchmarks/large-canvas-0.1.81-single-canvas-exploratory.json.gz)。
+- 随后接入真实 App 的隔离单Canvas候选，同一 100/150 数据和真实 Python CAS 的拖动/平移/缩放，单轮探索 fit P95 drag33.4→183.3、pan66.6→233.4、zoom49.9→183.4ms，1x 局部66.7→266.7/133.3→400/50.1→183.4ms，**完整材质实际性能显著退化，不替换现有画布**。精确同材质、同缩放有界 sprite LRU 的第一次 fit 研究缓解到66.6/66.6/50ms（15938 hits，115 builds，643144 pixels仅理论表面，不是显存测量），拖动仍差于基线。真实单次释放、权威收据核对及线端点均通过；该单对比不能证明一般性能，未覆盖注释/分组/无障碍和 Windows；视觉一致与缓存方案继续独立验证。[原始记录](benchmarks/large-canvas-0.1.81-integrated-canvas-experiment.json.gz)。不启用新渲染器、不改变实际发布面，正式帧率仍未达目标。
+
 ## Unreleased · 选区删除与画布性能诊断（0.1.81-dev）
 
 - 对照 [ComfyUI 官方快捷键](https://docs.comfy.org/zh/interface/shortcuts)，旧 Web 仅方向键与 F，删除需检查器按钮；新增实际画布焦点无修饰 Delete、选区工具栏操作（快捷键标记），单/多选走严格 remove-many 一项，1–128唯一且存在节点，现有 edit CAS 与历史不放宽64项批次限制；关联连线和空组清理、剩余组成员/注释/未选节点/固定模块清单保留，不自动绕接产物流。若不能保留本次撤销快照则拒绝原子写入。输入焦点、搜索、对话框、只读、空选、重复按键、正在拖动/保存或冻结不响应。

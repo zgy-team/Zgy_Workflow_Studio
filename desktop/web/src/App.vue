@@ -9,6 +9,7 @@ import WireInteraction from './WireInteraction.vue'
 import RunPanel from './RunPanel.vue'
 import CanvasGraphItems from './CanvasGraphItems.vue'
 import CanvasAnnotations from './CanvasAnnotations.vue'
+import NodeContextMenu from './NodeContextMenu.vue'
 import LibraryFavorite from './LibraryFavorite.vue'
 import {useNodeLibrary} from './useNodeLibrary.js'
 import {chooseNodePlacement,revealNodeAtZoom,dropNodePlacement} from './nodePlacement.js'
@@ -141,6 +142,65 @@ const keyboard=createCanvasKeyboard({
  changed:offset=>{nudgePreview.update(offset);if(!offset)nextTick(scheduleEdges);keyboardOffset.value=offset?`微移 ΔX ${offset.dx} · ΔY ${offset.dy} · 松开方向键保存 · Esc 取消`:''}
 })
 watch([graph,composeIds,active,page,browsing,busy,composing,annotationDraft,gestureFault],keyboard.cancel,{flush:'sync'})
+// Context menu is view-only state over the existing selection and command
+// controllers. Capture exact selection and revision, recheck on activation.
+const nodeMenu=ref(null)
+let nodeMenuGroupEditor=null
+function closeNodeMenu(restore=false){
+ const previous=nodeMenu.value;if(!previous)return
+ nodeMenu.value=null
+ if(restore)nextTick(()=>{
+   if(page.value!=='graph'||active.value!==previous.workspace)return
+   const article=restore===true&&previous.returnArticle&&workspace.value?
+     [...workspace.value.querySelectorAll('article[data-node-id]')].find(e=>e.dataset.nodeId===previous.id):null
+   ;(article||viewport.value)?.focus({preventScroll:true})
+ })
+}
+function menuEligible(){return canArrange()&&!gestureSaving.value&&!gestures.pending()&&!nudgePreview.active()&&!libraryDrag.active()&&!viewport.value?.querySelector('[role=dialog],dialog')}
+function contextNode(e,keyboard=false){
+ if(!e.isTrusted||!viewport.value||!menuEligible())return
+ if(!keyboard&&e.target?.closest('input,textarea,button,select,label,a,[contenteditable=true],[data-port-id],[role=dialog],dialog,[role=menu]'))return
+ const returnArticle=keyboard&&e.target?.matches?.('article[data-node-id]')
+ const id=keyboard?(returnArticle?e.target.dataset.nodeId:selected.value):e.target?.closest('article[data-node-id]')?.dataset.nodeId
+ const n=graph.value?.nodes.find(n=>n.id===id);if(!n)return
+ e.preventDefault();e.stopPropagation();cameraMotion.flush();keyboardOffset.value='';wire.value?.cancel()
+ if(!composeIds.value.includes(id))selection.only(id);else selection.set(composeIds.value,id)
+ const r=viewport.value.getBoundingClientRect(),anchor=keyboard?[...workspace.value.querySelectorAll('article[data-node-id]')].find(a=>a.dataset.nodeId===id)?.getBoundingClientRect():null
+ const point={x:keyboard?(anchor?anchor.left-r.left+12:r.width/2):e.clientX-r.left,y:keyboard?(anchor?anchor.top-r.top+24:r.height/2):e.clientY-r.top}
+ nodeMenu.value={id,ids:[...composeIds.value],workspace:active.value,revision:revision.value,point,returnArticle,items:[
+ ...(composeIds.value.length===1&&isComposite(n)?[{id:'open',label:'进入复合节点'}]:[]),
+ {id:'focus',label:'聚焦选区',shortcut:'F'},{id:'duplicate',label:'复制选区',shortcut:'Ctrl+D'},
+ {id:'group',label:'创建分组'},{id:'delete',label:'删除选区',shortcut:'Del'}]}
+}
+async function invokeNodeMenu(action,e){
+ const menu=nodeMenu.value
+ if(!menu||!e.isTrusted)return
+ closeNodeMenu(action==='delete'||action==='duplicate'?'viewport':false)
+ if(!menuEligible()||menu.workspace!==active.value||menu.revision!==revision.value||JSON.stringify(menu.ids)!==JSON.stringify(composeIds.value))return
+ const n=graph.value.nodes.find(n=>n.id===menu.id);if(!n)return
+ if(action==='open'&&menu.ids.length===1&&isComposite(n))enterComposite(n)
+ else if(action==='focus')focusSelection()
+ else if(action==='duplicate')selection.duplicate()
+ else if(action==='group'){
+   await openAnnotation('group')
+   if(annotationDraft.value?.type==='group'&&!annotationDraft.value.existing&&active.value===menu.workspace)
+     nodeMenuGroupEditor={id:annotationDraft.value.id,workspace:menu.workspace}
+ }
+ else if(action==='delete')deleteSelectedNodes()
+}
+function canvasKeyDown(e){
+ if(!e.isComposing&&e.keyCode!==229&&(e.target===viewport.value||e.target?.matches?.('article[data-node-id]'))&&(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)){
+   contextNode(e,true);return
+ }
+ keyboard.down(e)
+}
+watch([graph,active,page,revision,composeIds,browsing,hardBusy,composing,annotationDraft,pendingPort],()=>closeNodeMenu(),{flush:'sync'})
+watch(annotationDraft,(value,previous)=>{
+ if(!nodeMenuGroupEditor||previous?.id!==nodeMenuGroupEditor.id||value)return
+ const scope=nodeMenuGroupEditor;nodeMenuGroupEditor=null
+ nextTick(()=>{if(active.value===scope.workspace&&page.value==='graph'&&!browsing.value&&!annotationDraft.value&&(!document.activeElement||document.activeElement===document.body||document.activeElement===viewport.value))viewport.value?.focus({preventScroll:true})})
+})
+
 function focusNodeCanvas(e){
  if(e.button===0&&canArrange()&&e.target.closest('article[data-node-id]')&&!e.target.closest('input,textarea,button,select,label,a,[contenteditable=true],[role=button],[data-port-id],[role=dialog],dialog'))viewport.value.focus({preventScroll:true})
 }
@@ -316,7 +376,7 @@ async function applyHistory(action){
 function historyShortcut(event){
  if(closeFrozen.value)return
  if(!canAuthor||annotationDraft.value||page.value!=='graph'||event.defaultPrevented||event.isComposing||event.altKey)return
- if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox],dialog,[role=dialog]'))return
+ if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox],dialog,[role=dialog],[role=menu]'))return
  if(event.key==='Escape'&&selection.active()){event.preventDefault();selection.cancel();return}
  if(!(event.ctrlKey||event.metaKey))return
  const key=event.key.toLowerCase()
@@ -692,7 +752,7 @@ onBeforeUnmount(()=>{unsubscribeCloseAdmission();clearGesture();cameraMotion.can
     <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除选区</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy||closeFrozen" @submit="submitAnnotation" @cancel="!closeFrozen&&(annotationDraft=null)" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy||closeFrozen" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><StudioAction  :disabled="hardBusy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</StudioAction><StudioAction  :disabled="hardBusy" @click="cancelCompose">取消</StudioAction></div>
-    <div ref="viewport" class="viewport" tabindex="0" @keydown="keyboard.down" @keyup="keyboard.up" @blur="keyboard.cancel" @pointerdown.capture="cameraMotion.flush();keyboard.cancel()" @dblclick.self="showNodeSearch" @contextmenu.self="showNodeSearch" @click.capture="canvasKeyClick($event);focusNodeCanvas($event)" @wheel.prevent="keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
+    <div ref="viewport" class="viewport" tabindex="0" @keydown="canvasKeyDown" @keyup="keyboard.up" @blur="keyboard.cancel" @pointerdown.capture="cameraMotion.flush();keyboard.cancel()" @dblclick.self="showNodeSearch" @contextmenu="contextNode($event)" @contextmenu.self="showNodeSearch" @click.capture="canvasKeyClick($event);focusNodeCanvas($event)" @wheel.prevent="closeNodeMenu();keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
       <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="editable()" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>
@@ -701,6 +761,7 @@ onBeforeUnmount(()=>{unsubscribeCloseAdmission();clearGesture();cameraMotion.can
           :spec-for="specFor" :connected="connected" :selection="selection"
           @open="enterComposite" @insert="openWireInsert" @socket="socketPress"/>
       </div>
+      <NodeContextMenu v-if="nodeMenu" :point="nodeMenu.point" :items="nodeMenu.items" @activate="invokeNodeMenu" @close="closeNodeMenu"/>
       <WireInteraction ref="wire" :viewport="viewport" :workspace="active" :revision="revision"
         :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps" :is-favorite="isFavorite"
         :enabled="Boolean(canAuthor&&graph&&!busy&&!closeFrozen&&!gestureSaving&&!gestureFault&&!browsing&&!composing&&page==='graph')"
