@@ -137,6 +137,20 @@ def edit_graph(graph, operations, host, *, installed=None):
             row = _node(raw, op["id"])
             raw["nodes"].remove(row)
             raw["edges"] = [e for e in raw["edges"] if op["id"] not in (e["source"], e["target"])]
+        elif kind == "remove-many":
+            # One explicit bounded selection, one graph transaction/history
+            # step. Validate the entire set before touching the candidate.
+            _shape(op, ("kind", "ids"))
+            ids = op["ids"]
+            if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_STEPS
+                    or not all(isinstance(ident, str) and INSTANCE_ID.fullmatch(ident) for ident in ids)
+                    or len(set(ids)) != len(ids)):
+                raise ValidationError("请选择有效且不重复的节点")
+            selected = set(ids)
+            if not selected <= {n["id"] for n in raw["nodes"]}:
+                raise ValidationError("选区包含不存在的节点")
+            raw["nodes"] = [n for n in raw["nodes"] if n["id"] not in selected]
+            raw["edges"] = [e for e in raw["edges"] if e["source"] not in selected and e["target"] not in selected]
         elif kind == "connect":
             _shape(op, ("kind", "source", "output", "target", "input", "replace"))
             if type(op["replace"]) is not bool or not all(isinstance(op[k], str) for k in ("source", "output", "target", "input")):
@@ -590,6 +604,8 @@ class GraphAuthoring:
                 installed = installed_registry(self.module_directory, graph.composites)
             updated = edit_graph(graph, ops, host, installed=installed)
             candidate = store.transition(doc, host, edited=updated.document())
+            if candidate is not doc and any(op["kind"] == "remove-many" for op in ops) and not candidate["undo"]:
+                raise ValidationError("草稿空间不足，无法保存可撤销的删除选区操作")
         else:
             candidate = store.transition(doc, host, action=action)
             updated = require_host(GraphWorkflow.parse(candidate["graph"]), host)

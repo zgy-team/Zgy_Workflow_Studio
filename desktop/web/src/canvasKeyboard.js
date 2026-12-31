@@ -1,12 +1,19 @@
 // 仅在释放最后一个方向键时提交；按键重复期间不修改草稿。
 const vectors = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}
-export function createCanvasKeyboard({allowed,ids,commit,focus,changed=()=>{}}) {
+export function createCanvasKeyboard({allowed,ids,commit,focus,remove=()=>{},canRemove=()=>true,changed=()=>{}}) {
   let gesture=null
   const cancel=()=>{if(gesture){gesture=null;changed(null)}}
   function down(e){
     if(e.key==='Escape'&&gesture){cancel();e.preventDefault();return}
     if(!allowed(e)||e.isComposing||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey){cancel();return}
     if(!ids().length)return
+    if(e.key==='Delete'&&!e.shiftKey){
+      e.preventDefault()
+      // While a nudge is held, Delete must not remove its targets. A real
+      // unmodified first keydown on the canvas is the sole keyboard trigger.
+      if(!gesture&&!e.repeat&&e.isTrusted===true&&canRemove())remove()
+      return
+    }
     if(e.key.toLowerCase()==='f'&&!e.shiftKey){cancel();e.preventDefault();if(!e.repeat)focus();return}
     const v=Object.hasOwn(vectors,e.key)?vectors[e.key]:null
     if(!v)return

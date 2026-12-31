@@ -1,5 +1,13 @@
 # 当前框架验证记录
 
+## Unreleased · 选区删除与画布性能诊断（0.1.81-dev）
+
+- 对照 [ComfyUI 官方快捷键](https://docs.comfy.org/zh/interface/shortcuts)，旧 Web 仅方向键与 F，删除需检查器按钮；新增实际画布焦点无修饰 Delete、选区工具栏操作（快捷键标记），单/多选走严格 remove-many 一项，1–128唯一且存在节点，现有 edit CAS 与历史不放宽64项批次限制；关联连线和空组清理、剩余组成员/注释/未选节点/固定模块清单保留，不自动绕接产物流。若不能保留本次撤销快照则拒绝原子写入。输入焦点、搜索、对话框、只读、空选、重复按键、正在拖动/保存或冻结不响应。
+- 后端新增 4 项（最大128一次、原64项仍拒绝、真实重启/历史、旧修订和非法请求不改字节、历史容量拒绝）；独立实际 Chromium158 与根再次通过：100节点150边真实删除/undo/redo/工具栏逐笔真实原子工作区替换仅一次，小图单多选、组/注释、原生输入删除、只读子图、真实held节点位移/中键平移、按住重复无误删。原键盘、编组、拖放、定位、连接、搜索、authoring、preview等回归通过。
+- .80 实际 Windows contracts [52940789530](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52940789530) 首次7/8；真实 Edge job163906196820 首次 library-authoring 收藏旧固定版本的展示5秒超时且按钮仍disabled；不能断言为业务根因。其余7项（含 Windows 3.8/3.12、新drag、close fixture所在job）通过。独立 Linux 复验直接等待真实favorite-set响应200、返回精确 pin 后断言展示，仍保持应用12秒超时/鉴权/数据检查不变；不伪造成功或静默跳过。已单独重跑此 Edge job 163910095331，原失败 library-authoring 步实际成功，整 job 最终成功，.80 四个 workflow 全部通过（contracts 8/8；其余 Native/Host/Web 成功）。
+- 冻结最终 .81 Linux Python3.12 672 项，663 pass、9 Windows skip、0 failure/error（620.579s，隔离真实 Blender4.3.2）。11 个原 Web/Node 入口与独立 Delete/收藏真实入口均通过（13 个共计），Delete 独立 QA 再次通过。官方固定 Kit1.19.1 完整根构建 JS `index-BbakIjga.js`、CSS `index-CrlrnakB.css`，固定 EXE 0.1.51 不变；当前 .81 Windows 新 CI 待验证，不创建 tag/release。
+- 性能专项真实 Chromium158 2240×1280 zoom 1，100/150、初始30节点可见，单次独立 CDP LayerTree诊断基线、节点远域退役、连线保守Bezier凸包裁剪均通过功能、15次原子替换与4 undo/redo。节点候选实际平移卡片合成层100→75、draws 100→57、面积4,228,192→2,313,018（非显存）；但该诊断平移P95 100.1→133.3/133.4ms，六类累计renderer task 11235→9545/9192ms，不能据累计值或单次带诊断结果宣称操作改善，两个候选均**未纳入产品**。原始指标与LayerTree分类汇总见[诊断记录](benchmarks/large-canvas-0.1.80-cull-diagnostic.json)。后续独立覆盖包络预热与空闲退役，正式3+3独占无trace、fit/局部视区、真实可见/穿屏/HIT与操作保真均达标方合并。对照 [ComfyUI 源码](https://github.com/Comfy-Org/ComfyUI_frontend/blob/main/src/lib/litegraph/src/LGraphCanvas.ts) 可见域、分层dirty绘制与连线保守边界设计，只借鉴理念，不承诺复制其帧率。
+
 ## Unreleased · 模块库拖拽直接定位（0.1.80-dev）
 
 - .79 最终实际 CI contracts [52935692357](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52935692357) 8/8（真实 Edge163889233010 含三个 library-placement 新入口），Native [52935692394](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52935692394) 3/3、Host [52935692322](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52935692322) 1/1、Web [52935692345](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52935692345) 通过。

@@ -1,0 +1,1560 @@
+{
+  "purpose": "Diagnostic only: real Chromium158, 2240×1280 zoom 1.0 partial viewport, 100 nodes/150 edges, 30 actually visible initially, same .80 core and Kit1.19.1. Baseline then independent node/edge culling, not formal A/B timing due active LayerTree instrumentation and single sample per variant. Neither candidate merged.",
+  "sourceBaseline": "59c4649ae0b4582a496098f0fbc831d96a540bca",
+  "nodeCandidateLocal": "e0a9691",
+  "wireCandidateLocal": "3a2aa50",
+  "summary": "Node candidate showed real fewer drawing layers but pan frame p95 worsened. Wire candidate had no reduction in card layers and pan also worsened. Cumulative renderer tasks alone do not establish improved interaction.",
+  "runs": [
+    {
+      "variant": "baseline",
+      "functionalAndTimingDiagnostic": {
+        "residencyFocus": true,
+        "residencySetup": {
+          "zoom": 1,
+          "visible": 30,
+          "cold": 0,
+          "coldVisible": 0
+        },
+        "mode": "B-default",
+        "throughput": {
+          "holdMs": 3188.57,
+          "backlogDrainAfterReleaseMs": 1726.23,
+          "backlogDrainAfterUnlockMs": 1524.66,
+          "perGesture": [
+            {
+              "label": "node",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 3202.23,
+              "releaseToProofMs": 3303.27,
+              "releaseToLoadMs": 3382.93,
+              "releaseToConfirmMs": null
+            },
+            {
+              "label": "group",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 2297.47,
+              "releaseToProofMs": 2367.59,
+              "releaseToLoadMs": 2502.51,
+              "releaseToConfirmMs": null
+            },
+            {
+              "label": "note",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 2158.91,
+              "releaseToProofMs": 2247.86,
+              "releaseToLoadMs": 2334.12,
+              "releaseToConfirmMs": null
+            },
+            {
+              "label": "group2",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 1537.33,
+              "releaseToProofMs": 1614.72,
+              "releaseToLoadMs": 1684.56,
+              "releaseToConfirmMs": null
+            }
+          ],
+          "requests": [
+            "gesture-commit",
+            "gesture-receipt",
+            "load",
+            "gesture-commit",
+            "gesture-receipt",
+            "load",
+            "gesture-commit",
+            "gesture-receipt",
+            "load",
+            "gesture-commit",
+            "gesture-receipt",
+            "load"
+          ],
+          "graphAtomicReplacements": 4,
+          "journalAtomicReplacements": 0,
+          "undoRedoVerified": 4,
+          "rendererInterval": {
+            "frames": 216,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 66.59999999999854,
+            "maxMs": 100,
+            "over16_7": 57,
+            "rectReads": 0,
+            "svgPathChanges": 392,
+            "pointerMoves": 37,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 2395.35
+          }
+        },
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          2240,
+          1280
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 192,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 83.39999999999964,
+            "maxMs": 266.60000000000036,
+            "over16_7": 90,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 3593.16,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 73,
+            "p50Ms": 50.100000000000364,
+            "p95Ms": 100.09999999999854,
+            "maxMs": 166.60000000000036,
+            "over16_7": 70,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 2806.94,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 138,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 50,
+            "maxMs": 133.29999999999927,
+            "over16_7": 58,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 1158.3,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 115,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 33.29999999999927,
+            "maxMs": 50,
+            "over16_7": 15,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 967.09,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 123,
+            "p50Ms": 33.29999999999927,
+            "p95Ms": 100,
+            "maxMs": 183.3000000000029,
+            "over16_7": 66,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 2315.21,
+            "mutationRequests": []
+          },
+          "noteDrag": {
+            "frames": 96,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 16.80000000000291,
+            "maxMs": 33.299999999995634,
+            "over16_7": 9,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 394.6,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 1735.03
+          },
+          {
+            "action": "gesture-commit+receipt+load",
+            "roundTripMs": 709.92,
+            "stages": [
+              {
+                "action": "gesture-commit",
+                "elapsedMs": 304.94
+              },
+              {
+                "action": "gesture-receipt",
+                "elapsedMs": 487.07
+              },
+              {
+                "action": "load",
+                "elapsedMs": 633.28
+              }
+            ]
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 358.71
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 1026.32
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 911.75
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 1256.89
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 1475.72
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 1358.23
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 854.93
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 1173
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 1486.24
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 1267.52
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 4.57763671875e-05,
+          "singleDrag": 9.650505554713072e-05,
+          "after": 9.650505554713072e-05,
+          "groupDrag": 6.291359902370698e-05
+        },
+        "mutationRequests": [
+          "gesture-commit",
+          "edit",
+          "undo",
+          "gesture-commit",
+          "gesture-commit",
+          "gesture-commit",
+          "gesture-commit",
+          "undo",
+          "undo",
+          "undo",
+          "undo",
+          "redo",
+          "redo",
+          "redo",
+          "redo"
+        ],
+        "gestureRequests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt"
+        ],
+        "draftAtomicReplacements": 15,
+        "thresholdMet": false
+      },
+      "layerTreeAggregates": {
+        "drag": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 60,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3634261
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 60,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "pan": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3644623
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 4,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 66,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "zoom": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3644623
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 32,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "wire": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 23,
+              "drawsContentAtEnd": 20,
+              "created": 1,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 1,
+              "contentLayerAreaAtEnd": 5341075
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 1,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 47,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "groupDrag": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3658885
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 60,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "noteDrag": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3658885
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 30,
+          "paintEvents": 0,
+          "truncated": false
+        }
+      }
+    },
+    {
+      "variant": "node",
+      "functionalAndTimingDiagnostic": {
+        "residencyFocus": true,
+        "residencySetup": {
+          "zoom": 1,
+          "visible": 30,
+          "cold": 36,
+          "coldVisible": 0
+        },
+        "mode": "B-default",
+        "throughput": {
+          "holdMs": 2847.9,
+          "backlogDrainAfterReleaseMs": 2266.01,
+          "backlogDrainAfterUnlockMs": 2091.88,
+          "perGesture": [
+            {
+              "label": "node",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 2860.98,
+              "releaseToProofMs": 3004.09,
+              "releaseToLoadMs": 3139.52,
+              "releaseToConfirmMs": null
+            },
+            {
+              "label": "group",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 2350.07,
+              "releaseToProofMs": 2469.85,
+              "releaseToLoadMs": 2693.21,
+              "releaseToConfirmMs": null
+            },
+            {
+              "label": "note",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 2524.89,
+              "releaseToProofMs": 2597.53,
+              "releaseToLoadMs": 2708.44,
+              "releaseToConfirmMs": null
+            },
+            {
+              "label": "group2",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 1989.91,
+              "releaseToProofMs": 2114.34,
+              "releaseToLoadMs": 2228.64,
+              "releaseToConfirmMs": null
+            }
+          ],
+          "requests": [
+            "gesture-commit",
+            "gesture-receipt",
+            "load",
+            "gesture-commit",
+            "gesture-receipt",
+            "load",
+            "gesture-commit",
+            "gesture-receipt",
+            "load",
+            "gesture-commit",
+            "gesture-receipt",
+            "load"
+          ],
+          "graphAtomicReplacements": 4,
+          "journalAtomicReplacements": 0,
+          "undoRedoVerified": 4,
+          "rendererInterval": {
+            "frames": 246,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 50,
+            "maxMs": 116.69999999999709,
+            "over16_7": 60,
+            "rectReads": 0,
+            "svgPathChanges": 392,
+            "pointerMoves": 37,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 2027.4
+          }
+        },
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          2240,
+          1280
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 195,
+            "p50Ms": 16.700000000000273,
+            "p95Ms": 66.69999999999891,
+            "maxMs": 100.09999999999945,
+            "over16_7": 80,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 2823.74,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 65,
+            "p50Ms": 66.59999999999854,
+            "p95Ms": 133.29999999999927,
+            "maxMs": 166.70000000000073,
+            "over16_7": 57,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 2065.43,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 132,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 50.100000000000364,
+            "maxMs": 116.69999999999891,
+            "over16_7": 40,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 1154.84,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 119,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 33.29999999999927,
+            "maxMs": 33.400000000001455,
+            "over16_7": 9,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 1037.66,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 125,
+            "p50Ms": 33.29999999999927,
+            "p95Ms": 83.29999999999927,
+            "maxMs": 116.59999999999854,
+            "over16_7": 68,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 2082.34,
+            "mutationRequests": []
+          },
+          "noteDrag": {
+            "frames": 86,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 16.799999999999272,
+            "maxMs": 33.39999999999782,
+            "over16_7": 7,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 381.47,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 1223.8
+          },
+          {
+            "action": "gesture-commit+receipt+load",
+            "roundTripMs": 650.3,
+            "stages": [
+              {
+                "action": "gesture-commit",
+                "elapsedMs": 337.35
+              },
+              {
+                "action": "gesture-receipt",
+                "elapsedMs": 429.72
+              },
+              {
+                "action": "load",
+                "elapsedMs": 593.89
+              }
+            ]
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 767.83
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 1047.43
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 549.7
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 1231.98
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 957.38
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 1134.69
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 1087.01
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 1626.08
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 1013.24
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 1274.72
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 4.57763671875e-05,
+          "singleDrag": 9.650505554713072e-05,
+          "after": 9.650505554713072e-05,
+          "groupDrag": 6.291359902370698e-05
+        },
+        "mutationRequests": [
+          "gesture-commit",
+          "edit",
+          "undo",
+          "gesture-commit",
+          "gesture-commit",
+          "gesture-commit",
+          "gesture-commit",
+          "undo",
+          "undo",
+          "undo",
+          "undo",
+          "redo",
+          "redo",
+          "redo",
+          "redo"
+        ],
+        "gestureRequests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt"
+        ],
+        "draftAtomicReplacements": 15,
+        "thresholdMet": false
+      },
+      "layerTreeAggregates": {
+        "drag": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 60,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3634261
+            },
+            "node-card": {
+              "layers": 75,
+              "drawsContentAtEnd": 65,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2631098
+            }
+          },
+          "treeEvents": 60,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "pan": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3644623
+            },
+            "node-card": {
+              "layers": 75,
+              "drawsContentAtEnd": 57,
+              "created": 0,
+              "removed": 8,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 5,
+              "unknownPaintCountLayers": 8,
+              "contentLayerAreaAtEnd": 2313018
+            }
+          },
+          "treeEvents": 66,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "zoom": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3644623
+            },
+            "node-card": {
+              "layers": 88,
+              "drawsContentAtEnd": 50,
+              "created": 21,
+              "removed": 28,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 7,
+              "unknownPaintCountLayers": 46,
+              "contentLayerAreaAtEnd": 1951202
+            }
+          },
+          "treeEvents": 32,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "wire": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 24,
+              "drawsContentAtEnd": 20,
+              "created": 1,
+              "removed": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 2,
+              "contentLayerAreaAtEnd": 5341075
+            },
+            "node-card": {
+              "layers": 63,
+              "drawsContentAtEnd": 50,
+              "created": 3,
+              "removed": 3,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 4,
+              "unknownPaintCountLayers": 6,
+              "contentLayerAreaAtEnd": 1951202
+            }
+          },
+          "treeEvents": 49,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "groupDrag": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3658885
+            },
+            "node-card": {
+              "layers": 67,
+              "drawsContentAtEnd": 58,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 1,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2313219
+            }
+          },
+          "treeEvents": 60,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "noteDrag": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3658885
+            },
+            "node-card": {
+              "layers": 67,
+              "drawsContentAtEnd": 58,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 2313219
+            }
+          },
+          "treeEvents": 30,
+          "paintEvents": 0,
+          "truncated": false
+        }
+      }
+    },
+    {
+      "variant": "wire",
+      "functionalAndTimingDiagnostic": {
+        "residencyFocus": true,
+        "residencySetup": {
+          "zoom": 1,
+          "visible": 30,
+          "cold": 0,
+          "coldVisible": 0
+        },
+        "mode": "B-default",
+        "throughput": {
+          "holdMs": 2968.25,
+          "backlogDrainAfterReleaseMs": 2348.43,
+          "backlogDrainAfterUnlockMs": 2136.35,
+          "perGesture": [
+            {
+              "label": "node",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 2987.74,
+              "releaseToProofMs": 3206.48,
+              "releaseToLoadMs": 3265.24,
+              "releaseToConfirmMs": null
+            },
+            {
+              "label": "group",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 2215.04,
+              "releaseToProofMs": 2388.26,
+              "releaseToLoadMs": 2723.7,
+              "releaseToConfirmMs": null
+            },
+            {
+              "label": "note",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 2319.12,
+              "releaseToProofMs": 2379.13,
+              "releaseToLoadMs": 2524.26,
+              "releaseToConfirmMs": null
+            },
+            {
+              "label": "group2",
+              "releaseToAppendMs": null,
+              "releaseToCommitMs": 2145.81,
+              "releaseToProofMs": 2237.98,
+              "releaseToLoadMs": 2310.09,
+              "releaseToConfirmMs": null
+            }
+          ],
+          "requests": [
+            "gesture-commit",
+            "gesture-receipt",
+            "load",
+            "gesture-commit",
+            "gesture-receipt",
+            "load",
+            "gesture-commit",
+            "gesture-receipt",
+            "load",
+            "gesture-commit",
+            "gesture-receipt",
+            "load"
+          ],
+          "graphAtomicReplacements": 4,
+          "journalAtomicReplacements": 0,
+          "undoRedoVerified": 4,
+          "rendererInterval": {
+            "frames": 248,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 66.5,
+            "maxMs": 183.29999999999927,
+            "over16_7": 60,
+            "rectReads": 0,
+            "svgPathChanges": 392,
+            "pointerMoves": 37,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 1973.95
+          }
+        },
+        "browser": "158.0.8127.0",
+        "os": "linux",
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+        "logicalCpus": 9,
+        "viewport": [
+          2240,
+          1280
+        ],
+        "deviceScaleFactor": 1,
+        "headless": true,
+        "nodes": 100,
+        "edges": 150,
+        "framesTargetMs": 16.7,
+        "metrics": {
+          "drag": {
+            "frames": 110,
+            "p50Ms": 33.400000000000546,
+            "p95Ms": 83.30000000000018,
+            "maxMs": 116.69999999999982,
+            "over16_7": 69,
+            "rectReads": 0,
+            "svgPathChanges": 960,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 1955.13,
+            "mutationRequests": []
+          },
+          "pan": {
+            "frames": 67,
+            "p50Ms": 66.60000000000036,
+            "p95Ms": 133.39999999999964,
+            "maxMs": 233.3000000000011,
+            "over16_7": 61,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 2328.33,
+            "mutationRequests": []
+          },
+          "zoom": {
+            "frames": 127,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 50.099999999998545,
+            "maxMs": 83.39999999999964,
+            "over16_7": 48,
+            "rectReads": 32,
+            "svgPathChanges": 0,
+            "pointerMoves": 0,
+            "wheelEvents": 32,
+            "rendererMainThreadTaskMs": 1155.5,
+            "mutationRequests": []
+          },
+          "wire": {
+            "frames": 111,
+            "p50Ms": 16.69999999999709,
+            "p95Ms": 33.29999999999927,
+            "maxMs": 50,
+            "over16_7": 9,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 48,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 1014.93,
+            "mutationRequests": []
+          },
+          "groupDrag": {
+            "frames": 175,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 50,
+            "maxMs": 100,
+            "over16_7": 72,
+            "rectReads": 0,
+            "svgPathChanges": 1180,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 2208.3,
+            "mutationRequests": []
+          },
+          "noteDrag": {
+            "frames": 99,
+            "p50Ms": 16.700000000000728,
+            "p95Ms": 33.400000000001455,
+            "maxMs": 83.29999999999927,
+            "over16_7": 15,
+            "rectReads": 0,
+            "svgPathChanges": 0,
+            "pointerMoves": 64,
+            "wheelEvents": 0,
+            "rendererMainThreadTaskMs": 529.73,
+            "mutationRequests": []
+          }
+        },
+        "receipts": [
+          {
+            "action": "load",
+            "roundTripMs": 1493.96
+          },
+          {
+            "action": "gesture-commit+receipt+load",
+            "roundTripMs": 611.91,
+            "stages": [
+              {
+                "action": "gesture-commit",
+                "elapsedMs": 343.84
+              },
+              {
+                "action": "gesture-receipt",
+                "elapsedMs": 428.58
+              },
+              {
+                "action": "load",
+                "elapsedMs": 540.34
+              }
+            ]
+          },
+          {
+            "action": "edit",
+            "roundTripMs": 278.74
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 873.93
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 458.55
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 1370.12
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 1122.32
+          },
+          {
+            "action": "undo",
+            "roundTripMs": 1267.11
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 1270.68
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 1081.16
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 935.01
+          },
+          {
+            "action": "redo",
+            "roundTripMs": 909.17
+          }
+        ],
+        "endpointErrorPx": {
+          "before": 4.57763671875e-05,
+          "singleDrag": 9.650505554713072e-05,
+          "after": 9.650505554713072e-05,
+          "groupDrag": 6.291359902370698e-05
+        },
+        "mutationRequests": [
+          "gesture-commit",
+          "edit",
+          "undo",
+          "gesture-commit",
+          "gesture-commit",
+          "gesture-commit",
+          "gesture-commit",
+          "undo",
+          "undo",
+          "undo",
+          "undo",
+          "redo",
+          "redo",
+          "redo",
+          "redo"
+        ],
+        "gestureRequests": [
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt",
+          "gesture-commit",
+          "gesture-receipt"
+        ],
+        "draftAtomicReplacements": 15,
+        "thresholdMet": false
+      },
+      "layerTreeAggregates": {
+        "drag": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 60,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3634261
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 60,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "pan": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3644623
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 6,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 67,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "zoom": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3644623
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 32,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "wire": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 24,
+              "drawsContentAtEnd": 20,
+              "created": 1,
+              "removed": 1,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 2,
+              "contentLayerAreaAtEnd": 5341075
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 4,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 49,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "groupDrag": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 64,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3658885
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 60,
+          "paintEvents": 0,
+          "truncated": false
+        },
+        "noteDrag": {
+          "categoryAggregates": {
+            "anonymous-or-unmapped": {
+              "layers": 2,
+              "drawsContentAtEnd": 1,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 0
+            },
+            "other-dom": {
+              "layers": 21,
+              "drawsContentAtEnd": 18,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 3658885
+            },
+            "node-card": {
+              "layers": 100,
+              "drawsContentAtEnd": 100,
+              "created": 0,
+              "removed": 0,
+              "paintEvents": 0,
+              "clipAreaSum": 0,
+              "knownPaintCountDelta": 0,
+              "unknownPaintCountLayers": 0,
+              "contentLayerAreaAtEnd": 4228192
+            }
+          },
+          "treeEvents": 30,
+          "paintEvents": 0,
+          "truncated": false
+        }
+      }
+    }
+  ]
+}

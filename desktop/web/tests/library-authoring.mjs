@@ -47,7 +47,15 @@ lib.save(rows+[extra])`,modules])
   await category().selectOption({label:'上下文'});await find().fill('时间范围');await expect(item).toBeVisible()
   await category().selectOption({label:'制作'});await expect(item).toHaveCount(0)
   await category().selectOption({label:'全部分类'});await find().fill('')
-  await old.click();await expect(old).toHaveAttribute('aria-pressed','true');await expect(next).toHaveAttribute('aria-pressed','false')
+  // Wait for the actual favorite transaction, not an arbitrary shorter
+  // UI-only assertion timeout: capture a rejected/late response separately.
+  const favoriteReceipt=page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='favorite-set',{timeout:14500})
+  await old.click()
+  const favoriteResponse=await favoriteReceipt
+  assert.equal(favoriteResponse.status(),200,await favoriteResponse.text())
+  const favoriteState=await favoriteResponse.json()
+  assert.ok(favoriteState.pins.some(p=>p[0]==='maya'&&p[1]==='installed'&&p[2]===ref),'backend did not confirm exact installed favorite')
+  await expect(old).toHaveAttribute('aria-pressed','true');await expect(next).toHaveAttribute('aria-pressed','false')
   await only().click();await expect(old).toBeVisible();await expect(next).toHaveCount(0);await expect(item).toHaveCount(0)
   await page.reload();await blank();await expect(old).toHaveAttribute('aria-pressed','true')
   if(await only().getAttribute('aria-pressed')==='true')await only().click()
