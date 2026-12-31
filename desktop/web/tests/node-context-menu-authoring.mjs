@@ -131,9 +131,17 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,
  await page.keyboard.press('Escape');await untouched('maya-fbx',prior)
  // Keyboard menu and native Enter invoke exactly one real duplicate transaction.
  await page.keyboard.press('Shift+F10');await expect(menu).toBeVisible()
- await page.keyboard.press('Home');await page.keyboard.press('ArrowDown')
+ await page.keyboard.press('Home');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown')
+ assert.equal(await page.getByTestId('node-menu-duplicate').evaluate(e=>e===document.activeElement),true)
  let r=await receipt('edit','maya-fbx',()=>page.keyboard.press('Enter'))
  assert.equal(r.request.operations[0].kind,'duplicate');assert.deepEqual(r.request.operations[0].ids,['output'])
+ await history('maya-fbx','undo',start)
+ // Ctrl+D inside the focused menu uses the same clone actor. A held repeat
+ // may continue on the restored viewport but must not clone a second time.
+ await clickSelect(['output']);await page.keyboard.press('Shift+F10');await expect(menu).toBeVisible()
+ const copyCount= requests.filter(r=>r.action==='clipboard-copy').length
+ r=await receipt('edit','maya-fbx',async()=>{await page.keyboard.down('Control');await page.keyboard.down('d');await page.keyboard.down('d');await page.keyboard.up('d');await page.keyboard.up('Control')})
+ assert.equal(r.request.operations[0].kind,'duplicate');assert.deepEqual(r.request.operations[0].ids,['output']);assert.equal(requests.filter(r=>r.action==='clipboard-copy').length,copyCount);await expect(menu).toBeHidden()
  await history('maya-fbx','undo',start)
  await clickSelect(['source','frames']);await header('frames').click({button:'right'})
  r=await receipt('edit','maya-fbx',()=>page.getByTestId('node-menu-delete').click())

@@ -14,7 +14,7 @@ const output=process.env.STUDIO_TOOLBAR_OUTPUT, diagnostic=process.env.STUDIO_DI
 if(output)await mkdir(output,{recursive:true})
 let server,browser,page,url
 const requests=[],errors=[],results=[]
-const names=['撤销','重做','封装节点','适应画布','执行预检','导出 JSON','聚焦选区','复制选区','创建分组','添加注释']
+const names=['撤销','重做','封装节点','适应画布','执行预检','导出 JSON','聚焦选区','克隆选区','创建分组','添加注释']
 const button=name=>page.getByRole('button',{name,exact:true})
 const source=()=>page.locator('article[data-node-id="source"] header')
 const frames=()=>page.locator('article[data-node-id="frames"] header')

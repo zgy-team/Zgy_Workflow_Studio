@@ -9,6 +9,12 @@ function focusAt(i){const rows=[...menu.value.querySelectorAll('button:not(:disa
  else if(r.bottom>m.top+menu.value.clientTop+menu.value.clientHeight)menu.value.scrollTop+=r.bottom-m.top-menu.value.clientTop-menu.value.clientHeight}}
 function key(e){
  if(e.isComposing||e.keyCode===229)return
+ // A menu has its own keyboard scope. Invoke the captured enabled command
+ // using this genuine KeyboardEvent; no synthetic click or second actor.
+ if(e.isTrusted&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.target===document.activeElement&&menu.value?.contains(e.target)){
+   const id={c:'copy',d:'duplicate'}[e.key.toLowerCase()]
+   if(id){e.preventDefault();e.stopPropagation();if(!e.repeat&&props.items.some(item=>item.id===id&&!item.disabled))emit('activate',id,e);return}
+ }
  if(e.key==='Tab')return // native sequential focus; focusout closes without restoring
  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();emit('close',true);return}
  if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return
@@ -30,7 +36,7 @@ onBeforeUnmount(()=>{owner?.removeEventListener('pointerdown',outside,true);owne
 </script>
 <template>
  <div ref="menu" class="node-context-menu" role="menu" aria-label="节点操作" :style="{left:point.x+'px',top:point.y+'px'}" @keydown.stop="key" @focusout="lost" @pointerdown.stop @click.stop @wheel.stop @contextmenu.prevent.stop>
-  <button v-for="item in items" :key="item.id" type="button" role="menuitem" tabindex="-1" :disabled="item.disabled" :data-testid="'node-menu-'+item.id" :class="{danger:item.id==='delete'}" @click="emit('activate',item.id,$event)"><span>{{item.label}}</span><small v-if="item.shortcut">{{item.shortcut}}</small></button>
+  <button v-for="item in items" :key="item.id" type="button" role="menuitem" tabindex="-1" :disabled="item.disabled" :title="item.title" :aria-keyshortcuts="item.keyShortcut" :data-testid="'node-menu-'+item.id" :class="{danger:item.id==='delete'}" @click="emit('activate',item.id,$event)"><span>{{item.label}}</span><small v-if="item.shortcut">{{item.shortcut}}</small></button>
  </div>
 </template>
 <style scoped>

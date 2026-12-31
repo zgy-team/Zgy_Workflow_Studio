@@ -175,17 +175,20 @@ function contextNode(e,keyboard=false){
  const point={x:keyboard?(anchor?anchor.left-r.left+12:r.width/2):e.clientX-r.left,y:keyboard?(anchor?anchor.top-r.top+24:r.height/2):e.clientY-r.top}
  nodeMenu.value={id,ids:[...composeIds.value],workspace:active.value,revision:revision.value,point,returnArticle,items:[
  ...(composeIds.value.length===1&&isComposite(n)?[{id:'open',label:'进入复合节点'}]:[]),
- {id:'focus',label:'聚焦选区',shortcut:'F'},{id:'duplicate',label:'复制选区',shortcut:'Ctrl+D'},
+ {id:'focus',label:'聚焦选区',shortcut:'F'},
+ {id:'copy',label:'复制到工作流剪贴板',shortcut:'Ctrl+C',keyShortcut:'Control+C',title:'保存选区快照，不修改草稿；Ctrl+V 粘贴到同 DCC 工作流',disabled:!clipboardMenuEligible()},
+ {id:'duplicate',label:'克隆选区',shortcut:'Ctrl+D',keyShortcut:'Control+D',title:'立即创建副本，仅保留选区内部连线，不替换工作流剪贴板'},
  {id:'group',label:'创建分组'},{id:'delete',label:'删除选区',shortcut:'Del'}]}
 }
 async function invokeNodeMenu(action,e){
  const menu=nodeMenu.value
- if(!menu||!e.isTrusted)return
- closeNodeMenu(action==='delete'||action==='duplicate'?'viewport':false)
+ if(!menu||!e.isTrusted||!menu.items.some(item=>item.id===action&&!item.disabled))return
+ closeNodeMenu(['delete','duplicate','copy'].includes(action)?'viewport':false)
  if(!menuEligible()||menu.workspace!==active.value||menu.revision!==revision.value||JSON.stringify(menu.ids)!==JSON.stringify(composeIds.value))return
  const n=graph.value.nodes.find(n=>n.id===menu.id);if(!n)return
  if(action==='open'&&menu.ids.length===1&&isComposite(n))enterComposite(n)
  else if(action==='focus')focusSelection()
+ else if(action==='copy'){if(clipboardMenuEligible())copySelectedNodes()}
  else if(action==='duplicate')selection.duplicate()
  else if(action==='group'){
    await openAnnotation('group')
@@ -394,7 +397,11 @@ const nodeClipboard=ref(null),clipboardCopyPending=ref(false),clipboardBlocked=n
 let copyTicket=0,clipboardPointer=null
 function invalidateClipboardCopy(){if(clipboardCopyPending.value){copyTicket++;clipboardCopyPending.value=false}}
 function clipboardDraftBlocked(){if(!Object.keys(fieldDrafts.value).length)return false;notice.value='请先处理未应用的节点参数，再复制或粘贴。';return true}
-function clipboardEligible(){return !Object.keys(fieldDrafts.value).length&&canArrange()&&!nudgePreview.active()&&!libraryDrag.active()&&!spaceArmed.value&&!spaceDragging.value&&!clipboardSpaceHeld&&!nodeMenu.value&&!viewport.value?.querySelector('[role=dialog],dialog')}
+function clipboardAvailable(){return !Object.keys(fieldDrafts.value).length&&canArrange()&&!nudgePreview.active()&&!libraryDrag.active()&&!spaceArmed.value&&!spaceDragging.value&&!clipboardSpaceHeld&&!viewport.value?.querySelector('[role=dialog],dialog')}
+function clipboardEligible(){return clipboardAvailable()&&!nodeMenu.value}
+// Menu display uses the same admission, without rejecting its own open state.
+// Requests still go through clipboardEligible after the menu has closed.
+function clipboardMenuEligible(){return clipboardAvailable()&&!clipboardCopyPending.value&&composeIds.value.length>0&&!gestureSaving.value&&!gestures.pending()}
 function clipboardFocus(event){
  const el=event.target
  return event.isTrusted&&!event.isComposing&&event.keyCode!==229&&!event.shiftKey&&el===document.activeElement&&
@@ -877,7 +884,7 @@ onBeforeUnmount(()=>{appearance.dispose();unsubscribeCloseAdmission();clearGestu
 
     </aside>
     <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><StudioAction  v-if="browsing" :disabled="hardBusy" @click="leaveComposite">返回上一级</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||(!canUndo&&!gestureSaving)" title="Ctrl+Z" @click="applyHistory('undo')">撤销</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing" :disabled="hardBusy||!graph?.nodes.length" @click="startCompose">封装节点</StudioAction><ZButton @click="fit">适应画布</ZButton><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing" @click="runPreflight">执行预检</StudioAction><StudioAction  :disabled="hardBusy||browsing||composing" @click="exportGraph">导出 JSON</StudioAction></div>
-    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除 · Ctrl+C/V 复制/粘贴</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 只复制选区内部连线" @click="selection.duplicate">复制选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
+    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除 · Ctrl+C/V 复制/粘贴</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 立即创建副本，仅保留选区内部连线，不替换工作流剪贴板" aria-keyshortcuts="Control+D" @click="selection.duplicate">克隆选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy||closeFrozen" @submit="submitAnnotation" @cancel="!closeFrozen&&(annotationDraft=null)" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy||closeFrozen" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><StudioAction  :disabled="hardBusy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</StudioAction><StudioAction  :disabled="hardBusy" @click="cancelCompose">取消</StudioAction></div>
     <div ref="viewport" class="viewport" :class="{'space-pan-ready':spaceArmed,'space-pan-dragging':spaceDragging}" tabindex="0" @keydown="canvasKeyDown" @keyup="keyboard.up" @blur="canvasBlur" @pointerdown.capture="canvasPointerDown" @dblclick.capture="canvasDoubleClick" @dblclick.self="showNodeSearch" @contextmenu="contextNode($event)" @contextmenu.self="showNodeSearch" @click.capture="canvasClick" @wheel.prevent="closeNodeMenu();keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove.capture="rememberClipboardPointer" @pointerleave="forgetClipboardPointer" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">

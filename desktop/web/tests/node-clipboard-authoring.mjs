@@ -23,6 +23,7 @@ const actionOf=r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()
 const response=action=>page.waitForResponse(r=>actionOf(r)===action)
 const settled=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
 const area=()=>page.locator('.viewport'),header=id=>page.locator('article[data-node-id="'+id+'"] .zgy-gnode__header')
+const menu=()=>page.getByRole('menu',{name:'节点操作'}),copyRow=()=>page.getByTestId('node-menu-copy')
 const selection=()=>page.locator('article[aria-selected=true]').evaluateAll(es=>es.map(e=>e.dataset.nodeId).sort())
 async function selected(ids){await page.waitForFunction(x=>JSON.stringify([...document.querySelectorAll('article[aria-selected=true]')].map(e=>e.dataset.nodeId).sort())===JSON.stringify(x),[...ids].sort());assert.deepEqual(await selection(),[...ids].sort())}
 async function ready(){await expect(page.getByRole('button',{name:'刷新模块库'})).toBeEnabled();await settled()}
@@ -30,6 +31,17 @@ async function open(name){await page.getByRole('button',{name}).click();await ex
 async function choose(ids){await header(ids[0]).click();for(const id of ids.slice(1))await header(id).click({modifiers:['Control']});await selected(ids)}
 async function keyboard(key){await area().focus();await page.keyboard.press(key)}
 async function copied({repeatHeld=false}={}){const r=response('clipboard-copy');if(repeatHeld){await area().focus();await page.keyboard.down('Control');await page.keyboard.down('c');await page.keyboard.down('c');await page.keyboard.up('c');await page.keyboard.up('Control')}else await keyboard('Control+c');const x=await r;assert.equal(x.status(),200);const value=await x.json();await expect(page.locator('.canvas-footer')).toContainText('已复制 '+value.count);return value}
+async function copyWithMenu(id,{keyboardKey=null}={}){
+ if(keyboardKey){await area().focus();await page.keyboard.press('Shift+F10');await expect(menu()).toBeVisible();await page.keyboard.press('Home');await page.keyboard.press('ArrowDown');assert.equal(await copyRow().evaluate(el=>el===document.activeElement),true)}
+ else {await header(id).click({button:'right'});await expect(menu()).toBeVisible()}
+ await expect(copyRow()).toBeEnabled();await expect(copyRow()).toHaveAttribute('aria-keyshortcuts','Control+C');await expect(page.getByTestId('node-menu-duplicate')).toHaveAttribute('aria-keyshortcuts','Control+D');await expect(page.getByTestId('node-menu-duplicate')).toContainText('克隆选区')
+ const n=copies().length,m=mutations().length,w=(await writes()).length,wait=response('clipboard-copy')
+ if(keyboardKey==='Control+c-held'){await page.keyboard.down('Control');await page.keyboard.down('c');await page.keyboard.down('c');await page.keyboard.up('c');await page.keyboard.up('Control')}
+ else if(keyboardKey)await page.keyboard.press(keyboardKey);else await copyRow().click()
+ const r=await wait;assert.equal(r.status(),200,await r.text());const receipt=await r.json();await expect(page.locator('.canvas-footer')).toContainText('已复制 '+receipt.count);await expect(menu()).toBeHidden();assert.equal(await area().evaluate(el=>el===document.activeElement),true)
+ assert.equal(copies().length,n+1);assert.equal(mutations().length,m);assert.equal((await writes()).length,w)
+ return {receipt,request:r.request().postDataJSON()}
+}
 const camera=()=>page.locator('.workspace').evaluate(e=>{const m=new DOMMatrixReadOnly(getComputedStyle(e).transform);return {x:m.e,y:m.f,z:m.a}})
 function world(v,m,p){return {x:Math.round((p.x-v.x-m.x)/m.z),y:Math.round((p.y-v.y-m.y)/m.z)}}
 async function pasteAt(id,point,{fallback=false,repeatHeld=false}={}){
@@ -65,11 +77,19 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
  page=await browser.newPage({viewport:{width:1680,height:980}});page.setDefaultTimeout(20000)
  page.on('request',r=>{if(r.url().endsWith('/api/authoring'))requests.push(r.postDataJSON())});page.on('pageerror',e=>errors.push(e.message))
  await page.goto(url);await ready();await page.waitForSelector('article[data-node-id="source"]')
- const initial=await bytes('maya-fbx');await choose(['source','output']);const first=await copied({repeatHeld:true})
+ const initial=await bytes('maya-fbx');await choose(['source','output']);const heldCopy=await copied({repeatHeld:true});assert.equal(heldCopy.count,2)
+ // Actual right-click on an unselected node changes selection only, then
+ // keyboard menu activation copies that single node without touching disk.
+ await header('frames').click({button:'right'});await expect(menu()).toBeVisible();await selected(['frames']);await page.keyboard.press('Escape')
+ const single=await copyWithMenu(null,{keyboardKey:'Space'});assert.equal(single.receipt.count,1);assert.deepEqual(single.request.ids,['frames']);await selected(['frames'])
+ const keyboardEnter=await copyWithMenu(null,{keyboardKey:'Enter'});assert.equal(keyboardEnter.receipt.count,1);assert.deepEqual(keyboardEnter.request.ids,['frames'])
+ const keyboardShortcut=await copyWithMenu(null,{keyboardKey:'Control+c-held'});assert.equal(keyboardShortcut.receipt.count,1);assert.deepEqual(keyboardShortcut.request.ids,['frames'])
+ // Real right-click on an already selected node preserves the entire set.
+ await choose(['source','output']);const {receipt:first,request:firstRequest}=await copyWithMenu('source');assert.deepEqual(firstRequest.ids,['source','output']);await selected(['source','output'])
  assert.equal(first.count,2);assert.match(first.clipboardToken,/^[a-f0-9]{64}$/);assert.equal(await bytes('maya-fbx'),initial);assert.deepEqual(await writes(),[])
  // Ctrl+D stays independent: new selection doesn't replace copied snapshot.
  const dup=response('edit');await keyboard('Control+d');assert.equal((await dup).status(),200);await ready()
- assert.equal(copies().length,1);assert.equal((await disk('maya-fbx')).graph.nodes.length,6)
+ assert.equal(copies().length,5);assert.equal((await disk('maya-fbx')).graph.nodes.length,6)
  const originalSource=graph.nodes.find(n=>n.id==='source'),originalOutput=graph.nodes.find(n=>n.id==='output')
  // Move original source after snapshot; actual undo stack should change but
  // the clipboard retains copy-time relative positions and params.
@@ -83,13 +103,14 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
  await keyboard('Control+c');await expect(page.locator('.canvas-footer')).toContainText('未应用的节点参数')
  await keyboard('Control+v');await expect(page.locator('.canvas-footer')).toContainText('未应用的节点参数')
  assert.equal(copies().length,fieldCopies);assert.equal(pastes().length,fieldPastes);assert.equal((await writes()).length,fieldWrites);assert.equal(await bytes('maya-fbx'),afterCopySource)
+ await header('frames').click({button:'right'});await expect(menu()).toBeVisible();await expect(copyRow()).toBeDisabled();const disabled=await copyRow().boundingBox();await page.mouse.click(disabled.x+disabled.width/2,disabled.y+disabled.height/2);assert.equal(copies().length,fieldCopies);assert.equal((await writes()).length,fieldWrites);if(!await menu().isVisible())await header('frames').click({button:'right'});await expect(copyRow()).toBeDisabled();await page.getByTestId('node-menu-focus').focus();await page.keyboard.press('Control+c');await settled();assert.equal(copies().length,fieldCopies);assert.equal((await writes()).length,fieldWrites);await page.keyboard.press('Escape');await expect(menu()).toBeHidden()
  await field.focus();await expect(field).toHaveValue('[invalid-json')
  await page.getByRole('button',{name:'重新读取',exact:true}).click();await ready()
  // Delayed copy from a different node must not overwrite old token when user
  // changes workspaces before its late real response.
  await choose(['frames']);let release,seen;const held=new Promise(r=>release=r),arrived=new Promise(r=>seen=r)
  const delay=async route=>{if(route.request().postDataJSON()?.action==='clipboard-copy'){const real=await route.fetch();assert.equal(real.status(),200);seen();await held;return route.fulfill({response:real})}await route.continue()}
- await page.route('**/api/authoring',delay);const late=response('clipboard-copy');await keyboard('Control+c');await arrived;await open(/空白工作流/);release();const lateResponse=await late;assert.equal(lateResponse.status(),200);assert.notEqual((await lateResponse.json()).clipboardToken,first.clipboardToken);await page.unroute('**/api/authoring',delay);await settled()
+ await page.route('**/api/authoring',delay);const late=response('clipboard-copy');await header('frames').click({button:'right'});await expect(copyRow()).toBeEnabled();await copyRow().click();await expect(menu()).toBeHidden();await arrived;await open(/空白工作流/);release();const lateResponse=await late;assert.equal(lateResponse.status(),200);assert.notEqual((await lateResponse.json()).clipboardToken,first.clipboardToken);await page.unroute('**/api/authoring',delay);await settled()
  assert.equal(await bytes('maya-fbx'),afterCopySource)
  const vp=await area().boundingBox(),point={x:vp.x+vp.width*.43,y:vp.y+vp.height*.35}
  const pasted=await pasteAt('maya-blank',point);assert.equal(pasted.req.clipboardToken,first.clipboardToken);assert.equal(pasted.after.graph.nodes.length,2);assert.equal(pasted.after.graph.edges.length,1)
@@ -108,7 +129,7 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
  await search.evaluate(el=>{el.dataset.copyEvents='0';el.dataset.pasteEvents='0';el.addEventListener('copy',()=>el.dataset.copyEvents=String(+el.dataset.copyEvents+1));el.addEventListener('paste',()=>el.dataset.pasteEvents=String(+el.dataset.pasteEvents+1))});await search.press('Control+c');await search.press('Control+v');assert.equal(await search.evaluate(el=>el.dataset.copyEvents),'1');assert.equal(await search.evaluate(el=>el.dataset.pasteEvents),'1');assert.equal(copies().length,cc);assert.equal(pastes().length,pc);assert.equal(await search.evaluate(e=>e===document.activeElement),true);await search.fill('')
  await area().focus();await area().evaluate(e=>e.dispatchEvent(new KeyboardEvent('keydown',{key:'v',ctrlKey:true,isComposing:true,bubbles:true})));assert.equal(pastes().length,pc)
  await page.keyboard.down('Space');await page.keyboard.press('Control+v');await page.keyboard.up('Space');assert.equal(pastes().length,pc)
- await page.evaluate(k=>window[k].freeze(true),marker);await keyboard('Control+v');assert.equal(pastes().length,pc);await page.evaluate(k=>window[k].freeze(false),marker)
+ await area().focus();await page.keyboard.press('Shift+F10');await expect(menu()).toBeVisible();await page.evaluate(k=>window[k].freeze(true),marker);await expect(menu()).toBeHidden();await keyboard('Control+v');await page.keyboard.press('Shift+F10');await expect(menu()).toBeHidden();assert.equal(pastes().length,pc);assert.equal(copies().length,cc);await page.evaluate(k=>window[k].freeze(false),marker)
  // A proxy 400 after actual atomic write is still uncertain, never replayed.
  const targetBefore=await disk('maya-blank'),beforeFail=(await writes()).length,priorSelection=await selection()
  let sent
@@ -122,6 +143,6 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
  await open(/精确模型导出 ABC/);const abcBefore=await bytes('maya-abc'),abcWrites=(await writes()).length;cc=copies().length;pc=pastes().length
  await page.locator('.zgy-gnode').filter({hasText:'Nested delivery'}).locator('.zgy-gnode__header').dblclick()
  await expect(page.getByText(/复合节点内部 · 第 1 层 · 只读/)).toBeVisible()
- await keyboard('Control+c');await keyboard('Control+v');assert.equal(copies().length,cc);assert.equal(pastes().length,pc);assert.equal((await writes()).length,abcWrites);assert.equal(await bytes('maya-abc'),abcBefore)
+ await page.locator('article .zgy-gnode__header').first().click({button:'right'});await expect(menu()).toBeHidden();await area().focus();await page.keyboard.press('Shift+F10');await expect(menu()).toBeHidden();await keyboard('Control+c');await keyboard('Control+v');assert.equal(copies().length,cc);assert.equal(pastes().length,pc);assert.equal((await writes()).length,abcWrites);assert.equal(await bytes('maya-abc'),abcBefore)
  assert.deepEqual(errors,[]);console.log('clipboard copy-time token, stale copy, cross workflow/DCC, mouse/center anchor, redo/undo, native controls/freeze and uncertain write recovery pass')
 }finally{await browser?.close();if(server&&server.exitCode===null&&!server.signalCode){const done=once(server,'exit');server.kill();await done.catch(()=>{})}await rm(temp,{recursive:true,force:true})}
