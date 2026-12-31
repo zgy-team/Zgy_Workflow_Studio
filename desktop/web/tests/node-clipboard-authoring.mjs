@@ -1,5 +1,6 @@
 // Real browser/loopback authority, disk-write audit. Test-only Vite close hook;
 // never system clipboard, never production IPC, never DCC execution.
+import {invalidFrames,clearInvalidFrames} from './frame-range-ui-fixture.mjs'
 import assert from 'node:assert/strict'
 import {spawn,spawnSync} from 'node:child_process'
 import {once} from 'node:events'
@@ -95,16 +96,16 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
  // the clipboard retains copy-time relative positions and params.
  await choose(['source']);const gc=response('gesture-commit'),gl=response('load');await keyboard('ArrowRight');assert.equal((await gc).status(),200);assert.equal((await gl).status(),200);await ready()
  const afterCopySource=await bytes('maya-fbx')
- // Invalid JSON parameter survives both canvas shortcuts, with no requests
+ // Invalid typed frame range survives both canvas shortcuts, with no requests
  // or writes, even while an older valid clipboard token exists.
- await choose(['frames']);const field=page.locator('.inspector input:not([type=checkbox])').first()
- await expect(field).toBeVisible();await field.fill('[invalid-json')
+ await choose(['frames']);const field=await invalidFrames(page)
+ await expect(field).toBeVisible()
  const fieldCopies=copies().length,fieldPastes=pastes().length,fieldWrites=(await writes()).length
  await keyboard('Control+c');await expect(page.locator('.canvas-footer')).toContainText('未应用的节点参数')
  await keyboard('Control+v');await expect(page.locator('.canvas-footer')).toContainText('未应用的节点参数')
  assert.equal(copies().length,fieldCopies);assert.equal(pastes().length,fieldPastes);assert.equal((await writes()).length,fieldWrites);assert.equal(await bytes('maya-fbx'),afterCopySource)
  await header('frames').click({button:'right'});await expect(menu()).toBeVisible();await expect(copyRow()).toBeDisabled();const disabled=await copyRow().boundingBox();await page.mouse.click(disabled.x+disabled.width/2,disabled.y+disabled.height/2);assert.equal(copies().length,fieldCopies);assert.equal((await writes()).length,fieldWrites);if(!await menu().isVisible())await header('frames').click({button:'right'});await expect(copyRow()).toBeDisabled();await page.getByTestId('node-menu-focus').focus();await page.keyboard.press('Control+c');await settled();assert.equal(copies().length,fieldCopies);assert.equal((await writes()).length,fieldWrites);await page.keyboard.press('Escape');await expect(menu()).toBeHidden()
- await field.focus();await expect(field).toHaveValue('[invalid-json')
+ await field.focus();await expect(field).toHaveValue('2');await expect(page.getByLabel('结束帧')).toHaveValue('1');await clearInvalidFrames(field)
  await page.getByRole('button',{name:'重新读取',exact:true}).click();await ready()
  // Delayed copy from a different node must not overwrite old token when user
  // changes workspaces before its late real response.

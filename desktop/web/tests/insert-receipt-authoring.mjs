@@ -1,5 +1,6 @@
 // Genuine SVG picker + existing inspector, isolated real Python CAS and
 // actual post-commit adverse HTTP responses. No hosts or production files.
+import {invalidFrames,clearInvalidFrames} from './frame-range-ui-fixture.mjs'
 import assert from 'node:assert/strict'
 import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
@@ -146,8 +147,7 @@ try{
  {
    const before=await raw(),n=edits().length,pn=previews().length,q=requests.filter(r=>r.action==='insert-choices').length
    const disconnect=await inspector(wire),inlineInsert=page.getByRole('button',{name:'在线上插入节点',exact:true})
-   const field=page.locator('.inspector input:not([type=checkbox])').first(),invalid='[invalid-json'
-   await field.fill(invalid)
+   const field=await invalidFrames(page),invalid='2'
    if(await disconnect.isEnabled())await disconnect.click()
    await expect(field).toHaveValue(invalid);assert.equal(edits().length,n)
    if(await inlineInsert.isEnabled())await inlineInsert.click()
@@ -156,7 +156,7 @@ try{
    pt=await point(wire);await page.mouse.dblclick(pt.x,pt.y);await expect(picker()).toHaveCount(0)
    await expect(field).toHaveValue(invalid);assert.equal(edits().length,n);assert.equal(previews().length,pn)
    assert.equal(requests.filter(r=>r.action==='insert-choices').length,q);assert.equal(await raw(),before)
-   await readback()
+   await expect(page.getByLabel('结束帧')).toHaveValue('1');await clearInvalidFrames(field);await readback()
  }
  // Real native modal with unsaved annotation: physical attempts at the
  // background inspector / SVG never issue edit or preview, draft stays.

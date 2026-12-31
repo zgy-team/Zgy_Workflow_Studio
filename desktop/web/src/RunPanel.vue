@@ -8,6 +8,7 @@ const props = defineProps({
   workspace: { type: String, default: '' },
   revision: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
+  blockedReason: { type: String, default: '' },
   visible: { type: Boolean, default: true }
 })
 const token = document.querySelector('meta[name="studio-session"]')?.content || ''
@@ -228,6 +229,7 @@ onUnmounted(() => { disposed = true; ++sequence; closeLog(); clearTimeout(timer)
   <section v-if="enabled" class="local-run" aria-label="后台运行">
     <header><strong>后台运行</strong><small>独立进程 · FBX / 指定帧 OBJ / 场景检查、动画范围与对象变换采样 JSON</small></header>
     <p v-if="!active && !plan">仅执行已保存的工作流，不修改打开的场景或覆盖已有文件。</p>
+    <p v-if="blockedReason" class="warning" role="status">{{ blockedReason }}</p>
     <ZButton data-testid="run-prepare" :disabled="disabled || pending || queueBusy || uncertain || run?.blocked || !revision" @click="perform('prepare')">预检后台运行</ZButton>
     <div v-if="plan" class="confirm">
       <strong>{{ plan.host }} · {{ plan.taskCount }} 个导出任务</strong>

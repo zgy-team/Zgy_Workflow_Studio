@@ -1,6 +1,13 @@
 # 当前框架验证记录
 
 
+## Unreleased · 类型化时间范围与输出保护（0.1.97-dev）
+
+- .96 actual main `cf79ec5` 四组远端 CI 全绿：[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53036860208) 8/8，实际 Windows Edge job 164226524387 三个 chain selection/limit/contract 通过，私有 close-admission job 164226524281 通过；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53036860256)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53036860336)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53036860295) 全通过。
+- Web 仅 frames 类型化，中文场景来源（null，源场景运行时解析）/自定义；空值不生成默认，±1000000 整数、负帧/零/单帧、含起止帧数，既有逆序值可显示修正。复合控件内部真实焦点不保存，离开或回车一个精确 params CAS，Esc 仅恢复本字段；普通参数输入及只读复合节点保持。现有结构、历史及工作区替换不会丢弃未确认帧输入，位置手势、被动更新管理、选择不增加一般提示。独立测试初版真实夹具缺少固定复合模块，补测试 manifest 后通过；不改生产图验证。
+- 帧回执 immutable 核确切 graph/layout/模块元数据/修订/宿主，已受理成功不因迟到、冻结、被动切页误报。真实 409 外部竞争、服务器已写入但 ACK 丢失不自动重发；显式重新读取保留未确认及其他同身份输入，确实一致的字段清除，需再次修改才保存。出于数据准确性，增加最窄输出护栏：无效/未提交或未知帧（包括未知后 Esc 丢弃本地文本）拒绝预检、导出旧 JSON 及新后台 prepare/start/enqueue；被动更新管理和已有任务状态/队列、取消旧任务入口不改。
+- 正式构建固定官方 UI Kit 1.19.1 七文件，JS `index-Ci1bTbkm.js` SHA256 `555b312b3cf98588a22e9235bbc4e087d5fd82597390ba2f2f0a0c857864204a`，CSS `index-D8QESb_p.css` SHA256 `5563c3a4bc7fed8a6c681d2c56e71a9113f6feb80a4f59808f331c31f654b83e`。首次运行真实三主题双 DPR、明确启用隔离运行面板通过，云端重启中断剩余回归；重新从实际 .96 Git 主分支恢复补丁并独立构建，输出两文件 SHA 均与中断前完全相同。最终恢复后实际 59 个 Web/Node 入口全部通过（包括真实 Chromium158 三主题双 DPR 帧与选区回归、真实隔离运行面板不能误预检/导出未确认帧、private B/C 关闭冻结在途 ACK、原五项守门、真实 Blender4.3.2 后台 FBX：确认执行一次、源文件不变、产物核验通过）。云端第二次重启后按同一构建 SHA 与不变测试代码从持久 PASS 记录续验，最终每入口均有完成记录，并非把未结束的入口算作成功。 Linux 完整 Python unittest discover 695 项（686 pass、9 Windows 专属 skip、0失败/错误，363.896秒），实际隔离 Blender4.3.2。Windows 远端 CI 待推送后复验，固定 EXE0.1.51 不变，无 Tag/Release。
+
 ## Unreleased · 选择上下游链及大图性能研究（0.1.96-dev）
 
 - .95 actual main `07a3fd9` 四组远端 CI 全绿：[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53030934857) 8/8；实际 Windows Edge job 164206912480 的 group-title-drag-contract、group-title-drag-authoring 通过，私有 close-admission job 164206913006 通过；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53030934693)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53030934823)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53030934676) 全部通过。

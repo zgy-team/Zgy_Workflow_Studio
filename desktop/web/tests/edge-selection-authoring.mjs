@@ -1,5 +1,6 @@
 // Real Kit edge hit/selection against the actual loopback CAS store;
 // isolated test-only Vite close hook, no DCC execution.
+import {invalidFrames,clearInvalidFrames} from './frame-range-ui-fixture.mjs'
 import assert from 'node:assert/strict'
 import {spawn,spawnSync} from 'node:child_process'
 import {once} from 'node:events'
@@ -80,7 +81,7 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
  // node pointer press clears selected edge and restores ordinary node UX.
  await pick(reversed);await pick(forward);await header('frames').click();await expect(picked()).toHaveCount(0);await expectNodes(['frames']);await unchanged('maya-fbx',initial,{reads:true})
  // Invalid parameter text remains visible and prevents edge selection.
- const field=page.locator('.inspector input:not([type=checkbox])').first();await field.fill('[invalid-json');p=await edgePoint(reversed);await page.mouse.click(p.x,p.y);await expect(picked()).toHaveCount(0);await expectNodes(['frames']);await expect(field).toHaveValue('[invalid-json');await unchanged('maya-fbx',initial,{reads:true});await page.getByRole('button',{name:'重新读取',exact:true}).click();await ready()
+ const field=await invalidFrames(page);p=await edgePoint(reversed);await page.mouse.click(p.x,p.y);await expect(picked()).toHaveCount(0);await expectNodes(['frames']);await expect(field).toHaveValue('2');await expect(page.getByLabel('结束帧')).toHaveValue('1');await unchanged('maya-fbx',initial,{reads:true});await clearInvalidFrames(field);await page.getByRole('button',{name:'重新读取',exact:true}).click();await ready()
  // Actual pending output port is not mistaken for a line or interrupted by
  // a line click; Escape cancels the original pending wire, without writes.
  const pending=await snapshot('maya-fbx');await node('source').locator('[data-port-direction="output"][data-port-id="scene"] button').click();await expect(footer()).toContainText('点选另一方向');p=await edgePoint(reversed);await page.mouse.click(p.x,p.y);await expect(picked()).toHaveCount(0);await expect(footer()).toContainText('点选另一方向');await page.keyboard.press('Escape');await expect(footer()).not.toContainText('点选另一方向');await unchanged('maya-fbx',pending)

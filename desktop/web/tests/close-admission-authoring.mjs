@@ -212,5 +212,45 @@ try{
    assert.deepEqual(s.pageErrors,[])
   }finally{release?.();closeRelease?.();await s.stop()}
  }
+ // One isolated typed-frame workspace checks actual private freeze without
+ // adding a test-only control to production. Ordinary admitted writes are
+ // allowed to settle even while the native admission gate is frozen.
+ const frame=await start('frame-freeze',false)
+ let unlock
+ try{
+  await frame.page.locator('article[data-node-id="frames"] header').click()
+  const editor=frame.page.getByTestId('frame-range-editor'),mode=editor.getByLabel('时间范围来源'),first=editor.getByLabel('起始帧'),last=editor.getByLabel('结束帧')
+  await mode.focus();await mode.press('End');await first.fill('99');await last.fill('1')
+  const before=frame.requests.length
+  assert((await frame.read()).drafts)
+  await frame.freeze(true);await redraw(frame)
+  assert(await mode.isDisabled());assert(await first.isDisabled());assert(await last.isDisabled())
+  assert((await frame.read()).drafts);assert.equal(frame.requests.length,before)
+  await frame.freeze(false);await redraw(frame)
+  assert.equal(await first.inputValue(),'99');assert.equal(await last.inputValue(),'1')
+  await first.focus();await first.press('Escape');await redraw(frame)
+  assert.equal(await mode.inputValue(),'scene');assert(!(await frame.read()).drafts);assert.equal(frame.requests.length,before)
+  await mode.focus();await mode.press('End');await first.fill('-3');await last.fill('0')
+  const accepted=frame.page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='edit')
+  await frame.page.route('**/api/authoring',async route=>{
+    if(route.request().postDataJSON()?.action!=='edit')return route.continue()
+    const actual=await route.fetch();assert.equal(actual.status(),200)
+    await new Promise(r=>unlock=r);return route.fulfill({response:actual})
+  })
+  await last.press('Enter');await waitFor(()=>Boolean(unlock),'typed frame real CAS ACK held')
+  assert((await frame.read()).busy);assert(!(await frame.read()).unknown)
+  const sent=frame.requests.filter(r=>r.action==='edit')
+  assert.equal(sent.length,1);assert.deepEqual(sent[0].operations,[{kind:'params',id:'frames',values:{frames:[-3,0]}}])
+  await frame.freeze(true);await redraw(frame);assert(await mode.isDisabled())
+  const frozenCount=frame.requests.length
+  unlock();assert.equal((await accepted).status(),200)
+  await waitFor(async()=>!(await frame.read()).busy,'exact admitted frame ACK settled under freeze')
+  assert(!(await frame.read()).unknown);assert(!(await frame.read()).drafts)
+  assert.equal(frame.requests.length,frozenCount);assert.equal(frame.requests.filter(r=>r.action==='edit').length,1)
+  await frame.freeze(false);await redraw(frame)
+  assert.equal(await first.inputValue(),'-3');assert.equal(await last.inputValue(),'0')
+  assert.equal(await editor.locator('.frame-range-error').count(),0)
+  assert.deepEqual(frame.pageErrors,[])
+ }finally{unlock?.();await frame.stop()}
  console.log('PASS: isolated real App admission classifier, B/C accepted drain, frozen real user inputs, ordinary lost ACK and buffered draft retention')
 }finally{if(browser)await browser.close();await rm(temp,{recursive:true,force:true})}

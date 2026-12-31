@@ -1,5 +1,6 @@
 // Real native SVG stroke hit, pointer capture, server compatibility and exact
 // loopback CAS authoring. All workspaces/modules are temporary synthetic data.
+import {invalidFrames,clearInvalidFrames} from './frame-range-ui-fixture.mjs'
 import assert from 'node:assert/strict'
 import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
@@ -250,14 +251,14 @@ try{
    await start('builtin',ref,p);await page.waitForTimeout(300);await expect(highlight()).toHaveCount(0);await page.mouse.up();await unchanged('maya-blank',before,n)
    if(ref===incompatible){const counts=await page.evaluate(()=>window.__plainProbe());await page.evaluate(()=>window.__plainReset());assert.deepEqual(counts,{stacks:0,indexScans:0},'non-splice card must not enumerate or index wire paths')}
  }
- // Invalid JSON text cannot be lost by replacing the selected node's edge.
+ // Invalid typed range cannot be lost by replacing the selected node's edge.
  {
    const before=await raw('maya-blank'),n=mutations().length,p=await point(wire)
    await node('dst').locator('.zgy-gnode__header').click()
-   const field=page.locator('.inspector input:not([type=checkbox])').first();await field.fill('[invalid-json')
+   const field=await invalidFrames(page)
    const origin=await center(row('builtin',builtin).locator('strong'));await page.mouse.move(origin.x,origin.y);await page.mouse.down();await page.mouse.move(p.x,p.y)
-   await page.waitForTimeout(250);await page.mouse.up();await expect(field).toHaveValue('[invalid-json')
-   await unchanged('maya-blank',before,n);await action('load',()=>page.getByRole('button',{name:'重新读取',exact:true}).click())
+   await page.waitForTimeout(250);await page.mouse.up();await expect(field).toHaveValue('2');await expect(page.getByLabel('结束帧')).toHaveValue('1')
+   await unchanged('maya-blank',before,n);await clearInvalidFrames(field);await action('load',()=>page.getByRole('button',{name:'重新读取',exact:true}).click())
  }
  // Truly blank target invokes old one-add code, never preview/compatible API.
  {

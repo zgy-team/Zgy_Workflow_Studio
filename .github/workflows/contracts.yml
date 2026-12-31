@@ -176,6 +176,12 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/frame-range-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/frame-range-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/canvas-chain-selection-contract.mjs
         working-directory: desktop/web
       - run: node tests/node-chain-selection-limit-authoring.mjs

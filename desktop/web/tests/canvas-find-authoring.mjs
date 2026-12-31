@@ -1,5 +1,6 @@
 // Real current-graph find against 100 nodes/150 edges, loopback and disk audit.
 // Test-only close hook; no production IPC or DCC execution.
+import {invalidFrames,clearInvalidFrames} from './frame-range-ui-fixture.mjs'
 import assert from 'node:assert/strict'
 import {spawn,spawnSync} from 'node:child_process'
 import {once} from 'node:events'
@@ -107,7 +108,7 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
  await page.keyboard.down('ArrowRight');await expect(page.locator('.canvas-footer')).toContainText('微移');await page.keyboard.press('Control+f');await expect(find()).toBeHidden();await expect(page.locator('.canvas-footer')).toContainText('微移')
  const nudge=response('gesture-commit'),nudgeLoad=response('load');await page.keyboard.up('ArrowRight');assert.equal((await nudge).status(),200);assert.equal((await nudgeLoad).status(),200);await ready();assert.equal(mutations().length,nudgeCount+1);assert.equal((await disk('maya-fbx')).graph.nodes.find(n=>n.id==='source10').x,dx0+1)
  // Invalid draft must not be hidden/discarded by selecting another node.
- await openFind();await search().fill('frames28');await page.keyboard.press('Enter');await focusResult('frames28');const invalid=page.locator('.inspector input:not([type=checkbox])').first();await invalid.fill('[invalid-json');const dirty=await checkpoint('maya-fbx');await keyboard('Control+f');await expect(find()).toBeHidden();await expect(page.locator('.canvas-footer')).toContainText('先处理未应用参数');await invalid.focus();await expect(invalid).toHaveValue('[invalid-json');await unchanged('maya-fbx',dirty)
+ await openFind();await search().fill('frames28');await page.keyboard.press('Enter');await focusResult('frames28');const invalid=await invalidFrames(page);const dirty=await checkpoint('maya-fbx');await keyboard('Control+f');await expect(find()).toBeHidden();await expect(page.locator('.canvas-footer')).toContainText('先处理未应用参数');await invalid.focus();await expect(invalid).toHaveValue('2');await expect(page.getByLabel('结束帧')).toHaveValue('1');await unchanged('maya-fbx',dirty);await clearInvalidFrames(invalid)
  await page.getByRole('button',{name:'重新读取',exact:true}).click();await ready()
  // Close/freeze invalidates the actual overlay; ordinary page reads are not
  // triggered by search and a held modifier cannot reopen a frozen overlay.
