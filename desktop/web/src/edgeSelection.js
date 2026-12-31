@@ -8,6 +8,10 @@ export function captureEdgeSelection(line,{graph,workspace,host,rev},priorIds=[]
  if(!graph||!Array.isArray(graph.edges)||!workspace||!['maya','blender'].includes(host)||!revision(rev)||line?.revision!==rev||!link||!graph.edges.includes(link)||!fields.every(k=>typeof link[k]==='string'&&link[k])||line.key!==keyFor(link))return null
  return Object.freeze({graph,workspace,host,rev,key:line.key,link,tuple:Object.freeze(Object.fromEntries(fields.map(k=>[k,link[k]]))),priorIds:Object.freeze([...priorIds]),priorFocus})
 }
+// Inspector actions bind the same underlying graph object, independently of SVG geometry.
+export function captureGraphEdge(link,authority){
+ return link?captureEdgeSelection({link,key:keyFor(link),revision:authority.rev},authority):null
+}
 export function sameEdgeSelection(scope,{graph,workspace,host,rev}){
  return Boolean(scope&&scope.graph===graph&&scope.workspace===workspace&&scope.host===host&&scope.rev===rev&&graph?.edges.includes(scope.link)&&scope.key===keyFor(scope.link)&&fields.every(k=>scope.link[k]===scope.tuple[k]))
 }
@@ -22,7 +26,7 @@ export function isEdgeSelectEvent(e,viewport){
 
 // Compare exact JSON structure without depending on object key order. Arrays
 // remain ordered; extra/missing graph metadata is not a successful receipt.
-const sameJson=(a,b)=>{
+export const sameJson=(a,b)=>{
  if(a===b)return true
  if(a===null||b===null||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false
  if(Array.isArray(a))return a.length===b.length&&a.every((v,i)=>sameJson(v,b[i]))
@@ -37,5 +41,5 @@ export function createDisconnectReceiptVerifier(scope,authority,layout,metadata,
  if(matching.length!==1||matching[0]!==scope.link)return null
  const expected=clone(authority.graph);expected.edges=expected.edges.filter(link=>!fields.every(k=>link[k]===scope.tuple[k]))
  const expectedLayout=clone(layout),expectedMetadata=clone(metadata),rev=scope.rev,host=scope.host
- return value=>Boolean(value?.api===1&&revision(value.revision)&&value.revision!==rev&&value.host===host&&value.canUndo===true&&value.canRedo===false&&sameJson(value.graph,expected)&&sameJson(value.layout,expectedLayout)&&sameJson(value.modules,expectedMetadata.modules)&&sameJson(value.embedded,expectedMetadata.embedded)&&value.moduleLibraryConfigured===expectedMetadata.moduleLibraryConfigured)
+ return value=>Boolean(value?.api===1&&revision(value.revision)&&value.revision.startsWith('stored:')&&value.revision!==rev&&value.host===host&&value.canUndo===true&&value.canRedo===false&&sameJson(value.graph,expected)&&sameJson(value.layout,expectedLayout)&&sameJson(value.modules,expectedMetadata.modules)&&sameJson(value.embedded,expectedMetadata.embedded)&&value.moduleLibraryConfigured===expectedMetadata.moduleLibraryConfigured)
 }

@@ -29,7 +29,7 @@ from .installed import (installed_registry, catalog_entries, pinned_manifests,
 from workflow_studio.host_context import require_host
 from workflow_studio.model import ModuleInstance, Registry, ValidationError, MAX_STEPS, INSTANCE_ID
 from workflow_studio.runtime.task_profile import _bytes
-from workflow_studio.sample_composites import authoring_registry
+from workflow_studio.sample_composites import authoring_registry, is_sample
 
 API = 1
 MAX_OPERATIONS = 64
@@ -179,6 +179,50 @@ def edit_graph(graph, operations, host, *, installed=None):
     # Validate the whole candidate after every requested change is applied.
     # No persisted state changes on any parse, host or cycle failure.
     return require_host(GraphWorkflow.parse(raw), host)
+
+
+
+def _splice_operations(operations):
+    """Recognize the existing picker's exact ordered four-operation splice."""
+    if (not isinstance(operations, list) or len(operations) != 4
+            or not all(isinstance(op, dict) for op in operations)):
+        return False
+    old, add, incoming, outgoing = operations
+    edge_keys = {"source", "output", "target", "input"}
+    add_keys = {"kind", "id", "ref", "params", "x", "y"}
+    if (old.get("kind") != "disconnect" or set(old) != edge_keys | {"kind"}
+            or add.get("kind") not in ("add", "add-installed")
+            or set(add) != add_keys | ({"sha256"} if add.get("kind") == "add-installed" else set())
+            or add.get("params") != {} or not isinstance(add.get("id"), str)):
+        return False
+    for edge in (incoming, outgoing):
+        if (edge.get("kind") != "connect" or set(edge) != edge_keys | {"kind", "replace"}
+                or edge.get("replace") is not False):
+            return False
+    return (incoming["source"] == old["source"] and incoming["output"] == old["output"]
+            and incoming["target"] == outgoing["source"] == add["id"]
+            and outgoing["target"] == old["target"] and outgoing["input"] == old["input"])
+
+
+def _splice_choice(graph, installed, add, choice):
+    """Bind the actual picker row to its immutable source, ref and digest."""
+    _shape(choice, ("source", "ref", "sha256"))
+    ref, sha = choice["ref"], choice["sha256"]
+    if (choice["source"] not in ("builtin", "embedded", "installed")
+            or not isinstance(ref, str) or not isinstance(sha, str) or ref != add["ref"]):
+        raise ValidationError("插入节点的来源或摘要已变化，请重新选择")
+    if choice["source"] == "installed":
+        module = installed.composites.get(ref) if installed is not None else None
+        if add["kind"] != "add-installed" or add["sha256"] != sha or module is None or module.sha256 != sha:
+            raise ValidationError("插入节点的版本或摘要已变化，请重新选择")
+        return
+    if add["kind"] != "add":
+        raise ValidationError("插入节点来源不一致")
+    base = authoring_registry(graph.composites)
+    module = base.get(ref)
+    source = ("embedded" if ref in base.composites and not is_sample(ref, module.sha256) else "builtin")
+    if source != choice["source"] or module.sha256 != sha:
+        raise ValidationError("插入节点来源或摘要已变化，请重新选择")
 
 
 def _initial(workspace):
@@ -517,6 +561,7 @@ class GraphAuthoring:
             "undo": ("api", "action", "workspace", "revision"),
             "redo": ("api", "action", "workspace", "revision"),
             "insert-choices": ("api", "action", "workspace", "revision", "edge"),
+            "insert-preview": ("api", "action", "workspace", "revision", "operations", "choice"),
             "choices": ("api", "action", "workspace", "revision", "id", "port", "output"),
         }
         if not isinstance(action, str) or action not in variants:
@@ -622,11 +667,20 @@ class GraphAuthoring:
             candidate = store.transition(doc, host, edited=updated.document())
             if candidate is doc or not candidate["undo"]:
                 raise ValidationError("草稿空间不足，无法保存可撤销的粘贴操作")
-        elif action == "edit":
+        elif action in ("edit", "insert-preview"):
             ops = request["operations"]
+            splice = _splice_operations(ops)
+            if action == "insert-preview" and not splice:
+                raise ValidationError("仅支持已有连线的精确插入预览")
+            if (doc.get("pending") is not None and isinstance(ops, list)
+                    and any(isinstance(op, dict) and (op.get("kind") == "disconnect"
+                        or op.get("kind") == "connect" and op.get("replace") is True) for op in ops)):
+                raise ValidationError("请先处理当前未应用的参数草稿")
             installed = None
             if isinstance(ops, list) and 1 <= len(ops) <= MAX_OPERATIONS and any(isinstance(op,dict) and op.get("kind")=="add-installed" for op in ops):
                 installed = installed_registry(self.module_directory, graph.composites)
+            if action == "insert-preview":
+                _splice_choice(graph, installed, ops[1], request["choice"])
             updated = edit_graph(graph, ops, host, installed=installed)
             candidate = store.transition(doc, host, edited=updated.document())
             if candidate is not doc and any(op["kind"] == "remove-many" for op in ops) and not candidate["undo"]:
@@ -638,6 +692,17 @@ class GraphAuthoring:
             if candidate is not doc and any(op["kind"] == "disconnect" or
                     (op["kind"] == "connect" and op.get("replace") is True) for op in ops) and not candidate["undo"]:
                 raise ValidationError("草稿空间不足，无法保存可撤销的断线操作")
+            if action == "insert-preview":
+                # _load read one atomically replaced workspace document. Its
+                # revision is the exact preview basis, not a predicted future
+                # file signature. No lock file, graph, history, library or
+                # journal is written; a later edit must still win the CAS.
+                if candidate is doc or not candidate["undo"]:
+                    raise ValidationError("无法创建可撤销的插入节点预览")
+                return dict(self._state(host, store, candidate, updated),
+                            workspace=request["workspace"], revision=request["revision"],
+                            baseRevision=request["revision"], operations=copy.deepcopy(ops),
+                            choice=copy.deepcopy(request["choice"]))
         else:
             candidate = store.transition(doc, host, action=action)
             updated = require_host(GraphWorkflow.parse(candidate["graph"]), host)
@@ -648,6 +713,11 @@ class GraphAuthoring:
         except RuntimeError as exc:
             raise RevisionConflict("草稿提交冲突，请重新读取") from exc
         result = self._state(host, store, candidate, updated)
+        if action == "edit" and splice:
+            # Additive ACK fields are returned only after the existing atomic
+            # save succeeds. Older clients keep consuming the ordinary state.
+            result.update(workspace=request["workspace"], baseRevision=request["revision"],
+                          operations=copy.deepcopy(ops))
         if action == "clipboard-paste":
             result["pastedIds"] = list(request["newIds"])
             result["workspace"] = request["workspace"]

@@ -13,8 +13,8 @@ const query=ref(''), highlight=ref(0), onlyFavorites=ref(false)
 const wireDown=ref(false),interactionActive=computed(()=>wireDown.value||Boolean(panel.value))
 let gesture=null, pending=null, token=0, frame=0, lastPoint=null
 const origin=(id,port,direction,artifact)=>({id,port,direction,artifact})
-const snapshot=()=>({workspace:props.workspace,revision:props.revision})
-const valid=s=>props.enabled&&s&&s.workspace===props.workspace&&s.revision===props.revision
+const snapshot=()=>({workspace:props.workspace,revision:props.revision,graph:props.graph})
+const valid=s=>props.enabled&&s&&s.workspace===props.workspace&&s.revision===props.revision&&s.graph===props.graph
 function setPending(o){pending=o;emit('pending',o)}
 function clear(){
   const g=gesture
@@ -149,7 +149,7 @@ function choose(c){
     const e=s.edge
     // The server checks the exact old edge, both new links, and the pinned
     // module before saving the entire batch as a single undoable revision.
-    commit({...s,newId:id,ops:[{kind:'disconnect',...e},add,
+    commit({...s,newId:id,insertChoice:{source:c.source,ref:c.ref,sha256:c.sha256},ops:[{kind:'disconnect',...e},add,
       {kind:'connect',source:e.source,output:e.output,target:id,input:c.input,replace:false},
       {kind:'connect',source:id,output:c.output,target:e.target,input:e.input,replace:false}]})
     return
@@ -185,7 +185,7 @@ function link(a,b,state,pt,button,add=null){
 async function commit(s){
   if(!valid(s)){clear();return}
   clear()
-  if(await props.commit(s.ops)&&s.newId)emit('created',s.newId)
+  if(await props.commit(s.ops,s.insertChoice?{insertScope:{workspace:s.workspace,revision:s.revision,graph:s.graph},insertChoice:s.insertChoice}:undefined)&&s.newId)emit('created',s.newId)
 }
 function onKeys(e){
   // Let a Chinese/Japanese IME finish or cancel its own composition first.

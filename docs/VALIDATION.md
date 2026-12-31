@@ -1,6 +1,13 @@
 # 当前框架验证记录
 
 
+## Unreleased · 精确插入连线与检查器断线（0.1.90-dev）
+
+- .89 实际 main `97c78f4`；四组远端 CI 全过：[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52993190969) 8/8，其中真实 Windows Edge job 164080713878 steps 68/69 的连线选择合同和编排均成功；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52993190975)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52993190860)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52993190936) 成功。
+- 确认旧的连线插入普通回执仅检查形状，旧图/旧修订号亦可能被认为保存成功；检查器断线和画布 Del 验证不一致。现连线插入使用同一真实服务端规范化的只读 `insert-preview`，基于同一 workspace/revision、四步 disconnect/add/connect/connect、固定来源/ref/SHA，预览不写草稿/历史/模块库。再发一次原编辑 CAS；完整图、有序旧节点/边、新节点默认参数、复合依赖闭包、布局、模块元数据、DCC、真实已存修订号及可撤销状态均与预览一致才采用。旧核心不降级盲写；切页/关闭冻结/失效基准/未应用参数或注释对预览前后均拒绝。检查器断线复用 Del 期望，不自动重发未知事务，明确重新读取后核对。
+- 独立开发、测试、审查：真实 Python→Node builtin/installed child/nested parent 两版本/embedded 共五类；修正复合 raw port `targets/source` 与展示投影字段不一致。确认旧 core 资源版本门禁仍精确；老替换路径仍用通用回执，未宣称所有连线修改均已精确验证。
+- 新增隔离合成 Python 四项，builtin/nested exact preview/commit、未改磁盘、非法来源/摘要/操作、竞争 CAS、旧 Qt 未应用持久参数保护、原一步撤销重做。真实 Chromium 候选首轮识别端口投影错误，修正后实际专项通过；最终版本 29 个实际 Chromium/Node 入口全过，包括 10 种坏预览零编辑、12 种实际写入后异常回执不重复、不假成功、明确读取后一步撤销、实际竞争、迟到预览切页、未应用输入、Inspector 和 Del、三主题 100/150 DPR2 连线专项及旧编排回归。Linux Python 3.12.16 完整 694 项（685 pass、9 Windows 专属 skip，0 failure/error，445.075s，明确启用隔离真实 Blender4.3.2）。Windows CI 待推送复验，固定 EXE0.1.51 不变，不创建 Tag/Release。官方固定 Kit1.19.1 七运行时文件验证与正式构建通过，JS `index-BUidPA-b.js` SHA256 `198a9fd9230c928e3b65a175910ff81dbc7b8939786571ed814121c381720467`、CSS `index-BwvyTh_j.css` SHA256 `0fbe1b1d1a70e5666cee3844456fbdb473f18354dcd03feceb647a18cbfa8a00`。
+
 ## Unreleased · 选中连线与 Del 断开（0.1.89-dev）
 
 - .88 实际 main 32b24de，26 个实际 Web/Node 入口与 687 项 Python（678 pass、9 Windows 专属 skip）通过；实际远端源码树和 Web ZIP 完整验证。[Windows contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52990016765) 8/8，真实 Edge 164069963334 的 geometry-consistency-authoring 通过；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52990016884)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52990016810)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52990016766) 全部成功。

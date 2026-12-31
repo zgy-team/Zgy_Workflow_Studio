@@ -126,7 +126,10 @@ try {
     revision:stale.state.revision,operations:[{kind:'move',id:'sibling',x:590,y:284}]}})
   assert.equal(changed.status(),200,await changed.text())
   const external=await disk()
-  await receipt('edit',()=>option().click(),409)
+  const nBefore=actions.filter(a=>a==='edit').length
+  await receipt('insert-preview',()=>option().click(),409)
+  await expect(page.getByRole('button',{name:'刷新模块库'})).toBeEnabled()
+  assert.equal(actions.filter(a=>a==='edit').length,nBefore,'stale read-only preview must prevent edit')
   assert.equal(await disk(),external)
   assert.deepEqual(JSON.parse(external).graph.edges,original.edges)
   assert.deepEqual(errors,[])

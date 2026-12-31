@@ -20,7 +20,7 @@ const auth={graph:g,workspace:'maya-fbx',host:'maya',rev},cap=captureEdgeSelecti
 const verify=createDisconnectReceiptVerifier(cap,auth,layout,metadata,checkpoint);assert(verify)
 const receipt={api:1,host:'maya',revision:'stored:'+'b'.repeat(64),graph:{...checkpoint.graph,edges:[l2]},layout:checkpoint.layout,canUndo:true,canRedo:false,...metadata}
 assert(verify(receipt));assert(verify({...receipt,graph:{...receipt.graph,nodes:[{params:{x:1},id:'a'},{id:'b'},{id:'c'}]}}))
-const invalid=[{graph:checkpoint.graph},{graph:{...receipt.graph,edges:[l1]}},{revision:rev},{host:'blender'},{canUndo:false},{canRedo:true},{layout:{...layout,notes:[{id:'n'}]}},{graph:{...receipt.graph,name:'wrong'}},{graph:{...receipt.graph,nodes:[{id:'a'},{id:'b'},{id:'c'}]}},{modules:[{ref:'wrong'}]},{embedded:[{ref:'wrong'}]},{moduleLibraryConfigured:false}]
+const invalid=[{graph:checkpoint.graph},{graph:{...receipt.graph,edges:[l1]}},{revision:rev},{revision:'new:'+'b'.repeat(64)},{host:'blender'},{canUndo:false},{canRedo:true},{layout:{...layout,notes:[{id:'n'}]}},{graph:{...receipt.graph,name:'wrong'}},{graph:{...receipt.graph,nodes:[{id:'a'},{id:'b'},{id:'c'}]}},{modules:[{ref:'wrong'}]},{embedded:[{ref:'wrong'}]},{moduleLibraryConfigured:false}]
 for(const extra of invalid)assert(!verify({...receipt,...extra}),JSON.stringify(extra))
 assert.equal(createDisconnectReceiptVerifier(cap,auth,layout,metadata,{...checkpoint,graph:{...g,name:'different'}}),null)
 let result=receipt,calls=0

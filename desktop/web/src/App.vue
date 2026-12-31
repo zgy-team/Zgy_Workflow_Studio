@@ -12,7 +12,8 @@ import CanvasAnnotations from './CanvasAnnotations.vue'
 import NodeContextMenu from './NodeContextMenu.vue'
 import CanvasFind from './CanvasFind.vue'
 import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
-import {captureEdgeSelection,sameEdgeSelection,disconnectEdgeOperation,createDisconnectReceiptVerifier,isEdgeCommand,isEdgeSelectEvent} from './edgeSelection.js'
+import {captureEdgeSelection,captureGraphEdge,sameEdgeSelection,disconnectEdgeOperation,createDisconnectReceiptVerifier,isEdgeCommand,isEdgeSelectEvent} from './edgeSelection.js'
+import {currentInsertScope,isInsertChoice,createInsertReceiptVerifier} from './insertReceipt.js'
 import LibraryFavorite from './LibraryFavorite.vue'
 import {useAppearance} from './useAppearance.js'
 import {appearanceThemes,appearanceQualities} from './appearancePreferences.js'
@@ -257,16 +258,22 @@ function selectCanvasEdge(line,event){
  // invalidates an edge whenever any later node selection becomes active.
  selection.set([]);selectedEdge.value=scope;viewport.value.focus({preventScroll:true})
 }
-async function deleteSelectedEdge(){
- const scope=selectedEdge.value,operation=disconnectEdgeOperation(scope,edgeAuthority())
- if(!operation||!edgeSelectionAvailable()||composeIds.value.length)return
+function edgeDraftsReady(){
+ if(annotationDraft.value||Object.keys(fieldDrafts.value).length){
+   notice.value='请先处理未应用的参数或标注，再修改连线。';return false
+ }
+ return true
+}
+async function disconnectScope(scope,keyboardSelection=false){
+ const operation=disconnectEdgeOperation(scope,edgeAuthority())
+ if(!operation||!edgeDraftsReady()||!edgeSelectionAvailable()||keyboardSelection&&composeIds.value.length)return
  if(edgeDisconnectBlocked.has(scope.workspace)){notice.value='上次断线结果未确认，请重新读取当前草稿并核对。';clearEdgeSelection();return}
  clearEdgeSelection()
- // A barrier may yield. Validate the original workspace/revision/edge again
- // immediately before the existing actor starts the ordinary request.
+ // Del and Inspector bind the exact same underlying edge and checkpoint. The
+ // Inspector intentionally retains its selected target node.
  let admitted=false,verifyReceipt=null
  const guard=()=>{
-   if(!edgeSelectionAvailable()||composeIds.value.length||!sameEdgeSelection(scope,edgeAuthority()))return false
+   if(!edgeDraftsReady()||!edgeSelectionAvailable()||keyboardSelection&&composeIds.value.length||!sameEdgeSelection(scope,edgeAuthority()))return false
    verifyReceipt=createDisconnectReceiptVerifier(scope,edgeAuthority(),layout.value,{modules:rootSpecs.value,embedded:embeddedModules.value,moduleLibraryConfigured:libraryConfigured.value},{graph:lastSaved,layout:lastLayout})
    if(!verifyReceipt){notice.value='当前连接基线尚未确认，请重新读取草稿。';return false}
    admitted=true;return true
@@ -274,6 +281,7 @@ async function deleteSelectedEdge(){
  const saved=await saveOps([operation],{preserveCamera:true,guard,verifyDisconnectReceipt:state=>sameEdgeSelection(scope,edgeAuthority())&&verifyReceipt?.(state)===true})
  if(admitted&&!saved)edgeDisconnectBlocked.add(scope.workspace)
 }
+function deleteSelectedEdge(){return disconnectScope(selectedEdge.value,true)}
 function canvasKeyDown(e){
  // Before the ordinary keyboard actor: Ctrl+F must not cancel a held
  // nudge/Space gesture. Consume only a genuine focused canvas shortcut.
@@ -454,17 +462,39 @@ function blockedDisconnectOps(operations){
  if(!edgeDisconnectBlocked.has(active.value)||!operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true))return false
  notice.value='上次断线结果未确认，请重新读取当前草稿并核对。';return true
 }
-async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt}={}){
- if(closeFrozen.value||blockedDisconnectOps(operations))return false
+async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt,insertScope,insertChoice}={}){
+ const hasDisconnect=operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true)
+ if(closeFrozen.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady())return false
+ if(insertScope&&(!currentInsertScope(insertScope,edgeAuthority())||!isInsertChoice(insertChoice,operations)))return false
  if(operations.length===1&&operations[0].kind==='translate')return gestures.enqueue(active.value,operations[0])
  if(!await gestureBarrier())return
- if(!canAuthor||busy.value||!active.value||browsing.value||composing.value||blockedDisconnectOps(operations)||guard&&!guard())return
- const operationWorkspace=active.value,hasDisconnect=operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true)
+ if(!canAuthor||closeFrozen.value||busy.value||!active.value||browsing.value||composing.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady()||guard&&!guard())return
+ const operationWorkspace=active.value,operationRevision=revision.value,operationCameraEpoch=cameraEpoch
  const unsavedFields={...fieldDrafts.value}
+ if(insertScope&&(!currentInsertScope(insertScope,edgeAuthority())||page.value!=='graph'))return false
  busy.value=true;notice.value='';plan.value=null
  try{
-   const state=await requestAuthoring('edit',active.value,{revision:revision.value,operations},verifyDisconnectReceipt)
-   stateToGraph(state,active.value,false,preserveCamera)
+   // The existing picker uses a read-only normalized candidate, then exactly
+   // one ordinary edit. A failing preview is never a mutation or unknown
+   // write. In particular, old cores cannot silently fall back to blind edit.
+   if(insertScope){
+     let preview
+     try{
+       preview=await requestAuthoring('insert-preview',operationWorkspace,{revision:operationRevision,operations,choice:insertChoice})
+       if(closeFrozen.value||page.value!=='graph'||browsing.value||composing.value||cameraEpoch!==operationCameraEpoch||
+          !edgeDraftsReady()||!currentInsertScope(insertScope,edgeAuthority())||blockedDisconnectOps(operations))return false
+       const expected=createInsertReceiptVerifier(insertScope,edgeAuthority(),layout.value,
+         {modules:rootSpecs.value,embedded:embeddedModules.value,moduleLibraryConfigured:libraryConfigured.value},
+         {graph:lastSaved,layout:lastLayout},operations,insertChoice,preview,insertChoice.source==='builtin'?specFor(insertChoice.ref):null)
+       if(!expected)throw Error('预览结果与当前连线或模块不一致')
+       verifyDisconnectReceipt=value=>currentInsertScope(insertScope,edgeAuthority())&&expected(value)===true
+     }catch(e){
+       notice.value=e.message==='Unsupported authoring action'?'当前核心不支持精确插入预览，请更新到同版本核心及界面；未提交插入。':'插入节点预览未确认，未提交插入。'+e.message
+       return false
+     }
+   }
+   const state=await requestAuthoring('edit',operationWorkspace,{revision:operationRevision,operations},verifyDisconnectReceipt)
+   stateToGraph(state,operationWorkspace,false,preserveCamera)
    notice.value='草稿已保存'
    return true
  }catch(e){
@@ -653,7 +683,7 @@ function socketPress(node,port,direction,event){
  if(event.button===0&&event.isPrimary!==false&&waitForWire(event))return
  wire.value?.begin({id:node.id,port:port.name,direction,artifact:port.artifact},event)
 }
-function disconnect(e){saveOps([{kind:'disconnect',...e}])}
+function disconnect(e){return disconnectScope(captureGraphEdge(e,edgeAuthority()))}
 function editParameter(spec,event){
  if(closeFrozen.value)return
  const input=event.target
@@ -809,7 +839,7 @@ function showNodeSearch(e){
  wire.value?.openPalette(e)
 }
 function openWireInsert(line,event,atPointer=true){
- if(!editable()||selection.active()||drag||!line)return
+ if(!editable()||selection.active()||drag||!line||!edgeDraftsReady())return
  if(waitForWire(event))return
  if(line.revision!==revision.value||!graph.value.edges.includes(line.link))return
  // Double-click's first native click may have selected this line. Restore
