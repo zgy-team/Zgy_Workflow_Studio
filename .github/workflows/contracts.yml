@@ -176,6 +176,12 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/visual-group-geometry-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/visual-groups-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/group-authoring.mjs
         working-directory: desktop/web
         env:

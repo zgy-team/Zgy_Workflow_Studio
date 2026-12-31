@@ -1,17 +1,13 @@
 <script setup>
 // Canvas furniture is a Web workspace view, never a workflow node or port.
 import {computed,ref,watch,onBeforeUnmount,onMounted} from 'vue'
+import CanvasVisualGroup from './CanvasVisualGroup.vue'
+import {visualGroupRows} from './visualGroupGeometry.js'
 const props=defineProps({layout:Object,nodes:Array,heights:Object,zoom:Number,enabled:Boolean,revision:String,commit:Function})
 const emit=defineEmits(['open','gesture'])
 const positions=computed(()=>new Map(props.nodes.map(node=>[node.id,node])))
-const groups=computed(()=>props.layout.groups.flatMap(group=>{
- const members=group.nodeIds.map(id=>positions.value.get(id)).filter(Boolean)
- if(!members.length)return []
- const x=Math.min(...members.map(n=>n.x))-14,y=Math.min(...members.map(n=>n.y))-38
- const right=Math.max(...members.map(n=>n.x))+248+14
- const bottom=Math.max(...members.map(n=>n.y+(props.heights[n.id]||130)))+14
- return [{group,style:{transform:'translate3d('+x+'px,'+y+'px,0)',width:(right-x)+'px',height:(bottom-y)+'px'}}]
-}))
+const groups=computed(previous=>visualGroupRows(props.layout.groups,positions.value,previous))
+const heightFor=id=>props.heights[id]
 const ghost=ref(null)
 let motion=null,skip='',frame=null
 function cancel(){
@@ -55,9 +51,8 @@ function notePosition(n){
 }
 </script>
 <template>
- <div v-for="{group,style} in groups" :key="group.id" class="visual-group" :style="style" :data-annotation-id="group.id">
-  <button type="button" data-testid="group-label" :disabled="!enabled" @click.stop="emit('open','group',group)" :title="'编辑分组：'+group.title">{{group.title}} <small>{{group.nodeIds.length}}</small></button>
- </div>
+ <CanvasVisualGroup v-for="{group,members} in groups" :key="group.id" :group="group" :members="members"
+  :height-for="heightFor" :enabled="enabled" @open="(type,row)=>emit('open',type,row)"/>
  <button v-for="n in layout.notes" :key="n.id" type="button" :data-annotation-id="n.id" data-testid="note-label"
   class="canvas-note" :disabled="!enabled" :title="n.text" :aria-label="'编辑注释：'+n.text"
   :style="notePosition(n)"
