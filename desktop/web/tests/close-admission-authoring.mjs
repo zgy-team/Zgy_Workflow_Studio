@@ -75,6 +75,28 @@ try{
   try{
    assert.deepEqual(await s.read(),{workspace:'maya-fbx',revision:(await s.read()).revision,mode:durable?'durable':'memory',
      pending:0,undurable:0,active:false,busy:false,drafts:false,unknown:false,fault:false})
+   // A real Shift marquee is local selection state. The existing private
+   // close fixture must retire it synchronously, preserve the base selection,
+   // and reject both its release and a new frozen physical box.
+   const sel=()=>s.page.locator('article[data-node-id][aria-selected="true"]').evaluateAll(els=>els.map(e=>e.dataset.nodeId).sort())
+   await header(s).click();await redraw(s)
+   const initialSelection=await sel(),initialRequests=s.requests.length
+   assert.deepEqual(initialSelection,['source'])
+   const p=await s.page.locator('.viewport').evaluate(v=>{const r=v.getBoundingClientRect()
+     for(let y=r.top+15;y<r.bottom-60;y+=24)for(let x=r.left+15;x<r.right-60;x+=24)
+       if(document.elementFromPoint(x,y)===v)return {x,y}
+     throw Error('freeze fixture: no actual blank viewport point')
+   })
+   const beginBox=async()=>{await s.page.keyboard.down('Shift');await s.page.mouse.move(p.x,p.y);await s.page.mouse.down();await s.page.mouse.move(p.x+43,p.y+31,{steps:7});await redraw(s)}
+   const releaseBox=async()=>{await s.page.mouse.up();await s.page.keyboard.up('Shift');await redraw(s)}
+   await beginBox()
+   await waitFor(async()=>await s.page.locator('.selection-marquee').count()===1&&Boolean((await s.read()).active),'real marquee active')
+   await s.freeze(true)
+   await waitFor(async()=>await s.page.locator('.selection-marquee').count()===0&&!(await s.read()).active,'frozen marquee retired')
+   await releaseBox();assert.deepEqual(await sel(),initialSelection);assert.equal(s.requests.length,initialRequests)
+   await beginBox();assert.equal(await s.page.locator('.selection-marquee').count(),0);await releaseBox()
+   assert.deepEqual(await sel(),initialSelection);assert.equal(s.requests.length,initialRequests)
+   await s.freeze(false)
    // A library drag is transient authoring state, not a graph mutation.
    // Freezing the private fixture gate must cancel its pointer lifecycle before
    // an ordinary mouse release can create a node.

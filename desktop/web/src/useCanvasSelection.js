@@ -1,9 +1,12 @@
 // A selection is local UI state. Commit only the final relative gesture, never pointer moves.
-import {ref,getCurrentInstance,onMounted,onUnmounted} from 'vue'
+import {ref,shallowRef,markRaw,getCurrentInstance,onMounted,onUnmounted} from 'vue'
 import {snapshot,position} from './canvasMotion.js'
 
 export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice}) {
-  const ids=ref([]), marquee=ref(null),nodeDown=ref(false)
+  const ids=ref([]),nodeDown=ref(false),boxActive=ref(false)
+  // Rectangle updates belong only to the stable presentation boundary.
+  // The shell and edit guards still observe start/end of the actual box.
+  const marqueeState=markRaw({rectangle:shallowRef(null)})
   let motion=null, box=null, skipClick=null, pending=null
   const multi=e=>e.ctrlKey||e.metaKey||e.shiftKey
   function set(list,focus=null){
@@ -82,7 +85,12 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
   function cancel(){
     if(pending){skipClick=pending.id;pending=null;nodeDown.value=false}
     if(motion){skipClick=motion.id;stopFrame(motion);position(motion,0,0);motion=null;nodeDown.value=false;measure()}
-    if(box){const p=box.pointer;box=null;marquee.value=null;if(viewport.value?.hasPointerCapture(p))viewport.value.releasePointerCapture(p)}
+    cancelBox()
+  }
+  // Freezing trusted admission retires only the local marquee, not a node
+  // motion or a previously admitted persistence transaction.
+  function cancelBox(){
+    if(box){const p=box.pointer;box=null;marqueeState.rectangle.value=null;boxActive.value=false;if(viewport.value?.hasPointerCapture(p))viewport.value.releasePointerCapture(p)}
   }
   function captureLost(e){
     if((pending&&pending.pointer===e.pointerId)||(motion&&motion.pointer===e.pointerId)||(box&&box.pointer===e.pointerId)){
@@ -120,8 +128,9 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
   }
   function updateBox(e){
     if(!box||e.pointerId!==box.pointer)return false
-    marquee.value={left:Math.min(e.clientX,box.x)-box.left,top:Math.min(e.clientY,box.y)-box.top,
+    marqueeState.rectangle.value={left:Math.min(e.clientX,box.x)-box.left,top:Math.min(e.clientY,box.y)-box.top,
       width:Math.abs(e.clientX-box.x),height:Math.abs(e.clientY-box.y)}
+    boxActive.value=true
     return true
   }
   function finishBox(e){
@@ -142,6 +151,6 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
       set(newIds);notice.value='已复制 '+newIds.length+' 个节点，仅保留选区内部连线'
     }
   }
-  return {ids,marquee,set,only,toggle,reconcile,select,press,releasePending,start,move,finish,cancel,captureLost,checkCapture,beginBox,updateBox,finishBox,duplicate,
-    active:()=>nodeDown.value||Boolean(marquee.value),selectAll:()=>{if(editable()&&!motion&&!pending&&!box)set(graph.value.nodes.map(n=>n.id),selected.value)}}
+  return {ids,marqueeState,set,only,toggle,reconcile,select,press,releasePending,start,move,finish,cancel,cancelBox,captureLost,checkCapture,beginBox,updateBox,finishBox,duplicate,
+    active:()=>nodeDown.value||boxActive.value,selectAll:()=>{if(editable()&&!motion&&!pending&&!box)set(graph.value.nodes.map(n=>n.id),selected.value)}}
 }

@@ -22,6 +22,7 @@ import {chooseNodePlacement,revealNodeAtZoom,dropNodePlacement} from './nodePlac
 import {createLibraryDrag} from './libraryDrag.js'
 import {createLibraryDragPresentation} from './libraryDragPresentation.js'
 import LibraryDragPreview from './LibraryDragPreview.vue'
+import SelectionMarquee from './SelectionMarquee.vue'
 import {createLibraryWireDrop,indexLibraryWireHits,classifyLibraryHit,classifyPlainLibraryHit,canSpliceLibraryModule,canTryWire} from './libraryWireDrop.js'
 import {arrangements,arrangeNodes,measureSelection} from './selectionArrangement.js'
 import AnnotationEditor from './AnnotationEditor.vue'
@@ -125,7 +126,7 @@ function canvasKeyClick(e){
 const editable=(visual=false)=>Boolean(canAuthor&&graph.value&&!hardBusy.value&&!browsing.value&&!composing.value&&page.value==='graph')
 const selection=useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,
  preview:()=>!canAuthor&&page.value==='graph',commit:saveOps,measure:scheduleEdges,notice})
-const {ids:composeIds,marquee}=selection
+const {ids:composeIds,marqueeState}=selection
 const canArrangeVisual=()=>editable(true)&&!pendingPort.value&&!wire.value?.interactionActive&&!annotationDraft.value
 const arrangementLocked=()=>selection.active()||panning.value||annotationMoving.value
 const canArrange=()=>canArrangeVisual()&&!arrangementLocked()
@@ -1091,6 +1092,7 @@ function libraryDoubleClick(event,m,embedded=false){
 watch([active,revision,host,page,browsing,busy,composing,closeFrozen,gestureSaving,gestureFault,annotationDraft,theme,quality,graph,edges,workspace,viewport],()=>libraryDrag.cancel(),{flush:'sync'})
 watch([page,browsing,active],()=>{cameraEpoch++;clearGesture()},{flush:'sync'})
 watch([closeFrozen,hardBusy,composing,annotationDraft],()=>{if(closeFrozen.value||hardBusy.value||composing.value||annotationDraft.value)cancelSpacePan()},{flush:'sync'})
+watch(closeFrozen,value=>{if(value)selection.cancelBox()},{flush:'sync'})
 // 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
 watch([composing,theme,quality,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
 // Graph is a ref identity watch, NOT a deep watch: dragging/nudging in-place
@@ -1159,7 +1161,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy||closeFrozen" @submit="submitAnnotation" @cancel="!closeFrozen&&(annotationDraft=null)" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy||closeFrozen" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><StudioAction  :disabled="hardBusy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</StudioAction><StudioAction  :disabled="hardBusy" @click="cancelCompose">取消</StudioAction></div>
     <div ref="viewport" class="viewport" :class="{'space-pan-ready':spaceArmed,'space-pan-dragging':spaceDragging}" tabindex="0" @keydown="canvasKeyDown" @keyup="keyboard.up" @blur="canvasBlur" @pointerdown.capture="canvasPointerDown" @dblclick.capture="canvasDoubleClick" @dblclick.self="showNodeSearch" @contextmenu="contextNode($event)" @contextmenu.self="showNodeSearch" @click.capture="canvasClick" @wheel.prevent="closeNodeMenu();keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove.capture="rememberClipboardPointer" @pointerleave="forgetClipboardPointer" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
-      <i v-if="marquee" class="selection-marquee" aria-hidden="true" :style="{left:marquee.left+'px',top:marquee.top+'px',width:marquee.width+'px',height:marquee.height+'px'}"/>
+      <SelectionMarquee :state="marqueeState"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="editable()" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>
         <CanvasGraphItems :nodes="graph.nodes" :edges="edges" :enabled="editable()" :busy="hardBusy" :browsing="browsing"
