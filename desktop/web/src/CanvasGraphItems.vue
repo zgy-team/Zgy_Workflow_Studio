@@ -6,7 +6,7 @@ import CanvasNodeItem from './CanvasNodeItem.vue'
 import CanvasEdgeItem from './CanvasEdgeItem.vue'
 const props=defineProps({
   nodes:Array, edges:Array, enabled:Boolean, busy:Boolean, browsing:Boolean, composing:Boolean,
-  composeIds:Array, selectedEdgeKey:String, pendingPort:Object, width:Number, specFor:Function, connected:Function, selection:Object
+  composeIds:Array, selectedEdgeKey:String, libraryEdgeKey:String, pendingPort:Object, width:Number, specFor:Function, connected:Function, selection:Object
 })
 const selected=computed(()=>new Set(props.composeIds))
 const emit=defineEmits(['open','insert','socket','select-edge'])
@@ -14,7 +14,7 @@ const emit=defineEmits(['open','insert','socket','select-edge'])
 </script>
 <template>
  <svg class="wires">
-   <CanvasEdgeItem v-for="e in edges" :key="e.key" :e="e" :enabled="enabled" :selected="selectedEdgeKey===e.key" @insert="(line,event)=>emit('insert',line,event)" @select="(line,event)=>emit('select-edge',line,event)"/>
+   <CanvasEdgeItem v-for="e in edges" :key="e.key" :e="e" :enabled="enabled" :selected="selectedEdgeKey===e.key" :highlighted="libraryEdgeKey===e.key" @insert="(line,event)=>emit('insert',line,event)" @select="(line,event)=>emit('select-edge',line,event)"/>
  </svg>
  <CanvasNodeItem v-for="n in nodes" :key="n.id" :n="n" :width="width" :selected="selected.has(n.id)"
     :busy="busy" :browsing="browsing" :composing="composing" :pending-port="pendingPort?.id===n.id?pendingPort:null"

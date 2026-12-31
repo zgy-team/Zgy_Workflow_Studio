@@ -21,7 +21,7 @@ def snapshot():
         inputs, outputs = ports(spec)
         raw = getattr(spec, "raw", {})
         modules.append(dict(
-            ref=ref, label=getattr(spec, "label", raw.get("name", ref)),
+            ref=ref, pinSha256=spec.sha256, label=getattr(spec, "label", raw.get("name", ref)),
             description=getattr(spec, "description", raw.get("description", "")),
             category=getattr(spec, "category", "复合节点"),
             visible=registry.visible(ref), enabled=registry.enabled(ref),

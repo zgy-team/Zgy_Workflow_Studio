@@ -2,6 +2,7 @@
 // Transient controller: pointer movement updates only this overlay, never a draft.
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue'
 import {requestAuthoring} from './authoringClient.js'
+import {makeSpliceOps} from './insertReceipt.js'
 
 const props=defineProps({
   viewport:Object, workspace:String, revision:String, graph:Object, zoom:Number, pan:Object,
@@ -146,12 +147,9 @@ function choose(c){
   const add={kind:'add',id,ref:c.ref,params:{},x:s.x,y:s.y}
   if(c.source==='installed'){add.kind='add-installed';add.sha256=c.sha256}
   if(s.type==='insert'){
-    const e=s.edge
-    // The server checks the exact old edge, both new links, and the pinned
-    // module before saving the entire batch as a single undoable revision.
-    commit({...s,newId:id,insertChoice:{source:c.source,ref:c.ref,sha256:c.sha256},ops:[{kind:'disconnect',...e},add,
-      {kind:'connect',source:e.source,output:e.output,target:id,input:c.input,replace:false},
-      {kind:'connect',source:id,output:c.output,target:e.target,input:e.input,replace:false}]})
+    const ops=makeSpliceOps(s.edge,c,id,{x:s.x,y:s.y})
+    if(!ops){clear();emit('notice','插入节点候选已失效，请重新选择');return}
+    commit({...s,newId:id,insertChoice:{source:c.source,ref:c.ref,sha256:c.sha256},ops})
     return
   }
   if(s.type==='palette'){

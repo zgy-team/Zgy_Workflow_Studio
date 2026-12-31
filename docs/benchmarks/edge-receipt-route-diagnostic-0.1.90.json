@@ -1,0 +1,206 @@
+{
+  "purpose": "Actual isolated browser fault-injection diagnostics, not a product failure frequency estimate",
+  "windows_ci": {
+    "prior_commit": "76ff039507f95a98a1b1bfe32f392abfe6c2218d",
+    "run": 53001825065,
+    "job": 164109669451,
+    "step": 70,
+    "failed_assertion": "Expected 断线结果未确认; observed 草稿已保存",
+    "new_insert_steps": [
+      27,
+      28
+    ],
+    "new_insert_conclusion": "success",
+    "rerun": {
+      "run": 53001825065,
+      "job": 164114185430,
+      "conclusion": "success",
+      "verified_steps": [
+        27,
+        28,
+        69,
+        70
+      ]
+    }
+  },
+  "browser": "Chromium 158.0.8127.0",
+  "dynamic_route": {
+    "source": "0.1.91-dev candidate, previous 0.1.90 test with diagnostic logs only",
+    "result": "failure",
+    "events": [
+      "DYNAMIC start false400",
+      "DYNAMIC intercepted false400 1 stored:3fc55a6262168d8bf7686ed7ad9b8354c8e1b4d7755b92c4c6a1010c0faa3d63",
+      "DYNAMIC observed false400 hits 1 status 400 rev undefined edges undefined",
+      "DYNAMIC start old-graph",
+      "DYNAMIC intercepted old-graph 1 stored:6795c3d70b8a807163957de531592952073374f688dad26d024957fe8840f7cc",
+      "DYNAMIC observed old-graph hits 1 status 200 rev stored:cf571096f53180e56797fafc3eca490d4debfa593576d98435fb52c05cf715c7 edges 5",
+      "DYNAMIC start wrong-graph",
+      "DYNAMIC intercepted wrong-graph 1 stored:c08869ee8b0c131926d2351f6e6f3e03f17ddc9f58b7a67788088c7676966b65",
+      "DYNAMIC observed wrong-graph hits 1 status 200 rev stored:dce1690b222dc3f8c5de9b89eb3f3cbdb61e73caba3e6ac03aad7125195765cd edges 4",
+      "DYNAMIC start old-revision",
+      "DYNAMIC failed old-revision hits 0"
+    ]
+  },
+  "constant_route_trials": [
+    {
+      "source": "0.1.91-dev",
+      "dpr": 2,
+      "result": "success",
+      "observed": [
+        {
+          "mode": "false400",
+          "hits": 1,
+          "actualRev": "stored:837d885094c8cba8a24b6b866ffa8cc9575af93ad067f8da653b0860ac8410e0",
+          "fakeRev": null,
+          "observedRev": null,
+          "observedStatus": 400
+        },
+        {
+          "mode": "old-graph",
+          "hits": 1,
+          "actualRev": "stored:428cc400019978b7797d475f6f8bdb103808d17834bc72b74b57df6abe90903c",
+          "fakeRev": "stored:428cc400019978b7797d475f6f8bdb103808d17834bc72b74b57df6abe90903c",
+          "observedRev": "stored:428cc400019978b7797d475f6f8bdb103808d17834bc72b74b57df6abe90903c",
+          "observedStatus": 200
+        },
+        {
+          "mode": "wrong-graph",
+          "hits": 1,
+          "actualRev": "stored:692a7365d61e8bafa64cd3a47b4f0ec6d244756ab9ec209b40327ec8c4541101",
+          "fakeRev": "stored:692a7365d61e8bafa64cd3a47b4f0ec6d244756ab9ec209b40327ec8c4541101",
+          "observedRev": "stored:692a7365d61e8bafa64cd3a47b4f0ec6d244756ab9ec209b40327ec8c4541101",
+          "observedStatus": 200
+        },
+        {
+          "mode": "old-revision",
+          "hits": 1,
+          "actualRev": "stored:5537a776c5cda8017294b8cee9bcedc2ae1da2177c20153b506981f0076fe5fa",
+          "fakeRev": "stored:61422e86cd8c073ec384f69c3ef42a11f52dfab35de68d26b96dae13f03c2a06",
+          "observedRev": "stored:61422e86cd8c073ec384f69c3ef42a11f52dfab35de68d26b96dae13f03c2a06",
+          "observedStatus": 200
+        }
+      ],
+      "proof": "HTTP status and complete JSON matched intended fake, actual CAS once, unknown retained, no automatic replay, UI old graph, readback then undo verified"
+    },
+    {
+      "source": "0.1.90-dev",
+      "dpr": 2,
+      "result": "success",
+      "observed": [
+        {
+          "mode": "false400",
+          "hits": 1,
+          "actualRev": "stored:528af79f373414198f5b88dd8ffeb19e8258412134663f4da6a967bf9498eb56",
+          "fakeRev": null,
+          "observedRev": null,
+          "observedStatus": 400
+        },
+        {
+          "mode": "old-graph",
+          "hits": 1,
+          "actualRev": "stored:612861f0de72cf3573cb54bbca60629164d5c6569fecb4bb6b9c8672fe01fe22",
+          "fakeRev": "stored:612861f0de72cf3573cb54bbca60629164d5c6569fecb4bb6b9c8672fe01fe22",
+          "observedRev": "stored:612861f0de72cf3573cb54bbca60629164d5c6569fecb4bb6b9c8672fe01fe22",
+          "observedStatus": 200
+        },
+        {
+          "mode": "wrong-graph",
+          "hits": 1,
+          "actualRev": "stored:315fbb06e5df7d3c766cf5ffdf955e9c73fbfc6d126f21f91942705a05239558",
+          "fakeRev": "stored:315fbb06e5df7d3c766cf5ffdf955e9c73fbfc6d126f21f91942705a05239558",
+          "observedRev": "stored:315fbb06e5df7d3c766cf5ffdf955e9c73fbfc6d126f21f91942705a05239558",
+          "observedStatus": 200
+        },
+        {
+          "mode": "old-revision",
+          "hits": 1,
+          "actualRev": "stored:6efe053682e5b9ab6e8c8f60c3ae8ed8eb782f546afa93855438967b603438f1",
+          "fakeRev": "stored:d5dd742292dab7029f431555f20ddd639edcac4f7ac0c71141282c1989c4f4b9",
+          "observedRev": "stored:d5dd742292dab7029f431555f20ddd639edcac4f7ac0c71141282c1989c4f4b9",
+          "observedStatus": 200
+        }
+      ],
+      "proof": "HTTP status and complete JSON matched intended fake, actual CAS once, unknown retained, no automatic replay, UI old graph, readback then undo verified"
+    },
+    {
+      "source": "0.1.91-dev",
+      "dpr": 1,
+      "result": "success",
+      "observed": [
+        {
+          "mode": "false400",
+          "hits": 1,
+          "actualRev": "stored:07926664d670009eff5b8c9a6d7b8e7fc7e0207b936e95d6a044792b86d1179c",
+          "fakeRev": null,
+          "observedRev": null,
+          "observedStatus": 400
+        },
+        {
+          "mode": "old-graph",
+          "hits": 1,
+          "actualRev": "stored:92fc44d1ba2aa74f6c19101b02075af48d00a9f11287194b0fe72b5912967491",
+          "fakeRev": "stored:92fc44d1ba2aa74f6c19101b02075af48d00a9f11287194b0fe72b5912967491",
+          "observedRev": "stored:92fc44d1ba2aa74f6c19101b02075af48d00a9f11287194b0fe72b5912967491",
+          "observedStatus": 200
+        },
+        {
+          "mode": "wrong-graph",
+          "hits": 1,
+          "actualRev": "stored:d77b085a3493ddc0891221d80776c01bb98b8c23f16eb330d84c999d60b77b3d",
+          "fakeRev": "stored:d77b085a3493ddc0891221d80776c01bb98b8c23f16eb330d84c999d60b77b3d",
+          "observedRev": "stored:d77b085a3493ddc0891221d80776c01bb98b8c23f16eb330d84c999d60b77b3d",
+          "observedStatus": 200
+        },
+        {
+          "mode": "old-revision",
+          "hits": 1,
+          "actualRev": "stored:cfc3baf31a7ed3efce2bd35d9b42f9d8ea3d5a918f207632f5a940877d5d75b6",
+          "fakeRev": "stored:9bc5953e7f4da13e32d75ce253783381a04e8549fbb48e0b2fa9db6682ece094",
+          "observedRev": "stored:9bc5953e7f4da13e32d75ce253783381a04e8549fbb48e0b2fa9db6682ece094",
+          "observedStatus": 200
+        }
+      ],
+      "proof": "HTTP status and complete JSON matched intended fake, actual CAS once, unknown retained, no automatic replay, UI old graph, readback then undo verified"
+    },
+    {
+      "source": "0.1.91-dev",
+      "dpr": 2,
+      "result": "success",
+      "observed": [
+        {
+          "mode": "false400",
+          "hits": 1,
+          "actualRev": "stored:766b1bcec07985381842153ed6603808fbdab6e0c9d160fbf2bf3cabd9815b37",
+          "fakeRev": null,
+          "observedRev": null,
+          "observedStatus": 400
+        },
+        {
+          "mode": "old-graph",
+          "hits": 1,
+          "actualRev": "stored:4025d38c1aeac50fafede570299c7568776b7b5ff495c53ceb478776ac249dc7",
+          "fakeRev": "stored:4025d38c1aeac50fafede570299c7568776b7b5ff495c53ceb478776ac249dc7",
+          "observedRev": "stored:4025d38c1aeac50fafede570299c7568776b7b5ff495c53ceb478776ac249dc7",
+          "observedStatus": 200
+        },
+        {
+          "mode": "wrong-graph",
+          "hits": 1,
+          "actualRev": "stored:5cfd89f772398e4c2b7d5bfee70d5637d81d05d289fe230b9dfdfcd18821f813",
+          "fakeRev": "stored:5cfd89f772398e4c2b7d5bfee70d5637d81d05d289fe230b9dfdfcd18821f813",
+          "observedRev": "stored:5cfd89f772398e4c2b7d5bfee70d5637d81d05d289fe230b9dfdfcd18821f813",
+          "observedStatus": 200
+        },
+        {
+          "mode": "old-revision",
+          "hits": 1,
+          "actualRev": "stored:54da6cce632fbf871781fb9c1a4bc9bfd889ecf76e6fd9ee7714f7366ad61152",
+          "fakeRev": "stored:e94d6fc9131c776030fffe54709eee7f80686d81bc2e400ae2a33b89885a9581",
+          "observedRev": "stored:e94d6fc9131c776030fffe54709eee7f80686d81bc2e400ae2a33b89885a9581",
+          "observedStatus": 200
+        }
+      ],
+      "proof": "HTTP status and complete JSON matched intended fake, actual CAS once, unknown retained, no automatic replay, UI old graph, readback then undo verified"
+    }
+  ]
+}

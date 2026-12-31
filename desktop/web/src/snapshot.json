@@ -1,9 +1,10 @@
 {
   "schema": 1,
-  "productVersion": "0.1.90-dev",
+  "productVersion": "0.1.91-dev",
   "modules": [
     {
       "ref": "builtin.scene.source@1.0.0",
+      "pinSha256": "ece507cbfc10c138667c9b9a57b8969028d182b14380ada56d194d0fbdd96e74",
       "label": "打开源场景",
       "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
       "category": "上下文",
@@ -42,6 +43,7 @@
     },
     {
       "ref": "builtin.context.output@1.0.0",
+      "pinSha256": "d43a10a8e6d035bfb27d6e83cb4d939c84d87bde2177e67a9384c145692b1607",
       "label": "输出位置",
       "description": "配置已有目录与输出基名。",
       "category": "上下文",
@@ -86,6 +88,7 @@
     },
     {
       "ref": "builtin.context.selection@1.0.0",
+      "pinSha256": "ce5931d3ad26d8e6744aec230dee9bb3911cc731b2712459f3d0243055dce46f",
       "label": "选取对象",
       "description": "精确名单，每行一个对象；不自动导出全场景。",
       "category": "上下文",
@@ -122,6 +125,7 @@
     },
     {
       "ref": "builtin.context.frames@1.0.0",
+      "pinSha256": "6f921cc00291aa40cfb6e744bbe50cd6ad7a879ef53958c12679d8f7df6830e0",
       "label": "时间范围",
       "description": "手动闭区间；空值表示源场景时间轴。",
       "category": "上下文",
@@ -158,6 +162,7 @@
     },
     {
       "ref": "builtin.export.abc@1.0.0",
+      "pinSha256": "02a41ea4d340e3f4650289ccc91689c62df71e1c30012b65074223aa9d6f5c05",
       "label": "Alembic / ABC",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
@@ -230,6 +235,7 @@
     },
     {
       "ref": "builtin.export.fbx@1.0.0",
+      "pinSha256": "99349abd25085be3935476323b3e9eb5e83634221ecd5a5afd50d3a62ff3f451",
       "label": "动画 FBX",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
@@ -301,6 +307,7 @@
     },
     {
       "ref": "builtin.export.hair-fbx@1.0.0",
+      "pinSha256": "0948880736a606710d71492858984804aeed06a09d9b01bcef2948fd007b4f16",
       "label": "Hair Ctrl / FBX",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
@@ -372,6 +379,7 @@
     },
     {
       "ref": "builtin.export.csv@1.0.0",
+      "pinSha256": "c73c13d5d69335a1ae89cb221339a2d5a3617ee0e061f4e3109d9f9c19b955dc",
       "label": "逐帧 CSV",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
@@ -443,6 +451,7 @@
     },
     {
       "ref": "builtin.scene.reference-swap@1.0.0",
+      "pinSha256": "024fb87920254dd1c5ee64199b3b29859e12afc61c4d4808e2489a6153304c20",
       "label": "替换引用",
       "description": "规划：需同宿主 worker 或私有场景快照，当前请使用原 Maya 界面。",
       "category": "制作",
@@ -469,6 +478,7 @@
     },
     {
       "ref": "builtin.scene.bake@1.0.0",
+      "pinSha256": "6fc2551d9d746123c957e37c16d08af406a8ef1d91fac0b13e5cb9242cf50b2d",
       "label": "烘焙 / 预处理",
       "description": "规划：独立场景快照和控制器处理能力。",
       "category": "制作",
@@ -501,6 +511,7 @@
     },
     {
       "ref": "builtin.capture.playblast@1.0.0",
+      "pinSha256": "670dcbd7e3b2d533470c2a45537e15a9402931a9e1d9409ca1432f8dab4f371f",
       "label": "拍屏 / Playblast",
       "description": "规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。",
       "category": "制作",
@@ -538,6 +549,7 @@
     },
     {
       "ref": "builtin.inspect.scene@1.0.0",
+      "pinSha256": "4d22e26b6d36ce5f2c956d3e6bee322872a8e1e40afa535b2c5d27fceb113766",
       "label": "场景检查",
       "description": "规划：节点、绑定与时间轴检查报告。",
       "category": "制作",
@@ -565,6 +577,7 @@
     },
     {
       "ref": "builtin.media.transcode@1.0.0",
+      "pinSha256": "e1fe12b40f3288b6230c2e46533c6c4abd102bdf916fc45c4c8ed85e378936da",
       "label": "视频转码",
       "description": "规划：对流程生成的视频进行独立媒体处理。",
       "category": "后处理",
@@ -592,6 +605,7 @@
     },
     {
       "ref": "builtin.files.organize@1.0.0",
+      "pinSha256": "2f5b96862a3673c0cecd6f89c61e63252c58968f23324bda8efb63e074fab6c0",
       "label": "文件整理",
       "description": "规划：基于前序产物的受控命名与组织。",
       "category": "后处理",
@@ -619,6 +633,7 @@
     },
     {
       "ref": "builtin.archive.zip@1.0.0",
+      "pinSha256": "8b1e01f443f95c528c081810b4813c5d1e78668b682a6f8a2eccabaff4757ef7",
       "label": "组合 ZIP",
       "description": "规划：打包已生成产物，不重复执行导出。",
       "category": "后处理",
@@ -646,6 +661,7 @@
     },
     {
       "ref": "builtin.maya.scene.source@1.0.0",
+      "pinSha256": "f38cf142ed296d906a22843ffe937c55a37a9b5c1fef2911499336385fe06404",
       "label": "打开源场景",
       "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
       "category": "上下文",
@@ -683,6 +699,7 @@
     },
     {
       "ref": "builtin.blender.scene.source@1.0.0",
+      "pinSha256": "deead7dd443b86a862e5c5802bfbb9c3fcdd65858d518f47bc9b609fca9625ca",
       "label": "打开源场景",
       "description": "明确指定宿主与可信场景文件；预检不会打开场景。",
       "category": "上下文",
@@ -720,6 +737,7 @@
     },
     {
       "ref": "builtin.maya.context.selection@1.0.0",
+      "pinSha256": "b2536e5e3e517039fad6daf81c1b04fddcefe5e86c3cab297142cc300dad290f",
       "label": "选取对象",
       "description": "精确名单，每行一个对象；不自动导出全场景。",
       "category": "上下文",
@@ -755,6 +773,7 @@
     },
     {
       "ref": "builtin.blender.context.selection@1.0.0",
+      "pinSha256": "b8be3746dd2bdacb94d757b1b0dcdeed0e7fa03905dd102ab7aedbcbec37e2b6",
       "label": "选取对象",
       "description": "精确名单，每行一个对象；不自动导出全场景。",
       "category": "上下文",
@@ -790,6 +809,7 @@
     },
     {
       "ref": "builtin.maya.context.frames@1.0.0",
+      "pinSha256": "2d9766bfacfa10e14eea4135d0ef3db7376d2407852f6a97f3121b93a1717985",
       "label": "时间范围",
       "description": "手动闭区间；空值表示源场景时间轴。",
       "category": "上下文",
@@ -825,6 +845,7 @@
     },
     {
       "ref": "builtin.blender.context.frames@1.0.0",
+      "pinSha256": "2eb619f487b30e1e03fae414068819ddc2ff15c648f467f07923816076af363c",
       "label": "时间范围",
       "description": "手动闭区间；空值表示源场景时间轴。",
       "category": "上下文",
@@ -860,6 +881,7 @@
     },
     {
       "ref": "builtin.maya.export.abc@1.0.0",
+      "pinSha256": "95083ea9e68dbe81119ac97a349e29f0db5b46caaed459b9c6a58d96fba69650",
       "label": "Alembic / ABC",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
@@ -931,6 +953,7 @@
     },
     {
       "ref": "builtin.blender.export.abc@1.0.0",
+      "pinSha256": "bf441202e4af11d453986f1d12f37448b545a4e2d9dc0646798e8278d5c680d9",
       "label": "Alembic / ABC",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
@@ -1002,6 +1025,7 @@
     },
     {
       "ref": "builtin.blender.export.fbx@1.0.0",
+      "pinSha256": "4802e592069a2ebbab8f1be3866366134c9fcd77e1f73d8ee67f0b8250e851ef",
       "label": "动画 FBX",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
@@ -1073,6 +1097,7 @@
     },
     {
       "ref": "builtin.maya.export.hair-fbx@1.0.0",
+      "pinSha256": "45200ef83c4294f53fcdd07e1cf2252bfa3f6f26f129d43eff46941f49df0907",
       "label": "Hair Ctrl / FBX",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
@@ -1144,6 +1169,7 @@
     },
     {
       "ref": "builtin.maya.export.csv@1.0.0",
+      "pinSha256": "9bac02f588d46e848acf839ce3ddf93e185e973e951adf37ebd342f3278f7363",
       "label": "逐帧 CSV",
       "description": "独立后台导出任务，不共享前一宿主进程的内存场景。",
       "category": "导出",
@@ -1215,6 +1241,7 @@
     },
     {
       "ref": "builtin.maya.scene.reference-swap@1.0.0",
+      "pinSha256": "a53a264d5f11f51f0747f87b5ea64cf4904215b02b3687796daae5ec9d143a0a",
       "label": "替换引用",
       "description": "规划：需同宿主 worker 或私有场景快照，当前请使用原 Maya 界面。",
       "category": "制作",
@@ -1241,6 +1268,7 @@
     },
     {
       "ref": "builtin.maya.scene.bake@1.0.0",
+      "pinSha256": "dfd29aeef4a13aea5851c68ae6e3d76b44ee99f5e8b86e054db99672a84501c0",
       "label": "烘焙 / 预处理",
       "description": "规划：独立场景快照和控制器处理能力。",
       "category": "制作",
@@ -1272,6 +1300,7 @@
     },
     {
       "ref": "builtin.blender.scene.bake@1.0.0",
+      "pinSha256": "87a82573de1ed43fc35018bff64f810524219e3f89cf1b7b8021bdce8360bb32",
       "label": "烘焙 / 预处理",
       "description": "规划：独立场景快照和控制器处理能力。",
       "category": "制作",
@@ -1303,6 +1332,7 @@
     },
     {
       "ref": "builtin.maya.capture.playblast@1.0.0",
+      "pinSha256": "821893728ca54f84edcc0f90048f05526a5c25f9110cf2380e58ff86422c0948",
       "label": "拍屏 / Playblast",
       "description": "规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。",
       "category": "制作",
@@ -1339,6 +1369,7 @@
     },
     {
       "ref": "builtin.blender.capture.playblast@1.0.0",
+      "pinSha256": "428b60cbcc633f8a29885ded376c4d18afb6badc27583dad2a09f34d4bdfc49c",
       "label": "拍屏 / Playblast",
       "description": "规划：仅使用宿主合成测试视口验证；当前未接入真实拍屏。",
       "category": "制作",
@@ -1375,6 +1406,7 @@
     },
     {
       "ref": "builtin.maya.inspect.scene@1.0.0",
+      "pinSha256": "61464ccb9b7d14231ff589df9783e0d6c69494fc7d03b7724477210b66a1058b",
       "label": "场景检查",
       "description": "规划：节点、绑定与时间轴检查报告。",
       "category": "制作",
@@ -1401,6 +1433,7 @@
     },
     {
       "ref": "builtin.blender.inspect.scene@1.0.0",
+      "pinSha256": "bf62a6acc8c2ab9b19dd082d9a0e8beff253155dad6d2e5c9500babf1356c007",
       "label": "场景检查",
       "description": "规划：节点、绑定与时间轴检查报告。",
       "category": "制作",
@@ -1427,6 +1460,7 @@
     },
     {
       "ref": "builtin.maya.capture.camera-preview@1.0.0",
+      "pinSha256": "f3a9b10ab0c90a49a72855a422ce5737baa4aece46f63a424db0d24b2252f6c1",
       "label": "镜头预览 / PNG · MP4",
       "description": "独立后台指定相机逐帧渲染，可选 MP4；非交互视口拍屏。",
       "category": "媒体",
@@ -1520,6 +1554,7 @@
     },
     {
       "ref": "builtin.blender.capture.camera-preview@1.0.0",
+      "pinSha256": "799b39a56813c448e73159e3675cb0e298131b97cf0ab21867e7e89ac6136c66",
       "label": "镜头预览 / PNG · MP4",
       "description": "独立后台指定相机逐帧渲染，可选 MP4；非交互视口拍屏。",
       "category": "媒体",
@@ -1613,6 +1648,7 @@
     },
     {
       "ref": "builtin.maya.scene.reference-swap@1.1.0",
+      "pinSha256": "393ef3870ba234d6b47a7a49930c271a1ee0e60268984706fc7ee09a619d802a",
       "label": "替换引用 · Rig",
       "description": "仅在独立后台 Maya 内存场景中替换指定顶层引用；保留命名空间及动画编辑，后续只能导出。精确校验源 Rig 和渲染 Rig。",
       "category": "制作",
@@ -1672,6 +1708,7 @@
     },
     {
       "ref": "builtin.maya.export.fbx@1.0.0",
+      "pinSha256": "ea224a03d6d1763967f52fcedb066b9e285ecc8ee4028231323811ad4bd4edb8",
       "label": "场景 FBX",
       "description": "后台完整场景 FBX，使用源场景时间范围或显式帧范围；不烘焙 Hair 控制器，不修改源文件。",
       "category": "导出",
@@ -1738,6 +1775,7 @@
     },
     {
       "ref": "builtin.maya.export.selection-fbx@1.0.0",
+      "pinSha256": "94996943c8cb22d27e3ac914bed2a0a9eb5f78ee2854089994ff1db8f58d9099",
       "label": "选中对象 FBX",
       "description": "后台选中对象 FBX，严格核对完整 DAG 名称；FBX 可能保留必要子层级和依赖。原场景不修改。",
       "category": "导出",
@@ -1809,6 +1847,7 @@
     },
     {
       "ref": "builtin.maya.inspect.scene@1.1.0",
+      "pinSha256": "f0d7223c4306ec39bf5335d963d5f67b06b72dbb9182d89049c6d5dd980d1f51",
       "label": "场景检查报告",
       "description": "独立后台读取已保存场景，输出 FPS、时间范围、对象/相机与绑定概要 JSON；不修改或保存源场景。",
       "category": "制作",
@@ -1857,6 +1896,7 @@
     },
     {
       "ref": "builtin.blender.inspect.scene@1.1.0",
+      "pinSha256": "168ef1b1b0f03f56736182ddf39b843c3ab397c14bdc7286f041f065aae91c03",
       "label": "场景检查报告",
       "description": "独立后台读取已保存场景，输出 FPS、时间范围、对象/相机与绑定概要 JSON；不修改或保存源场景。",
       "category": "制作",
@@ -1905,6 +1945,7 @@
     },
     {
       "ref": "builtin.maya.export.obj-snapshot@1.0.0",
+      "pinSha256": "5e5245ab585883a237b5ac54e3b5673f106f7d74adc176a52e8d5206e1c1070c",
       "label": "指定帧 OBJ",
       "description": "精确网格对象，在明确的一帧导出已求值的 OBJ（仅网格、UV、法线，无材质文件）。不修改源场景。",
       "category": "导出",
@@ -1963,6 +2004,7 @@
     },
     {
       "ref": "builtin.maya.inspect.timing@1.0.0",
+      "pinSha256": "4d4bf443d62ac4e294d2a408b94d1d2bada3b36b091a269b808604d899278bb7",
       "label": "动画范围检查",
       "description": "报告已保存播放范围、FPS、可选目标区间与动画数据范围。Maya 时间驱动动画曲线（含引用），不等于实际求值动画。",
       "category": "制作",
@@ -2016,6 +2058,7 @@
     },
     {
       "ref": "builtin.blender.export.obj-snapshot@1.0.0",
+      "pinSha256": "a5f304ed72de1ffc0f53185c5a1778eb3a16bda131bbbc90a67eb345c8564c7c",
       "label": "指定帧 OBJ",
       "description": "精确网格对象，在明确的一帧导出已求值的 OBJ（仅网格、UV、法线，无材质文件）。不修改源场景。",
       "category": "导出",
@@ -2074,6 +2117,7 @@
     },
     {
       "ref": "builtin.blender.inspect.timing@1.0.0",
+      "pinSha256": "efa7b91701aa24c673dab195e6affd032435bab39558538359972973db8f215a",
       "label": "动画范围检查",
       "description": "报告已保存播放范围、FPS、可选目标区间与动画数据范围。Blender Action 局部关键帧范围，不等于 NLA 重映射后的场景时间。",
       "category": "制作",
@@ -2127,6 +2171,7 @@
     },
     {
       "ref": "builtin.maya.inspect.transform@1.0.0",
+      "pinSha256": "a42bd6fb02235a4c937621ef4a5cb83185a5b3ede45844d7ff8683ac3d3fac53",
       "label": "对象变换采样",
       "description": "按帧读取指定对象的变换通道及求值世界矩阵，输出 JSON，不修改场景。最多 20000 对象帧。",
       "category": "制作",
@@ -2185,6 +2230,7 @@
     },
     {
       "ref": "builtin.blender.inspect.transform@1.0.0",
+      "pinSha256": "a4b7a672e9f59dcd60fdfdcffdf390a0e68b5c421f06a38ec1505959325be447",
       "label": "对象变换采样",
       "description": "按帧读取指定对象的变换通道及求值世界矩阵，输出 JSON，不修改场景。最多 20000 对象帧。",
       "category": "制作",
@@ -2243,6 +2289,7 @@
     },
     {
       "ref": "builtin.blender.inspect.mesh-budget@1.0.0",
+      "pinSha256": "d0cf9638845b70db637829df83cee657e39417b2927c0cc0a8ea0d7abca9e20e",
       "label": "基础网格规模检查",
       "description": "读取指定 Blender 网格对象的基础数据顶点、边、多边形和面角数量，区分每对象与共享 Mesh 去重统计。对象模式下最多 128 个对象，不求值修改器、不修改场景、不是实际导出预算。",
       "category": "制作",
@@ -2296,6 +2343,7 @@
     },
     {
       "ref": "builtin.blender.inspect.mesh-topology@1.0.0",
+      "pinSha256": "220caa06234c787be7401cdd214f9a5b860e6147eac14b120103d732097ee6e3",
       "label": "基础网格拓扑检查",
       "description": "只读基础 Mesh 的边与面角引用次数分布和孤立顶点；共享 Mesh 去重。边界可合法，引用次数≥3 仅候选，不是完整流形或求值后导出校验。最多 128 对象及总计 100 万顶点、边端点、面角。",
       "category": "制作",
@@ -2349,6 +2397,7 @@
     },
     {
       "ref": "builtin.blender.inspect.mesh-material@1.0.0",
+      "pinSha256": "894b609175e72b1e3be97c2dfe227cf73b5ca9c65e680a92fe448d7e646ab299",
       "label": "基础网格材质分配检查",
       "description": "只读每个对象的基础多边形材质槽分配，区分有效材质、空槽、无槽的默认索引、越界和未使用槽；考虑对象级材质覆盖，不是最终求值或导出检查。最多128对象、100万对象面、1024对象槽。",
       "category": "制作",
@@ -2402,6 +2451,7 @@
     },
     {
       "ref": "builtin.blender.inspect.skin-coverage@1.0.0",
+      "pinSha256": "0d3f7e845734e5634e6fa3b937c64d90df52610280785f236a0f9e641ec4dd8c",
       "label": "基础蒙皮权重覆盖检查",
       "description": "只读基础顶点对单一有效骨架修改器的变形骨骼正权重，报告零覆盖、权重和偏离1及超过4影响；其他绑定模式标记不适用。不求值变形或验证最终导出。",
       "category": "制作",
@@ -2455,6 +2505,7 @@
     },
     {
       "ref": "builtin.blender.inspect.armature-action@1.0.0",
+      "pinSha256": "4d8ea7e3aecd4cadfd711ea889e102264e12fbcf8c8c89ede2047ee4382c8642",
       "label": "骨骼 Action 关键帧覆盖检查",
       "description": "Blender 4.3 非分层活动 Action：按骨骼变换通道统计已存关键帧、采样曲线及骨骼覆盖。层/slot-aware Action 不适用，不分析 NLA、驱动、约束的最终求值或导出结果。",
       "category": "制作",
@@ -2508,6 +2559,7 @@
     },
     {
       "ref": "zgy.sample.maya.animation-delivery@1.0.0",
+      "pinSha256": "43a062391061aa818ef69beb94d2c9351b0e35bf2ca6c68dc097a282fe2a0693",
       "label": "动画交付 · FBX + 动画范围报告",
       "description": "完整场景 FBX 和动画范围检查共享时间及输出位置；适用于动画交付前核对。",
       "category": "组合",
@@ -2609,6 +2661,7 @@
     },
     {
       "ref": "zgy.sample.maya.exact-cache@1.0.0",
+      "pinSha256": "43556a088af32853d7a8dd050835e61a2ea2586d9ca09d27f6e5e45710f1b0ed",
       "label": "精确缓存 · ABC + 场景报告",
       "description": "只导出清单中的精确几何模型，并同时输出场景信息报告。不会自动递归选入其他模型。",
       "category": "组合",
@@ -2718,6 +2771,7 @@
     },
     {
       "ref": "zgy.sample.maya.hair-data@1.0.0",
+      "pinSha256": "c48f7a2d36161df1b9e81eba1934746499e804ad8aebbcd256a2dc34ca1e4ba2",
       "label": "Hair 数据交付 · FBX + CSV",
       "description": "生成 Hair 控制器 FBX 与逐帧属性 CSV；分别设置约束目标、控制器清单和 CSV 源节点。仅后台执行。",
       "category": "组合",
@@ -2824,6 +2878,7 @@
     },
     {
       "ref": "zgy.sample.blender.geometry-delivery@1.0.0",
+      "pinSha256": "7288f35ae4a8af00135877914c741f02d2d17e7b25a5c44e21179bb0c923bd01",
       "label": "选中对象交付 · ABC + FBX",
       "description": "同一精确对象清单与动画范围，同时导出 Alembic 缓存和动画 FBX。",
       "category": "组合",

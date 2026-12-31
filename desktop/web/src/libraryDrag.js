@@ -1,6 +1,6 @@
 // Local pointer gesture only. Never inspect DataTransfer or accept a foreign
 // drop payload; the identity is captured from the mounted library card.
-export function createLibraryDrag({allowed,locate,commit,publish,elementWindow=window,
+export function createLibraryDrag({allowed,locate,commit,publish,start=()=>{},retire=()=>{},track=()=>{},elementWindow=window,
   requestFrame=fn=>requestAnimationFrame(fn),cancelFrame=id=>cancelAnimationFrame(id)}){
   let gesture=null,frame=null,suppress=null
   const root=elementWindow
@@ -22,6 +22,7 @@ export function createLibraryDrag({allowed,locate,commit,publish,elementWindow=w
     if(g){
       g.el.removeEventListener('lostpointercapture',lost)
       if(mark&&g.dragged)suppress=g.el
+      retire(g.identity)
       try{if(g.el.hasPointerCapture?.(g.pointer))g.el.releasePointerCapture(g.pointer)}catch{}
     }
     publish(null)
@@ -43,11 +44,12 @@ export function createLibraryDrag({allowed,locate,commit,publish,elementWindow=w
     }
     event.preventDefault();event.stopPropagation()
     g.last={x:event.clientX,y:event.clientY}
+    track(g.last,g.identity)
     if(frame===null)frame=requestFrame(()=>{
       frame=null
       if(gesture!==g)return
       const point=g.last
-      const placement=locate(point,g.identity)
+      const placement=locate(point,g.identity,'move')
       publish(placement?{...placement,label:g.label}:null)
     })
   }
@@ -59,7 +61,7 @@ export function createLibraryDrag({allowed,locate,commit,publish,elementWindow=w
     if(!g.dragged){clear(false);return}
     event.preventDefault();event.stopPropagation()
     const point={x:event.clientX,y:event.clientY}
-    const placement=event.button===0&&allowed(g.identity,g.el)&&locate(point,g.identity)
+    const placement=event.button===0&&allowed(g.identity,g.el)&&locate(point,g.identity,'release')
     clear()
     if(placement?.valid)commit(g.identity,point,placement)
   }
@@ -69,6 +71,7 @@ export function createLibraryDrag({allowed,locate,commit,publish,elementWindow=w
         event.isPrimary===false||event.target?.closest('button,input,textarea,select,a,label,[role=button],[contenteditable=true]')||
         !allowed(identity,event.currentTarget))return false
     gesture={identity,label,el:event.currentTarget,pointer:event.pointerId,x:event.clientX,y:event.clientY,dragged:false}
+    start(identity)
     gesture.el.addEventListener('lostpointercapture',lost)
     root.addEventListener('pointermove',move,true)
     root.addEventListener('pointerup',finish,true)

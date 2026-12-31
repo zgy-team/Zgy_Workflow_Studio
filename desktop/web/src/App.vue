@@ -13,13 +13,16 @@ import NodeContextMenu from './NodeContextMenu.vue'
 import CanvasFind from './CanvasFind.vue'
 import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
 import {captureEdgeSelection,captureGraphEdge,sameEdgeSelection,disconnectEdgeOperation,createDisconnectReceiptVerifier,isEdgeCommand,isEdgeSelectEvent} from './edgeSelection.js'
-import {currentInsertScope,isInsertChoice,createInsertReceiptVerifier} from './insertReceipt.js'
+import {currentInsertScope,isInsertChoice,makeSpliceOps,createInsertReceiptVerifier} from './insertReceipt.js'
 import LibraryFavorite from './LibraryFavorite.vue'
 import {useAppearance} from './useAppearance.js'
 import {appearanceThemes,appearanceQualities} from './appearancePreferences.js'
 import {useNodeLibrary} from './useNodeLibrary.js'
 import {chooseNodePlacement,revealNodeAtZoom,dropNodePlacement} from './nodePlacement.js'
 import {createLibraryDrag} from './libraryDrag.js'
+import {createLibraryDragPresentation} from './libraryDragPresentation.js'
+import LibraryDragPreview from './LibraryDragPreview.vue'
+import {createLibraryWireDrop,indexLibraryWireHits,classifyLibraryHit,classifyPlainLibraryHit,canSpliceLibraryModule,canTryWire} from './libraryWireDrop.js'
 import {arrangements,arrangeNodes,measureSelection} from './selectionArrangement.js'
 import AnnotationEditor from './AnnotationEditor.vue'
 import {clipboardTTL,validClipboardCopyReceipt,clipboardWorldAnchor,clipboardNewIds} from './nodeClipboard.js'
@@ -126,7 +129,7 @@ const {ids:composeIds,marquee}=selection
 const canArrangeVisual=()=>editable(true)&&!pendingPort.value&&!wire.value?.interactionActive&&!annotationDraft.value
 const arrangementLocked=()=>selection.active()||panning.value||annotationMoving.value
 const canArrange=()=>canArrangeVisual()&&!arrangementLocked()
-const canDeleteSelection=()=>Boolean(canArrange()&&composeIds.value.length&&!gestureSaving.value&&!gestures.pending()&&!nudgePreview.active()&&!libraryDrag.active()&&!viewport.value?.querySelector('[role=dialog],dialog'))
+const canDeleteSelection=()=>Boolean(canArrange()&&composeIds.value.length&&!gestureSaving.value&&!gestures.pending()&&!nudgePreview.active()&&!libraryDragActive.value&&!libraryDrag.active()&&!viewport.value?.querySelector('[role=dialog],dialog'))
 function deleteSelectedNodes(){
  if(!canDeleteSelection())return
  const ids=[...composeIds.value]
@@ -462,16 +465,16 @@ function blockedDisconnectOps(operations){
  if(!edgeDisconnectBlocked.has(active.value)||!operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true))return false
  notice.value='上次断线结果未确认，请重新读取当前草稿并核对。';return true
 }
-async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt,insertScope,insertChoice}={}){
+async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt,insertScope,insertChoice,insertPermitGuard}={}){
  const hasDisconnect=operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true)
  if(closeFrozen.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady())return false
- if(insertScope&&(!currentInsertScope(insertScope,edgeAuthority())||!isInsertChoice(insertChoice,operations)))return false
+ if(insertScope&&(!currentInsertScope(insertScope,edgeAuthority())||!isInsertChoice(insertChoice,operations)||insertPermitGuard&&!insertPermitGuard()))return false
  if(operations.length===1&&operations[0].kind==='translate')return gestures.enqueue(active.value,operations[0])
  if(!await gestureBarrier())return
  if(!canAuthor||closeFrozen.value||busy.value||!active.value||browsing.value||composing.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady()||guard&&!guard())return
  const operationWorkspace=active.value,operationRevision=revision.value,operationCameraEpoch=cameraEpoch
  const unsavedFields={...fieldDrafts.value}
- if(insertScope&&(!currentInsertScope(insertScope,edgeAuthority())||page.value!=='graph'))return false
+ if(insertScope&&(!currentInsertScope(insertScope,edgeAuthority())||page.value!=='graph'||insertPermitGuard&&!insertPermitGuard()))return false
  busy.value=true;notice.value='';plan.value=null
  try{
    // The existing picker uses a read-only normalized candidate, then exactly
@@ -482,7 +485,7 @@ async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconn
      try{
        preview=await requestAuthoring('insert-preview',operationWorkspace,{revision:operationRevision,operations,choice:insertChoice})
        if(closeFrozen.value||page.value!=='graph'||browsing.value||composing.value||cameraEpoch!==operationCameraEpoch||
-          !edgeDraftsReady()||!currentInsertScope(insertScope,edgeAuthority())||blockedDisconnectOps(operations))return false
+          !edgeDraftsReady()||!currentInsertScope(insertScope,edgeAuthority())||blockedDisconnectOps(operations)||insertPermitGuard&&!insertPermitGuard())return false
        const expected=createInsertReceiptVerifier(insertScope,edgeAuthority(),layout.value,
          {modules:rootSpecs.value,embedded:embeddedModules.value,moduleLibraryConfigured:libraryConfigured.value},
          {graph:lastSaved,layout:lastLayout},operations,insertChoice,preview,insertChoice.source==='builtin'?specFor(insertChoice.ref):null)
@@ -965,11 +968,22 @@ function clearGesture(preserveCamera=false){
 // Library pointer identity is a pinned local module record, never a DOM
 // attribute or external drag payload. Dynamic module/graph changes invalidate
 // the drag, and only its matching pointerup may issue a structural add.
-const libraryPreview=ref(null)
+const {previewState:libraryPreviewState,highlightKey:libraryEdgeKey,active:libraryDragActive,setActive:setLibraryDragActive,publish:publishLibraryPreview}=createLibraryDragPresentation()
 const libraryNodeHeight=m=>Math.max(210,90+32*Math.max(m.inputs?.length||0,m.outputs?.length||0))
 const libraryRows=source=>source==='builtin'?filtered.value:source==='installed'?filteredInstalled.value:source==='embedded'?filteredEmbedded.value:[]
+const moduleChoiceSha=(m,source)=>source==='builtin'?m?.pinSha256:m?.sha256
+const pinMatches=(m,identity)=>m?.ref===identity.ref&&(m.sha256||'')===identity.sha256&&moduleChoiceSha(m,identity.source)===identity.choiceSha
+const libraryModuleMemos=new WeakMap()
 function libraryModule(identity){
- return libraryRows(identity.source).find(m=>m.ref===identity.ref&&(m.sha256||'')===identity.sha256)
+ const rows=libraryRows(identity.source)
+ // Revalidate only when the cached filtered catalog array changes; the
+ // frozen drag identity and source pin remain authoritative throughout.
+ let cached=libraryModuleMemos.get(identity)
+ if(!cached||cached.rows!==rows){
+   cached={rows,module:rows===identity.rows?identity.module:rows.find(m=>pinMatches(m,identity))}
+   libraryModuleMemos.set(identity,cached)
+ }
+ return pinMatches(cached.module,identity)?cached.module:null
 }
 function libraryAllowed(identity,el=null){
  return Boolean(editable()&&!gestureSaving.value&&!selection.active()&&!annotationMoving.value&&!panning.value&&!nudgePreview.active()&&
@@ -990,43 +1004,91 @@ function libraryObstacles(){
  }
  return obstacles
 }
-function libraryLocate(point,identity,obstacles=identity.obstacles){
- const el=viewport.value,bounds=el?.getBoundingClientRect()
- const placement=dropNodePlacement({point,viewport:bounds,pan:pan.value,zoom:zoom.value,width,height:identity.height,obstacles})
+function libraryScopeCurrent(identity){
+ return Boolean(identity&&identity.graph===graph.value&&identity.edges===edges.value&&identity.viewport===viewport.value&&
+   identity.root===workspace.value&&projectionCurrent()&&identity.workspace===active.value&&identity.revision===revision.value&&identity.host===host.value&&
+   identity.cameraEpoch===cameraEpoch&&identity.zoom===zoom.value&&identity.pan.x===pan.value.x&&identity.pan.y===pan.value.y&&
+   page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value&&identity.element.isConnected)
+}
+function libraryWireAllowed(identity){
+ return libraryScopeCurrent(identity)&&!edgeDisconnectBlocked.has(identity.workspace)&&!annotationDraft.value&&
+   !Object.keys(fieldDrafts.value).length&&!gestures.pending()&&!authoringAdmission.snapshot().ordinaryWrites
+}
+function libraryPlacement(point,identity,phase){
+ // Only start / genuine in-viewport pointerup read the whole obstacle set.
+ if(phase==='release')cameraMotion.flush()
+ if(!libraryScopeCurrent(identity))return null
+ const bounds=viewport.value?.getBoundingClientRect()
+ if(!bounds||point.x<bounds.left||point.y<bounds.top||point.x>=bounds.right||point.y>=bounds.bottom)return null
+ return dropNodePlacement({point,viewport:bounds,pan:pan.value,zoom:zoom.value,width,height:identity.height,
+   obstacles:phase==='release'?libraryObstacles():identity.obstacles})
+}
+function libraryPlainLocate(point,identity,phase){
+ const placement=libraryPlacement(point,identity,phase)
  if(!placement)return null
- const hit=document.elementFromPoint(point.x,point.y)
- if(!hit||!el.contains(hit))return null
- // Nodes, ports, edges, notes and edit controls have their own interactions.
- if(hit.closest('article[data-node-id],.canvas-note,[data-port-id],[data-insert-edge],.wire-panel,button,input,textarea,select,a,[role=dialog]'))placement.valid=false
- return placement
+ const hit=classifyPlainLibraryHit(document.elementFromPoint(point.x,point.y),viewport.value)
+ if(hit.mode==='outside')return null
+ return {...placement,mode:hit.mode,valid:placement.valid&&hit.mode==='blank',phase:hit.mode==='blank'?'idle':'invalid'}
 }
-function libraryCommit(identity,point){
+function libraryProbe(point,identity,phase){
+ const placement=libraryPlacement(point,identity,phase)
+ if(!placement)return null
+ const el=viewport.value,hit=classifyLibraryHit(document.elementsFromPoint(point.x,point.y),el,identity.wireHits)
+ if(hit.mode==='outside')return null
+ const eligible=hit.mode==='wire'&&libraryWireAllowed(identity)&&canTryWire(identity,hit.entry)
+ return {...placement,...hit,eligible,valid:placement.valid&&hit.mode!=='blocked'}
+}
+const libraryWireDrop=createLibraryWireDrop({probe:libraryProbe,scopeCurrent:identity=>libraryScopeCurrent(identity)&&libraryAllowed(identity),
+ request:requestAuthoring,publish:(value,identity)=>publishLibraryPreview(value?{...value,label:identity.label}:null)})
+async function libraryCommit(identity,point,placement){
  const m=libraryModule(identity)
- if(!m||!libraryAllowed(identity))return
- cameraMotion.flush()
- // Revalidate current rendered bounds only once on release; preview used
- // the initial logical rectangle snapshot, not DOM measurements per frame.
- const placement=libraryLocate(point,identity,libraryObstacles())
- if(!placement?.valid)return
- newModule(m,identity.source==='embedded',placement.position)
+ if(!m||!libraryScopeCurrent(identity)||!libraryAllowed(identity)||!placement?.valid)return
+ if(placement.mode==='blank'){
+   newModule(m,identity.source==='embedded',placement.position);return
+ }
+ const permit=placement.permit
+ if(placement.mode!=='wire'||!permit)return
+ const {entry,choice,position}=permit
+ const edgeScope={graph:identity.graph,workspace:identity.workspace,host:identity.host,rev:identity.revision,
+   key:entry.key,link:entry.line.link,tuple:entry.tuple}
+ // A permit is single-use data from the just-retired gesture. No late
+ // choices response or geometry inference is allowed to trigger an edit.
+ const stillPermitted=()=>libraryWireAllowed(identity)&&libraryModule(identity)&&sameEdgeSelection(edgeScope,edgeAuthority())&&
+   choice.source===identity.source&&choice.ref===identity.ref&&choice.sha256===identity.choiceSha
+ if(!stillPermitted())return
+ const id='n_'+crypto.randomUUID().replaceAll('-','')
+ const ops=makeSpliceOps(entry.tuple,choice,id,position)
+ if(!ops)return
+ const saved=await saveOps(ops,{preserveCamera:true,insertScope:{graph:identity.graph,workspace:identity.workspace,revision:identity.revision},
+   insertChoice:{source:choice.source,ref:choice.ref,sha256:choice.sha256},insertPermitGuard:stillPermitted})
+ if(saved&&active.value===identity.workspace&&page.value==='graph'&&!browsing.value&&!composing.value&&graph.value?.nodes.some(n=>n.id===id))selection.only(id)
 }
-const libraryDrag=createLibraryDrag({allowed:libraryAllowed,locate:libraryLocate,commit:libraryCommit,publish:value=>{libraryPreview.value=value}})
+const libraryDrag=createLibraryDrag({allowed:libraryAllowed,
+ locate:(point,identity,phase)=>identity.wireCapable?libraryWireDrop.observe(point,identity,phase):libraryPlainLocate(point,identity,phase),
+ commit:libraryCommit,start:identity=>{setLibraryDragActive(true);if(identity.wireCapable)libraryWireDrop.start(identity)},
+ retire:identity=>{setLibraryDragActive(false);if(identity.wireCapable)libraryWireDrop.retire(identity)},
+ track:(point,identity)=>{if(identity.wireCapable)libraryWireDrop.track(point,identity)},publish:publishLibraryPreview})
 function beginLibraryDrag(event,m,source){
  if(event.isTrusted!==true)return
  libraryDrag.resetSuppression()
  if(event.button!==0||event.pointerType!=='mouse'||event.target?.closest('button,input,textarea,select,a,label,[role=button],[contenteditable=true]'))return
- const identity={source,ref:m.ref,sha256:m.sha256||'',workspace:active.value,revision:revision.value,host:host.value,height:libraryNodeHeight(m),obstacles:[]}
- if(libraryAllowed(identity,event.currentTarget)){
-   if(!projectionCurrent()&&!refreshGraphProjection())return
-   cameraMotion.flush()
-   identity.obstacles=libraryObstacles()
- }
- libraryDrag.begin(event,identity,m.label)
+ const rows=libraryRows(source)
+ if(!rows.includes(m))return
+ const ports=values=>Object.freeze((values||[]).map(({name,artifact})=>Object.freeze({name,artifact})))
+ const identity={source,ref:m.ref,sha256:m.sha256||'',choiceSha:moduleChoiceSha(m,source),workspace:active.value,revision:revision.value,
+   host:host.value,label:m.label,height:libraryNodeHeight(m),element:event.currentTarget,rows,module:m,inputs:ports(m.inputs),outputs:ports(m.outputs),obstacles:[]}
+ if(!libraryAllowed(identity,event.currentTarget)||!projectionCurrent()&&!refreshGraphProjection())return
+ cameraMotion.flush()
+ const wireCapable=canSpliceLibraryModule(identity)
+ Object.assign(identity,{graph:graph.value,edges:edges.value,root:workspace.value,viewport:viewport.value,
+   cameraEpoch,pan:Object.freeze({...pan.value}),zoom:zoom.value,obstacles:libraryObstacles(),wireCapable,
+   wireHits:wireCapable?indexLibraryWireHits({root:workspace.value,viewport:viewport.value,edges:edges.value,authority:edgeAuthority(),describe:specFor}):null})
+ libraryDrag.begin(event,Object.freeze(identity),m.label)
 }
 function libraryDoubleClick(event,m,embedded=false){
  if(!libraryDrag.suppressClick(event))newModule(m,embedded)
 }
-watch([active,revision,host,page,browsing,busy,composing,closeFrozen,gestureSaving,gestureFault,annotationDraft,theme,quality],()=>libraryDrag.cancel(),{flush:'sync'})
+watch([active,revision,host,page,browsing,busy,composing,closeFrozen,gestureSaving,gestureFault,annotationDraft,theme,quality,graph,edges,workspace,viewport],()=>libraryDrag.cancel(),{flush:'sync'})
 watch([page,browsing,active],()=>{cameraEpoch++;clearGesture()},{flush:'sync'})
 watch([closeFrozen,hardBusy,composing,annotationDraft],()=>{if(closeFrozen.value||hardBusy.value||composing.value||annotationDraft.value)cancelSpacePan()},{flush:'sync'})
 // 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
@@ -1101,7 +1163,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="editable()" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>
         <CanvasGraphItems :nodes="graph.nodes" :edges="edges" :enabled="editable()" :busy="hardBusy" :browsing="browsing"
-          :composing="composing" :compose-ids="composeIds" :selected-edge-key="selectedEdge?.key||''" :pending-port="pendingPort" :width="width"
+          :composing="composing" :compose-ids="composeIds" :selected-edge-key="selectedEdge?.key||''" :library-edge-key="libraryEdgeKey" :pending-port="pendingPort" :width="width"
           :spec-for="specFor" :connected="connected" :selection="selection"
           @open="enterComposite" @insert="openWireInsert" @socket="socketPress" @select-edge="selectCanvasEdge"/>
       </div>
@@ -1111,10 +1173,8 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
         :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps" :is-favorite="isFavorite"
         :enabled="Boolean(canAuthor&&graph&&!busy&&!closeFrozen&&!gestureSaving&&!gestureFault&&!browsing&&!composing&&page==='graph')"
         @pending="pendingPort=$event" @notice="notice=$event" @created="selection.only($event)"/>
-      <div v-if="libraryPreview" data-testid="library-drag-preview" class="library-drag-preview" :class="{'invalid':!libraryPreview.valid}" :style="libraryPreview.style" aria-hidden="true">
-        <strong>{{libraryPreview.label}}</strong><small>{{libraryPreview.valid?'释放添加':'此处无法放置'}}</small>
-      </div>
-    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><span>{{Math.round(zoom*100)}}%</span></footer></main>
+      <LibraryDragPreview :state="libraryPreviewState"/>
+    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 / 连线上停留插入 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>

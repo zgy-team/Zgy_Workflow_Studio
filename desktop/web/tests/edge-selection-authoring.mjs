@@ -13,7 +13,7 @@ import config from '../vite.config.js'
 const root=fileURLToPath(new URL('../../../',import.meta.url)),web=fileURLToPath(new URL('../',import.meta.url)),temp=await mkdtemp(join(tmpdir(),'studio-edge-select-'))
 const drafts=join(temp,'drafts'),modules=join(temp,'modules'),dist=join(temp,'test-dist'),audit=join(temp,'writes.log'),marker='__STUDIO_TEST_ONLY_EDGE_CLOSE__'
 const testPlugin={name:'edge-close-test-only',enforce:'pre',transform(code,id){if(id.endsWith('/App.vue')||id.endsWith('\\App.vue')){const needle='function warnClose(e){';assert(code.includes(needle));return code.replace(needle,'window.'+marker+'=Object.freeze(trustedCloseContext)\n'+needle)}}}
-let server,browser,page,requests=[],errors=[]
+let server,browser,page,requests=[],errors=[],routeActor=null
 const f=id=>join(drafts,id,'workspace.json'),bytes=id=>readFile(f(id),'utf8'),disk=async id=>JSON.parse(await bytes(id))
 const writes=async()=> (await readFile(audit,'utf8')).trim().split('\n').filter(Boolean)
 const mutations=()=>requests.filter(r=>['edit','layout','undo','redo','gesture-commit'].includes(r.action))
@@ -62,6 +62,9 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
  browser=await chromium.launch({headless:true,...(process.env.STUDIO_BROWSER_EXECUTABLE?{executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}:process.env.STUDIO_BROWSER_CHANNEL?{channel:process.env.STUDIO_BROWSER_CHANNEL}:{})})
  const dpr=Number(process.env.STUDIO_EDGE_DPR||2);assert([1,2].includes(dpr));page=await browser.newPage({viewport:{width:1900,height:1080},deviceScaleFactor:dpr});page.setDefaultTimeout(20000)
  page.on('request',r=>{if(r.url().endsWith('/api/authoring'))requests.push(r.postDataJSON())});page.on('pageerror',e=>errors.push(e.message))
+ // One interception route exists before the first navigation. Per-case
+ // actors are swapped without racing Edge/Chromium network route setup.
+ await page.route('**/api/authoring',route=>{const actor=routeActor;return actor?actor(route):route.continue()})
  await page.goto(url);assert.equal(await page.evaluate(()=>devicePixelRatio),dpr);await ready();await page.waitForSelector('article[data-node-id="source"]');await expect(page.locator('.zgy-gedge')).toHaveCount(5)
  const reversed=example.edges.find(e=>e.source==='source'&&e.target==='output'),forward=example.edges.find(e=>e.source==='output'&&e.target==='result')
  const initial=await snapshot('maya-fbx'),initialDoc=await disk('maya-fbx')
@@ -89,8 +92,12 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
  // Held Delete and delayed true response: one exact disconnect/CAS/undo,
  // with unrelated nodes/edges/layout intact and unchanged camera.
  await choose(['source','frames']);await pick(reversed);const before=await snapshot('maya-fbx'),beforeDoc=await disk('maya-fbx');let release,seen;const held=new Promise(x=>release=x),arrived=new Promise(x=>seen=x)
- const delay=async route=>{if(route.request().postDataJSON()?.action==='edit'){const real=await route.fetch();assert.equal(real.status(),200);seen();await held;return route.fulfill({response:real})}await route.continue()}
- await page.route('**/api/authoring',delay);r=response('edit');await page.keyboard.down('Delete');await arrived;await page.keyboard.down('Delete');await expect(picked()).toHaveCount(0);await page.keyboard.up('Delete');assert.equal(mutations().length,before.n+1);release();const saved=await r;assert.equal(saved.status(),200);await page.unroute('**/api/authoring',delay);await ready();const state=await saved.json(),after=await disk('maya-fbx');assert.deepEqual(saved.request().postDataJSON().operations,[{kind:'disconnect',...reversed}]);assert.deepEqual(after.graph,{...beforeDoc.graph,edges:beforeDoc.graph.edges.filter(e=>!tuple.every(k=>e[k]===reversed[k]))});assert.deepEqual(after.layout,beforeDoc.layout);assert.equal(after.undo.length,beforeDoc.undo.length+1);assert.deepEqual((await writes()).slice(before.w),['maya-fbx']);assert.deepEqual(await camera(),before.camera);assert.deepEqual(state.graph,after.graph);await expectNodes([])
+ let delayHits=0
+ const delay=async route=>{const req=route.request().postDataJSON();if(req?.action==='edit'){
+   delayHits++;assert.equal(delayHits,1);assert.equal(req.workspace,'maya-fbx');assert.deepEqual(req.operations,[{kind:'disconnect',...reversed}])
+   const real=await route.fetch();assert.equal(real.status(),200);seen();await held;return route.fulfill({response:real})
+ }await route.continue()}
+ routeActor=delay;r=response('edit');await page.keyboard.down('Delete');await arrived;await page.keyboard.down('Delete');await expect(picked()).toHaveCount(0);await page.keyboard.up('Delete');assert.equal(mutations().length,before.n+1);release();const saved=await r;assert.equal(saved.status(),200);routeActor=null;assert.equal(delayHits,1);await ready();const state=await saved.json(),after=await disk('maya-fbx');assert.deepEqual(saved.request().postDataJSON().operations,[{kind:'disconnect',...reversed}]);assert.deepEqual(after.graph,{...beforeDoc.graph,edges:beforeDoc.graph.edges.filter(e=>!tuple.every(k=>e[k]===reversed[k]))});assert.deepEqual(after.layout,beforeDoc.layout);assert.equal(after.undo.length,beforeDoc.undo.length+1);assert.deepEqual((await writes()).slice(before.w),['maya-fbx']);assert.deepEqual(await camera(),before.camera);assert.deepEqual(state.graph,after.graph);await expectNodes([])
  await undo('maya-fbx',initialDoc);r=response('redo');await page.getByRole('button',{name:'重做',exact:true}).click();assert.equal((await r).status(),200);await ready();assert.deepEqual((await disk('maya-fbx')).graph,after.graph);await undo('maya-fbx',initialDoc)
  // A proxy can conceal an actual atomic commit behind an HTTP 400 or a
  // shape-valid HTTP 200 carrying stale/wrong graph or old revision. None
@@ -101,24 +108,51 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
    // so its confirm actor is exercised despite the live CAS having advanced.
    let pt=await edgePoint(reversed),choicesWait=response('insert-choices');await page.mouse.click(pt.x,pt.y,{button:'right'});const choices=await choicesWait;assert.equal(choices.status(),200);const oldChoices=await choices.json();await expect(page.locator('[data-insert-picker]')).toBeVisible();await page.keyboard.press('Escape');await expect(page.locator('[data-insert-picker]')).toBeHidden()
    await pick(forward);const faultBefore=await snapshot('maya-fbx'),faultDoc=await disk('maya-fbx')
+   const exactBefore=faultDoc.graph.edges
+   assert.ok(exactBefore.some(e=>tuple.every(k=>e[k]===forward[k]))&&exactBefore.some(e=>tuple.every(k=>e[k]===reversed[k])),mode+' fixture must contain both wires')
+   const expectedGraph={...faultDoc.graph,edges:exactBefore.filter(e=>!tuple.every(k=>e[k]===forward[k]))}
+   let badHits=0,intended=null,actualReceipt=null
    const bad=async route=>{const req=route.request().postDataJSON();if(req?.action==='edit'){
+     badHits++;assert.equal(badHits,1,mode+' intercepted edit count')
+     assert.equal(req.workspace,'maya-fbx');assert.equal(req.revision,oldChoices.revision)
+     assert.deepEqual(req.operations,[{kind:'disconnect',...forward}])
      const real=await route.fetch();assert.equal(real.status(),200);const actual=await real.json()
-     if(mode==='false400')return route.fulfill({status:400,json:{api:1,message:'fixture false400 after commit'}})
-     const fake=structuredClone(actual)
-     if(mode==='old-graph')fake.graph=faultDoc.graph
-     else if(mode==='wrong-graph')fake.graph={...faultDoc.graph,edges:faultDoc.graph.edges.filter(e=>!tuple.every(k=>e[k]===reversed[k]))}
-     else fake.revision=req.revision
-     return route.fulfill({status:200,json:fake})
+     actualReceipt=actual;assert.notEqual(actual.revision,req.revision);assert.deepEqual(actual.graph,expectedGraph)
+     if(mode==='false400')intended={status:400,json:{api:1,message:'fixture false400 after commit'}}
+     else{
+       const fake=structuredClone(actual)
+       if(mode==='old-graph')fake.graph=faultDoc.graph
+       else if(mode==='wrong-graph')fake.graph={...faultDoc.graph,edges:faultDoc.graph.edges.filter(e=>!tuple.every(k=>e[k]===reversed[k]))}
+       else fake.revision=req.revision
+       assert.notDeepEqual(fake,actual,mode+' injection must differ from authoritative commit')
+       intended={status:200,json:fake}
+     }
+     console.log('edge negative receipt route',JSON.stringify({mode,baseRev:req.revision,actualRev:actual.revision,actualStatus:real.status(),fakeRev:intended.json.revision||null,fakeStatus:intended.status}))
+     return route.fulfill(intended)
    }await route.continue()}
-   await page.route('**/api/authoring',bad);await page.keyboard.press('Delete');await expect(footer()).toContainText('断线结果未确认');assert.equal((await writes()).length,faultBefore.w+1);const committed=await disk('maya-fbx');assert.deepEqual(committed.graph,{...faultDoc.graph,edges:faultDoc.graph.edges.filter(e=>!tuple.every(k=>e[k]===forward[k]))});assert.deepEqual(committed.layout,faultDoc.layout);assert.equal(await page.evaluate(k=>window[k].readState().unknown,marker),true)
-   await page.unroute('**/api/authoring',bad);await ready();await expect(page.locator(selector(forward))).toHaveCount(1);await expect(page.locator(selector(reversed))).toHaveCount(1);const faultN=mutations().length
+   console.log('edge negative receipt start',mode)
+   routeActor=bad;const observedWait=response('edit');await page.keyboard.press('Delete');const observed=await observedWait
+   const observedBody=await observed.json()
+   console.log('edge negative receipt observed',JSON.stringify({mode,hits:badHits,actualRev:actualReceipt?.revision||null,fakeRev:intended?.json?.revision||null,observedRev:observedBody.revision||null,observedStatus:observed.status()}))
+   assert.equal(badHits,1,mode+' route must intercept exactly once');assert.ok(intended,mode+' route did not prepare injection')
+   assert.equal(observed.status(),intended.status,mode+' actual observed HTTP status')
+   assert.deepEqual(observedBody,intended.json,mode+' actual observed HTTP body')
+   await ready();await expect(footer(),mode+' malformed response must not be adopted').toContainText('断线结果未确认')
+   assert.equal((await writes()).length,faultBefore.w+1);const committed=await disk('maya-fbx');assert.deepEqual(committed.graph,expectedGraph);assert.deepEqual(committed.layout,faultDoc.layout);assert.equal(await page.evaluate(k=>window[k].readState().unknown,marker),true)
+   routeActor=null;await expect(page.locator(selector(forward))).toHaveCount(1);await expect(page.locator(selector(reversed))).toHaveCount(1);const faultN=mutations().length
    // Direct repeated edge Delete and the inspector path must both be blocked.
    await pick(forward);await page.keyboard.press('Delete');await expect(footer()).toContainText('上次断线结果未确认');assert.equal(mutations().length,faultN)
    await header('result').click();await page.getByRole('button',{name:'断开 destination',exact:true}).click();await expect(footer()).toContainText('上次断线结果未确认');assert.equal(mutations().length,faultN)
    // The actual picker is allowed to display the old read, but selecting a
    // candidate cannot bypass the workspace-wide disconnect operation guard.
-   const stale=async route=>route.request().postDataJSON()?.action==='insert-choices'?route.fulfill({status:200,json:oldChoices}):route.continue()
-   await page.route('**/api/authoring',stale);pt=await edgePoint(reversed);await page.mouse.click(pt.x,pt.y,{button:'right'});const option=page.locator('[data-insert-ref="builtin.maya.scene.reference-swap@1.1.0"][data-insert-input="scene"][data-insert-output="scene"]');await expect(option).toBeVisible();await option.click();await expect(footer()).toContainText('上次断线结果未确认');assert.equal(mutations().length,faultN);assert.equal((await writes()).length,faultBefore.w+1);await page.unroute('**/api/authoring',stale)
+   let staleHits=0
+   const stale=async route=>{const req=route.request().postDataJSON();if(req?.action!=='insert-choices')return route.continue()
+     staleHits++;assert.equal(staleHits,1,mode+' old choices hit');assert.equal(req.workspace,'maya-fbx');assert.equal(req.revision,oldChoices.revision);assert.deepEqual(req.edge,reversed)
+     return route.fulfill({status:200,json:oldChoices})
+   }
+   routeActor=stale;pt=await edgePoint(reversed);const staleWait=response('insert-choices');await page.mouse.click(pt.x,pt.y,{button:'right'});const staleRead=await staleWait
+   assert.equal(staleHits,1);assert.equal(staleRead.status(),200);assert.deepEqual(await staleRead.json(),oldChoices)
+   const option=page.locator('[data-insert-ref="builtin.maya.scene.reference-swap@1.1.0"][data-insert-input="scene"][data-insert-output="scene"]');await expect(option).toBeVisible();await option.click();await expect(footer()).toContainText('上次断线结果未确认');assert.equal(mutations().length,faultN);assert.equal((await writes()).length,faultBefore.w+1);routeActor=null
    await page.getByRole('button',{name:'重新读取',exact:true}).click();await ready();await expect(page.locator(selector(forward))).toHaveCount(0);await undo('maya-fbx',faultDoc)
    assert.equal(await page.evaluate(k=>window[k].readState().unknown,marker),true,'explicit readback must not erase ordinary close uncertainty')
  }

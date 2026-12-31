@@ -17,7 +17,7 @@ const fixture=(args)=>{const p=spawnSync(py,['-B',...args],{cwd:root,encoding:'u
 const bytes=async(id)=>readFile(join(drafts,id,'workspace.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return null;throw e})
 const graph=async(id)=>JSON.parse(await bytes(id)).graph
 const edits=()=>requests.filter(r=>r.action==='edit')
-const mutation=()=>requests.filter(r=>!['load','catalog','inspect','palette','choices','favorites-list','favorite-set','appearance-get'].includes(r.action))
+const mutation=()=>requests.filter(r=>!['load','catalog','inspect','palette','choices','insert-choices','insert-preview','favorites-list','favorite-set','appearance-get'].includes(r.action))
 const wait=action=>page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action===action)
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))
 const row=(source,identity)=>page.locator('.module-row[data-library-source="'+source+'"][data-library-ref="'+identity+'"]')
@@ -130,8 +130,9 @@ print(next(m["sha256"] for m in rows if m["module_id"]=="zgy.test.maya.delivery"
  await expect(one.box).toHaveCount(1);assert.deepEqual(await graph('maya-blank'),one.persisted);assert.equal(edits().length,1)
  // Exact pinned installed old version, even with a newer version side by side.
  await expect(row('installed',newer)).toBeVisible()
+ await one.box.locator('.zgy-gnode__header').click();const deleteSelection=page.getByTestId('delete-selection');await expect(deleteSelection).toBeEnabled()
  let second=await freePoint(.68,.68,true)
- await startDrag('installed',ref,second)
+ await startDrag('installed',ref,second);await expect(deleteSelection).toBeDisabled()
  // In .80 a wheel gesture retires the held drag, changes the camera
  // normally and must never persist its old coordinate.
  const preWheel=await camera(),beforeWheel=edits().length
@@ -139,7 +140,7 @@ print(next(m["sha256"] for m in rows if m["module_id"]=="zgy.test.maya.delivery"
  const postWheel=await camera()
  assert.ok(postWheel.z>preWheel.z,'real wheel did not change the camera')
  await expect(preview()).toHaveCount(0)
- await page.mouse.up();assert.equal(edits().length,beforeWheel)
+ await page.mouse.up();assert.equal(edits().length,beforeWheel);await expect(deleteSelection).toBeEnabled()
  second=await freePoint(.68,.68,true);await startDrag('installed',ref,second)
  const two=await finishDrag(second,'add-installed',ref,'maya-blank',{exact:true})
  assert.match(two.op.sha256,/^[0-9a-f]{64}$/);assert.equal(two.op.sha256,expectedSha)

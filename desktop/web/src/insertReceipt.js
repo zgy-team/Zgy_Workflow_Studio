@@ -20,6 +20,16 @@ export function isSpliceOperations(ops){
  if(![incoming,outgoing].every(op=>shape(op,['kind','replace',...edgeKeys])&&op.kind==='connect'&&op.replace===false&&edgeKeys.every(k=>string(op[k]))))return false
  return incoming.source===old.source&&incoming.output===old.output&&incoming.target===add.id&&outgoing.source===add.id&&outgoing.target===old.target&&outgoing.input===old.input
 }
+// Both picker and library-drop use the very same ordered splice operations.
+export function makeSpliceOps(tuple,choice,id,position){
+ if(!shape(tuple,edgeKeys)||!object(choice)||!string(choice.input)||!string(choice.output)||!object(position))return null
+ const add={kind:choice.source==='installed'?'add-installed':'add',id,ref:choice.ref,params:{},x:position.x,y:position.y}
+ if(add.kind==='add-installed')add.sha256=choice.sha256
+ const ops=[{kind:'disconnect',...tuple},add,
+   {kind:'connect',source:tuple.source,output:tuple.output,target:id,input:choice.input,replace:false},
+   {kind:'connect',source:id,output:choice.output,target:tuple.target,input:tuple.input,replace:false}]
+ return isInsertChoice({source:choice.source,ref:choice.ref,sha256:choice.sha256},ops)?ops:null
+}
 export function isInsertChoice(choice,ops){
  return isSpliceOperations(ops)&&shape(choice,['source','ref','sha256'])&&['builtin','embedded','installed'].includes(choice.source)&&
    choice.ref===ops[1].ref&&digest(choice.sha256)&&(choice.source==='installed'?ops[1].kind==='add-installed'&&ops[1].sha256===choice.sha256:ops[1].kind==='add')

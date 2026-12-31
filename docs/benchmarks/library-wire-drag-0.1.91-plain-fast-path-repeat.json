@@ -1,0 +1,219 @@
+{
+  "purpose": "Second independent 3+3 ordinary non-splice library card comparison, fast-path candidate vs actual 0.1.90; not overall FPS",
+  "base": "76ff039507f95a98a1b1bfe32f392abfe6c2218d",
+  "candidate": "non-splice fast path standalone Vite build index-DocG65oW.js",
+  "order": [
+    "library-1-base",
+    "library-1-candidate",
+    "library-2-candidate",
+    "library-2-base",
+    "library-3-base",
+    "library-3-candidate"
+  ],
+  "runs": {
+    "library-1-base": {
+      "purpose": "Library preview motion diagnostic, not a frame-rate acceptance gate",
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "nodes": 100,
+      "edges": 150,
+      "metrics": {
+        "libraryDragPreview": {
+          "frames": 128,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 49.900000000000546,
+          "maxMs": 83.40000000000055,
+          "over16_7": 28,
+          "rectReads": 64,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "heightReads": 0,
+          "rendererMainThreadTaskMs": 1067.1,
+          "mutationRequests": []
+        }
+      },
+      "mutationRequests": [],
+      "draftAtomicReplacements": 0
+    },
+    "library-1-candidate": {
+      "purpose": "Library preview motion diagnostic, not a frame-rate acceptance gate",
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "nodes": 100,
+      "edges": 150,
+      "metrics": {
+        "libraryDragPreview": {
+          "frames": 149,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 50,
+          "over16_7": 26,
+          "rectReads": 64,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "heightReads": 0,
+          "rendererMainThreadTaskMs": 1505.47,
+          "mutationRequests": []
+        }
+      },
+      "mutationRequests": [],
+      "draftAtomicReplacements": 0
+    },
+    "library-2-candidate": {
+      "purpose": "Library preview motion diagnostic, not a frame-rate acceptance gate",
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "nodes": 100,
+      "edges": 150,
+      "metrics": {
+        "libraryDragPreview": {
+          "frames": 168,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.400000000000546,
+          "maxMs": 300,
+          "over16_7": 28,
+          "rectReads": 64,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "heightReads": 0,
+          "rendererMainThreadTaskMs": 1857.74,
+          "mutationRequests": []
+        }
+      },
+      "mutationRequests": [],
+      "draftAtomicReplacements": 0
+    },
+    "library-2-base": {
+      "purpose": "Library preview motion diagnostic, not a frame-rate acceptance gate",
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "nodes": 100,
+      "edges": 150,
+      "metrics": {
+        "libraryDragPreview": {
+          "frames": 148,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 83.39999999999964,
+          "over16_7": 36,
+          "rectReads": 64,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "heightReads": 0,
+          "rendererMainThreadTaskMs": 1792.07,
+          "mutationRequests": []
+        }
+      },
+      "mutationRequests": [],
+      "draftAtomicReplacements": 0
+    },
+    "library-3-base": {
+      "purpose": "Library preview motion diagnostic, not a frame-rate acceptance gate",
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "nodes": 100,
+      "edges": 150,
+      "metrics": {
+        "libraryDragPreview": {
+          "frames": 117,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 66.69999999999982,
+          "over16_7": 9,
+          "rectReads": 64,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "heightReads": 0,
+          "rendererMainThreadTaskMs": 1049.27,
+          "mutationRequests": []
+        }
+      },
+      "mutationRequests": [],
+      "draftAtomicReplacements": 0
+    },
+    "library-3-candidate": {
+      "purpose": "Library preview motion diagnostic, not a frame-rate acceptance gate",
+      "browser": "158.0.8127.0",
+      "os": "linux",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "logicalCpus": 9,
+      "viewport": [
+        1600,
+        1000
+      ],
+      "nodes": 100,
+      "edges": 150,
+      "metrics": {
+        "libraryDragPreview": {
+          "frames": 122,
+          "p50Ms": 16.699999999999818,
+          "p95Ms": 33.399999999999636,
+          "maxMs": 50,
+          "over16_7": 14,
+          "rectReads": 64,
+          "svgPathChanges": 0,
+          "pointerMoves": 64,
+          "wheelEvents": 0,
+          "heightReads": 0,
+          "rendererMainThreadTaskMs": 1004.94,
+          "mutationRequests": []
+        }
+      },
+      "mutationRequests": [],
+      "draftAtomicReplacements": 0
+    }
+  },
+  "medians": {
+    "base": {
+      "p95Ms": 33.399999999999636,
+      "rendererMainThreadTaskMs": 1067.1,
+      "rectReads": 64,
+      "svgPathChanges": 0,
+      "heightReads": 0,
+      "frames": 128
+    },
+    "candidate": {
+      "p95Ms": 33.399999999999636,
+      "rendererMainThreadTaskMs": 1505.47,
+      "rectReads": 64,
+      "svgPathChanges": 0,
+      "heightReads": 0,
+      "frames": 149
+    }
+  }
+}
