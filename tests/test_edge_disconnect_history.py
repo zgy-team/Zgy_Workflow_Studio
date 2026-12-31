@@ -101,9 +101,11 @@ class EdgeDisconnectHistoryTests(unittest.TestCase):
         before=self.disk.read_bytes()
         self.assertEqual(self.call("edit",state,operations=[dict(edge,kind="connect",replace=True)]),state)
         self.assertEqual(self.disk.read_bytes(),before)
-        moved=self.call("edit",state,operations=[dict(kind="move",id="source",x=33,y=44)])
-        self.assertNotEqual(moved["revision"],state["revision"])
-        self.assertFalse(moved["canUndo"])
+        # Explicit position-only batches now retain undo under the arrangement
+        # contract; unrelated ordinary mutations keep the legacy policy.
+        renamed=self.call("edit",state,operations=[dict(kind="rename",name="ordinary capacity policy")])
+        self.assertNotEqual(renamed["revision"],state["revision"])
+        self.assertFalse(renamed["canUndo"])
 
 
 if __name__ == "__main__":

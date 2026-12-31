@@ -250,6 +250,34 @@ try{
   await frame.freeze(false);await redraw(frame)
   assert.equal(await first.inputValue(),'-3');assert.equal(await last.inputValue(),'0')
   assert.equal(await editor.locator('.frame-range-error').count(),0)
+  // Use only the pre-existing private fixture gate, never a production hook.
+  // Real topology CAS admitted before freeze must settle without unknown.
+  await frame.page.unroute('**/api/authoring')
+  unlock=undefined
+  const area=frame.page.locator('.viewport'),tool=frame.page.getByTestId('selection-arrange'),option=tool.locator('option[value="topology"]')
+  await area.focus();await frame.page.keyboard.press('Control+a');await redraw(frame)
+  assert.equal(await frame.page.locator('article[data-node-id][aria-selected="true"]').count(),4)
+  assert(!(await option.isDisabled()))
+  const previous=await frame.read(),beforeTopology=frame.requests.length
+  const exact=frame.page.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='edit')
+  await frame.page.route('**/api/authoring',async route=>{
+    if(route.request().postDataJSON()?.action!=='edit')return route.continue()
+    const actual=await route.fetch();assert.equal(actual.status(),200)
+    await new Promise(r=>unlock=r);return route.fulfill({response:actual})
+  })
+  await tool.focus();await tool.press('End');await waitFor(()=>Boolean(unlock),'real topology CAS ACK held')
+  const operation=frame.requests.at(-1);assert.equal(operation.action,'edit')
+  assert(operation.operations.length>0&&operation.operations.every(op=>op.kind==='move'))
+  assert((await frame.read()).busy);assert(!(await frame.read()).unknown)
+  await frame.freeze(true);await redraw(frame);assert(await option.isDisabled())
+  unlock();const received=await exact;assert.equal(received.status(),200)
+  const responseGraph=await received.json()
+  await waitFor(async()=>!(await frame.read()).busy,'exact admitted topology ACK settled under freeze')
+  const current=await frame.read();assert(!current.unknown);assert(!current.drafts);assert.notEqual(current.revision,previous.revision)
+  assert.equal(current.revision,responseGraph.revision);assert.equal(frame.requests.length,beforeTopology+1)
+  await frame.freeze(false);await redraw(frame);await frame.page.unroute('**/api/authoring')
+  await area.focus();await frame.page.keyboard.press('Control+a');await redraw(frame)
+  assert(!(await option.isDisabled()))
   assert.deepEqual(frame.pageErrors,[])
  }finally{unlock?.();await frame.stop()}
  console.log('PASS: isolated real App admission classifier, B/C accepted drain, frozen real user inputs, ordinary lost ACK and buffered draft retention')

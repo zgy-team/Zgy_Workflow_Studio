@@ -26,6 +26,9 @@ import LibraryDragPreview from './LibraryDragPreview.vue'
 import SelectionMarquee from './SelectionMarquee.vue'
 import {createLibraryWireDrop,indexLibraryWireHits,classifyLibraryHit,classifyPlainLibraryHit,canSpliceLibraryModule,canTryWire} from './libraryWireDrop.js'
 import {arrangements,arrangeNodes,measureSelection} from './selectionArrangement.js'
+import {TOPOLOGY_ARRANGEMENT,topologySelectionAvailable,measureTopologyGeometry,arrangeTopology,sameTopologyGeometry} from './topologyArrangement.js'
+import {createTopologyReceiptVerifier} from './topologyReceipt.js'
+import {validAuthoringReadback} from './authoringReadback.js'
 import AnnotationEditor from './AnnotationEditor.vue'
 import FrameRangeEditor from './FrameRangeEditor.vue'
 import {storedFrameRange,isFrameRangeDraft,parseFrameRangeDraft,frameFieldKey,makeFrameDraftRecord,sameFrameDraftField,displayFrameDraft,
@@ -362,8 +365,64 @@ watch(annotationDraft,(value,previous)=>{
 function focusNodeCanvas(e){
  if(e.button===0&&canArrange()&&e.target.closest('article[data-node-id]')&&!e.target.closest('input,textarea,button,select,label,a,[contenteditable=true],[role=button],[data-port-id],[role=dialog],dialog'))viewport.value.focus({preventScroll:true})
 }
+// Only an explicitly selected induced subgraph is laid out. A blocked
+// prior arrangement has its own readback gate, not an automatic re-send.
+const topologyBlocked=ref(new Set())
+const topologyEligible=computed(()=>topologySelectionAvailable(graph.value,composeIds.value))
+function topologyCanApply(){
+ return Boolean(topologyEligible.value&&canArrange()&&!frameOutputUnavailable.value&&!topologyBlocked.value.has(active.value)&&!findGestureActive()&&
+   !gestureSaving.value&&!gestures.pending()&&!clipboardCopyPending.value&&!nodeMenu.value&&!canvasFind.value&&
+   !Object.keys(fieldDrafts.value).length&&workspace.value&&viewport.value&&projectionCurrent()&&!projectionIncomplete&&!viewport.value.querySelector('[role=dialog],dialog'))
+}
+function topologyAdoptable(scope){
+ return scope.graph===graph.value&&scope.layout===layout.value&&scope.workspace===active.value&&scope.host===host.value&&
+   scope.revision===revision.value&&!browsing.value&&!composing.value
+}
+function topologyScopeCurrent(scope){
+ return topologyCanApply()&&topologyAdoptable(scope)&&scope.root===workspace.value&&scope.viewport===viewport.value&&
+   scope.cameraEpoch===cameraEpoch&&scope.zoom===zoom.value&&scope.pan===pan.value&&scope.theme===theme.value&&scope.quality===quality.value&&
+   projectionCurrent()&&!projectionIncomplete&&scope.edgeProjection===edges.value&&
+   scope.size[0]===viewport.value.clientWidth&&scope.size[1]===viewport.value.clientHeight&&
+   scope.ids.length===composeIds.value.length&&scope.ids.every((id,i)=>id===composeIds.value[i])
+}
+async function applyTopologyArrangement(){
+ if(!topologyCanApply())return
+ const scope={graph:graph.value,layout:layout.value,workspace:active.value,host:host.value,revision:revision.value,
+   ids:Object.freeze([...composeIds.value]),root:workspace.value,viewport:viewport.value,cameraEpoch,zoom:zoom.value,pan:pan.value,
+   theme:theme.value,quality:quality.value,edgeProjection:edges.value,size:[viewport.value.clientWidth,viewport.value.clientHeight]}
+ if(!await gestureBarrier()||!topologyScopeCurrent(scope)){
+   if(!closeFrozen.value)notice.value='画布状态尚未就绪或选区已改变，请重新排列。';return
+ }
+ try{
+   const geometry=measureTopologyGeometry(scope.root,scope.graph,scope.layout,scope.ids,scope.zoom),{rows,obstacles}=geometry
+   const ops=arrangeTopology(scope.graph,scope.ids,rows,obstacles)
+   if(!ops.length)return
+   const expected=createTopologyReceiptVerifier(scope,
+     {graph:graph.value,layout:layout.value,workspace:active.value,host:host.value,revision:revision.value},
+     {graph:lastSaved,layout:lastLayout},
+     {modules:rootSpecs.value,embedded:embeddedModules.value,moduleLibraryConfigured:libraryConfigured.value},ops)
+   if(!expected){notice.value='当前工作流排列基线尚未确认，未移动节点。';return}
+   const guard=()=>{
+     if(!topologyScopeCurrent(scope)){
+       if(!closeFrozen.value&&active.value===scope.workspace)notice.value='画布状态或选区已改变，未提交排列。'
+       return false
+     }
+     // A resize, font/theme layout, or changed obstacle after the barrier
+     // invalidates the original plan. Recheck once, never secretly replan.
+     try{
+       const latest=measureTopologyGeometry(scope.root,scope.graph,scope.layout,scope.ids,scope.zoom)
+       if(!sameTopologyGeometry(geometry,latest)||!topologyScopeCurrent(scope)){
+         notice.value='节点或标注外框已改变，未提交排列，请重新选择此操作。';return false
+       }
+       return true
+     }catch(e){notice.value='画布外框尚未就绪，未提交排列。'+e.message;return false}
+   }
+   await saveOps(ops,{preserveCamera:true,guard,verifyDisconnectReceipt:expected,topologyScope:scope})
+ }catch(e){notice.value=e.message}
+}
 function applyArrangement(event){
  const mode=event.target.value;event.target.value=''
+ if(mode===TOPOLOGY_ARRANGEMENT){if(event.isTrusted===true)applyTopologyArrangement();return}
  if(!canArrange()||!workspace.value)return
  try{
    const ops=arrangeNodes(measureSelection(workspace.value,graph.value.nodes,composeIds.value,zoom.value),mode)
@@ -503,7 +562,7 @@ function blockedDisconnectOps(operations){
  if(!edgeDisconnectBlocked.has(active.value)||!operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true))return false
  notice.value='上次断线结果未确认，请重新读取当前草稿并核对。';return true
 }
-async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt,insertScope,insertChoice,insertPermitGuard,frameScope}={}){
+async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt,insertScope,insertChoice,insertPermitGuard,frameScope,topologyScope}={}){
  const hasDisconnect=operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true)
  if(closeFrozen.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady())return false
  if(insertScope&&(!currentInsertScope(insertScope,edgeAuthority())||!isInsertChoice(insertChoice,operations)||insertPermitGuard&&!insertPermitGuard()))return false
@@ -551,6 +610,11 @@ async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconn
      notice.value='时间范围已保存；当前工作区状态已改变，请返回原工作区重新读取。'
      return true
    }
+   if(topologyScope&&!topologyAdoptable(topologyScope)){
+     topologyBlocked.value.add(operationWorkspace)
+     notice.value='节点排列已保存；原工作区状态已变化，请返回并重新读取。'
+     return true
+   }
    if(frameScope)delete unsavedFields[frameFieldKey(frameScope)]
    stateToGraph(state,operationWorkspace,false,preserveCamera,frameScope?unsavedFields:null)
    notice.value='草稿已保存'
@@ -563,6 +627,11 @@ async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconn
        if(sameFrameDraftField(frameScope,record))fieldDrafts.value[key]=makeFrameDraftRecord(frameScope,{...record.draft,blocked:true})
      }
      notice.value='时间范围保存结果未确认，已保留本地输入；请重新读取并核对，不会自动重发。'+e.message
+     return false
+   }
+   if(topologyScope){
+     topologyBlocked.value.add(operationWorkspace)
+     notice.value='节点排列结果未确认，请重新读取当前草稿核对；不会自动重发。'+e.message
      return false
    }
    if(hasDisconnect)edgeDisconnectBlocked.add(operationWorkspace)
@@ -699,12 +768,15 @@ async function refreshInstalled(){
 }
 async function reloadDraft(){if(canAuthor&&active.value){
  const id=active.value,prior=frameBlocked.has(id)?{graph:graph.value,host:host.value,drafts:{...fieldDrafts.value}}:null
- if(await load(id,prior)&&active.value===id){
+ const topologyReadback=topologyBlocked.value.has(id)?
+   {workspace:id,host:host.value,graph:graph.value,layout:layout.value,revision:revision.value}:null
+ if(await load(id,prior,topologyReadback)&&active.value===id){
    clipboardBlocked.delete(id);edgeDisconnectBlocked.delete(id)
    if(prior&&host.value===prior.host&&prior.graph){
      notice.value='已重新读取时间范围；请核对保留的输入，修改后才会再次保存。已确认相同值或已不存在的字段不再保留。'
+     frameBlocked.delete(id)
    }
-   frameBlocked.delete(id)
+   if(topologyReadback&&host.value===topologyReadback.host)topologyBlocked.value.delete(id)
  }
 }}
 async function enterComposite(n,event){
@@ -860,17 +932,28 @@ let observer, frame=0, drag=null, nativeReady=false, cameraEpoch=0
 // invalidate this identity. Full structural receipts replace it.
 let projectedGraph=null,projectedWorkspace=null,projectionDisposed=false,projectionIncomplete=false
 const cameraMotion=createPanCoalescer(value=>{pan.value=value})
-async function load(id,frameReadback=null){
+async function load(id,frameReadback=null,topologyReadback=null){
  libraryDrag.cancel();selection.cancelGroup()
- const readbackCurrent=()=>Boolean(frameReadback&&frameBlocked.has(id)&&id===active.value&&!browsing.value&&!composing.value&&page.value==='graph'&&frameReadback.graph===graph.value&&frameReadback.host===host.value)
- if(busy.value||!id||(frameReadback?!readbackCurrent():frameDraftWouldBeLost()))return
+ const readbackCurrent=()=>Boolean(frameReadback&&frameBlocked.has(id)&&id===active.value&&!browsing.value&&!composing.value&&!closeFrozen.value&&page.value==='graph'&&frameReadback.graph===graph.value&&frameReadback.host===host.value)
+ const topologyReadbackCurrent=()=>Boolean(topologyReadback&&topologyBlocked.value.has(id)&&topologyReadback.workspace===id&&
+   active.value===id&&topologyReadback.host===host.value&&topologyReadback.graph===graph.value&&topologyReadback.layout===layout.value&&
+   topologyReadback.revision===revision.value&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
+ function readbackAllowed(){
+   // Topology recovery alone does not grant permission to discard frame drafts.
+   if(frameReadback?!readbackCurrent():frameDraftWouldBeLost())return false
+   if(topologyReadback&&!topologyReadbackCurrent()){notice.value='节点排列读回范围已改变，请返回原工作区重新读取。';return false}
+   return true
+ }
+ if(busy.value||!id||!readbackAllowed())return
  if(!await gestureBarrier())return
-  if(busy.value||!id||(frameReadback?!readbackCurrent():frameDraftWouldBeLost()))return
+  if(busy.value||!id||!readbackAllowed())return
   clearGesture();pendingPort.value=null;plan.value=null;notice.value=''
   if(canAuthor){
     busy.value=true
     try{
       const state=await requestAuthoring('load',id)
+      if(topologyReadback&&(!topologyReadbackCurrent()||!validAuthoringReadback(state,topologyReadback.host)))
+        throw Error('节点排列读回未确认，保留当前画布；请重新读取。')
       if(frameReadback&&(!readbackCurrent()||!validFrameReadback(state,frameReadback.host)))throw Error('时间范围读回未确认，保留现有输入。')
       const retained=frameReadback?restoreFrameReadbackDrafts(frameReadback.graph,state.graph,frameReadback.drafts,id,frameReadback.host):null
       stateToGraph(state,id,true,false,retained);await readInstalled();return true
@@ -1297,7 +1380,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
 
     </aside>
     <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><StudioAction  v-if="browsing" :disabled="hardBusy" @click="leaveComposite">返回上一级</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||(!canUndo&&!gestureSaving)" title="Ctrl+Z" @click="applyHistory('undo')">撤销</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing" :disabled="hardBusy||!graph?.nodes.length" @click="startCompose">封装节点</StudioAction><ZButton @click="fit">适应画布</ZButton><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing" @click="runPreflight">执行预检</StudioAction><StudioAction  :disabled="hardBusy||browsing||composing" @click="exportGraph">导出 JSON</StudioAction></div>
-    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除 · Ctrl+C/V 复制/粘贴</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐或均匀分布，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 立即创建副本，仅保留选区内部连线，不替换工作流剪贴板" aria-keyshortcuts="Control+D" @click="selection.duplicate">克隆选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
+    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除 · Ctrl+C/V 复制/粘贴</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐、等距或按流程排列，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option><option :value="TOPOLOGY_ARRANGEMENT" :disabled="!topologyCanApply()">按流程排列（左→右）</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 立即创建副本，仅保留选区内部连线，不替换工作流剪贴板" aria-keyshortcuts="Control+D" @click="selection.duplicate">克隆选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy||closeFrozen" @submit="submitAnnotation" @cancel="!closeFrozen&&(annotationDraft=null)" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy||closeFrozen" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><StudioAction  :disabled="hardBusy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</StudioAction><StudioAction  :disabled="hardBusy" @click="cancelCompose">取消</StudioAction></div>
     <div ref="viewport" class="viewport" :class="{'space-pan-ready':spaceArmed,'space-pan-dragging':spaceDragging}" tabindex="0" @keydown="canvasKeyDown" @keyup="keyboard.up" @blur="canvasBlur" @pointerdown.capture="canvasPointerDown" @dblclick.capture="canvasDoubleClick" @dblclick.self="showNodeSearch" @contextmenu="contextNode($event)" @contextmenu.self="showNodeSearch" @click.capture="canvasClick" @wheel.prevent="closeNodeMenu();keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove.capture="rememberClipboardPointer" @pointerleave="forgetClipboardPointer" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
