@@ -185,6 +185,11 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/frame-batch-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_BATCH_AUDIT_CRLF: "1"
       - run: node tests/authoring-readback-contract.mjs
         working-directory: desktop/web
       - run: node tests/topology-arrangement-contract.mjs

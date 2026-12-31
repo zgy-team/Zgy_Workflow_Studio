@@ -12,7 +12,7 @@ const drafts=join(tmp,'drafts'),audit=join(tmp,'audit.log'),dist=resolve(process
 const trustedBlender=process.env.STUDIO_BATCH_BLENDER||''
 let server,browser,page,url,id='maya-fbx'
 const req=[],execReq=[],errors=[],downloads=[]
-const raw=()=>readFile(join(drafts,id,'workspace.json'),'utf8'),disk=async()=>JSON.parse(await raw()),writes=async()=>(await readFile(audit,'utf8')).split('\n').filter(x=>x===id).length
+const raw=()=>readFile(join(drafts,id,'workspace.json'),'utf8'),disk=async()=>JSON.parse(await raw()),writes=async()=>(await readFile(audit,'utf8')).split(/\r?\n/).filter(x=>x===id).length
 const mut=()=>req.filter(r=>['edit','layout','undo','redo','gesture-commit'].includes(r.action)),mark=async()=>({raw:await raw(),writes:await writes(),mut:mut().length,req:req.length})
 const snap=d=>({graph:d.graph,layout:d.layout}),sel=()=>page.locator('article[data-node-id][aria-selected=true]').evaluateAll(es=>es.map(e=>e.dataset.nodeId).sort())
 const header=n=>page.locator(`article[data-node-id="${n}"] .zgy-gnode__header`),box=()=>page.getByTestId('frame-batch-editor'),open=()=>page.getByTestId('frame-batch-open'),mode=()=>box().getByLabel('批量时间范围来源'),start=()=>box().getByLabel('批量起始帧'),end=()=>box().getByLabel('批量结束帧'),apply=()=>box().getByRole('button',{name:/应用到 \d+ 个节点/}),cancel=()=>box().getByRole('button',{name:'取消批量设置'})
@@ -41,7 +41,7 @@ def audit(event,args):
     if event=='os.rename' and isinstance(args[1],(str,bytes)):
         target=os.path.abspath(os.fsdecode(args[1]))
         if os.path.basename(target)=='workspace.json' and os.path.dirname(os.path.dirname(target))==base:
-            with open(sys.argv[4],'a',encoding='utf8') as log: log.write(os.path.basename(os.path.dirname(target))+'\\n')
+            with open(sys.argv[4],'a',encoding='utf8',newline='\\r\\n' if os.environ.get('STUDIO_BATCH_AUDIT_CRLF')=='1' else '\\n') as log: log.write(os.path.basename(os.path.dirname(target))+'\\n')
 sys.addaudithook(audit)
 s=server_for(sys.argv[1],sys.argv[2],module_directory=sys.argv[3],**({'execution':True,'execution_source_root':sys.argv[5],'execution_output_root':sys.argv[6],'executables':{'blender':sys.argv[7]}} if sys.argv[7] else {}))
 print('http://127.0.0.1:%d/'%s.server_port,flush=True);s.serve_forever()`,dist,drafts,join(tmp,'modules'),audit,join(tmp,'execution-source'),join(tmp,'execution-output'),trustedBlender],{cwd:root,stdio:['ignore','pipe','inherit']})

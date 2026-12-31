@@ -1,6 +1,12 @@
 # 当前框架验证记录
 
 
+## Unreleased · Windows 批量时间范围审计测试（0.1.100-dev）
+
+- .99 远端 [contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53056131288) 7/8 jobs 成功；实际 Windows Edge job164289766225 的 `frame-batch-authoring.mjs` 在第 26 行第 235 列的真实写入审计计数出现 0≠1。该行之前已断言实际 HTTP200 与一次 edit 请求；该项未完成最终图/历史断言，不将其报告为 Windows 业务通过。审计 Python 文本文件默认 Windows CRLF，旧 JS `.split('\n')` 后按严格 id 比较会保留 CR（实验旧计数 0、新计数 1）。修正仅测试生产者固定 LF（显式测试可强制 CRLF）、消费者同时识别 LF/CRLF，保持原有精确请求数、原子写次数和完整磁盘/回执/撤销断言，Windows CI 添加强制 CRLF 真实用例，业务源不变。
+- 实际云端 Chromium158 真实 Python 审计强制 CRLF、启用隔离 Blender4.3.2 运行面板的批量完整用例 1/1；默认 LF DPR2 1/1，三主题、真实 409/已写伪回执、一次 CAS/undo、旧图保护均通过；frame-batch Node 合同和 private close-admission B/C 真实冻结回归通过。10 项 targeted Python（frame batch、topology move、edge disconnect history）全部通过（5.244秒）。此前 .99 全量 67 Web /702 Python 已通过；此修订仅测试、文档、版本和对应 Web 构建快照，不重复声称新版本全量实测。实际 Windows 再验待 CI。
+- 官方 Kit1.19.1 七运行文件构建，JS `index-YBt7qZmg.js` SHA256 `dbee9d1f0c48207cee33dc8fb61e9de91a81d1cb27a78b1c2c2e7015c7103e17`，CSS `index-BSLJ77HT.css` SHA256 `8195d2cec17338c68b5515d106de5aae0f7091cc11bf11650f645cfdb3357e3e`（CSS 与 .99 完全相同）；固定 EXE 不变，无 Tag/Release。
+
 ## Unreleased · 固定内置时间范围批量编辑（0.1.99-dev）
 
 - .98 actual main `3b5af69` 四组远端 CI 全绿：[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53050846668) 8/8，实际 Windows Edge 164272595121 topology/readback 三步通过、私有 close 164272595502 通过；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53050846717)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53050846693)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53050846684) 成功。
