@@ -1,5 +1,13 @@
 # 当前框架验证记录
 
+## Unreleased · 当前画布节点查找（0.1.87-dev）
+
+- .86 实际 main cb5810b，687 Python（678 pass/9 Windows skip）与 17 个真实 Web/Node 回归通过；[Windows contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52976525922) 8/8，实际 Edge 164025037803 验证菜单、剪贴板、工具栏；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52976525866)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52976525900)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52976525864) 全部成功。
+- 查找仅真实画布/本层节点焦点的 Ctrl/Meta+F 进入，不抢普通输入，浮层自己的重复快捷键选中查询；近似大小写/NFKC、多词名称/ID/分类/分组排名只读本地metadata，冻结当前层scope，切图/切页/关闭自动取消。仅复用真实选区和相机定位，不发 authoring 请求、不保存草稿/历史，不访问节点参数/路径或网络。不抢进行中的Space/nudge/drag/端口、冻结或未应用文本。
+- 纯 Node metadata/排序/快照和1000节点扩展合同通过（产品实际图上限128，不将合成1000称支持1000节点）。真实 Chromium158 100节点150线专项通过：真实查询计数与重名ID/NFKC/多词/分组、零节点/端口测量 per query、实际选区和目标居中、原图字节/history和0请求/0原子写；键盘/鼠标/IME guard、重复查找、原节点焦点返回、真实中键/Space/nudge/连线、未应用字段、三主题窄屏滚轮、冻结/resize/切图、只读子图返回父图原相机与选区、无authoring preview。系统原生IME/Windows实机仍不以合成guard作证明。
+- **P-edge** 实际相同构建 100/150 正常 DOM default/watch 两视图各3+3、12轮普通测量，另 2 轮独立探针。每轮真实64drag/64pan/32wheel、全部150双路径绝对Kit公式/端点/可见与hit严格对照、一次拖动CAS、typed wire/undo、真实hover/leave、取消/capture loss、right insert和enabled scene双击插入四ops+undo。独立probe实际CanvasEdgeItem/ZGraphEdge各480更新→0，project480，SVG d写960（hit480+line480）不变，node更新/rect不变；fit 3轮median P95 drag49.9/pan66.6/zoom33.3→33.4/50/33.4ms，CPU task1496/1627/865→1544/1227/895；focus 50/66.7/33.4→50/66.8/33.4ms，CPU1646/2292/1290→1746/1755/1337。fit有改善但focus没有明显帧收益，拖动CPU略升，仍远离16.7ms，真实视觉/快速后续操作和生命周期门未闭合，**先不合入正式**。[原始实际记录](benchmarks/large-canvas-0.1.86-edge-projection-actual.json.gz)。
+- 官方固定 Kit1.19.1 七运行时文件验证和最终构建通过，JS `index-DdIyXE7a.js` SHA256 `b79e0630cdadc2d21a3e2e522d2bb3a93afbb00c8dcdc2ca937f470a6799f37c`、CSS `index-DMV-Ryfb.css` SHA256 `033606003568c135eb24804e6f1e30bceac83cdd1b3a0f83ca00a70051d93dde`；18 项实际 Chromium/Node 最终回归入口通过（查找/剪贴板/菜单/工具栏、Space/外观、预览/编排、键盘/Del/连接/分组/注释/相机/模块拖放及真实关闭保护）；Linux Python 3.12 完整 687 项（678 pass、9 Windows 专属 skip，0 failure/error，516.734s，隔离实际 Blender 4.3.2）；Windows CI 待推送复验，保留原默认 DOM 和固定 EXE 0.1.51，不创建 Tag/Release。
+
 ## Unreleased · 节点菜单复制与克隆分离（0.1.86-dev）
 
 - .85 实际 main 5782b6d，687 Python（678 pass、9 Windows skip）、17 Web/Node 回归通过；[Windows contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52968475731) 8/8，真实 Edge 163998332181 剪贴板、外观及 Space 专项全部通过；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52968475689)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52968475748)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52968475720) 均成功。

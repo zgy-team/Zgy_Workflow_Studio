@@ -1,5 +1,5 @@
 <script setup>
-import {computed, nextTick, onMounted, onBeforeUnmount, ref, watch} from 'vue'
+import {computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch} from 'vue'
 import {ZThemeProvider,ZButton,ZBadge,ZSearchField,ZSelect,ZCard} from '@zgy-ui/vue'
 import data from './snapshot.json'
 import kit from '../kit-lock.json'
@@ -10,6 +10,8 @@ import RunPanel from './RunPanel.vue'
 import CanvasGraphItems from './CanvasGraphItems.vue'
 import CanvasAnnotations from './CanvasAnnotations.vue'
 import NodeContextMenu from './NodeContextMenu.vue'
+import CanvasFind from './CanvasFind.vue'
+import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
 import LibraryFavorite from './LibraryFavorite.vue'
 import {useAppearance} from './useAppearance.js'
 import {appearanceThemes,appearanceQualities} from './appearancePreferences.js'
@@ -129,13 +131,15 @@ function deleteSelectedNodes(){
  saveOps([{kind:'remove-many',ids}])
 }
 import {createCanvasKeyboard,selectionCamera} from './canvasKeyboard.js'
+function cameraForNodes(ids){
+ if(!workspace.value||!viewport.value||!ids.length)return null
+ const rect=viewport.value.getBoundingClientRect()
+ return selectionCamera(measureSelection(workspace.value,graph.value.nodes,ids,zoom.value),rect.width,rect.height)
+}
+function applyFocusCamera(camera){libraryDrag.cancel();cameraEpoch++;pan.value=camera.pan;zoom.value=camera.zoom;viewport.value.focus({preventScroll:true})}
 function focusSelection(){
  if(!canArrange()||!workspace.value||!viewport.value||!composeIds.value.length)return
- try{
-   const rect=viewport.value.getBoundingClientRect()
-   const camera=selectionCamera(measureSelection(workspace.value,graph.value.nodes,composeIds.value,zoom.value),rect.width,rect.height)
-   if(camera){libraryDrag.cancel();cameraEpoch++;pan.value=camera.pan;zoom.value=camera.zoom;viewport.value.focus({preventScroll:true})}
- }catch(e){notice.value=e.message}
+ try{const camera=cameraForNodes(composeIds.value);if(camera)applyFocusCamera(camera)}catch(e){notice.value=e.message}
 }
 import {createNudgePreview,snapshot,position} from './canvasMotion.js'
 import {isSpace,plainSpace,primaryLeft,createSpaceClickGuard} from './spacePan.js'
@@ -197,7 +201,52 @@ async function invokeNodeMenu(action,e){
  }
  else if(action==='delete')deleteSelectedNodes()
 }
+// Find is a read-only projection of the current graph layer. Use a shallow
+// capture so query typing cannot subscribe to live drag coordinates.
+const canvasFind=shallowRef(null)
+function findGestureActive(){return Boolean(drag||panning.value||selection.active()||annotationMoving.value||nudgePreview.active()||libraryDrag.active()||spaceArmed.value||spaceDragging.value||clipboardSpaceHeld||pendingPort.value||wire.value?.interactionActive)}
+function findAvailable(){return Boolean(graph.value&&workspace.value&&viewport.value&&page.value==='graph'&&!hardBusy.value&&!gestureSaving.value&&!gestures.pending()&&!composing.value&&!annotationDraft.value&&!Object.keys(fieldDrafts.value).length&&!findGestureActive()&&!clipboardCopyPending.value&&!nodeMenu.value&&!viewport.value.querySelector('[role=dialog],dialog'))}
+function sameFindScope(scope){return scope&&scope.graph===graph.value&&scope.workspace===active.value&&scope.host===host.value&&scope.revision===revision.value&&scope.detail===detail.value&&page.value==='graph'}
+function closeCanvasFind(restore=false){
+ const scope=canvasFind.value;if(!scope)return
+ canvasFind.value=null
+ if(restore)nextTick(()=>{
+   if(!sameFindScope(scope)||canvasFind.value||closeFrozen.value||!viewport.value)return
+   const focused=document.activeElement
+   if(focused&&focused!==document.body&&focused!==viewport.value&&focused!==scope.returnFocus)return
+   const source=scope.returnFocus
+   ;(source?.isConnected&&viewport.value.contains(source)?source:viewport.value).focus({preventScroll:true})
+ })
+}
+function openCanvasFind(e){
+ if(canvasFind.value)return
+ if(!findAvailable()){
+   if(!hardBusy.value&&!gestureSaving.value&&!gestures.pending()&&!findGestureActive()&&Object.keys(fieldDrafts.value).length)notice.value='请先处理未应用参数，再查找节点。'
+   return
+ }
+ // Flush only an idle camera; no ongoing gesture/barrier is ever cancelled.
+ cameraMotion.flush()
+ canvasFind.value={graph:graph.value,workspace:active.value,host:host.value,revision:revision.value,detail:detail.value,returnFocus:e.target,
+   rows:indexCanvasNodes(graph.value.nodes,specFor,!browsing.value&&canAuthor?layout.value.groups:[])}
+}
+function chooseCanvasFind(id,e){
+ const scope=canvasFind.value
+ if(!e.isTrusted||!sameFindScope(scope)||!findAvailable()||!scope.rows.some(row=>row.id===id)||!graph.value.nodes.some(n=>n.id===id))return
+ try{
+   const camera=cameraForNodes([id]);if(!camera){notice.value='节点尺寸尚未就绪，请稍后重试';return}
+   closeCanvasFind();selection.only(id);applyFocusCamera(camera)
+ }catch(error){notice.value=error.message}
+}
 function canvasKeyDown(e){
+ // Before the ordinary keyboard actor: Ctrl+F must not cancel a held
+ // nudge/Space gesture. Consume only a genuine focused canvas shortcut.
+ // A modifier's own keydown precedes Ctrl+F/Meta+F. Preserve the active
+ // nudge or Space hold until the actual chord; other chords keep their
+ // existing keyboard semantics (including modifier-held nudge release).
+ if(e.isTrusted&&!e.isComposing&&e.keyCode!==229&&(e.key==='Control'||e.key==='Meta')&&e.target===viewport.value&&document.activeElement===viewport.value&&(nudgePreview.active()||spaceArmed.value||spaceDragging.value))return
+ if(isCanvasFindKey(e,viewport.value,document.activeElement)){
+   e.preventDefault();e.stopPropagation();if(!e.repeat)openCanvasFind(e);return
+ }
  if(e.key==='Escape'&&!e.isComposing&&e.keyCode!==229&&(spaceArmed.value||drag?.kind==='space')){
    cancelSpacePan();e.preventDefault();e.stopPropagation();return
  }
@@ -696,6 +745,7 @@ function cancelSpacePan(){
  if(viewport.value?.hasPointerCapture(pointer))viewport.value.releasePointerCapture(pointer)
 }
 function canvasPointerDown(e){
+ if(e.target?.closest?.('.canvas-find'))return
  cameraMotion.flush();keyboard.cancel();spaceClicks.fresh(e)
  if(!spaceArmed.value||!primaryLeft(e))return
  if(!spacePanEligible()){spaceArmed.value=false;return}
@@ -708,6 +758,7 @@ function canvasPointerDown(e){
  catch{drag=null;panning.value=false;spaceDragging.value=false;spaceArmed.value=false;cameraMotion.cancel()}
 }
 function canvasClick(e){
+ if(e.target?.closest?.('.canvas-find'))return
  if(spaceClicks.click(e)){e.preventDefault();e.stopImmediatePropagation();return}
  canvasKeyClick(e);focusNodeCanvas(e)
 }
@@ -839,6 +890,7 @@ watch([page,browsing,active],()=>{cameraEpoch++;clearGesture()},{flush:'sync'})
 watch([closeFrozen,hardBusy,composing,annotationDraft],()=>{if(closeFrozen.value||hardBusy.value||composing.value||annotationDraft.value)cancelSpacePan()},{flush:'sync'})
 // 模式切换可能插入一行控件，主题可能更改排版。仅实际布局变化才重测端口。
 watch([composing,theme,quality,page],()=>{if(page.value==='graph')scheduleEdges()},{flush:'post'})
+watch([graph,active,host,revision,detail,page,layout,hardBusy,gestureSaving,composing,annotationDraft,pendingPort,theme,quality,()=>Object.keys(fieldDrafts.value).length],()=>closeCanvasFind(),{flush:'sync'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
 onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
@@ -896,6 +948,7 @@ onBeforeUnmount(()=>{appearance.dispose();unsubscribeCloseAdmission();clearGestu
           :spec-for="specFor" :connected="connected" :selection="selection"
           @open="enterComposite" @insert="openWireInsert" @socket="socketPress"/>
       </div>
+      <CanvasFind v-if="canvasFind" :rows="canvasFind.rows" :readonly="browsing||!canAuthor" @choose="chooseCanvasFind" @close="closeCanvasFind"/>
       <NodeContextMenu v-if="nodeMenu" :point="nodeMenu.point" :items="nodeMenu.items" @activate="invokeNodeMenu" @close="closeNodeMenu"/>
       <WireInteraction ref="wire" :viewport="viewport" :workspace="active" :revision="revision"
         :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps" :is-favorite="isFavorite"
@@ -904,7 +957,7 @@ onBeforeUnmount(()=>{appearance.dispose();unsubscribeCloseAdmission();clearGestu
       <div v-if="libraryPreview" data-testid="library-drag-preview" class="library-drag-preview" :class="{'invalid':!libraryPreview.valid}" :style="libraryPreview.style" aria-hidden="true">
         <strong>{{libraryPreview.label}}</strong><small>{{libraryPreview.valid?'释放添加':'此处无法放置'}}</small>
       </div>
-    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||notice||(browsing?"只读子画布 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"拖动模块库到空白处添加 · 双击空白搜索 · 拖线筛选节点 · 右键连线插入节点 · 中键 / Space+左键平移":"中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><span>{{Math.round(zoom*100)}}%</span></footer></main>
+    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||notice||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 · 双击空白搜索 · 拖线筛选节点 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
