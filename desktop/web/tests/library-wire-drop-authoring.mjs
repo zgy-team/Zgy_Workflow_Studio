@@ -158,9 +158,11 @@ try{
  // and escape after a real request never become a simple node add.
  for(const stop of ['early','escape','outside','switch','wheel']){
    const before=await raw('maya-blank'),n=mutations().length,p=await point(wire)
-   let release,arrive;const held=new Promise(r=>release=r),arrived=new Promise(r=>arrive=r)
+   let release,arrive,finished;const held=new Promise(r=>release=r),arrived=new Promise(r=>arrive=r),done=new Promise(r=>finished=r)
+   let routeError=null,hit=0
    const delay=async route=>{if(route.request().postDataJSON()?.action!=='insert-choices')return route.continue()
-     const real=await route.fetch();assert.equal(real.status(),200);arrive();await held;return route.fulfill({response:real})}
+     hit++;try{const real=await route.fetch();assert.equal(real.status(),200);arrive();await held;await route.fulfill({response:real})}
+     catch(error){routeError=error}finally{finished()}}
    await page.route('**/api/authoring',delay)
    try{
      // For early release do not wait for a rendered ghost/120ms dwell.
@@ -168,7 +170,7 @@ try{
      if(stop==='early'){
        const origin=await center(row('builtin',builtin).locator('strong'));await page.mouse.move(origin.x,origin.y);await page.mouse.down();await page.mouse.move(p.x,p.y)
      }else{
-       observed=response('insert-choices');await start('builtin',builtin,p)
+       observed=page.waitForEvent('requestfailed',{predicate:r=>r.url().endsWith('/api/authoring')&&r.postDataJSON()?.action==='insert-choices'});await start('builtin',builtin,p)
        await Promise.race([arrived,page.waitForTimeout(20000).then(()=>{throw Error('compatible read did not arrive: '+stop)})])
      }
      if(stop==='escape')await page.keyboard.press('Escape')
@@ -176,7 +178,7 @@ try{
      if(stop==='switch'){const abc=page.getByRole('button',{name:/精确模型导出 ABC/});await abc.focus();await page.keyboard.press('Enter');await expect(page.locator('.templates button.active')).toContainText(/精确模型导出 ABC/)}
      if(stop==='wheel'){await page.mouse.wheel(0,-90);await settle()}
      await page.mouse.up();release()
-     if(observed)assert.equal((await observed).status(),200)
+     if(observed){const failed=await observed;assert.match(failed.failure()?.errorText||'',/ABORT|CANCEL/i);await done;assert.equal(hit,1);if(routeError)assert.match(String(routeError),/abort|cancel|interception|request.*handled|invalid|not found/i)}
      await unchanged('maya-blank',before,n)
    }finally{release();await page.unroute('**/api/authoring',delay)}
    if(stop==='switch')await open(/空白工作流/)

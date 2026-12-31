@@ -73,8 +73,8 @@ const probe=p=>{
  return {mode:'wire',entry:p.x===2?entry2:entry,eligible:true,valid:true,position:p}
 }
 const ctl=createLibraryWireDrop({probe,scopeCurrent:()=>enabled,publish:(p,id)=>published.push([p,id]),
- request:(action,workspace,args)=>new Promise(resolve=>calls.push({action,workspace,args,resolve})),
- dwell:120,maxReads:1,schedule:(fn,d)=>{pending.set(++idCounter,{at:now+d,fn});return idCounter},cancel:id=>pending.delete(id)})
+ request:(workspace,args,signal)=>new Promise((resolve,reject)=>calls.push({workspace,args,signal,resolve,reject})),
+ dwell:120,maxReads:1,clock:()=>now,schedule:(fn,d)=>{pending.set(++idCounter,{at:now+d,fn});return idCounter},cancel:id=>pending.delete(id)})
 function advance(ms){now+=ms;for(const [id,t] of [...pending])if(t.at<=now){pending.delete(id);t.fn()}}
 const at=x=>({x,y:0}),move=(x,id=identity)=>ctl.observe(at(x),id),release=(x,id=identity)=>ctl.observe(at(x),id,'release')
 const flush=()=>new Promise(r=>setImmediate(r))
@@ -90,11 +90,14 @@ assert.equal(move(2).phase,'dwell');advance(120);assert.equal(calls.length,1);as
 assert.equal(move(1).phase,'dwell');advance(120);assert.equal(calls.length,1);assert.equal(published.at(-1)[0].phase,'ready','move away and back reuses cached authority')
 ctl.retire(identity);assert.equal(release(1),null);assert.equal(pending.size,0)
 // A pending result from the old drag can never mark a new epoch ready.
-// One global read is allowed; when it resolves the new target may request
-// its own fresh result, but still requires dwell + authority + real release.
+// Abort immediately releases the client lane; this mock deliberately ignores
+// abort to prove a late success cannot alter the new call or its permit.
 const other={...identity};ctl.start(identity);move(1);advance(120);assert.equal(calls.length,2)
-ctl.retire(identity);ctl.start(other);move(2,other);advance(120);assert.equal(calls.length,2)
-calls[1].resolve(response);await flush();assert.equal(calls.length,3);assert.deepEqual(calls[2].args.edge,edge2)
+ctl.retire(identity);assert.equal(calls[1].signal.aborted,true)
+ctl.start(other);move(2,other);advance(120);assert.equal(calls.length,3)
+assert.deepEqual(calls[2].args.edge,edge2);assert.equal(calls[2].signal.aborted,false)
+const countBefore=published.length;calls[1].resolve(response);await flush()
+assert.equal(published.length,countBefore,'retired result must not rehit newer drag')
 assert.equal(release(2,other).permit,undefined)
 calls[2].resolve(response);await flush();assert.equal(move(2,other).phase,'ready')
 enabled=false;assert.equal(release(2,other),null);ctl.retire(other);enabled=true
@@ -108,6 +111,37 @@ ctl.retire();assert.equal(pending.size,0)
 ctl.start(identity);move(1);ctl.track(at(2),identity);advance(120)
 assert.equal(calls.length,4,'old edge must not request from an obsolete point')
 assert.equal(published.at(-1)[0].phase,'dwell');advance(120);assert.equal(calls.length,5)
-assert.deepEqual(calls[4].args.edge,edge2);ctl.retire();calls[4].resolve(response);await flush()
+assert.deepEqual(calls[4].args.edge,edge2);ctl.retire();assert.equal(calls[4].signal.aborted,true)
+calls[4].resolve(response);await flush()
 assert.equal(pending.size,0);assert.ok(probes>0)
+// A real cancellation deletes checking cache, not the issuance count.
+// Revisit requires fresh dwell and cannot exceed eight physical reads.
+let started=0
+const more=[],timeline=[]
+const bounded=createLibraryWireDrop({probe,scopeCurrent:()=>true,publish:p=>timeline.push(p),
+ request:(workspace,args,signal)=>new Promise((resolve,reject)=>{started++;more.push({workspace,args,signal,resolve,reject})}),
+ clock:()=>now,schedule:(fn,d)=>{pending.set(++idCounter,{at:now+d,fn});return idCounter},cancel:id=>pending.delete(id)})
+const hit=x=>bounded.observe(at(x),identity),up=x=>bounded.observe(at(x),identity,'release')
+bounded.start(identity)
+for(let i=0;i<8;i++){
+ assert.equal(hit(1+i%2).phase,'dwell');advance(119);assert.equal(started,i)
+ advance(1);assert.equal(started,i+1)
+ assert.equal(up(1+i%2).permit,undefined)
+ if(i===0){hit(0);assert.equal(more[0].signal.aborted,true)}
+ if(i===1){
+   const before=timeline.length;more[0].resolve(response);await flush()
+   assert.equal(timeline.length,before,'late success must not refresh new target')
+   assert.equal(more[1].signal.aborted,false);assert.equal(up(2).permit,undefined)
+ }
+ if(i>1){assert.equal(more[i-1].signal.aborted,true)}
+}
+hit(0);assert.equal(more[7].signal.aborted,true)
+hit(1);advance(120);assert.equal(started,8);assert.equal(hit(1).phase,'invalid');assert.equal(up(1).permit,undefined)
+bounded.retire()
+for(let i=0;i<8;i++){bounded.start(identity);hit(1);advance(120);assert.equal(started,9+i);bounded.retire()}
+bounded.start(identity);hit(1);advance(120);assert.equal(started,16);assert.equal(hit(1).phase,'invalid')
+bounded.retire();advance(12000);bounded.start(identity);hit(1);advance(120);assert.equal(started,17)
+assert.equal(up(1).permit,undefined);bounded.retire()
+for(const row of more)row.reject(Error('abandoned transport'))
+await flush();assert.equal(pending.size,0)
 console.log('PASS: native unique indexed hit, pinned typed authority, dwell/no-write release, one-read budget, retired/late result isolation.')

@@ -1,13 +1,13 @@
 import {createAuthoringAdmission} from './authoringAdmission.js'
 const token = document.querySelector('meta[name="studio-session"]')?.content || ''
 export const canAuthor = Boolean(token)
-async function transport(action, workspace, extra = {}) {
+async function fetchAuthoring(action, workspace, extra, signal) {
   if (!canAuthor) throw new Error('本地工作流基座未连接')
   const response = await fetch('/api/authoring', {
     method:'POST', credentials:'same-origin', cache:'no-store',
     headers:{'Content-Type':'application/json','X-Studio-Session':token},
     body:JSON.stringify({...extra, api:1, action, workspace}),
-    signal:AbortSignal.timeout(12000)
+    signal
   })
   const value = await response.json()
   if (!response.ok) {
@@ -19,7 +19,27 @@ async function transport(action, workspace, extra = {}) {
   return value
 }
 
+function transport(action,workspace,extra={}){
+  return fetchAuthoring(action,workspace,extra,AbortSignal.timeout(12000))
+}
+// Separate fixed-action read transport; compose the external abort with the
+// existing 12s timeout without requiring AbortSignal.any in older WebViews.
+async function insertChoicesTransport(workspace,extra,signal){
+  const controller=new AbortController(),timeout=AbortSignal.timeout(12000)
+  const externalAbort=()=>controller.abort(signal.reason)
+  const timeoutAbort=()=>controller.abort(timeout.reason)
+  if(signal.aborted)throw signal.reason
+  signal.addEventListener('abort',externalAbort,{once:true})
+  timeout.addEventListener('abort',timeoutAbort,{once:true})
+  try{
+    return await fetchAuthoring('insert-choices',workspace,extra,controller.signal)
+  }finally{
+    signal.removeEventListener('abort',externalAbort)
+    timeout.removeEventListener('abort',timeoutAbort)
+  }
+}
+
 // Private module-scoped controller; no production close intent calls it yet.
-export const authoringAdmission=createAuthoringAdmission(transport)
+export const authoringAdmission=createAuthoringAdmission(transport,insertChoicesTransport)
 export const requestAuthoring=authoringAdmission.ordinary
 export const requestGestureAuthoring=authoringAdmission.drainGesture

@@ -61,6 +61,8 @@
 
 `workflow_studio/authoring/service.py` 是无 Qt、无 DCC 的应用接口。API 1 支持 load/edit/compose/choices/preflight/undo/redo/inspect/catalog/save-embedded/palette/layout/insert-choices/insert-preview/gesture-commit/gesture-receipt。`compose` 只接受当前修订的节点 ID 列表和名称，调用既有 `compose_graph` 校验并以 CAS 提交一次；收缩造成循环、超限或无效选择时全量拒绝。草稿的 `embedded` 目录只使用已固定且允许当前 DCC 的复合模块，复用走普通 add，不依赖外部模块库。编辑批次严格校验最终完整图。选区删除使用一项 `{"kind":"remove-many","ids":[...]}`，1–128 个唯一且全存在的节点 ID，同一工作区 CAS 一次写入；拒绝无效 ID、旧修订及无法保留本次撤销历史的事务，不放宽原64项批次门槛，不自动重接连线，不删除模块清单或源场景。复用 Registry、GraphWorkflow、GraphStore 和 compile_graph。AuthoringStore 在同一个原子文件内存储当前图、撤销/重做栈和唯一事务代号；读取旧 schema 1 草稿，下一次有效修改时升级为 Web 专用 schema 2。首次有效标注时升级 Web 专用 schema 3，当前图与布局及两者历史同一原子文件保存，旧图内容和无效编辑不变；无标注草稿仍沿用原结构。首次有效位置手势原子提交时采用 Web 专用 schema 4，将该手势收据和图、布局及撤销历史保存在同一 CAS 封套；续写保持有效收据。旧 Qt 草稿结构不变。每个请求绑定工作区与修订标识；双客户端冲突返回 409，旧写入不能覆盖新稿，包括撤销回相同内容后的旧请求。路径只从已知模板标识确定，未知动作拒绝。
 
+模块库拖入连线使用专用可取消的 `insert-choices` 只读查询。离开旧线、换目标或取消当前拖动会退役旧客户端请求；只准当前拖动、当前边与固定兼容组合进入 ready。重访需重新停留；每次手势最多发起八次，单页面滚动十二秒内最多十六次。每个真实服务实例最多两项兼容计算，繁忙返回 429，不排队或自动改为普通添加。客户端断开不等于 Python 停止；原生关闭检查仍等待真实服务活动结束。插入确认 `insert-preview`、编辑 CAS、收据和恢复等不可经此取消通道。
+
 Web 模式使用随机环回端口、同源 Origin、短生命周期随机会话和限长 JSON 请求；不开放局域网，不提供文件浏览、Shell 或任意命令接口。常规 authoring 不运行 DCC；额外显式执行模式独立提供受限 FBX/OBJ 启动、状态与取消。默认 `python launch_web_studio.py` 仍是只读预览；`--authoring` 显式启用本机编辑模式。当前 Tauri 项目模式使用受控本机同源 API，不授予项目页原生能力。
 
 `catalog` 只读同一个项目的 `config/workflow_studio/module_library/`，通过现有 ModuleLibrary 验证 index、各版本摘要、传递依赖和 DCC；不迁移或写入文件。`add-installed` 只接收 ref+SHA 和常规节点参数，重新读取已安装清单，嵌入精确依赖，不接收客户端 manifest。已有草稿只依赖其自己的嵌入清单。使用 `--draft-directory` 时默认不读取项目模块库，可另外显式指定 `--module-directory` 为隔离配置根。

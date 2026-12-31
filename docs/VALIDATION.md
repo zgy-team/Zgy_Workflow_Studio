@@ -1,6 +1,14 @@
 # 当前框架验证记录
 
 
+## Unreleased · 拖线兼容读取退役（0.1.92-dev）
+
+- .91 实际 main `83c3ed0`，四组远端 CI 全绿：[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53014801464) 8/8（真实 Windows Edge job 164153226457 的库拖线、预览依赖隔离、连线选择及精确断线新增专项均通过）、[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53014801444)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53014801354)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53014801401)。
+- 单变量兼容卡片顶层命中快路径研究：实际 100/150 同一隔离 bundle、空白／真实唯一原生线各 3+3 交错、每轮物理64次移动。六对 camera、起点/位移、ghost前后文本/样式/矩形、发布序列全等；候选空白 full stack 64→0、原生线额外增加64次顶层查询。功能双 DPR 三主题试验通过，但实际采样 RAF P95 空白16.8→33.3ms、原生线16.8→33.3ms；renderer累计 task 空白1043.22→1214.25ms、原生线1227.24→1441.90ms；task/采样帧中位7.73→8.77ms与7.39→10.08ms。累计任务受时窗影响，不是物理呈现延迟。**不合入、不改变 .91 命中实现**。 [真实十二轮原始记录](benchmarks/library-hit-0.1.92-rejected.json.gz)。
+- 专用可取消 `insert-choices` 只读通道：真实取消旧客户端读取，不取消 preview、编辑、原子保存或收据；当前手势和请求行严格匹配，旧 finally 不清新，真实发起每手势 8 次、每页面滚动12秒 16 次。每个 GraphAuthoring 服务实例两项实际计算（非跨进程全局），饱和明确429，不自动回退普通添加；native gate 仍等实际请求活动结束。前端首轮真实 Chromium 在 A 已取消、B 已 ready 后释放旧 Python A，观察到旧服务两次响应调用（2≠1）；针对仅已解析的兼容读取响应发送阶段处理真实断连，不二次回包。独立真实本地 HTTP/TCP RST 单测验证两旧计算仍占槽、第三/第四429、不影响 load 和 appearance 写入、新计算恢复、旧 response 未退出仍阻止关闭封印、释放后恢复、旧响应实际 send 各失败只尝试一次、无未捕获 server error、400/409/503及草稿不变。
+- 实际 Chromium158 三主题×DPR1/2 共6轮，独立真实 Python HTTP delayed handler（非浏览器 mock）。每轮24个实际兼容读取、21个浏览器 ERR_ABORTED、26次受控请求回复均仅一次；新 B 在旧 A 仍占真实后端活动时获得 ready，旧 A 迟结果不影响 B；B checking 时旧 A 结束也不改 B；检查中释放／Esc／冻结零写；连续两手势各8次、第9/17次拒绝、自然而非测试重置窗口后成功；Esc 不取消已发预览及 CAS，一次真实插入、一次撤销恢复图/布局、无重复写或页面错误。[*实际六轮原始结果*](benchmarks/library-read-cancel-0.1.92.json.gz)。这证明切目标不再被旧客户端 lane 阻塞，不声称旧 Python 立即停止或整体画布60 FPS。固定 EXE0.1.51 不变，当前不创建 Tag/Release。
+- 官方固定 Kit1.19.1 七运行时文件复核及正式构建通过，JS `index-DHr6xbLO.js` SHA256 `a3a189ce5d8c03a66f4fe6461b7029c0b6e98fd4ca0b59211158cd95be314cbb`、CSS `index-CI0u8Pt7.css` SHA256 `32f80779f92f41b166172c2938710bfd91521b1fdfe83b8c2c175ecf30e7b0ad`；正常 dist 无测试探针。正式34项实际 Web/Node 入口全部通过（再加一轮库拖线DPR2 =35），以及独立真实取消六轮；隔离 Linux Python 完整695项（686通过、9项 Windows 专属跳过、0失败或错误，356.704秒，真实 Blender4.3.2）。新增 Windows Edge 专项待远端 CI 复验。
+
 ## Unreleased · 从模块库直接拖入连线（0.1.91-dev）
 
 - .90 真实 main `76ff039`，原 [Windows contracts run](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53001825065) 中新插线专项与旧插线均通过，旧 edge-selection-authoring job 164109669451 step70 报错：预期「断线结果未确认」，实际「草稿已保存」；其它7 jobs通过，Web资源、native壳和隔离host-view均成功。旧测试动态安装/卸载注入路由未记录实际命中。相同旧测试在实际 Linux Chromium158 候选复现；追加诊断再现 old-revision 模式 `hits=0`（前三种实际命中）。这是测试拦截器未生效的实证，不声称已确定 Windows 首次具体模式。修复仅测试：首次导航前常驻路由，每种错误必须命中一次，真实 CAS、工作区/基准版本/四元组、浏览器实际收到完整伪造状态和JSON都要匹配，保留未知、原图、禁止重发、精确读回及撤销等全部断言。实际 .90 原业务 DPR2 一轮、.91 三轮（DPR1/2）共16种受控异常回执全部拒绝；原动态路由失败记录及四轮原始观察见 [诊断](benchmarks/edge-receipt-route-diagnostic-0.1.90.json)。原 .90 同一 CI 重跑结果已全绿（实际 Windows web-preview job 164114185430 steps 27/28/69/70 成功）；不以旧测试重跑通过替代新的命中诊断，新合同由 .91 后续远端 CI 验证。

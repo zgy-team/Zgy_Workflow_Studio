@@ -87,43 +87,66 @@ const ghost=(placement,phase='idle',highlight='')=>{
  return {...rest,valid:rest.mode==='blank'?Boolean(rest.valid):phase==='ready',phase,highlight}
 }
 export function createLibraryWireDrop({probe,scopeCurrent,request,publish,dwell=120,maxReads=8,
- schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id)}){
+ schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),
+ maxWindowReads=16,windowMs=12000,clock=()=>performance.now()}){
+ const issuedAt=[]
+ // Keep a rate limit across drag epochs; an abandoned client read may
+ // still consume a backend worker. This bounds issuance, not backend work.
+ function hasBudget(g){
+   const now=clock()
+   while(issuedAt.length&&issuedAt[0]<=now-windowMs)issuedAt.shift()
+   return g.issued<maxReads&&issuedAt.length<maxWindowReads
+ }
  let drag=null,inFlight=null
  function stopTimer(g){if(g.timer!==null){cancel(g.timer);g.timer=null}}
+ // Retire the exact pending read before dispatching any replacement;
+ // client abort does not prove the old HTTP server handler has stopped.
+ function abandon(g){
+   const call=inFlight
+   if(!call||call.g!==g||call.row.status!=='checking')return
+   inFlight=null
+   if(g.cache.get(call.entry.key)===call.row)g.cache.delete(call.entry.key)
+   call.controller.abort()
+ }
  function retire(identity){
    const g=drag
    if(!g||identity&&g.identity!==identity)return
-   drag=null;stopTimer(g);g.target=null;g.point=null;g.cache.clear()
+   drag=null;stopTimer(g);g.target=null;g.point=null;abandon(g);g.cache.clear()
  }
- function start(identity){retire();drag={identity,target:null,point:null,timer:null,dwelled:false,cache:new Map()}}
- function dropTarget(g){stopTimer(g);g.target=null;g.dwelled=false}
+ function start(identity){retire();drag={identity,target:null,point:null,timer:null,dwelled:false,cache:new Map(),issued:0}}
+ function dropTarget(g){stopTimer(g);g.target=null;g.dwelled=false;abandon(g)}
  function refresh(g){
    if(drag!==g||!g.point)return
    publish(observe(g.point,g.identity,'move'),g.identity)
  }
  function requestChoice(g,entry){
-   if(inFlight||g.cache.size>=maxReads)return
+   if(inFlight||!hasBudget(g))return
    const row={status:'checking',choice:null};g.cache.set(entry.key,row)
-   const call={g,row,entry};inFlight=call
+   const call={g,row,entry,controller:new AbortController()};inFlight=call;g.issued++;issuedAt.push(clock())
+   const current=()=>inFlight===call&&drag===g&&g.cache.get(entry.key)===row
    let promise
-   try{promise=request('insert-choices',g.identity.workspace,{revision:g.identity.revision,edge:{...entry.tuple}})}
+   try{promise=request(g.identity.workspace,{revision:g.identity.revision,edge:{...entry.tuple}},call.controller.signal)}
    catch(error){promise=Promise.reject(error)}
    Promise.resolve(promise).then(response=>{
-     if(drag===g){
+     if(current()){
        row.choice=uniqueWireChoice(response,g.identity,entry)
        row.status=row.choice?'ready':'invalid'
      }
-   }).catch(()=>{if(drag===g)row.status='invalid'}).finally(()=>{
-     if(inFlight===call)inFlight=null
-     // Re-hit the current point, not the old request's pointer. Other
-     // drag epochs may only consume their own cache, never this result.
-     if(drag)refresh(drag)
+   }).catch(()=>{if(current())row.status='invalid'}).finally(()=>{
+     // An abandoned request must not clear a replacement or re-hit its
+     // pointer, even if the transport ignored abort and resolves late.
+     if(!current()){
+       if(inFlight===call)inFlight=null
+       return
+     }
+     inFlight=null;refresh(g)
    })
  }
  function track(point,identity){if(drag?.identity===identity)drag.point={x:point.x,y:point.y}}
  function observe(point,identity,phase='move'){
    const g=drag
-   if(!g||g.identity!==identity||!scopeCurrent(identity))return null
+   if(!g||g.identity!==identity)return null
+   if(!scopeCurrent(identity)){retire(identity);return null}
    const placement=probe(point,identity,phase)
    if(phase==='release'){
      if(!placement)return null
@@ -150,7 +173,7 @@ export function createLibraryWireDrop({probe,scopeCurrent,request,publish,dwell=
    if(!g.dwelled)return ghost(placement,'dwell')
    let row=g.cache.get(entry.key)
    if(!row){
-     if(g.cache.size>=maxReads)return ghost(placement,'invalid')
+     if(!hasBudget(g))return ghost(placement,'invalid')
      requestChoice(g,entry);row=g.cache.get(entry.key)
    }
    return row?.status==='ready'?ghost(placement,'ready',entry.key):ghost(placement,row?.status==='invalid'?'invalid':'checking')

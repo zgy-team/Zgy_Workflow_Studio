@@ -8,6 +8,7 @@ import copy
 import hashlib
 from pathlib import Path
 from contextlib import contextmanager
+from threading import BoundedSemaphore
 
 from workflow_studio import templates
 from workflow_studio.compiler import PlanError
@@ -37,6 +38,10 @@ MAX_OPERATIONS = 64
 
 class RevisionConflict(RuntimeError):
     pass
+
+
+class InsertChoicesBusy(RuntimeError):
+    """Both real compatibility calculations are still active."""
 
 
 def _shape(value, keys):
@@ -277,6 +282,9 @@ class GraphAuthoring:
     def __init__(self, directory, *, module_directory=None):
         self.directory = Path(directory)
         self.clipboard = GraphClipboard()
+        # A browser abort cannot stop Python parsing/registry IO. Reserve two
+        # actual computation slots, independent of client request bookkeeping.
+        self._insert_choices_slots = BoundedSemaphore(2)
         self.module_directory = Path(module_directory) if module_directory is not None else None
 
     def _load(self, workspace):
@@ -519,6 +527,20 @@ class GraphAuthoring:
                 return dict(result(), confirmation=proof)
 
     def dispatch(self, request):
+        if (isinstance(request, dict) and type(request.get("api")) is int
+                and request["api"] == API and request.get("action") == "insert-choices"):
+            _shape(request, ("api", "action", "workspace", "revision", "edge"))
+            # Acquire before _load/registry work, never wait behind cancelled
+            # browser requests. Do not reserve slots for any other action.
+            if not self._insert_choices_slots.acquire(blocking=False):
+                raise InsertChoicesBusy("兼容连线查询繁忙，请稍后重新选择")
+            try:
+                return self._dispatch(request)
+            finally:
+                self._insert_choices_slots.release()
+        return self._dispatch(request)
+
+    def _dispatch(self, request):
         if not isinstance(request, dict) or type(request.get("api")) is not int or request.get("api") != API:
             raise ValidationError("Unsupported authoring API")
         action = request.get("action")

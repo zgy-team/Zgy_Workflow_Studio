@@ -273,6 +273,12 @@ jobs:
           STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/library-wire-drop-contract.mjs
         working-directory: desktop/web
+      - run: node tests/insert-choices-cancel-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/library-read-cancel-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/library-drag-presentation-contract.mjs
         working-directory: desktop/web
       - run: node tests/library-wire-drop-authoring.mjs

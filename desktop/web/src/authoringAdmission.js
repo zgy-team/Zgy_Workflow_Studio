@@ -36,12 +36,12 @@ function validMutationReceipt(action,value,extra,workspace){
    typeof value.canUndo==='boolean'&&typeof value.canRedo==='boolean'&&
    Array.isArray(value.modules)&&Array.isArray(value.embedded)&&typeof value.moduleLibraryConfigured==='boolean'
 }
-export function createAuthoringAdmission(transport){
+export function createAuthoringAdmission(transport,insertChoicesTransport){
  let frozen=false,ordinaryInFlight=0,ordinaryWrites=0,ordinaryUnknown=false
  let resourceInFlight=0,resourceRunning=false,resourceUnknown=false,runningEpoch=0
  const listeners=new Set()
  function ensureOpen(){if(frozen)throw Error('正在进行关闭检查，未接受新的操作')}
- async function ordinary(action,workspace,extra={},verifyEditReceipt){
+ async function runOrdinary(action,workspace,extra,verifyEditReceipt,invoke){
    ensureOpen();fields(extra)
    if(!READS.has(action)&&!WRITES.has(action))throw Error('不支持的普通工作流请求')
    if(action==='appearance-get'&&(workspace!==undefined||Object.keys(extra).length)||action==='appearance-set'&&(workspace!==undefined||!isAppearanceChange(extra)))throw Error('外观设置请求字段无效')
@@ -53,7 +53,7 @@ export function createAuthoringAdmission(transport){
    const writes=WRITES.has(action)
    ordinaryInFlight++;if(writes)ordinaryWrites++
    try{
-     const result=await transport(action,workspace,extra)
+     const result=await invoke()
      if(action==='clipboard-copy'&&!validClipboardCopyReceipt(result,workspace,extra))throw Error('工作流复制结果未确认')
      if(writes&&(!validMutationReceipt(action,result,extra,workspace)||verifyEditReceipt!==undefined&&verifyEditReceipt(result)!==true))throw Error('工作流写入结果未确认')
      return result
@@ -63,6 +63,18 @@ export function createAuthoringAdmission(transport){
      if(writes)ordinaryUnknown=true
      throw e
    }finally{ordinaryInFlight--;if(writes)ordinaryWrites--}
+ }
+ function ordinary(action,workspace,extra={},verifyEditReceipt){
+   return runOrdinary(action,workspace,extra,verifyEditReceipt,()=>transport(action,workspace,extra))
+ }
+ async function insertChoices(workspace,extra={},signal){
+   ensureOpen()
+   if(!(signal instanceof AbortSignal)||typeof insertChoicesTransport!=='function')throw Error('兼容连线读取的取消信号无效')
+   if(signal.aborted)throw signal.reason
+   // The only externally cancellable request is this fixed read action.
+   // Accounting is shared, but no ordinary write/preview/drain call receives
+   // a signal; even on abort the accounting waits for transport settlement.
+   return runOrdinary('insert-choices',workspace,extra,undefined,()=>insertChoicesTransport(workspace,extra,signal))
  }
  async function drainGesture(action,workspace,extra={}){
    fields(extra)
@@ -93,7 +105,7 @@ export function createAuthoringAdmission(transport){
    }finally{resourceInFlight--}
  }
  return {
-   ordinary,drainGesture,resource,
+   ordinary,insertChoices,drainGesture,resource,
    freeze(value){
      if(typeof value!=='boolean')throw Error('无效的编辑冻结状态')
      if(frozen!==value){frozen=value;for(const listener of listeners)listener(value)}

@@ -1039,7 +1039,7 @@ function libraryProbe(point,identity,phase){
  return {...placement,...hit,eligible,valid:placement.valid&&hit.mode!=='blocked'}
 }
 const libraryWireDrop=createLibraryWireDrop({probe:libraryProbe,scopeCurrent:identity=>libraryScopeCurrent(identity)&&libraryAllowed(identity),
- request:requestAuthoring,publish:(value,identity)=>publishLibraryPreview(value?{...value,label:identity.label}:null)})
+ request:authoringAdmission.insertChoices,publish:(value,identity)=>publishLibraryPreview(value?{...value,label:identity.label}:null)})
 async function libraryCommit(identity,point,placement){
  const m=libraryModule(identity)
  if(!m||!libraryScopeCurrent(identity)||!libraryAllowed(identity)||!placement?.valid)return

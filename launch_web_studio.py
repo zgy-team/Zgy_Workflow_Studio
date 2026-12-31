@@ -251,7 +251,22 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
 
         def dispatch_post(self, endpoint, size):
             from workflow_studio.authoring import RevisionConflict
+            from workflow_studio.authoring.service import InsertChoicesBusy
             from workflow_studio.runtime.model import ValidationError, _pairs
+            request = None
+
+            def authoring_reply(status, value):
+                try:
+                    self.json_reply(status, value)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    if not (endpoint is service and isinstance(request, dict)
+                            and request.get("action") == "insert-choices"):
+                        raise
+                    # This dedicated read can be cancelled by its peer even
+                    # while Python finishes the calculation. Do not convert
+                    # a failed response send into a second HTTP response.
+                    self.close_connection = True
+
             try:
                 self.connection.settimeout(8)
                 body = self.rfile.read(size)
@@ -276,13 +291,15 @@ def server_for(folder=DIST, authoring_directory=None, *, module_directory=None, 
                         return
                 else:
                     result = endpoint.dispatch(request)
-                self.json_reply(200, result)
+                authoring_reply(200, result)
+            except InsertChoicesBusy as exc:
+                authoring_reply(429, {"error": "insert_choices_busy", "message": str(exc)})
             except RevisionConflict as exc:
-                self.json_reply(409, {"error": "revision_conflict", "message": str(exc)})
+                authoring_reply(409, {"error": "revision_conflict", "message": str(exc)})
             except (ValidationError, ValueError, TypeError, RecursionError) as exc:
-                self.json_reply(400, {"error": "invalid_graph", "message": str(exc)})
+                authoring_reply(400, {"error": "invalid_graph", "message": str(exc)})
             except (OSError, RuntimeError) as exc:
-                self.json_reply(503, {"error": "workspace_unavailable", "message": str(exc)})
+                authoring_reply(503, {"error": "workspace_unavailable", "message": str(exc)})
 
         def log_message(self, fmt, *args):
             pass
