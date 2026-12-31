@@ -356,6 +356,12 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/edge-selection-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/edge-selection-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/keyboard-authoring.mjs
         working-directory: desktop/web
         env:

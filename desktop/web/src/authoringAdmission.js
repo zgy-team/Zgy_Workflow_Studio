@@ -40,17 +40,20 @@ export function createAuthoringAdmission(transport){
  let resourceInFlight=0,resourceRunning=false,resourceUnknown=false,runningEpoch=0
  const listeners=new Set()
  function ensureOpen(){if(frozen)throw Error('正在进行关闭检查，未接受新的操作')}
- async function ordinary(action,workspace,extra={}){
+ async function ordinary(action,workspace,extra={},verifyDisconnectReceipt){
    ensureOpen();fields(extra)
    if(!READS.has(action)&&!WRITES.has(action))throw Error('不支持的普通工作流请求')
    if(action==='appearance-get'&&(workspace!==undefined||Object.keys(extra).length)||action==='appearance-set'&&(workspace!==undefined||!isAppearanceChange(extra)))throw Error('外观设置请求字段无效')
    if(action==='clipboard-copy'&&(!workspace||!validClipboardCopy(extra))||action==='clipboard-paste'&&(!workspace||!validClipboardPaste(extra)))throw Error('工作流剪贴板请求字段无效')
+   // Optional local expectation is additive to the normal receipt check,
+   // never serialized to transport or available for other mutation kinds.
+   if(verifyDisconnectReceipt!==undefined&&(typeof verifyDisconnectReceipt!=='function'||action!=='edit'||!Array.isArray(extra.operations)||extra.operations.length!==1||extra.operations[0]?.kind!=='disconnect'))throw Error('断线验证上下文无效')
    const writes=WRITES.has(action)
    ordinaryInFlight++;if(writes)ordinaryWrites++
    try{
      const result=await transport(action,workspace,extra)
      if(action==='clipboard-copy'&&!validClipboardCopyReceipt(result,workspace,extra))throw Error('工作流复制结果未确认')
-     if(writes&&!validMutationReceipt(action,result,extra,workspace))throw Error('工作流写入结果未确认')
+     if(writes&&(!validMutationReceipt(action,result,extra,workspace)||verifyDisconnectReceipt!==undefined&&verifyDisconnectReceipt(result)!==true))throw Error('工作流写入结果未确认')
      return result
    }catch(e){
      // Includes malformed success/HTTP rejection: old ordinary actions have

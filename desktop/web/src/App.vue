@@ -12,6 +12,7 @@ import CanvasAnnotations from './CanvasAnnotations.vue'
 import NodeContextMenu from './NodeContextMenu.vue'
 import CanvasFind from './CanvasFind.vue'
 import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
+import {captureEdgeSelection,sameEdgeSelection,disconnectEdgeOperation,createDisconnectReceiptVerifier,isEdgeCommand,isEdgeSelectEvent} from './edgeSelection.js'
 import LibraryFavorite from './LibraryFavorite.vue'
 import {useAppearance} from './useAppearance.js'
 import {appearanceThemes,appearanceQualities} from './appearancePreferences.js'
@@ -237,6 +238,42 @@ function chooseCanvasFind(id,e){
    closeCanvasFind();selection.only(id);applyFocusCamera(camera)
  }catch(error){notice.value=error.message}
 }
+// Selection of a real Kit connection is separate from node selection. Only the
+// exact four-tuple and current graph authority can become a disconnect; no
+// SVG index, hover state, synthetic event or repeated key can write a draft.
+const selectedEdge=shallowRef(null),edgeDisconnectBlocked=new Set()
+const edgeAuthority=()=>({graph:graph.value,workspace:active.value,host:host.value,rev:revision.value})
+function clearEdgeSelection(){if(selectedEdge.value)selectedEdge.value=null}
+function edgeSelectionAvailable(){return Boolean(canArrange()&&!findGestureActive()&&!gestureSaving.value&&!gestures.pending()&&!clipboardCopyPending.value&&!nodeMenu.value&&!canvasFind.value&&!Object.keys(fieldDrafts.value).length&&!viewport.value?.querySelector('[role=dialog],dialog')&&!authoringAdmission.snapshot().ordinaryWrites)}
+function selectCanvasEdge(line,event){
+ if(!isEdgeSelectEvent(event,viewport.value))return
+ if(!edgeSelectionAvailable()){
+   if(!hardBusy.value&&!gestureSaving.value&&!findGestureActive()&&Object.keys(fieldDrafts.value).length)notice.value='请先处理未应用参数，再选择连线。'
+   return
+ }
+ const scope=captureEdgeSelection(line,edgeAuthority(),composeIds.value,selected.value)
+ if(!scope)return
+ // Clear the previous nodes before publishing the edge. The watcher below
+ // invalidates an edge whenever any later node selection becomes active.
+ selection.set([]);selectedEdge.value=scope;viewport.value.focus({preventScroll:true})
+}
+async function deleteSelectedEdge(){
+ const scope=selectedEdge.value,operation=disconnectEdgeOperation(scope,edgeAuthority())
+ if(!operation||!edgeSelectionAvailable()||composeIds.value.length)return
+ if(edgeDisconnectBlocked.has(scope.workspace)){notice.value='上次断线结果未确认，请重新读取当前草稿并核对。';clearEdgeSelection();return}
+ clearEdgeSelection()
+ // A barrier may yield. Validate the original workspace/revision/edge again
+ // immediately before the existing actor starts the ordinary request.
+ let admitted=false,verifyReceipt=null
+ const guard=()=>{
+   if(!edgeSelectionAvailable()||composeIds.value.length||!sameEdgeSelection(scope,edgeAuthority()))return false
+   verifyReceipt=createDisconnectReceiptVerifier(scope,edgeAuthority(),layout.value,{modules:rootSpecs.value,embedded:embeddedModules.value,moduleLibraryConfigured:libraryConfigured.value},{graph:lastSaved,layout:lastLayout})
+   if(!verifyReceipt){notice.value='当前连接基线尚未确认，请重新读取草稿。';return false}
+   admitted=true;return true
+ }
+ const saved=await saveOps([operation],{preserveCamera:true,guard,verifyDisconnectReceipt:state=>sameEdgeSelection(scope,edgeAuthority())&&verifyReceipt?.(state)===true})
+ if(admitted&&!saved)edgeDisconnectBlocked.add(scope.workspace)
+}
 function canvasKeyDown(e){
  // Before the ordinary keyboard actor: Ctrl+F must not cancel a held
  // nudge/Space gesture. Consume only a genuine focused canvas shortcut.
@@ -250,6 +287,8 @@ function canvasKeyDown(e){
  if(e.key==='Escape'&&!e.isComposing&&e.keyCode!==229&&(spaceArmed.value||drag?.kind==='space')){
    cancelSpacePan();e.preventDefault();e.stopPropagation();return
  }
+ if(selectedEdge.value&&isEdgeCommand(e,viewport.value,document.activeElement,'Escape')){clearEdgeSelection();e.preventDefault();e.stopPropagation();return}
+ if(selectedEdge.value&&isEdgeCommand(e,viewport.value,document.activeElement,'Delete')){e.preventDefault();e.stopPropagation();if(!e.repeat)deleteSelectedEdge();return}
  if(plainSpace(e)&&e.target===viewport.value&&document.activeElement===viewport.value){
    if(spaceArmed.value||!e.repeat&&spacePanEligible()){
      spaceArmed.value=true;clipboardSpaceHeld=true;e.preventDefault();e.stopPropagation();return
@@ -411,24 +450,31 @@ function applyLayoutReceipt(state,id){
  // The first group needs node heights; no other layout-only receipt changes ports.
  if(!hadGroups&&layout.value.groups.length)nextTick(scheduleEdges)
 }
-async function saveOps(operations,{preserveCamera=false}={}){
- if(closeFrozen.value)return false
+function blockedDisconnectOps(operations){
+ if(!edgeDisconnectBlocked.has(active.value)||!operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true))return false
+ notice.value='上次断线结果未确认，请重新读取当前草稿并核对。';return true
+}
+async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt}={}){
+ if(closeFrozen.value||blockedDisconnectOps(operations))return false
  if(operations.length===1&&operations[0].kind==='translate')return gestures.enqueue(active.value,operations[0])
  if(!await gestureBarrier())return
- if(!canAuthor||busy.value||!active.value||browsing.value||composing.value)return
+ if(!canAuthor||busy.value||!active.value||browsing.value||composing.value||blockedDisconnectOps(operations)||guard&&!guard())return
+ const operationWorkspace=active.value,hasDisconnect=operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true)
  const unsavedFields={...fieldDrafts.value}
  busy.value=true;notice.value='';plan.value=null
  try{
-   const state=await requestAuthoring('edit',active.value,{revision:revision.value,operations})
+   const state=await requestAuthoring('edit',active.value,{revision:revision.value,operations},verifyDisconnectReceipt)
    stateToGraph(state,active.value,false,preserveCamera)
    notice.value='草稿已保存'
    return true
  }catch(e){
+   if(hasDisconnect)edgeDisconnectBlocked.add(operationWorkspace)
    if(lastSaved)graph.value=copyGraph(lastSaved)
    if(e.status===409){
      try{stateToGraph(await requestAuthoring('load',active.value),active.value,false,preserveCamera);fieldDrafts.value=unsavedFields;notice.value='草稿已在另一个窗口更改，已重新读取，未重复提交。'}
      catch{notice.value=e.message+'；重新读取失败，请手动重新读取。'}
    }else notice.value=e.message
+   if(hasDisconnect&&active.value===operationWorkspace)notice.value='断线结果未确认，请重新读取当前草稿并核对。'+(notice.value||'')
    // Replacing the graph above invalidates its projection; the post-DOM
    // graph watcher owns the rebuild.
  }finally{busy.value=false}
@@ -554,7 +600,7 @@ async function refreshInstalled(){
  if(!canAuthor||busy.value||browsing.value||!active.value)return
  busy.value=true;try{await readInstalled()}finally{busy.value=false}
 }
-async function reloadDraft(){if(canAuthor&&active.value){const id=active.value;if(await load(id)&&active.value===id)clipboardBlocked.delete(id)}}
+async function reloadDraft(){if(canAuthor&&active.value){const id=active.value;if(await load(id)&&active.value===id){clipboardBlocked.delete(id);edgeDisconnectBlocked.delete(id)}}}
 async function enterComposite(n,event){
  if(!canAuthor||busy.value||composing.value||!isComposite(n)||event?.target?.closest?.('button'))return
  if(!await gestureBarrier())return
@@ -766,7 +812,11 @@ function openWireInsert(line,event,atPointer=true){
  if(!editable()||selection.active()||drag||!line)return
  if(waitForWire(event))return
  if(line.revision!==revision.value||!graph.value.edges.includes(line.link))return
- event.preventDefault()
+ // Double-click's first native click may have selected this line. Restore
+ // its exact pre-click node selection so insertion keeps its old semantics.
+ const scope=selectedEdge.value
+ if(event.type==='dblclick'&&scope?.key===line.key&&sameEdgeSelection(scope,edgeAuthority()))selection.set(scope.priorIds,scope.priorFocus)
+ clearEdgeSelection();event.preventDefault()
  const rect=viewport.value.getBoundingClientRect()
  const pt=atPointer?{x:event.clientX,y:event.clientY}:{
    x:rect.left+pan.value.x+zoom.value*(line.x1+line.x2)/2,
@@ -778,7 +828,11 @@ function spacePanEligible(){
    !viewport.value?.querySelector('[role=dialog],dialog'))
 }
 function spaceKeyUp(e){if(e.isTrusted&&isSpace(e)){spaceArmed.value=false;clipboardSpaceHeld=false}}
-function canvasBlur(){keyboard.cancel();cancelSpacePan()}
+// SVG paths are not focus targets: their native pointerdown may blur the
+// viewport to body before the next click/dblclick. Keep the edge in that
+// narrow case; a real outside pointer/focus or window blur still clears it.
+function canvasBlur(e){if(e?.relatedTarget)clearEdgeSelection();keyboard.cancel();cancelSpacePan()}
+function edgeOutside(e){if(selectedEdge.value&&!viewport.value?.contains(e.target))clearEdgeSelection()}
 function spaceVisibility(){if(document.hidden)cancelSpacePan()}
 function checkSpaceCapture(e){
  if(drag?.kind==='space'&&e.pointerId===drag.pointer&&(e.type==='pointercancel'||!viewport.value?.hasPointerCapture(e.pointerId)))cancelSpacePan()
@@ -798,6 +852,7 @@ function canvasPointerDown(e){
    // and toolbar admission stay independent.
    e.preventDefault();e.stopImmediatePropagation();return
  }
+ if(e.isTrusted&&e.isPrimary&&e.button===0&&!spaceArmed.value&&!e.target?.matches?.('.zgy-gedge__hit'))clearEdgeSelection()
  cameraMotion.flush();keyboard.cancel();spaceClicks.fresh(e)
  if(!spaceArmed.value||!primaryLeft(e))return
  if(!spacePanEligible()){spaceArmed.value=false;return}
@@ -872,7 +927,7 @@ async function exportGraph(){
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 function clearGesture(preserveCamera=false){
- invalidateClipboardCopy();cancelSpacePan();libraryDrag.cancel();cameraMotion.flush();keyboard.cancel();selection.cancel()
+ clearEdgeSelection();invalidateClipboardCopy();cancelSpacePan();libraryDrag.cancel();cameraMotion.flush();keyboard.cancel();selection.cancel()
  if(preserveCamera===true){annotationMoving.value=false;return}
  const pointer=drag?.pointer;drag=null;panning.value=false;annotationMoving.value=false
  if(pointer!==undefined&&viewport.value?.hasPointerCapture(pointer))viewport.value.releasePointerCapture(pointer)
@@ -962,10 +1017,11 @@ watch([()=>selection.active(),keyboardOffset],([active,offset])=>{
  if(!active&&!offset&&projectionIncomplete&&page.value==='graph')scheduleEdges()
 },{flush:'post'})
 watch([graph,active,host,revision,detail,page,layout,hardBusy,gestureSaving,composing,annotationDraft,pendingPort,theme,quality,()=>Object.keys(fieldDrafts.value).length],()=>closeCanvasFind(),{flush:'sync'})
+watch([graph,active,host,revision,detail,page,composeIds,hardBusy,gestureSaving,composing,annotationDraft,pendingPort],clearEdgeSelection,{flush:'sync'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
-onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
-onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);window.removeEventListener('keyup',spaceKeyUp,true);window.removeEventListener('pointermove',checkSpaceCapture,true);window.removeEventListener('pointerup',checkSpaceCapture,true);window.removeEventListener('pointercancel',checkSpaceCapture,true);document.removeEventListener('visibilitychange',spaceVisibility);observer?.disconnect();cancelAnimationFrame(frame)})
+onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('pointerdown',edgeOutside,true);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
+onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);window.removeEventListener('pointerdown',edgeOutside,true);window.removeEventListener('keyup',spaceKeyUp,true);window.removeEventListener('pointermove',checkSpaceCapture,true);window.removeEventListener('pointerup',checkSpaceCapture,true);window.removeEventListener('pointercancel',checkSpaceCapture,true);document.removeEventListener('visibilitychange',spaceVisibility);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
 <ZThemeProvider :theme="theme" :quality="quality">
@@ -1015,9 +1071,9 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="editable()" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>
         <CanvasGraphItems :nodes="graph.nodes" :edges="edges" :enabled="editable()" :busy="hardBusy" :browsing="browsing"
-          :composing="composing" :compose-ids="composeIds" :pending-port="pendingPort" :width="width"
+          :composing="composing" :compose-ids="composeIds" :selected-edge-key="selectedEdge?.key||''" :pending-port="pendingPort" :width="width"
           :spec-for="specFor" :connected="connected" :selection="selection"
-          @open="enterComposite" @insert="openWireInsert" @socket="socketPress"/>
+          @open="enterComposite" @insert="openWireInsert" @socket="socketPress" @select-edge="selectCanvasEdge"/>
       </div>
       <CanvasFind v-if="canvasFind" :rows="canvasFind.rows" :readonly="browsing||!canAuthor" @choose="chooseCanvasFind" @close="closeCanvasFind"/>
       <NodeContextMenu v-if="nodeMenu" :point="nodeMenu.point" :items="nodeMenu.items" @activate="invokeNodeMenu" @close="closeNodeMenu"/>
@@ -1028,7 +1084,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
       <div v-if="libraryPreview" data-testid="library-drag-preview" class="library-drag-preview" :class="{'invalid':!libraryPreview.valid}" :style="libraryPreview.style" aria-hidden="true">
         <strong>{{libraryPreview.label}}</strong><small>{{libraryPreview.valid?'释放添加':'此处无法放置'}}</small>
       </div>
-    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||notice||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 · 双击空白搜索 · 拖线筛选节点 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><span>{{Math.round(zoom*100)}}%</span></footer></main>
+    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>

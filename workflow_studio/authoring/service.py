@@ -631,6 +631,13 @@ class GraphAuthoring:
             candidate = store.transition(doc, host, edited=updated.document())
             if candidate is not doc and any(op["kind"] == "remove-many" for op in ops) and not candidate["undo"]:
                 raise ValidationError("草稿空间不足，无法保存可撤销的删除选区操作")
+            # A disconnect (including replacement of an occupied input) is a
+            # user-visible undoable operation. Legacy schema-2/3 capacity
+            # trimming may discard the newly appended snapshot; refuse the
+            # entire candidate before any atomic save if that happened.
+            if candidate is not doc and any(op["kind"] == "disconnect" or
+                    (op["kind"] == "connect" and op.get("replace") is True) for op in ops) and not candidate["undo"]:
+                raise ValidationError("草稿空间不足，无法保存可撤销的断线操作")
         else:
             candidate = store.transition(doc, host, action=action)
             updated = require_host(GraphWorkflow.parse(candidate["graph"]), host)

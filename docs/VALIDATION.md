@@ -1,6 +1,16 @@
 # 当前框架验证记录
 
 
+## Unreleased · 选中连线与 Del 断开（0.1.89-dev）
+
+- .88 实际 main 32b24de，26 个实际 Web/Node 入口与 687 项 Python（678 pass、9 Windows 专属 skip）通过；实际远端源码树和 Web ZIP 完整验证。[Windows contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52990016765) 8/8，真实 Edge 164069963334 的 geometry-consistency-authoring 通过；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52990016884)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52990016810)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52990016766) 全部成功。
+- 原生 Kit1.19.1 的实际 SVG 命中及 selected 样式，单条连线选择与节点选区互斥。画布焦点时 Del 断开确切源/输出/目标/输入四元组，一笔 CAS；Esc 清除选择，不读和不写草稿。保留原双击及右键插边、端口手势、Space、文本/IME、只读/冻结、在途手势；不新增逐帧节点/端口扫描或额外工具栏。
+- 新键盘断线在当前真实 authority/gesture barrier 后构造完整预期结果：只有这条边从有序边集移除，其余图、布局、精确模块元数据、DCC 均保持，合法变化 revision 与 undo/redo 必须确认。实际请求仍走旧 edit 协议；异常回执不应用假图，不自动重发，不回滚服务端。已知结果未确认的工作区中断线/替换/插线事务统一拒绝，明确重新读取后可恢复该入口；普通关闭未知证据不随重读消失。既有属性面板单独断线仍走其既有通用回执合同，不冒称所有入口均升级为精确结果验证。
+- 服务端保留本次撤销记录：真实旧 schema2/3、1 MiB 合法容量夹具（实际 transition 裁掉所有 undo），直接断线、replace=true 及 disconnect+connect 共六组拒绝且旧草稿字节/revision 不变；正常六组可一次撤销/重做，no-op 和普通 move 原策略不变。新增 Python 3 项实际纯合同通过。
+- 独立静态审核三项 P1（错误形状合法回执、未知结果入口旁路、容量裁掉 undo）已逐项修复。实际 Chromium158 真实 DPR2（读取 devicePixelRatio 断言），单/多节点后单线、正/反向原生 SVG hit/高亮、Esc/Del、长按与延迟真实 ACK 单 CAS、一次 undo/redo、相机/其它边、四类真实提交后伪回执（HTTP400、旧图200、错图200、旧revision200）、直接Del/Inspector/插入确认阻止再次提交、明确重读后 undo 恢复、三主题/100节点150边/真实 zoom/二层只读。实际选线 0 次节点/端口矩形读取；合成 IME guard 非真实系统 IME 验收。
+- 官方固定 Kit1.19.1 七运行时文件验证与正式构建通过，JS `index-BNpJumIY.js` SHA256 `dc26b3b726cc4f33c95b2bdfa33e20430b255bc74defcc36cb88bb6bac9d4a8c`、CSS `index-Cg5J5UZn.css` SHA256 `0d00e971ccadc0f965ca86bb0db399b354eff0514aaeed1662e64acb50c6f8be`。最终 28 项实际 Web/Node 回归全部通过，包括实际 DPR1（读取 devicePixelRatio 断言）连线选择/精确断线、.88 的结构几何和原有连线、插入、撤销、连续画面、剪贴板、快捷键、关闭保护等回归。Linux Python 3.12 完整 690 项（681 pass、9 Windows 专属 skip，0 failure/error，403.550s，隔离真实 Blender 4.3.2）。Windows CI 待推送复验，固定 EXE 0.1.51 不变，不创建 Tag/Release。
+
+
 ## Unreleased · 结构编辑后连线几何一致性（0.1.88-dev）
 
 - .87 实际 main 5647032，687 项 Python（678 pass、9 Windows skip）和 18 个真实 Web/Node 回归通过；[Windows contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52981820997) 8/8，实际 Edge 查找合同与编排回归全部通过；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52981820993)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52981820985)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/52981821006) 均成功。
