@@ -1,3 +1,4 @@
+import {isMoveTargetOperations} from './moveTarget.js'
 import {isSpliceOperations} from './insertReceipt.js'
 import {frameParameterOperation} from './frameRange.js'
 import {isFrameBatchOperations} from './frameBatch.js'
@@ -50,9 +51,9 @@ export function createAuthoringAdmission(transport,insertChoicesTransport){
    if(action==='appearance-get'&&(workspace!==undefined||Object.keys(extra).length)||action==='appearance-set'&&(workspace!==undefined||!isAppearanceChange(extra)))throw Error('外观设置请求字段无效')
    if(action==='clipboard-copy'&&(!workspace||!validClipboardCopy(extra))||action==='clipboard-paste'&&(!workspace||!validClipboardPaste(extra)))throw Error('工作流剪贴板请求字段无效')
    // Optional local expectation adds to the normal state check. Only
-   // the exact single disconnect, picker splice, one frame value or explicit move batch may use it.
+   // the exact disconnect, target move, picker splice, frame value or explicit move batch may use it.
    if(verifyEditReceipt!==undefined&&(typeof verifyEditReceipt!=='function'||action!=='edit'||!Array.isArray(extra.operations)||
-      !(extra.operations.length===1&&extra.operations[0]?.kind==='disconnect'||isSpliceOperations(extra.operations)||frameParameterOperation(extra.operations)||isMoveBatchOperations(extra.operations)||isFrameBatchOperations(extra.operations))))throw Error('连线验证上下文无效')
+      !(extra.operations.length===1&&extra.operations[0]?.kind==='disconnect'||isSpliceOperations(extra.operations)||isMoveTargetOperations(extra.operations)||frameParameterOperation(extra.operations)||isMoveBatchOperations(extra.operations)||isFrameBatchOperations(extra.operations))))throw Error('连线验证上下文无效')
    const writes=WRITES.has(action)
    ordinaryInFlight++;if(writes)ordinaryWrites++
    try{

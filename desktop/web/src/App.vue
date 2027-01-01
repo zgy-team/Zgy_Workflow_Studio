@@ -21,6 +21,7 @@ import CanvasMinimap from './CanvasMinimap.vue'
 import {minimapGeometry,minimapPan} from './canvasMinimap.js'
 import {focusCameraAnchor,focusCameraPan,sameFocusCameraScope} from './canvasFocus.js'
 import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
+import {captureMoveTarget,planMoveTarget,createMoveTargetReceiptVerifier,isMoveTargetPress} from './moveTarget.js'
 import {captureEdgeSelection,captureGraphEdge,sameEdgeSelection,disconnectEdgeOperation,createDisconnectReceiptVerifier,isEdgeCommand,isEdgeSelectEvent} from './edgeSelection.js'
 import {currentInsertScope,isInsertChoice,makeSpliceOps,createInsertReceiptVerifier} from './insertReceipt.js'
 import LibraryFavorite from './LibraryFavorite.vue'
@@ -62,7 +63,7 @@ async function openAnnotation(type,row=null){
    x:Math.round((bounds.width/2-pan.value.x)/zoom.value),y:Math.round((bounds.height/2-pan.value.y)/zoom.value)}
 }
 async function saveAnnotation(operation){
- if(closeFrozen.value)return false
+ if(closeFrozen.value||currentMoveBlocked.value)return false
  if(operation.kind==='move-note'){if(batchBlocksParameters.value){notice.value='请先应用、取消或核对批量时间范围。';return false}return gestures.enqueue(active.value,operation)}
  if(frameDraftWouldBeLost()||!await gestureBarrier()||frameDraftWouldBeLost()||!editable())return
  const id=active.value,basis=revision.value,draft=annotationDraft.value
@@ -141,7 +142,13 @@ function canvasKeyClick(e){
  if(e.detail===0&&e.target?.closest?.('[data-port-id]')&&waitForWire(e))return
  wire.value?.keyClick(e)
 }
-const editable=(visual=false)=>Boolean(canAuthor&&graph.value&&!hardBusy.value&&!browsing.value&&!composing.value&&page.value==='graph')
+// A move with an unknown/exact-but-detached ACK leaves the old graph inert
+// until an explicit authoritative read; no optimistic edit or automatic retry.
+const moveTargetBlocked=reactive(new Map())
+const currentMoveBlocked=computed(()=>moveTargetBlocked.has(active.value))
+let movePageEpoch=0
+const moveReadbackNotice='请先重新读取并核对上次连线目标移动结果。'
+const editable=(visual=false)=>Boolean(canAuthor&&graph.value&&!hardBusy.value&&!currentMoveBlocked.value&&!browsing.value&&!composing.value&&page.value==='graph')
 const gridSnap=ref(false)
 const selection=useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,snapEnabled:()=>gridSnap.value,
  preview:()=>!canAuthor&&page.value==='graph',commit:saveOps,measure:scheduleEdges,notice,groupScope:captureGroupScope,currentGroupScope,sameGroupGraphScope})
@@ -672,7 +679,7 @@ const trustedCloseContext={
    active:libraryDrag.active()||selection.active()||Boolean(drag)||panning.value||annotationMoving.value||nudgePreview.active()||
      Boolean(pendingPort.value)||Boolean(wire.value?.interactionActive),
    busy:busy.value||barrierActive||favoriteBusy.value,
-   drafts:Boolean(annotationDraft.value)||composing.value||Object.keys(fieldDrafts.value).length>0||Boolean(batchProposal.value),
+   drafts:Boolean(annotationDraft.value)||composing.value||Object.keys(fieldDrafts.value).length>0||Boolean(batchProposal.value)||moveTargetBlocked.size>0,
    fault:gestures.blocked(),executionEnabled
  }),
  freeze:value=>authoringAdmission.freeze(value),
@@ -680,7 +687,7 @@ const trustedCloseContext={
 }
 function warnClose(e){
  const state=trustedCloseContext.readState()
- if(state.pending||state.fault||frameSaving||frameBlocked.size||batchProposal.value||batchUnknown.size||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value)){e.preventDefault();e.returnValue=''}
+ if(state.pending||state.fault||moveTargetBlocked.size||frameSaving||frameBlocked.size||batchProposal.value||batchUnknown.size||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value)){e.preventDefault();e.returnValue=''}
 }
 async function switchPage(next){
  libraryDrag.cancel();selection.cancelGroup()
@@ -722,14 +729,14 @@ function blockedDisconnectOps(operations){
  if(!edgeDisconnectBlocked.has(active.value)||!operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true))return false
  notice.value='上次断线结果未确认，请重新读取当前草稿并核对。';return true
 }
-async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt,insertScope,insertChoice,insertPermitGuard,frameScope,topologyScope}={}){
+async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt,insertScope,insertChoice,insertPermitGuard,frameScope,topologyScope,moveTargetScope}={}){
  const hasDisconnect=operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true)
  if(batchBlocksParameters.value&&operations.length===1&&operations[0].kind==='translate'){notice.value='请先应用、取消或核对批量时间范围。';return false}
- if(closeFrozen.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady())return false
+ if(closeFrozen.value||currentMoveBlocked.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady())return false
  if(insertScope&&(!currentInsertScope(insertScope,edgeAuthority())||!isInsertChoice(insertChoice,operations)||insertPermitGuard&&!insertPermitGuard()))return false
  if(operations.length===1&&operations[0].kind==='translate')return gestures.enqueue(active.value,operations[0])
  if((!frameScope&&frameDraftWouldBeLost())||!await gestureBarrier()||(!frameScope&&frameDraftWouldBeLost()))return
- if(!canAuthor||closeFrozen.value||busy.value||!active.value||browsing.value||composing.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady()||guard&&!guard())return
+ if(!canAuthor||closeFrozen.value||busy.value||currentMoveBlocked.value||!active.value||browsing.value||composing.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady()||guard&&!guard())return
  const operationWorkspace=active.value,operationRevision=revision.value,operationCameraEpoch=cameraEpoch
  const unsavedFields={...fieldDrafts.value}
  let verifyEditReceipt=verifyDisconnectReceipt
@@ -764,6 +771,11 @@ async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconn
      }
    }
    const state=await requestAuthoring('edit',operationWorkspace,{revision:operationRevision,operations},verifyEditReceipt)
+   if(moveTargetScope&&!moveTargetAdoptable(moveTargetScope)){
+     moveTargetBlocked.set(operationWorkspace,{host:moveTargetScope.host,old:moveTargetScope.scope.edge.tuple,next:moveTargetScope.next})
+     notice.value='连线目标已移动；当前工作区视图已改变，请返回原工作区重新读取核对。'
+     return true
+   }
    if(frameScope&&!frameScopeAdoptable(frameScope)){
      // A valid exact ACK proves the admitted operation, even if the view
      // changed. Never replace the new view with the old workspace response.
@@ -781,6 +793,11 @@ async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconn
    notice.value='草稿已保存'
    return true
  }catch(e){
+   if(moveTargetScope){
+     moveTargetBlocked.set(operationWorkspace,{host:moveTargetScope.host,old:moveTargetScope.scope.edge.tuple,next:moveTargetScope.next})
+     notice.value='连线目标移动结果未确认，请重新读取核对；不会自动重发。'+e.message
+     return false
+   }
    if(frameScope){
      frameBlocked.add(operationWorkspace)
      if(active.value===operationWorkspace&&graph.value===frameScope.graph){
@@ -807,9 +824,9 @@ async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconn
  }finally{busy.value=false}
 }
 async function applyHistory(action){
- if(!canAuthor||annotationDraft.value||busy.value||!active.value||browsing.value||composing.value||drag||selection.active())return
+ if(!canAuthor||annotationDraft.value||busy.value||currentMoveBlocked.value||!active.value||browsing.value||composing.value||drag||selection.active())return
  if(frameDraftWouldBeLost()||!await gestureBarrier()||frameDraftWouldBeLost())return
- if(!canAuthor||annotationDraft.value||busy.value||!active.value||browsing.value||composing.value||drag||selection.active()||!(action==='undo'?canUndo.value:canRedo.value))return
+ if(!canAuthor||annotationDraft.value||busy.value||currentMoveBlocked.value||!active.value||browsing.value||composing.value||drag||selection.active()||!(action==='undo'?canUndo.value:canRedo.value))return
  busy.value=true;notice.value='';plan.value=null;pendingPort.value=null
  try{
    stateToGraph(await requestAuthoring(action,active.value,{revision:revision.value}),active.value)
@@ -931,9 +948,16 @@ async function reloadDraft(){if(canAuthor&&active.value){
  const id=active.value,prior=frameBlocked.has(id)?{graph:graph.value,host:host.value,drafts:{...fieldDrafts.value}}:null
  const topologyReadback=topologyBlocked.value.has(id)?
    {workspace:id,host:host.value,graph:graph.value,layout:layout.value,revision:revision.value}:null
+ const moveIntent=moveTargetBlocked.get(id),moveReadback=moveIntent?{intent:moveIntent,graph:graph.value,layout:layout.value,host:host.value,revision:revision.value,pageEpoch:movePageEpoch}:null
  const batchIntent=batchUnknown.get(id),batchReadback=batchIntent?{intent:batchIntent,workspace:id,host:host.value,graph:graph.value,layout:layout.value,revision:revision.value}:null
- if(await load(id,prior,topologyReadback,batchReadback)&&active.value===id){
+ if(await load(id,prior,topologyReadback,batchReadback,moveReadback)&&active.value===id){
    clipboardBlocked.delete(id);edgeDisconnectBlocked.delete(id)
+   if(moveReadback&&host.value===moveReadback.host&&moveTargetBlocked.get(id)===moveIntent){
+     moveTargetBlocked.delete(id)
+     const match=graph.value.edges.some(e=>['source','output','target','input'].every(k=>e[k]===moveIntent.next[k]))&&
+       !graph.value.edges.some(e=>['source','output','target','input'].every(k=>e[k]===moveIntent.old[k]))
+     notice.value=match?'已重新读取：当前连线与上次目标一致；不会自动重发。':'已重新读取：当前连线与上次目标不一致；请核对，不会自动重发。'
+   }
    if(prior&&host.value===prior.host&&prior.graph){
      notice.value='已重新读取时间范围；请核对保留的输入，修改后才会再次保存。已确认相同值或已不存在的字段不再保留。'
      frameBlocked.delete(id)
@@ -946,6 +970,7 @@ async function reloadDraft(){if(canAuthor&&active.value){
  }
 }}
 async function enterComposite(n,event){
+ if(currentMoveBlocked.value)return
  if(!canAuthor||busy.value||composing.value||!isComposite(n)||event?.target?.closest?.('button'))return
  if(!await gestureBarrier())return
  if(!canAuthor||busy.value||composing.value||!isComposite(n)||event?.target?.closest?.('button'))return
@@ -992,14 +1017,66 @@ function newModule(m,embedded=false,dropPosition=null){
    pan.value=revealNodeAtZoom({position,viewport:currentView,pan:startPan,zoom:startZoom,width,height:Math.max(nodeHeight,workspace.value?.querySelector('article[data-node-id="'+id+'"]')?.offsetHeight||0)})
  })
 }
+function moveTargetIdle(){
+ const admission=authoringAdmission.snapshot()
+ return Boolean(!document.hidden&&edgeSelectionAvailable()&&!frameSaving&&!frameOutputUnavailable.value&&!topologyBlocked.value.has(active.value)&&
+   // ordinaryUnknown remains sticky for trusted close; a new deliberate
+   // move after explicit authoritative readback must not be disabled forever.
+   !edgeDisconnectBlocked.has(active.value)&&!clipboardBlocked.has(active.value)&&!admission.ordinaryWrites&&
+   !focusResizing.value&&projectionCurrent()&&!projectionIncomplete&&workspace.value&&viewport.value&&
+   !document.activeElement?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox]'))
+}
+function beginMoveTarget(node,port,direction,event){
+ if(!isMoveTargetPress(event)||direction!=='input'||!moveTargetIdle())return
+ const button=event.currentTarget,row=button?.closest?.('[data-port-direction="input"]'),article=row?.closest?.('article[data-node-id]')
+ if(!button?.matches?.('button.zgy-gport__socket')||button.disabled||!article||!workspace.value.contains(article)||
+    article.dataset.nodeId!==node.id||row.dataset.portId!==port.name||!graph.value.nodes.includes(node))return
+ const scope=captureMoveTarget({id:node.id,port:port.name,direction,artifact:port.artifact},edgeAuthority(),rootSpecs.value)
+ if(!scope)return
+ const line=edges.value.find(e=>e.link===scope.edge.link&&e.key===scope.edge.key&&e.revision===scope.edge.rev)
+ if(!line||!Number.isFinite(line.x1)||!Number.isFinite(line.y1))return
+ const root=workspace.value.getBoundingClientRect(),view=viewport.value
+ const move={scope,anchor:{x:root.left+line.x1*zoom.value,y:root.top+line.y1*zoom.value},graph:graph.value,layout:layout.value,workspace:active.value,
+   host:host.value,revision:revision.value,pageEpoch:movePageEpoch,root:workspace.value,viewport:view,cameraEpoch,zoom:zoom.value,pan:pan.value,
+   size:[view.clientWidth,view.clientHeight],theme:theme.value,quality:quality.value,embedded:embeddedModules.value,configured:libraryConfigured.value}
+ event.preventDefault()
+ wire.value?.begin({id:scope.edge.tuple.source,port:scope.edge.tuple.output,direction:'output',artifact:scope.source.artifact},event,move)
+}
+function moveTargetAdoptable(move){
+ return Boolean(move&&move.graph===graph.value&&move.layout===layout.value&&move.workspace===active.value&&move.host===host.value&&
+   move.revision===revision.value&&move.pageEpoch===movePageEpoch&&page.value==='graph'&&!browsing.value&&!composing.value&&
+   move.scope.modules===rootSpecs.value&&move.embedded===embeddedModules.value&&move.configured===libraryConfigured.value)
+}
+function moveTargetCurrent(move){
+ return moveTargetAdoptable(move)&&moveTargetIdle()&&move.root===workspace.value&&move.viewport===viewport.value&&
+   move.cameraEpoch===cameraEpoch&&move.zoom===zoom.value&&move.pan===pan.value&&move.theme===theme.value&&move.quality===quality.value&&
+   move.size[0]===viewport.value.clientWidth&&move.size[1]===viewport.value.clientHeight
+}
+async function commitMoveTarget(move,dest){
+ if(!moveTargetCurrent(move))return
+ const planned=planMoveTarget(move.scope,dest,edgeAuthority(),rootSpecs.value)
+ if(!planned)return
+ const operations=planned.ops,moveTargetScope={...move,next:operations[1]}
+ let verify=null
+ const guard=()=>{
+   if(!moveTargetCurrent(move))return false
+   const current=planMoveTarget(move.scope,dest,edgeAuthority(),rootSpecs.value)
+   if(!current||current.target.node!==planned.target.node||current.target.port!==planned.target.port||!sameJson(current.ops,operations))return false
+   verify=createMoveTargetReceiptVerifier(move.scope,dest,edgeAuthority(),layout.value,
+     {modules:rootSpecs.value,embedded:embeddedModules.value,moduleLibraryConfigured:libraryConfigured.value},{graph:lastSaved,layout:lastLayout},operations)
+   return Boolean(verify)
+ }
+ return saveOps(operations,{preserveCamera:true,guard,verifyDisconnectReceipt:state=>verify?.(state)===true,moveTargetScope})
+}
 function socketPress(node,port,direction,event){
  if(closeFrozen.value)return
  if(event.button===0&&event.isPrimary!==false&&waitForWire(event))return
+ if(event.altKey){beginMoveTarget(node,port,direction,event);return}
  wire.value?.begin({id:node.id,port:port.name,direction,artifact:port.artifact},event)
 }
 function disconnect(e){return disconnectScope(captureGraphEdge(e,edgeAuthority()))}
 function editParameter(spec,event){
- if(closeFrozen.value||batchBlocksParameters.value)return
+ if(closeFrozen.value||currentMoveBlocked.value||batchBlocksParameters.value)return
  const input=event.target
  try{
    let value
@@ -1016,6 +1093,7 @@ const batchProposal=shallowRef(null),batchDraft=shallowRef(null),batchUnknown=re
 const batchBlocksParameters=computed(()=>Boolean(batchProposal.value||batchUnknown.has(active.value)))
 const frameOutputUnavailable=computed(()=>Boolean(canAuthor&&(batchBlocksParameters.value||frameBlocked.has(active.value)||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value))))
 function frameOutputGuard(action){
+ if(currentMoveBlocked.value){notice.value=moveReadbackNotice;return true}
  if(!frameOutputUnavailable.value)return false
  notice.value='请先完成或重新读取核对时间范围，未'+action+'。';return true
 }
@@ -1036,8 +1114,9 @@ function frameScopeAdoptable(scope){
    specFor(scope.ref)?.parameters?.some(p=>p.key===scope.key&&p.kind==='frames')&&
    sameJson(scope.node.params[scope.key],scope.base))
 }
-function frameScopeCurrent(scope){return !closeFrozen.value&&!annotationDraft.value&&page.value==='graph'&&frameScopeAdoptable(scope)}
-function frameDraftWouldBeLost(ignoreBatchUnknown=false){
+function frameScopeCurrent(scope){return !currentMoveBlocked.value&&!closeFrozen.value&&!annotationDraft.value&&page.value==='graph'&&frameScopeAdoptable(scope)}
+function frameDraftWouldBeLost(ignoreBatchUnknown=false,allowMoveRead=false){
+ if(!allowMoveRead&&currentMoveBlocked.value){notice.value=moveReadbackNotice;return true}
  if(batchProposal.value){notice.value='请先应用或取消批量时间范围提案。';return true}
  if(!ignoreBatchUnknown&&batchUnknown.has(active.value)){notice.value='请先重新读取并核对上次批量时间范围保存结果。';return true}
  const pending=unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value)
@@ -1121,7 +1200,7 @@ async function applyBatchFrames(){
  }finally{busy.value=false}
 }
 const fieldKey=p=>current.value?.id+'|'+p.key
-function bufferInput(p,event){if(closeFrozen.value||batchBlocksParameters.value)return;fieldDrafts.value[fieldKey(p)]=event.target.value}
+function bufferInput(p,event){if(closeFrozen.value||currentMoveBlocked.value||batchBlocksParameters.value)return;fieldDrafts.value[fieldKey(p)]=event.target.value}
 function fieldValue(p){
  const key=fieldKey(p)
  if(Object.prototype.hasOwnProperty.call(fieldDrafts.value,key))return fieldDrafts.value[key]
@@ -1148,18 +1227,22 @@ let observer, frame=0, drag=null, nativeReady=false, cameraEpoch=0
 // invalidate this identity. Full structural receipts replace it.
 let projectedGraph=null,projectedWorkspace=null,projectionDisposed=false,projectionIncomplete=false
 const cameraMotion=createPanCoalescer(value=>{pan.value=value})
-async function load(id,frameReadback=null,topologyReadback=null,batchReadback=null){
+async function load(id,frameReadback=null,topologyReadback=null,batchReadback=null,moveReadback=null){
  libraryDrag.cancel();selection.cancelGroup()
  const readbackCurrent=()=>Boolean(frameReadback&&frameBlocked.has(id)&&id===active.value&&!browsing.value&&!composing.value&&!closeFrozen.value&&page.value==='graph'&&frameReadback.graph===graph.value&&frameReadback.host===host.value)
  const topologyReadbackCurrent=()=>Boolean(topologyReadback&&topologyBlocked.value.has(id)&&topologyReadback.workspace===id&&
    active.value===id&&topologyReadback.host===host.value&&topologyReadback.graph===graph.value&&topologyReadback.layout===layout.value&&
    topologyReadback.revision===revision.value&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
  const batchReadbackCurrent=()=>Boolean(batchReadback&&batchUnknown.get(id)===batchReadback.intent&&batchReadback.workspace===id&&active.value===id&&batchReadback.host===host.value&&batchReadback.intent.host===host.value&&batchReadback.graph===graph.value&&batchReadback.layout===layout.value&&batchReadback.revision===revision.value&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
+ const moveReadbackCurrent=()=>Boolean(moveReadback&&moveTargetBlocked.get(id)===moveReadback.intent&&active.value===id&&
+   host.value===moveReadback.host&&host.value===moveReadback.intent.host&&graph.value===moveReadback.graph&&layout.value===moveReadback.layout&&
+   revision.value===moveReadback.revision&&movePageEpoch===moveReadback.pageEpoch&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
  function readbackAllowed(){
+   if(moveReadback&&!moveReadbackCurrent()){notice.value=moveReadbackNotice;return false}
    if(batchProposal.value){notice.value='请先取消批量时间范围提案。';return false}
    if(batchReadback&&!batchReadbackCurrent()){notice.value='批量时间范围读回范围已改变，请返回原工作区重新读取。';return false}
    // Topology recovery alone does not grant permission to discard frame drafts.
-   if(frameReadback?!readbackCurrent():frameDraftWouldBeLost(Boolean(batchReadback)))return false
+   if(frameReadback?!readbackCurrent():frameDraftWouldBeLost(Boolean(batchReadback),true))return false
    if(topologyReadback&&!topologyReadbackCurrent()){notice.value='节点排列读回范围已改变，请返回原工作区重新读取。';return false}
    return true
  }
@@ -1171,6 +1254,7 @@ async function load(id,frameReadback=null,topologyReadback=null,batchReadback=nu
     busy.value=true
     try{
       const state=await requestAuthoring('load',id)
+      if(moveReadback&&(!moveReadbackCurrent()||!validAuthoringReadback(state,moveReadback.host)))throw Error(moveReadbackNotice)
       if(batchReadback&&(!batchReadbackCurrent()||!validAuthoringReadback(state,batchReadback.host)))throw Error('批量时间范围读回未确认，保留当前画布；请重新读取。')
       if(topologyReadback&&(!topologyReadbackCurrent()||!validAuthoringReadback(state,topologyReadback.host)))
         throw Error('节点排列读回未确认，保留当前画布；请重新读取。')
@@ -1547,7 +1631,7 @@ watch([active,revision,host,page,browsing,busy,composing,closeFrozen,gestureSavi
 // Default token is null and observes only the local toggle; structural
 // selection/active-wire changes retire a hidden-hit drag only when opted in.
 watch(wireVisibilityToken,(value,previous)=>{if(value!==previous&&(value||previous)&&libraryDrag.active())libraryDrag.cancel()},{flush:'sync'})
-watch([page,browsing,active],()=>{cameraEpoch++;clearGesture()},{flush:'sync'})
+watch([page,browsing,active],()=>{cameraEpoch++;movePageEpoch++;clearGesture()},{flush:'sync'})
 watch([closeFrozen,hardBusy,composing,annotationDraft],()=>{if(closeFrozen.value||hardBusy.value||composing.value||annotationDraft.value)cancelSpacePan()},{flush:'sync'})
 watch(closeFrozen,value=>{if(value)selection.cancelBox()},{flush:'sync'})
 // Retire local group preview on a structural or camera change before stale
@@ -1607,29 +1691,29 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
         <div class="module-list embedded-list">
           <div v-for="m in filteredEmbedded" :key="m.ref" class="module-row" data-library-source="embedded" :data-library-ref="m.ref" @pointerdown="beginLibraryDrag($event,m,'embedded')" @click.capture="libraryDrag.suppressClick($event)" @dragstart.prevent @dblclick="libraryDoubleClick($event,m,true)">
             <span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small>
-              <StudioAction native  v-if="m.canSave" type="button" class="module-store" :disabled="!libraryConfigured||hardBusy||browsing||composing" :aria-label="'保存到本地模块库 '+m.label" title="仅保存此模块及其依赖到项目，不发布，不复制实例参数。" @dblclick.stop @click.stop="saveEmbedded(m)">{{isInstalled(m)?'✓ 已在本地库':'保存到本地库'}}</StudioAction>
+              <StudioAction native  v-if="m.canSave" type="button" class="module-store" :disabled="!libraryConfigured||hardBusy||currentMoveBlocked||browsing||composing" :aria-label="'保存到本地模块库 '+m.label" title="仅保存此模块及其依赖到项目，不发布，不复制实例参数。" @dblclick.stop @click.stop="saveEmbedded(m)">{{isInstalled(m)?'✓ 已在本地库':'保存到本地库'}}</StudioAction>
             </div>
-            <LibraryFavorite :disabled="favoriteBusy||closeFrozen" :module="m" source="embedded" :pressed="isFavorite(m,'embedded')" @toggle="toggleFavorite"/><StudioAction native  class="module-add" :disabled="hardBusy||browsing||composing" :aria-label="'复用 '+m.label" @dblclick.stop @click.stop="newModule(m,true)">+</StudioAction>
+            <LibraryFavorite :disabled="favoriteBusy||closeFrozen" :module="m" source="embedded" :pressed="isFavorite(m,'embedded')" @toggle="toggleFavorite"/><StudioAction native  class="module-add" :disabled="hardBusy||currentMoveBlocked||browsing||composing" :aria-label="'复用 '+m.label" @dblclick.stop @click.stop="newModule(m,true)">+</StudioAction>
           </div>
         </div></template>
         <div class="pane-heading"><small>INSTALLED</small><h2>已安装模块 <ZBadge>{{filteredInstalled.length}}</ZBadge></h2><StudioAction  :disabled="hardBusy||browsing" @click="refreshInstalled">刷新模块库</StudioAction></div>
         <p v-if="installedNotice" class="warning installed-status">{{installedNotice}}</p>
         <p v-else-if="!filteredInstalled.length" class="muted installed-status">{{search||category!=='all'||onlyFavorites?'没有匹配的已安装模块':'当前 DCC 没有已安装模块'}}</p>
-        <div class="module-list installed-list"><div v-for="m in filteredInstalled" :key="m.ref" class="module-row" data-library-source="installed" :data-library-ref="m.ref" @pointerdown="beginLibraryDrag($event,m,'installed')" @click.capture="libraryDrag.suppressClick($event)" @dragstart.prevent @dblclick="libraryDoubleClick($event,m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small></div><LibraryFavorite :disabled="favoriteBusy||closeFrozen" :module="m" source="installed" :pressed="isFavorite(m,'installed')" @toggle="toggleFavorite"/><StudioAction native  class="module-add" :disabled="hardBusy||browsing||composing" :aria-label="'添加已安装 '+m.label+' '+m.ref.split('@').at(-1)" @dblclick.stop @click.stop="newModule(m)">+</StudioAction></div></div>
+        <div class="module-list installed-list"><div v-for="m in filteredInstalled" :key="m.ref" class="module-row" data-library-source="installed" :data-library-ref="m.ref" @pointerdown="beginLibraryDrag($event,m,'installed')" @click.capture="libraryDrag.suppressClick($event)" @dragstart.prevent @dblclick="libraryDoubleClick($event,m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.dcc}} · {{m.ref.split('@').at(-1)}}</small><small>{{m.inputs.length}}入 / {{m.outputs.length}}出 · {{m.sha256.slice(0,8)}}</small></div><LibraryFavorite :disabled="favoriteBusy||closeFrozen" :module="m" source="installed" :pressed="isFavorite(m,'installed')" @toggle="toggleFavorite"/><StudioAction native  class="module-add" :disabled="hardBusy||currentMoveBlocked||browsing||composing" :aria-label="'添加已安装 '+m.label+' '+m.ref.split('@').at(-1)" @dblclick.stop @click.stop="newModule(m)">+</StudioAction></div></div>
       </template>
       <div class="pane-heading"><small>MODULES</small><h2>基础节点 <ZBadge>{{filtered.length}}</ZBadge></h2></div>
-      <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" data-library-source="builtin" :data-library-ref="m.ref" @pointerdown="beginLibraryDrag($event,m,'builtin')" @click.capture="libraryDrag.suppressClick($event)" @dragstart.prevent @dblclick="libraryDoubleClick($event,m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><LibraryFavorite :disabled="favoriteBusy||closeFrozen" :module="m" source="builtin" :pressed="isFavorite(m,'builtin')" @toggle="toggleFavorite"/><StudioAction native  v-if="canAuthor" class="module-add" :disabled="hardBusy||browsing||composing" :aria-label="'添加 '+m.label" @dblclick.stop @click.stop="newModule(m)">+</StudioAction></div></div>
+      <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" data-library-source="builtin" :data-library-ref="m.ref" @pointerdown="beginLibraryDrag($event,m,'builtin')" @click.capture="libraryDrag.suppressClick($event)" @dragstart.prevent @dblclick="libraryDoubleClick($event,m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><LibraryFavorite :disabled="favoriteBusy||closeFrozen" :module="m" source="builtin" :pressed="isFavorite(m,'builtin')" @toggle="toggleFavorite"/><StudioAction native  v-if="canAuthor" class="module-add" :disabled="hardBusy||currentMoveBlocked||browsing||composing" :aria-label="'添加 '+m.label" @dblclick.stop @click.stop="newModule(m)">+</StudioAction></div></div>
 
     </aside>
-    <main class="canvas-pane"><div class="canvas-toolbar"><div><div class="canvas-title-line"><small>{{host.toUpperCase()}}</small><button class="canvas-focus-toggle" type="button" data-testid="canvas-focus-toggle" :aria-pressed="canvasFocus" :aria-disabled="focusToggleBlocked" :aria-label="canvasFocus?'恢复侧栏':'专注画布'" :title="canvasFocus?'恢复模块库与节点属性':'隐藏模块库与节点属性（仅本次会话）'" @pointerdown.prevent @click="toggleCanvasFocus" @keydown.stop @keyup.stop><span class="focus-toggle-icon" aria-hidden="true">◫</span><span class="focus-toggle-label">{{canvasFocus?'恢复侧栏':'专注画布'}}</span></button></div><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><StudioAction  v-if="browsing" :disabled="hardBusy" @click="leaveComposite">返回上一级</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||(!canUndo&&!gestureSaving)" title="Ctrl+Z" @click="applyHistory('undo')">撤销</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing" :disabled="hardBusy||!graph?.nodes.length" @click="startCompose">封装节点</StudioAction><label v-if="canAuthor" class="grid-snap-toggle" title="仅本次会话；20 世界单位坐标吸附，背景点阵不随吸附变化"><input type="checkbox" data-testid="grid-snap-toggle" aria-label="坐标吸附" :checked="gridSnap" :disabled="gridSnapToggleDisabled" @change="setGridSnap"/>坐标吸附</label><ZButton @click="fit">适应画布</ZButton><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing" @click="runPreflight">执行预检</StudioAction><StudioAction  :disabled="hardBusy||browsing||composing" @click="exportGraph">导出 JSON</StudioAction></div>
-    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除 · Ctrl+C/V 复制/粘贴</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐、等距或按流程排列，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option><option :value="TOPOLOGY_ARRANGEMENT" :disabled="!topologyCanApply()">按流程排列（左→右）</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 立即创建副本，仅保留选区内部连线，不替换工作流剪贴板" aria-keyshortcuts="Control+D" @click="selection.duplicate">克隆选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
+    <main class="canvas-pane"><div class="canvas-toolbar"><div><div class="canvas-title-line"><small>{{host.toUpperCase()}}</small><button class="canvas-focus-toggle" type="button" data-testid="canvas-focus-toggle" :aria-pressed="canvasFocus" :aria-disabled="focusToggleBlocked" :aria-label="canvasFocus?'恢复侧栏':'专注画布'" :title="canvasFocus?'恢复模块库与节点属性':'隐藏模块库与节点属性（仅本次会话）'" @pointerdown.prevent @click="toggleCanvasFocus" @keydown.stop @keyup.stop><span class="focus-toggle-icon" aria-hidden="true">◫</span><span class="focus-toggle-label">{{canvasFocus?'恢复侧栏':'专注画布'}}</span></button></div><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><StudioAction  v-if="browsing" :disabled="hardBusy" @click="leaveComposite">返回上一级</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||currentMoveBlocked||browsing||composing||(!canUndo&&!gestureSaving)" title="Ctrl+Z" @click="applyHistory('undo')">撤销</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||currentMoveBlocked||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing" :disabled="hardBusy||currentMoveBlocked||!graph?.nodes.length" @click="startCompose">封装节点</StudioAction><label v-if="canAuthor" class="grid-snap-toggle" title="仅本次会话；20 世界单位坐标吸附，背景点阵不随吸附变化"><input type="checkbox" data-testid="grid-snap-toggle" aria-label="坐标吸附" :checked="gridSnap" :disabled="gridSnapToggleDisabled" @change="setGridSnap"/>坐标吸附</label><ZButton @click="fit">适应画布</ZButton><StudioAction  v-if="canAuthor" :disabled="hardBusy||currentMoveBlocked||browsing||composing" @click="runPreflight">执行预检</StudioAction><StudioAction  :disabled="hardBusy||currentMoveBlocked||browsing||composing" @click="exportGraph">导出 JSON</StudioAction></div>
+    <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除 · Ctrl+C/V 复制/粘贴</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐、等距或按流程排列，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option><option :value="TOPOLOGY_ARRANGEMENT" :disabled="!topologyCanApply()">按流程排列（左→右）</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||currentMoveBlocked||!composeIds.length" title="Ctrl+D · 立即创建副本，仅保留选区内部连线，不替换工作流剪贴板" aria-keyshortcuts="Control+D" @click="selection.duplicate">克隆选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||currentMoveBlocked||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy||currentMoveBlocked" @click="openAnnotation('note')">添加注释</StudioAction></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy||closeFrozen" @submit="submitAnnotation" @cancel="!closeFrozen&&(annotationDraft=null)" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy||closeFrozen" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><StudioAction  :disabled="hardBusy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</StudioAction><StudioAction  :disabled="hardBusy" @click="cancelCompose">取消</StudioAction></div>
     <div ref="viewport" class="viewport" :class="{'space-pan-ready':spaceArmed,'space-pan-dragging':spaceDragging}" tabindex="0" @keydown="canvasKeyDown" @keyup="keyboard.up" @blur="canvasBlur" @pointerdown.capture="canvasPointerDown" @dblclick.capture="canvasDoubleClick" @dblclick.self="showNodeSearch" @contextmenu="contextNode($event)" @contextmenu.self="showNodeSearch" @click.capture="canvasClick" @wheel.prevent="closeNodeMenu();keyboard.cancel();wheel($event)" @pointerdown="startPan" @pointermove.capture="rememberClipboardPointer" @pointerleave="forgetClipboardPointer" @pointermove="movePan" @pointerup="endPan" @pointercancel="endPan" @lostpointercapture="captureLost">
       <SelectionMarquee :state="marqueeState"/>
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="editable()" :selection="selection" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>
-        <CanvasGraphItems :nodes="graph.nodes" :edges="edges" :enabled="editable()" :busy="hardBusy" :browsing="browsing"
+        <CanvasGraphItems :nodes="graph.nodes" :edges="edges" :enabled="editable()" :busy="hardBusy||currentMoveBlocked" :browsing="browsing"
           :composing="composing" :focus-wires="focusWires" :active-wire-visibility="activeWireVisibility" :compose-ids="composeIds" :selected-edge-key="selectedEdge?.key||''" :library-edge-key="libraryEdgeKey" :pending-port="pendingPort" :width="width"
           :spec-for="specFor" :connected="connected" :selection="selection"
           @open="enterComposite" @insert="openWireInsert" @socket="socketPress" @select-edge="selectCanvasEdge"/>
@@ -1638,29 +1722,29 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
       <CanvasFind v-if="canvasFind" :rows="canvasFind.rows" :readonly="browsing||!canAuthor" @choose="chooseCanvasFind" @close="closeCanvasFind"/>
       <NodeContextMenu v-if="nodeMenu" :point="nodeMenu.point" :items="nodeMenu.items" @activate="invokeNodeMenu" @close="closeNodeMenu"/>
       <WireInteraction ref="wire" :viewport="viewport" :workspace="active" :revision="revision"
-        :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps" :is-favorite="isFavorite"
-        :enabled="Boolean(canAuthor&&graph&&!busy&&!closeFrozen&&!gestureSaving&&!gestureFault&&!browsing&&!composing&&page==='graph')"
+        :graph="graph" :zoom="zoom" :pan="pan" :describe="specFor" :commit="saveOps" :move-target="commitMoveTarget" :is-favorite="isFavorite"
+        :enabled="Boolean(canAuthor&&graph&&!busy&&!currentMoveBlocked&&!closeFrozen&&!gestureSaving&&!gestureFault&&!browsing&&!composing&&page==='graph')"
         @pending="pendingPort=$event" @notice="notice=$event" @created="selection.only($event)"/>
       <LibraryDragPreview :state="libraryPreviewState"/>
     </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 / 连线上停留插入 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><button class="minimap-toggle" data-testid="canvas-minimap-toggle" type="button" :aria-pressed="minimapOpen" title="展开或收起小地图（仅本次会话）" @pointerdown.prevent @click="toggleMinimap" @keydown.stop @keyup.stop>小地图</button><button class="wire-visibility-toggle" type="button" data-testid="wire-visibility-toggle" aria-label="仅选区相关连线" :aria-pressed="onlySelectedWires" :aria-disabled="wireVisibilityBlocked" title="仅显示选中节点相关连线；无节点选区或封装时显示全部。再次点击恢复全部连线。" @pointerdown.prevent @click="toggleWireVisibility" @keydown.stop @keyup.stop>{{onlySelectedWires?'仅选区连线':'全部连线'}}</button><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
-      <button v-if="canAuthor&&!browsing&&!composing&&batchSelection&&!batchProposal" data-testid="frame-batch-open" class="frame-batch-open" type="button" :disabled="!batchCanApply()" @click="startBatchFrames">批量设置时间范围 · {{batchSelection.ids.length}} 个节点</button><FrameBatchEditor v-if="batchProposal" :scope="batchProposal" :draft="batchDraft" :disabled="hardBusy" @update="updateBatchFrames" @apply="applyBatchFrames" @cancel="cancelBatchFrames"/><p v-if="batchUnknown.has(active)" role="status">批量时间范围结果未确认：{{batchUnknown.get(active).ids.length}} 个节点，目标 {{batchUnknown.get(active).value===null?'源场景时间范围':batchUnknown.get(active).value.join(' – ')}}。请重新读取核对。</p>
+      <button v-if="canAuthor&&!browsing&&!composing&&batchSelection&&!batchProposal" data-testid="frame-batch-open" class="frame-batch-open" type="button" :disabled="!batchCanApply()" @click="startBatchFrames">批量设置时间范围 · {{batchSelection.ids.length}} 个节点</button><FrameBatchEditor v-if="batchProposal" :scope="batchProposal" :draft="batchDraft" :disabled="hardBusy" @update="updateBatchFrames" @apply="applyBatchFrames" @cancel="cancelBatchFrames"/><p v-if="currentMoveBlocked" role="status">{{moveReadbackNotice}}</p><p v-if="batchUnknown.has(active)" role="status">批量时间范围结果未确认：{{batchUnknown.get(active).ids.length}} 个节点，目标 {{batchUnknown.get(active).value===null?'源场景时间范围':batchUnknown.get(active).value.join(' – ')}}。请重新读取核对。</p>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
       <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><FrameRangeEditor v-if="p.kind==='frames'" :value="current.params[p.key]" :draft="!browsing&&canAuthor?frameDraftFor(p):null"
-        :scope="frameScopeFor(p)" :disabled="hardBusy||batchBlocksParameters" :readonly="!canAuthor||browsing" @draft="bufferFrameRange" @commit="commitFrameRange" @cancel="cancelFrameRange"/>
-        <template v-else-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="hardBusy||batchBlocksParameters" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="hardBusy||batchBlocksParameters" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
+        :scope="frameScopeFor(p)" :disabled="hardBusy||currentMoveBlocked||batchBlocksParameters" :readonly="!canAuthor||browsing" @draft="bufferFrameRange" @commit="commitFrameRange" @cancel="cancelFrameRange"/>
+        <template v-else-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="hardBusy||currentMoveBlocked||batchBlocksParameters" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="hardBusy||currentMoveBlocked||batchBlocksParameters" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
       <button type="button" class="connection-overview-toggle" data-testid="connection-overview-toggle" :aria-expanded="connectionsOpen" @pointerdown.prevent @click="toggleConnections">{{connectionsOpen?'收起连接一览':'连接一览 · 端口与上下游'}}</button>
       <template v-if="connectionsOpen">
         <div class="connection-view-tabs" role="group" aria-label="连接一览视图"><button type="button" data-testid="connections-view-links" :aria-pressed="connectionsView==='links'" @pointerdown.prevent @click="chooseConnectionView('links',$event)">连接</button><button type="button" data-testid="connections-view-ports" :aria-pressed="connectionsView==='ports'" @pointerdown.prevent @click="chooseConnectionView('ports',$event)">端口</button></div>
         <ConnectionOverview v-if="connectionsView==='links'&&connectionOverview" :projection="connectionOverview" :scope="connectionScope" :can-locate="connectionLocateReady" :multiple="composeIds.length!==1" @locate="locateConnection"/>
         <PortOverview v-else-if="connectionsView==='ports'" :projection="portOverview" :multiple="composeIds.length!==1"/>
       </template>
-      <StudioAction  v-if="canAuthor&&isComposite(current)" :disabled="hardBusy" @click="enterComposite(current)">进入复合节点</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing&&isComposite(current)" data-testid="expand-composite" :disabled="hardBusy" title="将当前实例展开一层，保留连线和参数，不修改模块库" @click="expandCurrent">展开为可编辑节点</StudioAction><template v-if="canAuthor&&!browsing"><StudioAction  :disabled="hardBusy" @click="saveOps([{kind:'remove',id:current.id}])">{{composeIds.length>1?'仅删除当前节点':'删除节点'}}</StudioAction><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label>{{edge.input}} · 已连接</label><StudioAction  :disabled="hardBusy" @click="openWireInsert(edges.find(e=>e.link===edge),$event,false)">在线上插入节点</StudioAction><StudioAction  :disabled="hardBusy" @click="disconnect(edge)">断开 {{edge.input}}</StudioAction></div></template>
+      <StudioAction  v-if="canAuthor&&isComposite(current)" :disabled="hardBusy||currentMoveBlocked" @click="enterComposite(current)">进入复合节点</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing&&isComposite(current)" data-testid="expand-composite" :disabled="hardBusy||currentMoveBlocked" title="将当前实例展开一层，保留连线和参数，不修改模块库" @click="expandCurrent">展开为可编辑节点</StudioAction><template v-if="canAuthor&&!browsing"><StudioAction  :disabled="hardBusy||currentMoveBlocked" @click="saveOps([{kind:'remove',id:current.id}])">{{composeIds.length>1?'仅删除当前节点':'删除节点'}}</StudioAction><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label title="按住 Alt 拖动已连接的输入端口，可将原连线移动到另一个空闲同类型输入。">{{edge.input}} · 已连接</label><StudioAction  :disabled="hardBusy||currentMoveBlocked" @click="openWireInsert(edges.find(e=>e.link===edge),$event,false)">在线上插入节点</StudioAction><StudioAction  :disabled="hardBusy||currentMoveBlocked" @click="disconnect(edge)">断开 {{edge.input}}</StudioAction></div></template>
       <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><div class="property" v-for="b in detail.bindings" :key="b.step_id+'.'+b.field"><label>{{b.parameter}}</label><small>{{b.step_id}}.{{b.field}}</small></div><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
     </aside>
   </div>
-  <div v-if="executionEnabled" v-show="page==='run'" class="update-panel"><RunPanel :visible="page==='run'" :workspace="active" :revision="revision" :disabled="busy||gestureSaving||gestureFault||browsing||composing||!active||frameOutputUnavailable" :blocked-reason="frameOutputUnavailable?'请返回画布完成或重新读取核对时间范围，再开始新的后台任务。':''"/></div>
+  <div v-if="executionEnabled" v-show="page==='run'" class="update-panel"><RunPanel :visible="page==='run'" :workspace="active" :revision="revision" :disabled="busy||gestureSaving||gestureFault||browsing||composing||!active||frameOutputUnavailable||currentMoveBlocked" :blocked-reason="currentMoveBlocked?moveReadbackNotice:frameOutputUnavailable?'请返回画布完成或重新读取核对时间范围，再开始新的后台任务。':''"/></div>
   <UpdateManager v-if="page==='updates'" :studio-version="data.productVersion" :mode-label="modeLabel" :local-project="localProject" :embedded-preview="embeddedPreview" :can-author="canAuthor" @close="!closeFrozen&&(page='graph')"/>
   <footer class="statusbar"><span class="status-dot"/>Web UI Kit {{kit.version}} <span>·</span> Python 核心目录 <strong>{{data.modules.filter(m=>m.visible&&m.enabled).length}} 节点 / {{data.templates.length}} 模板</strong><div class="spacer"/>{{canAuthor?"本机工作流基座已连接 · 未连接 DCC":"独立渲染预览 · 未连接 DCC"}}<div v-if="appearanceNotice" class="appearance-status" role="status" data-testid="appearance-status"><span :title="appearanceNotice">{{appearanceNotice}}</span><StudioAction native :disabled="appearanceLoading||closeFrozen" @click="appearance.load()">重新读取外观</StudioAction></div></footer>
 </div>

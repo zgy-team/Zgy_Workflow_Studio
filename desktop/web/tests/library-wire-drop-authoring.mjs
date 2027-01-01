@@ -19,7 +19,30 @@ const overlapWire={source:'source2',output:'scene',target:'output2',input:'scene
 const keys=['source','output','target','input'],selector=edge=>keys.map(k=>'[data-edge-'+k+'="'+edge[k]+'"]').join('')
 const matches=(a,b)=>keys.every(k=>a[k]===b[k])
 const raw=id=>readFile(join(drafts,id,'workspace.json'),'utf8'),disk=async id=>JSON.parse(await raw(id))
-const requests=[],errors=[]
+const requests=[],errors=[],wireBudgetWaits=[]
+// Match the production rolling *issuance* budget, not completions or workspace.
+// A browser-side tap records the monotonic instant of each real fetch call;
+// aborted transport attempts count too, even if no response or request event.
+// No app clock, limiter, transport response or controller state is modified.
+const WINDOW_MS=12000,WINDOW_READS=16
+async function wireReadWindow(){
+ return page.evaluate(({windowMs})=>{
+   const now=performance.now(),all=window.__studioWireReadTimes.slice()
+   return {now,all,live:all.filter(row=>row.at>now-windowMs)}
+ },{windowMs:WINDOW_MS})
+}
+async function waitForWireReadSlot(label){
+ // Before the pointerdown/dwell expected to issue a fresh read. A conservative
+ // +50ms is measured from actual fetch invocation (just after issuance).
+ while(true){
+   const state=await wireReadWindow()
+   if(state.live.length<WINDOW_READS)return
+   assert.equal(state.live.length,WINDOW_READS,'unexpected read budget overrun')
+   const ms=Math.max(1,Math.ceil(state.live[0].at+WINDOW_MS+50-state.now))
+   wireBudgetWaits.push({label,at:state.now,oldest:state.live[0].at,ms,live:state.live.length})
+   await page.waitForTimeout(ms)
+ }
+}
 let page,browser,server,url
 const canvas=()=>page.locator('.viewport'),preview=()=>page.getByTestId('library-drag-preview'),highlight=()=>page.locator('.zgy-gedge--highlighted')
 const row=(source,ref)=>page.locator('.module-row[data-library-source="'+source+'"][data-library-ref="'+ref+'"]')
@@ -63,7 +86,8 @@ async function blankPoint(){
    throw Error('fixture has no legal blank drop')
  })
 }
-async function start(source,ref,p){
+async function start(source,ref,p,{expectsRead=false}={}){
+ if(expectsRead)await waitForWireReadSlot(source+':'+ref)
  const label=row(source,ref).locator('strong').first(),origin=await center(label)
  await page.mouse.move(origin.x,origin.y);await page.mouse.down();await page.mouse.move(p.x,p.y)
  await expect(preview()).toBeVisible();assert.equal(await preview().evaluate(e=>getComputedStyle(e).pointerEvents),'none')
@@ -93,7 +117,7 @@ function assertSplice(before,after,edge,ops,source,ref,chosen){
 async function insert(id,edge,source,ref,{instrument=false}={}){
  const before=await disk(id),original=await raw(id),n=edit().length,rn=choices().length,pn=previews().length,view=await camera(),vp=await canvas().boundingBox()
  const p=await point(edge),r=response('insert-choices')
- await start(source,ref,p);const choiceResponse=await r;assert.equal(choiceResponse.status(),200,await choiceResponse.text())
+ await start(source,ref,p,{expectsRead:true});const choiceResponse=await r;assert.equal(choiceResponse.status(),200,await choiceResponse.text())
  assert.deepEqual(choiceResponse.request().postDataJSON().edge,edge)
  const rows=(await choiceResponse.json()).choices.filter(c=>c.source===source&&c.ref===ref);assert.equal(rows.length,1,'real authority pair must be unique')
  await markReady(edge)
@@ -138,6 +162,48 @@ async function insert(id,edge,source,ref,{instrument=false}={}){
  await undo(id,before);await action('redo',()=>page.getByRole('button',{name:'重做',exact:true}).click());assert.deepEqual((await disk(id)).graph,after.graph)
  await undo(id,before)
 }
+
+async function verifyRealWindowBudget(){
+ const base=await raw('maya-blank'),mut=mutations().length,pn=previews().length
+ const p=await point(wire),firstN=choices().length
+ const readCancel=async()=>{
+   const count=choices().length,wait=response('insert-choices')
+   await start('builtin',builtin,p,{expectsRead:true})
+   const r=await wait;assert.equal(r.status(),200,await r.text());assert.deepEqual(r.request().postDataJSON().edge,wire)
+   await markReady(wire);assert.equal(choices().length,count+1)
+   await page.keyboard.press('Escape');await page.mouse.up();await unchanged('maya-blank',base,mut)
+ }
+ // All 16 real requests are from separate native pointer gestures and each
+ // is canceled *after* the real positive compatibility response.
+ // If a slow runner cannot fill the rolling window, keep trying boundedly,
+ // and require concrete saturation rather than silently passing a skip.
+ let issued=0,state
+ do{
+   await readCancel();issued++;state=await wireReadWindow()
+   if(state.live.length===WINDOW_READS&&state.now-state.live[0].at<10000)break
+ }while(issued<32)
+ assert.equal(state.live.length,WINDOW_READS,'runner did not reach real capacity: '+JSON.stringify(state))
+ assert.ok(state.now-state.live[0].at<10000,'insufficient real budget boundary headroom')
+ assert.equal(state.all.length,issued);assert.equal(choices().length,firstN+issued)
+ const prior=choices().length
+ // No pacing here: deliberate budget exhaustion. True compatible target
+ // and native dwell phase, then explicit invalid/no-highlight, no fetch.
+ await start('builtin',builtin,p)
+ await expect(preview()).toHaveAttribute('data-drop-mode','wire')
+ await expect(preview()).toHaveAttribute('data-wire-phase','invalid')
+ const limited=await wireReadWindow()
+ assert.equal(limited.live.length,WINDOW_READS,'window expired before rejection')
+ assert.equal(limited.all.length,state.all.length)
+ assert.equal(choices().length,prior);assert.equal(await highlight().count(),0)
+ await page.mouse.up();await unchanged('maya-blank',base,mut)
+ assert.equal(previews().length,pn);assert.equal(choices().length,prior)
+ // Real clock aging, not a mock or page reload. Only after a slot becomes
+ // available does another fresh physical gesture get a real read.
+ await readCancel()
+ assert.equal(choices().length,prior+1);assert.equal(previews().length,pn);await unchanged('maya-blank',base,mut)
+ console.log('PASS: actual 16/12s rolling library read budget, exhausted gesture zero transport/zero write, aged slot recovery')
+}
+
 try{
  execFileSync(python,['-B','tests/web_library_wire_fixture.py',drafts,modules],{cwd:root})
  server=spawn(python,['-B','launch_web_studio.py','--no-browser','--authoring','--draft-directory',drafts,'--module-directory',modules],{cwd:root,stdio:['ignore','pipe','inherit']})
@@ -147,7 +213,21 @@ try{
  browser=await chromium.launch({headless:true,...(process.env.STUDIO_BROWSER_EXECUTABLE?{executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}:process.env.STUDIO_BROWSER_CHANNEL?{channel:process.env.STUDIO_BROWSER_CHANNEL}:{})})
  const dpr=Number(process.env.STUDIO_WIRE_DPR||1);page=await browser.newPage({viewport:{width:1900,height:1080},deviceScaleFactor:dpr});page.setDefaultTimeout(20000)
  page.on('request',r=>{if(r.url().endsWith('/api/authoring'))requests.push(r.postDataJSON())});page.on('pageerror',e=>errors.push(e.message))
+ await page.addInitScript(()=>{
+   const original=window.fetch
+   window.__studioWireReadTimes=[]
+   window.fetch=function(input,init){
+     // Same-origin fixed authoring client uses string URL and JSON body.
+     if(typeof input==='string'&&input==='/api/authoring'&&typeof init?.body==='string'){
+       try{const p=JSON.parse(init.body);if(p.action==='insert-choices')window.__studioWireReadTimes.push({at:performance.now(),workspace:p.workspace,revision:p.revision,edge:p.edge})}catch{/* observer only */}
+     }
+     return original.apply(this,arguments)
+   }
+ })
  await page.goto(url);assert.equal(await page.evaluate(()=>devicePixelRatio),dpr);await open(/空白工作流/);await expect(node('dst')).toBeVisible()
+ if(process.env.STUDIO_WIRE_BUDGET_ONLY==='1'){
+   await verifyRealWindowBudget()
+ }else{
  // Genuine physical drag, three named themes, exactly one retained wire
  // highlight and one CAS. Builtin/installed/embedded source identity covered.
  for(const theme of ['黛青 · 扁平','国风 · 扁平','液态玻璃']){
@@ -177,7 +257,7 @@ try{
      if(stop==='early'){
        const origin=await center(row('builtin',builtin).locator('strong'));await page.mouse.move(origin.x,origin.y);await page.mouse.down();await page.mouse.move(p.x,p.y)
      }else{
-       observed=page.waitForEvent('requestfailed',{predicate:r=>r.url().endsWith('/api/authoring')&&r.postDataJSON()?.action==='insert-choices'});await start('builtin',builtin,p)
+       observed=page.waitForEvent('requestfailed',{predicate:r=>r.url().endsWith('/api/authoring')&&r.postDataJSON()?.action==='insert-choices'});await start('builtin',builtin,p,{expectsRead:true})
        await Promise.race([arrived,page.waitForTimeout(20000).then(()=>{throw Error('compatible read did not arrive: '+stop)})])
      }
      if(stop==='escape')await page.keyboard.press('Escape')
@@ -207,7 +287,7 @@ try{
      if(mode==='multiple')fake.choices.push({...chosen,input:'other'})
      if(mode==='truncated')fake.message='候选已截断'
      return route.fulfill({status:200,json:fake})}
-   await page.route('**/api/authoring',corrupt);await start('builtin',builtin,p)
+   await page.route('**/api/authoring',corrupt);await start('builtin',builtin,p,{expectsRead:true})
    await expect(preview()).toHaveAttribute('data-wire-phase','invalid');assert.equal(await highlight().count(),0)
    await page.mouse.up();await unchanged('maya-blank',before,n);assert.equal(choices().length,rn+1);await page.unroute('**/api/authoring',corrupt)
  }
@@ -222,7 +302,7 @@ try{
      const fake=await real.json();fake.graph.edges.push(wire)
      return route.fulfill({status:200,json:fake})
    }
-   await page.route('**/api/authoring',failPreview);await start('builtin',builtin,p);await markReady(wire)
+   await page.route('**/api/authoring',failPreview);await start('builtin',builtin,p,{expectsRead:true});await markReady(wire)
    const checked=response('insert-preview');await page.mouse.up();assert.equal((await checked).status(),200)
    await expect(page.locator('.canvas-footer')).toContainText('插入节点预览未确认');await unchanged('maya-blank',before,n)
    await page.unroute('**/api/authoring',failPreview)
@@ -235,7 +315,7 @@ try{
      const real=await route.fetch();assert.equal(real.status(),200)
      actual=await real.json();return route.fulfill({status:200,json:{...actual,graph:before.graph}})
    }
-   await page.route('**/api/authoring',uncertain);await start('builtin',builtin,p);await markReady(wire)
+   await page.route('**/api/authoring',uncertain);await start('builtin',builtin,p,{expectsRead:true});await markReady(wire)
    const saved=response('edit');await page.mouse.up();assert.equal((await saved).status(),200);await retire();await ready()
    await expect(page.locator('.canvas-footer')).toContainText('断线结果未确认')
    assert.equal(edit().length,n+1);assert.deepEqual((await disk('maya-blank')).graph,actual.graph)
@@ -294,8 +374,24 @@ try{
    await start('builtin',builtin,p);await page.waitForTimeout(300);await expect(highlight()).toHaveCount(0)
    await page.mouse.up();await unchanged('maya-fbx',before,n);assert.equal(choices().length,rn)
  }
- assert.deepEqual(errors,[])
  console.log('PASS: actual library drag to native unique wires; three themes/DPR'+dpr+', installed/embedded/builtin exact splice/undo, late/invalid/ambiguous/collision/draft/camera safety, blank drop, large 100/150.')
+ }
+ const timing=await wireReadWindow()
+ // A known transport attempt may be aborted before Playwright observes the
+ // network event, but every observed browser request must match a real tap.
+ // Distinguish aborted issuance from a real HTTP status and budget suppression.
+ const observed=choices()
+ let j=0
+ for(const t of timing.all){
+   const r=observed[j]
+   if(r&&r.workspace===t.workspace&&r.revision===t.revision&&matches(r.edge,t.edge))j++
+ }
+ assert.equal(j,observed.length,'unaccounted native insert-choices request')
+ assert.deepEqual(errors,[])
+ console.log(JSON.stringify({wireBudget:{waits:wireBudgetWaits,issued:timing.all,networkRequests:observed.length}}))
+}catch(error){
+ if(page&&!page.isClosed())console.error('library-wire diagnostic',JSON.stringify({timing:await wireReadWindow().catch(()=>null),waits:wireBudgetWaits,choices:choices().length,preview:await preview().getAttribute('data-wire-phase',{timeout:1000}).catch(()=>null)}))
+ throw error
 }finally{
  await browser?.close();if(server&&server.exitCode===null&&server.signalCode===null){const done=once(server,'exit');server.kill();await done.catch(()=>{})}
  await rm(temp,{recursive:true,force:true})

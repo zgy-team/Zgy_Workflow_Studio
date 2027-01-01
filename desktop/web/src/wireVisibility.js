@@ -4,10 +4,10 @@ const text=v=>typeof v==='string'&&v.length>0
 const edgeKey=edge=>edge&&['source','output','target','input'].every(k=>text(edge[k]))?JSON.stringify([edge.source,edge.output,edge.target,edge.input]):''
 export function wireActivityVisibility(down,gesture,panel){
  const origin=down?gesture?.o?.id:panel?.o?.id
- const old=panel?.type==='insert'?panel.edge:panel?.type==='replace'?panel.ops?.find(op=>op.kind==='disconnect'):null
+ const old=down&&gesture?.move?gesture.move.scope.edge.tuple:panel?.type==='insert'?panel.edge:panel?.type==='replace'?panel.ops?.find(op=>op.kind==='disconnect'):null
  const key=edgeKey(old)
  // An incomplete active identity must not hide the actual previous edge.
- const showAll=Boolean((down||panel?.type==='pick')&&!text(origin)||['insert','replace'].includes(panel?.type)&&!key)
+ const showAll=Boolean((down||panel?.type==='pick')&&!text(origin)||down&&gesture?.move&&!key||['insert','replace'].includes(panel?.type)&&!key)
  return Object.freeze({origin:text(origin)?origin:'',edgeKey:key,showAll})
 }
 export function relatedCanvasEdges(edges,selected,pendingId='',selectedKey='',active=null){

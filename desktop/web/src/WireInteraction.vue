@@ -3,11 +3,12 @@
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue'
 import {requestAuthoring} from './authoringClient.js'
 import {makeSpliceOps} from './insertReceipt.js'
+import {isMoveTargetRelease} from './moveTarget.js'
 import {wireActivityVisibility} from './wireVisibility.js'
 
 const props=defineProps({
   viewport:Object, workspace:String, revision:String, graph:Object, zoom:Number, pan:Object,
-  enabled:Boolean, describe:Function, commit:Function, isFavorite:{type:Function,required:true}
+  enabled:Boolean, describe:Function, commit:Function, moveTarget:Function, isFavorite:{type:Function,required:true}
 })
 const emit=defineEmits(['pending','notice','created'])
 const panel=shallowRef(null), preview=shallowRef(null), panelEl=ref(null), searchEl=ref(null)
@@ -36,14 +37,17 @@ function cancel(focus=false){
 }
 watch(()=>[props.workspace,props.revision,props.enabled,props.zoom,props.pan?.x,props.pan?.y],()=>clear(),{flush:'sync'})
 
-function begin(o,e){
+function begin(o,e,move=null){
   if(!props.enabled||e.button!==0||e.isPrimary===false||gesture||!props.viewport)return
   if(panel.value)clear()
   const button=e.currentTarget, r=button.getBoundingClientRect(), view=props.viewport.getBoundingClientRect()
   // Keep receiving release outside the viewport; actual drop target comes from hit testing.
-  button.setPointerCapture(e.pointerId)
+  if(move){
+    try{button.setPointerCapture(e.pointerId)}catch{return}
+    if(!button.hasPointerCapture(e.pointerId))return
+  }else button.setPointerCapture(e.pointerId)
   gesture={...snapshot(),o,button,pointer:e.pointerId,down:{x:e.clientX,y:e.clientY},
-    anchor:{x:r.left+r.width/2-view.left,y:r.top+r.height/2-view.top},view,moved:false};wireDown.value=true
+    anchor:move?{x:move.anchor.x-view.left,y:move.anchor.y-view.top}:{x:r.left+r.width/2-view.left,y:r.top+r.height/2-view.top},view,moved:false,move};wireDown.value=true
 }
 function motion(e){
   const g=gesture
@@ -86,6 +90,18 @@ function release(e){
   if(!g||g.pointer!==e.pointerId)return
   const pt={x:e.clientX,y:e.clientY}
   if(!valid(g)){clear();return}
+  if(g.move){
+    // A move never falls through to tap/link/palette or replacement, even
+    // after Alt is released. Only the native captured terminal can submit.
+    const admitted=isMoveTargetRelease(e,g)
+    const hit=admitted?document.elementFromPoint(pt.x,pt.y):null
+    const button=hit?.closest?.('button.zgy-gport__socket'),row=button?.closest?.('[data-port-direction="input"]')
+    const article=row?.closest?.('article[data-node-id]')
+    const other=article&&props.viewport.contains(article)&&button===row.querySelector('button.zgy-gport__socket')?socketAt(button):null
+    clear()
+    if(other?.direction==='input')props.moveTarget?.(g.move,other)
+    return
+  }
   const hit=document.elementFromPoint(pt.x,pt.y)
   if(!g.moved&&Math.hypot(pt.x-g.down.x,pt.y-g.down.y)<5){
     gesture=null;wireDown.value=false
