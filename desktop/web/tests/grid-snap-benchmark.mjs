@@ -14,6 +14,9 @@ const root = resolve(process.env.STUDIO_BENCH_ROOT || fileURLToPath(new URL('../
 const durable=false
 const snapMode=process.env.STUDIO_SNAP_BENCH_MODE||'off'
 assert.ok(['baseline','off','on'].includes(snapMode))
+const minimapMode=process.env.STUDIO_MINIMAP_BENCH_MODE||''
+assert.ok(['','baseline','off','on'].includes(minimapMode))
+if(minimapMode)assert.equal(snapMode,'off','minimap A/B must not change coordinate snap')
 // Diagnostic tracing changes timings; never mix traced runs with comparison data.
 // Set STUDIO_BENCH_TRACE to an isolated local JSON output path.
 const tracePath=undefined
@@ -190,18 +193,26 @@ s.serve_forever()`,
       sample.prev=t;sample.frameId=requestAnimationFrame(frame)
     }
     window.startBench=()=>{
-      sample={times:[],prev:null,rects:0,paths:0,moves:0,wheels:0}
+      sample={times:[],prev:null,rects:0,paths:0,moves:0,wheels:0,mapStatic:0,mapMarker:0}
       sample.obs=new MutationObserver(records=>{if(sample)sample.paths+=records.length})
       sample.obs.observe(document.querySelector('.workspace svg.wires'),{subtree:true,attributes:true,attributeFilter:['d']})
+      const minimap=document.querySelector('[data-testid=canvas-minimap-map]')
+      if(minimap){
+        sample.mapObs=new MutationObserver(records=>{if(sample)for(const r of records){
+          if(r.attributeName==='d'||r.attributeName==='viewBox')sample.mapStatic++
+          else sample.mapMarker++
+        }})
+        sample.mapObs.observe(minimap,{subtree:true,attributes:true,attributeFilter:['viewBox','d','x','y','width','height']})
+      }
       sample.frameId=requestAnimationFrame(frame)
     }
     window.addEventListener('pointermove',()=>{if(sample)sample.moves++},{capture:true})
     window.addEventListener('wheel',()=>{if(sample)sample.wheels++},{capture:true,passive:true})
     window.endBench=()=>{
-      const s=sample; sample=null; cancelAnimationFrame(s.frameId);s.obs.disconnect()
+      const s=sample; sample=null; cancelAnimationFrame(s.frameId);s.obs.disconnect();s.mapObs?.disconnect()
       const times=s.times.sort((a,b)=>a-b),pct=q=>(times[Math.max(0,Math.ceil(q*times.length)-1)]||0)
       return {frames:times.length,p50Ms:pct(.5),p95Ms:pct(.95),maxMs:pct(1),over16_7:times.filter(x=>x>16.7+1e-6).length,
-        rectReads:s.rects, svgPathChanges:s.paths,pointerMoves:s.moves,wheelEvents:s.wheels}
+        rectReads:s.rects, svgPathChanges:s.paths,pointerMoves:s.moves,wheelEvents:s.wheels,minimapStaticChanges:s.mapStatic,minimapMarkerChanges:s.mapMarker}
     }
   })
   page.on('pageerror',err=>errors.push(err.message))
@@ -223,6 +234,15 @@ s.serve_forever()`,
   if(snapMode==='baseline')assert.equal(await toggle.count(),0)
   else {assert.equal(await toggle.count(),1);assert.equal(await toggle.isChecked(),false);if(snapMode==='on')await toggle.check()}
   await settle();assert.equal(await grid.count(),0)
+  if(minimapMode){
+    const mapToggle=page.getByTestId('canvas-minimap-toggle'),map=page.getByTestId('canvas-minimap-map')
+    if(minimapMode==='baseline')assert.equal(await mapToggle.count(),0)
+    else {
+      assert.equal(await mapToggle.count(),1);assert.equal(await mapToggle.getAttribute('aria-pressed'),'false')
+      if(minimapMode==='on'){await mapToggle.click();await map.waitFor({state:'visible'});assert.equal(await mapToggle.getAttribute('aria-pressed'),'true')}
+    }
+    await settle();assert.equal(await map.count(),minimapMode==='on'?1:0)
+  }
   const viewportBox=await page.locator('.viewport').boundingBox(),initialCamera=await matrix(),initialGrid=await page.locator('.viewport').evaluate(e=>({image:getComputedStyle(e).backgroundImage,size:getComputedStyle(e).backgroundSize}))
   assert.match(initialGrid.image,/radial-gradient/);assert.equal(initialGrid.size,'19px 19px')
   if(layerPath){layerDiagnostic=await createLayerDiagnostic(cdp);await settle()}
@@ -262,5 +282,9 @@ s.serve_forever()`,
   assert.ok(peakScale>oldScale);assert.deepEqual(requests,['gesture-commit','undo']);assert.deepEqual(gestureRequests,['gesture-commit','gesture-receipt'])
   const finalCamera=await matrix();assert.deepEqual(await disk(),before);assert.equal(await diskReplacements(),2);assert.deepEqual(errors,[])
   assert.equal(metrics.drag.pointerMoves,64);assert.equal(metrics.pan.pointerMoves,64);assert.equal(metrics.zoom.wheelEvents,32)
-  console.log(JSON.stringify({purpose:'100/150 real physical drag and independent camera cost; no trace; RAF is not physical paint',mode:snapMode,browser:browser.version(),theme,nodes:100,edges:150,viewport:[1900,1080],viewportBox,deviceScaleFactor:1,initialCamera,finalCamera,initialGrid,dragOrigin:p,panOrigin:origin,dragEnd:[node.x,node.y],initialGraphMatchesUndo:true,metrics,endpointErrorPx:endpoints,atomicDraftWrites:await diskReplacements(),requests,gestureRequests},null,2))
+  if(minimapMode==='on'){
+    assert.equal(metrics.pan.minimapStaticChanges,0,'camera pan must not regenerate graph minimap geometry');assert.equal(metrics.zoom.minimapStaticChanges,0,'camera zoom must not regenerate graph minimap geometry')
+    assert.ok(metrics.pan.minimapMarkerChanges>0&&metrics.zoom.minimapMarkerChanges>0,'real camera moves should update minimap viewport marker')
+  }
+  console.log(JSON.stringify({purpose:'100/150 real physical drag and independent camera cost; no trace; RAF is not physical paint',mode:minimapMode||snapMode,comparison:minimapMode?'minimap':'snap',snapMode,browser:browser.version(),theme,nodes:100,edges:150,viewport:[1900,1080],viewportBox,deviceScaleFactor:1,initialCamera,finalCamera,initialGrid,dragOrigin:p,panOrigin:origin,dragEnd:[node.x,node.y],initialGraphMatchesUndo:true,metrics,endpointErrorPx:endpoints,atomicDraftWrites:await diskReplacements(),requests,gestureRequests},null,2))
 }finally{if(browser)await browser.close();if(server&&server.exitCode===null&&!server.signalCode){const stopped=once(server,'exit');server.kill();await stopped}await rm(temp,{force:true,recursive:true})}

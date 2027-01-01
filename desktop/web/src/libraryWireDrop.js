@@ -59,7 +59,7 @@ export function classifyLibraryHit(hits,viewport,index){
       wrapperKey(entry.wrapper)!==entry.key||entry.wrapper.getAttribute('data-insert-edge')!==entry.line.id)return {mode:'blocked'}
    return {mode:'wire',entry}
  }
- if(top.closest?.('article[data-node-id],.canvas-note,[data-port-id],[data-insert-edge],.wire-panel,button,input,textarea,select,a,[role=dialog]'))return {mode:'blocked'}
+ if(top.closest?.('article[data-node-id],.canvas-note,[data-port-id],[data-insert-edge],.wire-panel,.canvas-minimap,button,input,textarea,select,a,[role=dialog]'))return {mode:'blocked'}
  return {mode:'blank'}
 }
 const port=(ports,artifact,name=null)=>Array.isArray(ports)&&ports.some(p=>p?.artifact===artifact&&text(p.name)&&(name===null||p.name===name))

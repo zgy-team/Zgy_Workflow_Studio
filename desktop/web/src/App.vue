@@ -12,6 +12,8 @@ import CanvasAnnotations from './CanvasAnnotations.vue'
 import NodeContextMenu from './NodeContextMenu.vue'
 import {canvasChainMenuItems,resolveCanvasChainSelection} from './canvasChainSelection.js'
 import CanvasFind from './CanvasFind.vue'
+import CanvasMinimap from './CanvasMinimap.vue'
+import {minimapGeometry,minimapPan} from './canvasMinimap.js'
 import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
 import {captureEdgeSelection,captureGraphEdge,sameEdgeSelection,disconnectEdgeOperation,createDisconnectReceiptVerifier,isEdgeCommand,isEdgeSelectEvent} from './edgeSelection.js'
 import {currentInsertScope,isInsertChoice,makeSpliceOps,createInsertReceiptVerifier} from './insertReceipt.js'
@@ -253,6 +255,36 @@ async function invokeNodeMenu(action,e){
 // Find is a read-only projection of the current graph layer. Use a shallow
 // capture so query typing cannot subscribe to live drag coordinates.
 const canvasFind=shallowRef(null)
+// Session-only view preference. No map projection or camera subscription off.
+const minimapOpen=ref(false),minimapSnapshot=shallowRef(null)
+const minimapTarget=el=>Boolean(el?.closest?.('.canvas-minimap,[data-testid="canvas-minimap-toggle"]'))
+const minimapModel=computed(()=>{
+ const s=minimapSnapshot.value
+ return s&&s.graph===graph.value&&s.root===workspace.value&&s.viewport===viewport.value&&s.revision===revision.value&&s.host===host.value&&s.active===active.value?s:null
+})
+const minimapAllowed=computed(()=>Boolean(minimapOpen.value&&graph.value&&workspace.value&&viewport.value&&page.value==='graph'&&!hardBusy.value&&!composing.value&&!annotationDraft.value&&!gestureSaving.value&&!selection.active()&&!panning.value&&!annotationMoving.value&&!keyboardOffset.value&&!libraryDragActive.value&&!spaceArmed.value&&!spaceDragging.value&&!pendingPort.value&&!wire.value?.interactionActive&&!canvasFind.value&&!nodeMenu.value&&!clipboardCopyPending.value&&!Object.keys(fieldDrafts.value).length&&!frameOutputUnavailable.value&&!topologyBlocked.value.has(active.value)))
+// DOM and plain actor checks occur on trusted click only, not camera render.
+function minimapAvailable(){
+ const admission=authoringAdmission.snapshot()
+ return Boolean(graph.value&&workspace.value&&viewport.value&&page.value==='graph'&&!document.hidden&&!hardBusy.value&&!composing.value&&!annotationDraft.value&&!gestureSaving.value&&!gestures.pending()&&!findGestureActive()&&!canvasFind.value&&!nodeMenu.value&&!clipboardCopyPending.value&&!Object.keys(fieldDrafts.value).length&&!frameOutputUnavailable.value&&!topologyBlocked.value.has(active.value)&&!edgeDisconnectBlocked.has(active.value)&&!clipboardBlocked.has(active.value)&&!admission.ordinaryUnknown&&!admission.ordinaryWrites&&!document.activeElement?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox]')&&!viewport.value.querySelector('[role=dialog],dialog'))
+}
+function closeMinimap(){const restore=document.activeElement?.closest?.('.canvas-minimap');minimapOpen.value=false;minimapSnapshot.value=null;if(restore)nextTick(()=>{if(document.activeElement===document.body&&page.value==='graph')viewport.value?.focus({preventScroll:true})})}
+function minimapFits(view=viewport.value){return Boolean(view&&view.clientWidth>=272&&view.clientHeight>=175)}
+function toggleMinimap(e){
+ if(e.isTrusted!==true)return
+ if(minimapOpen.value){closeMinimap();return}
+ if(!minimapAvailable()||!minimapFits())return
+ minimapOpen.value=true;scheduleEdges()
+}
+function navigateMinimap(point,model){
+ const s=minimapModel.value
+ if(!minimapOpen.value||!s||s.model!==model||!minimapAvailable()||!minimapFits()||s.size.width!==viewport.value.clientWidth||s.size.height!==viewport.value.clientHeight)return
+ cameraMotion.flush()
+ const next=minimapPan(point,zoom.value,s.size)
+ if(!next)return
+ cameraEpoch++;pan.value=next
+}
+
 const gridSnapToggleDisabled=computed(()=>!canAuthor||page.value!=='graph'||browsing.value||composing.value||hardBusy.value||gestureSaving.value||selection.active()||panning.value||annotationMoving.value||Boolean(keyboardOffset.value)||libraryDragActive.value||spaceArmed.value||spaceDragging.value||Boolean(pendingPort.value)||Boolean(wire.value?.interactionActive)||Boolean(annotationDraft.value))
 function setGridSnap(e){if(e.isTrusted!==true||gridSnapToggleDisabled.value||findGestureActive()){e.target.checked=gridSnap.value;return}gridSnap.value=e.target.checked===true}
 function findGestureActive(){return Boolean(drag||panning.value||selection.active()||annotationMoving.value||nudgePreview.active()||libraryDrag.active()||spaceArmed.value||spaceDragging.value||clipboardSpaceHeld||pendingPort.value||wire.value?.interactionActive)}
@@ -679,7 +711,7 @@ function clipboardFocus(event){
    (el===viewport.value||el?.matches?.('article[data-node-id]')&&viewport.value?.contains(el))&&
    (window.getSelection()?.isCollapsed!==false)
 }
-function rememberClipboardPointer(e){if(e.isTrusted&&e.pointerType==='mouse'&&Number.isFinite(e.clientX)&&Number.isFinite(e.clientY))clipboardPointer={x:e.clientX,y:e.clientY}}
+function rememberClipboardPointer(e){if(minimapOpen.value&&minimapTarget(e.target))return;if(e.isTrusted&&e.pointerType==='mouse'&&Number.isFinite(e.clientX)&&Number.isFinite(e.clientY))clipboardPointer={x:e.clientX,y:e.clientY}}
 function forgetClipboardPointer(){clipboardPointer=null}
 function clipboardAnchor(){
  const v=viewport.value;if(!v)return null
@@ -727,7 +759,7 @@ async function pasteCopiedNodes(){
 watch([active,revision,host,page,browsing,composing,composeIds,hardBusy,closeFrozen],invalidateClipboardCopy,{flush:'sync'})
 watch([active,page,host],forgetClipboardPointer,{flush:'sync'})
 function historyShortcut(event){
- if(closeFrozen.value)return
+ if(closeFrozen.value||minimapTarget(event.target))return
  if(!canAuthor||annotationDraft.value||page.value!=='graph'||event.defaultPrevented||event.isComposing||event.altKey)return
  if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox],dialog,[role=dialog],[role=menu]'))return
  if(event.key==='Escape'&&selection.active()){event.preventDefault();selection.cancel();return}
@@ -1053,6 +1085,7 @@ function measureEdges(){
  const target=graph.value,rootEl=workspace.value,view=viewport.value,structural=!projectionCurrent()
  if(projectionDisposed||nudgePreview.active()||selection.active()||page.value!=='graph'||!rootEl||!target||!view||(structural&&(!view.clientWidth||!view.clientHeight)))return false
  const root=rootEl.getBoundingClientRect(), sockets=new Map(),heights={}
+ const mapHeights=minimapOpen.value?new Map():null
  const articles=rootEl.querySelectorAll('article[data-node-id]')
  if(structural&&articles.length!==target.nodes.length)return false
  const ids=structural?new Set(target.nodes.map(n=>n.id)):null
@@ -1060,6 +1093,7 @@ function measureEdges(){
    const id=el.dataset.nodeId
    if(ids&&(!ids.delete(id)||el.offsetWidth<=0))return false
    if(layout.value.groups.length) heights[id]=el.offsetHeight
+   if(mapHeights)mapHeights.set(id,heights[id]??el.offsetHeight)
    el.querySelectorAll('[data-port-id]').forEach(port=>{
      const socket=port.querySelector('button');if(!socket)return;const r=socket.getBoundingClientRect()
      const x=(r.left+r.width/2-root.left)/zoom.value,y=(r.top+r.height/2-root.top)/zoom.value
@@ -1078,6 +1112,10 @@ function measureEdges(){
    next.push({id:'edge-'+i,key:JSON.stringify([e.source,e.output,e.target,e.input]),link:e,revision:revision.value,x1:a.x,y1:a.y,x2:b.x,y2:b.y})
  }
  nodeHeights.value=heights
+ if(mapHeights&&minimapOpen.value){
+   if(!minimapFits(view))closeMinimap()
+   else minimapSnapshot.value={model:minimapGeometry(target.nodes,width,mapHeights),size:Object.freeze({width:view.clientWidth,height:view.clientHeight}),graph:target,root:rootEl,viewport:view,revision:revision.value,host:host.value,active:active.value}
+ }
  edges.value=next
  projectedGraph=target;projectedWorkspace=rootEl
  projectionIncomplete=next.length!==target.edges.length
@@ -1150,8 +1188,8 @@ function spaceKeyUp(e){if(e.isTrusted&&isSpace(e)){spaceArmed.value=false;clipbo
 // SVG paths are not focus targets: their native pointerdown may blur the
 // viewport to body before the next click/dblclick. Keep the edge in that
 // narrow case; a real outside pointer/focus or window blur still clears it.
-function canvasBlur(e){if(e?.relatedTarget)clearEdgeSelection();keyboard.cancel();cancelSpacePan()}
-function edgeOutside(e){if(selectedEdge.value&&!viewport.value?.contains(e.target))clearEdgeSelection()}
+function canvasBlur(e){if(e?.relatedTarget&&!minimapTarget(e.relatedTarget))clearEdgeSelection();keyboard.cancel();cancelSpacePan()}
+function edgeOutside(e){if(!minimapTarget(e.target)&&selectedEdge.value&&!viewport.value?.contains(e.target))clearEdgeSelection()}
 function spaceVisibility(){if(document.hidden){cancelSpacePan();selection.cancelGroup()}}
 function checkSpaceCapture(e){
  if(drag?.kind==='space'&&e.pointerId===drag.pointer&&(e.type==='pointercancel'||!viewport.value?.hasPointerCapture(e.pointerId)))cancelSpacePan()
@@ -1164,7 +1202,7 @@ function cancelSpacePan(){
  if(viewport.value?.hasPointerCapture(pointer))viewport.value.releasePointerCapture(pointer)
 }
 function canvasPointerDown(e){
- if(e.target?.closest?.('.canvas-find'))return
+ if(e.target?.closest?.('.canvas-find')||minimapTarget(e.target))return
  if(graph.value&&!projectionCurrent()&&e.isTrusted&&!refreshGraphProjection()&&e.target?.closest?.('article[data-node-id],[data-insert-edge]')){
    // No valid geometry for this graph yet. Do not let a stale edge or a node
    // gesture take a snapshot of the preceding graph. Ordinary pan/search
@@ -1184,7 +1222,7 @@ function canvasPointerDown(e){
  catch{drag=null;panning.value=false;spaceDragging.value=false;spaceArmed.value=false;cameraMotion.cancel()}
 }
 function canvasClick(e){
- if(e.target?.closest?.('.canvas-find'))return
+ if(e.target?.closest?.('.canvas-find')||minimapTarget(e.target))return
  if(e.isTrusted&&e.detail===0&&e.target?.closest?.('[data-port-id]')&&!projectionCurrent()&&!refreshGraphProjection()){
    e.preventDefault();e.stopImmediatePropagation();return
  }
@@ -1192,6 +1230,7 @@ function canvasClick(e){
  canvasKeyClick(e);focusNodeCanvas(e)
 }
 function canvasDoubleClick(e){
+ if(minimapTarget(e.target))return
  if(spaceClicks.double(e)){e.preventDefault();e.stopImmediatePropagation()}
 }
 function beginCameraPan(e,kind='normal'){
@@ -1399,10 +1438,15 @@ watch([()=>selection.active(),keyboardOffset],([active,offset])=>{
  if(!active&&!offset&&projectionIncomplete&&page.value==='graph')scheduleEdges()
 },{flush:'post'})
 watch([graph,active,host,revision,detail,page,layout,hardBusy,gestureSaving,composing,annotationDraft,pendingPort,theme,quality,()=>Object.keys(fieldDrafts.value).length],()=>closeCanvasFind(),{flush:'sync'})
+// Map refresh follows settled state only, never reactive x/y motion.
+watch([page,active,host,browsing],()=>{if(minimapOpen.value)closeMinimap()},{flush:'sync'})
+watch([revision,gestureSaving,()=>selection.active(),keyboardOffset],()=>{
+ if(minimapOpen.value&&!gestureSaving.value&&!selection.active()&&!keyboardOffset.value)scheduleEdges()
+},{flush:'post'})
 watch([graph,active,host,revision,detail,page,composeIds,hardBusy,gestureSaving,composing,annotationDraft,pendingPort],clearEdgeSelection,{flush:'sync'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
-onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('pointerdown',edgeOutside,true);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();selection.cancelGroup();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
+onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('pointerdown',edgeOutside,true);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();selection.cancelGroup();if(minimapOpen.value&&!minimapFits())closeMinimap();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
 onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);window.removeEventListener('pointerdown',edgeOutside,true);window.removeEventListener('keyup',spaceKeyUp,true);window.removeEventListener('pointermove',checkSpaceCapture,true);window.removeEventListener('pointerup',checkSpaceCapture,true);window.removeEventListener('pointercancel',checkSpaceCapture,true);document.removeEventListener('visibilitychange',spaceVisibility);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
@@ -1457,6 +1501,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
           :spec-for="specFor" :connected="connected" :selection="selection"
           @open="enterComposite" @insert="openWireInsert" @socket="socketPress" @select-edge="selectCanvasEdge"/>
       </div>
+      <CanvasMinimap v-if="minimapOpen" :model="minimapModel?.model" :size="minimapModel?.size" :pan="pan" :zoom="zoom" :allowed="minimapAllowed" @navigate="navigateMinimap" @close="closeMinimap"/>
       <CanvasFind v-if="canvasFind" :rows="canvasFind.rows" :readonly="browsing||!canAuthor" @choose="chooseCanvasFind" @close="closeCanvasFind"/>
       <NodeContextMenu v-if="nodeMenu" :point="nodeMenu.point" :items="nodeMenu.items" @activate="invokeNodeMenu" @close="closeNodeMenu"/>
       <WireInteraction ref="wire" :viewport="viewport" :workspace="active" :revision="revision"
@@ -1464,7 +1509,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
         :enabled="Boolean(canAuthor&&graph&&!busy&&!closeFrozen&&!gestureSaving&&!gestureFault&&!browsing&&!composing&&page==='graph')"
         @pending="pendingPort=$event" @notice="notice=$event" @created="selection.only($event)"/>
       <LibraryDragPreview :state="libraryPreviewState"/>
-    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 / 连线上停留插入 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><span>{{Math.round(zoom*100)}}%</span></footer></main>
+    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 / 连线上停留插入 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><button class="minimap-toggle" data-testid="canvas-minimap-toggle" type="button" :aria-pressed="minimapOpen" title="展开或收起小地图（仅本次会话）" @pointerdown.prevent @click="toggleMinimap" @keydown.stop @keyup.stop>小地图</button><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <button v-if="canAuthor&&!browsing&&!composing&&batchSelection&&!batchProposal" data-testid="frame-batch-open" class="frame-batch-open" type="button" :disabled="!batchCanApply()" @click="startBatchFrames">批量设置时间范围 · {{batchSelection.ids.length}} 个节点</button><FrameBatchEditor v-if="batchProposal" :scope="batchProposal" :draft="batchDraft" :disabled="hardBusy" @update="updateBatchFrames" @apply="applyBatchFrames" @cancel="cancelBatchFrames"/><p v-if="batchUnknown.has(active)" role="status">批量时间范围结果未确认：{{batchUnknown.get(active).ids.length}} 个节点，目标 {{batchUnknown.get(active).value===null?'源场景时间范围':batchUnknown.get(active).value.join(' – ')}}。请重新读取核对。</p>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
@@ -1492,5 +1537,6 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
 </style>
 
 <style scoped>
+.minimap-toggle{flex:none;padding:0 3px;border:0;background:transparent;color:inherit;font:inherit;line-height:inherit;cursor:pointer;white-space:nowrap}.minimap-toggle[aria-pressed=true]{color:var(--zgy-accent,#81af9e)}.minimap-toggle:focus-visible{outline:1px solid var(--zgy-accent,#81af9e)}
 .selection-tools select{max-width:8em;font:inherit;color:inherit;background:var(--zgy-surface,#25303b);border:1px solid #79849470;border-radius:5px;padding:3px 5px}.selection-tools select:disabled{opacity:.5}
 </style>

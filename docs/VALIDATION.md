@@ -1,6 +1,14 @@
 # 当前框架验证记录
 
 
+## Unreleased · 可折叠小地图与相机导航（0.1.102-dev）
+
+- .101 actual main `2c0b14b` 四组远端 CI 全绿：[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53063443065) 8/8，实际 Windows Edge164313710774 snap 两合同及真实 authoring 成功，private close164313711007 成功；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53063443080)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53063443058)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53063443079) 成功。
+- 当前层小地图默认收起、底栏按钮不增原 viewport 高度；展开才在既有投影采集实际节点宽高，固定 world bounds+48，静态合并 SVG path 与 O(1) 相机 marker，摄像机不推大模型边界，不随相机重新遍历节点。仅可信主按键短点击（4px以内）或明确键盘 Enter/空格居中改变 pan 与 cameraEpoch，不改变 zoom/节点及连线选区/草稿/历史；Esc、缩小窗口、切换工作区或图层自动收起，当前复合只读图可独立展开，极远视野明确提示。无拖动地图及逐指针 rect 测量，letterbox/outside 拒绝；地图遮挡区禁止放置节点，不能污染内部剪贴板锚点；不把 wheel/dblclick/rightclick 传播到画布。未成熟的官方 Kit 组件动态 bounds 鼠标反馈方案未接入。
+- 初次实际 Chromium 的 marker 测试用了含小数的外部 rect 宽度，现有相机与地图使用真实 clientWidth/Height 整数内尺寸，出现0.68世界单位差；修正实际测量口径，未放宽断言。另真实捕获取消发现 pending capture 在触发 gotpointercapture 之前 release，浏览器不发 lostpointercapture，1px真实物理释放仍错误导航（诊断实际相机 x 2618→2584.61）；产品补 pointermove/pointerup 确认仍持有 capture，退役无捕获意图，未改其他手势。DPR2 真实 wheel 缩放从 .25 首次只达 .5，测试用实到比例校准下一次 wheel，仍实际达 .25/1/2.5，未伪造相机。实际两 DPR、零地图写入/选区保护、物理CTM点、letterbox、外部/释放/拖动/捕获丢失、wheel/right/dblclick隔离、边选区、键盘/只读/窄屏、节点库遮挡及内部剪贴板锚点回归全部通过。真实 private close、原 library-wire-drop/clipboard/camera 回归通过。查看真实面板截图确认尺寸与内容可读。
+- [真实 9 轮性能对照原始数据](benchmarks/minimap-0.1.102.json.gz)：Chromium158、100节点150边、液态玻璃、同一 viewport/camera、物理起点、实际64 drag/64 pan/32 wheel，三组背景/终点一致。baseline→default off P95中位 drag50→50、pan66.7→66.8、zoom50→33.4ms，累计 renderer task中位2958.92→2544.97ms，无地图DOM/静态或marker更新；不宣称整体提速。off→on P95中位 drag50→33.4、pan66.8→66.7、zoom33.4→33.4，累计 task2544.97→2711.77ms（+6.55%），pan/zoom task934.76→1224.49/607.54→708.95，开启地图有可见 CPU 成本但本样本帧间隔未明显恶化。drag/pan DOM reads0、zoom32一致，pan/zoom静态 path/viewBox更新0、marker128/128次每轮，关态均0；不是总体60fps保证。仅保留默认收起的明确 opt-in，不自动展开。
+- 正式官方 Kit1.19.1 七文件 build，JS `index-CI5YGA0W.js` SHA256 `0ae2bc9e27a2884e0fe80ceabb74bcc28948375fe7b3bec51a5608840151a06a`，CSS `index-BKVmyRM9.css` SHA256 `a656bf9891c4728e7e7afc044e00be57b1f5a8753b76a9f49389524c162e2700`。正式 76 个 Web/Node 入口全部通过，包括 minimap 合同和真实双 DPR、原 73 项基线、真实隔离 Blender4.3.2 FBX 单次确认执行、源文件不变和产物校验；Linux 完整 Python 702 项（693 pass、9 Windows 专属 skip、0 fail/error，348.392秒，实际隔离 Blender4.3.2）；Windows远端CI待复验。固定EXE不变，无Tag/Release。
+
 ## Unreleased · 可选坐标吸附与世界网格研究（0.1.101-dev）
 
 - .100 actual main `1c3834c` 四组 CI 全绿：[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53057434041) 8/8，Windows Edge job 164293985698 LF/强制 CRLF 两项及 batch contract 成功，private close 164293985614 成功；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53057434048)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53057434149)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53057434074) 成功。
