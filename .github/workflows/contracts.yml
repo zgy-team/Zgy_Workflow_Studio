@@ -551,6 +551,18 @@ jobs:
           STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/edge-selection-contract.mjs
         working-directory: desktop/web
+      - run: node tests/composite-definition-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/composite-definition-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_DEFINITION_DPR: "1"
+      - run: node tests/composite-definition-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_DEFINITION_DPR: "2"
       - run: node tests/composite-inspection-contract.mjs
         working-directory: desktop/web
       - run: node tests/composite-inspect-scope-authoring.mjs

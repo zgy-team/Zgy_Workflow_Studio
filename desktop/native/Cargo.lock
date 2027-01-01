@@ -4167,7 +4167,7 @@ dependencies = [
 
 [[package]]
 name = "zgy-workflow-studio"
-version = "0.1.114-dev"
+version = "0.1.115-dev"
 dependencies = [
  "getrandom 0.3.4",
  "serde",

@@ -22,6 +22,7 @@ import {minimapGeometry,minimapPan} from './canvasMinimap.js'
 import {focusCameraAnchor,focusCameraPan,sameFocusCameraScope} from './canvasFocus.js'
 import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
 import {captureCompositeInspection,sameCompositeInspection,validCompositeInspection} from './compositeInspection.js'
+import CompositeDefinitionInspector from './CompositeDefinitionInspector.vue'
 import {captureMoveTarget,planMoveTarget,createMoveTargetReceiptVerifier,isMoveTargetPress} from './moveTarget.js'
 import {captureEdgeSelection,captureGraphEdge,sameEdgeSelection,disconnectEdgeOperation,createDisconnectReceiptVerifier,isEdgeCommand,isEdgeSelectEvent} from './edgeSelection.js'
 import {currentInsertScope,isInsertChoice,makeSpliceOps,createInsertReceiptVerifier} from './insertReceipt.js'
@@ -119,6 +120,7 @@ const choices=computed(()=>[...data.templates.filter(t=>t.host===host.value),...
 const current=computed(()=>graph.value?.nodes.find(n=>n.id===selected.value))
 const detail=ref(null), detailStack=[], rootSpecs=ref([])
 const browsing=computed(()=>Boolean(detail.value))
+const compositeDefinitionKey=computed(()=>detail.value&&JSON.stringify([detail.value.path,detail.value.sha256,detail.value.revision]))
 const specFor=refId=>(detail.value?.modules||rootSpecs.value).find(m=>m.ref===refId)||catalog.get(refId)
 const selectedSpec=computed(()=>current.value?specFor(current.value.ref):null)
 function isComposite(n){return Boolean(n&&(detail.value?specFor(n.ref)?.composite:graph.value?.composites?.some(m=>m.schema===2&&m.module_id+'@'+m.version===n.ref)))}
@@ -901,7 +903,7 @@ async function pasteCopiedNodes(){
 watch([active,revision,host,page,browsing,composing,composeIds,hardBusy,closeFrozen],invalidateClipboardCopy,{flush:'sync'})
 watch([active,page,host],forgetClipboardPointer,{flush:'sync'})
 function historyShortcut(event){
- if(closeFrozen.value||minimapTarget(event.target)||wireVisibilityTarget(event.target)||focusToggleTarget(event.target)||event.target?.closest?.('[data-testid=connection-peer-id],[data-testid=port-overview],.connection-view-tabs'))return
+ if(closeFrozen.value||minimapTarget(event.target)||wireVisibilityTarget(event.target)||focusToggleTarget(event.target)||event.target?.closest?.('[data-testid=connection-peer-id],[data-testid=port-overview],[data-testid=composite-definition-inspector],[data-testid=composite-definition-toggle],.connection-view-tabs'))return
  if(!canAuthor||annotationDraft.value||page.value!=='graph'||event.defaultPrevented||event.isComposing||event.altKey)return
  if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox],dialog,[role=dialog],[role=menu]'))return
  if(event.key==='Escape'&&selection.active()){event.preventDefault();selection.cancel();return}
@@ -1804,7 +1806,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
         <PortOverview v-else-if="connectionsView==='ports'" :projection="portOverview" :multiple="composeIds.length!==1"/>
       </template>
       <StudioAction  v-if="canAuthor&&isComposite(current)" :disabled="hardBusy||currentMoveBlocked" @click="enterComposite(current)">进入复合节点</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing&&isComposite(current)" data-testid="expand-composite" :disabled="hardBusy||currentMoveBlocked" title="将当前实例展开一层，保留连线和参数，不修改模块库" @click="expandCurrent">展开为可编辑节点</StudioAction><template v-if="canAuthor&&!browsing"><StudioAction  :disabled="hardBusy||currentMoveBlocked" @click="saveOps([{kind:'remove',id:current.id}])">{{composeIds.length>1?'仅删除当前节点':'删除节点'}}</StudioAction><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label title="按住 Alt 拖动已连接的输入端口，可将原连线移动到另一个空闲同类型输入。">{{edge.input}} · 已连接</label><StudioAction  :disabled="hardBusy||currentMoveBlocked" @click="openWireInsert(edges.find(e=>e.link===edge),$event,false)">在线上插入节点</StudioAction><StudioAction  :disabled="hardBusy||currentMoveBlocked" @click="disconnect(edge)">断开 {{edge.input}}</StudioAction></div></template>
-      <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><div class="property" v-for="b in detail.bindings" :key="b.step_id+'.'+b.field"><label>{{b.parameter}}</label><small>{{b.step_id}}.{{b.field}}</small></div><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
+      <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><CompositeDefinitionInspector v-if="page==='graph'" :key="compositeDefinitionKey" :root-graph="detailStack[0]?.graph" :layers="detailStack" :detail="detail" :revision="revision" :focused-id="selected" :disabled="hardBusy"/><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
     </aside>
   </div>
   <div v-if="executionEnabled" v-show="page==='run'" class="update-panel"><RunPanel :visible="page==='run'" :workspace="active" :revision="revision" :disabled="busy||gestureSaving||gestureFault||browsing||composing||!active||frameOutputUnavailable||currentMoveBlocked" :blocked-reason="currentMoveBlocked?moveReadbackNotice:frameOutputUnavailable?'请返回画布完成或重新读取核对时间范围，再开始新的后台任务。':''"/></div>

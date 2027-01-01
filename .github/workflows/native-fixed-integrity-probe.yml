@@ -1,0 +1,42 @@
+name: Fixed WebView2 environment evidence (one-time research)
+# No debugger, no system changes, no native rebuild, no release or latency gate.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/native-fixed-integrity-probe.yml
+      - desktop/web/tests/fixed-shell-integrity-probe.ps1
+permissions:
+  contents: read
+jobs:
+  fixed-integrity-readonly:
+    if: github.repository == 'zgy-team/Zgy_Workflow_Studio'
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare isolated fixed source and inspect only owned host metadata
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "fixed-integrity-archive.zip"
+          $project = Join-Path $env:RUNNER_TEMP "fixed-integrity-project"
+          $output = Join-Path $env:RUNNER_TEMP "fixed-integrity-result"
+          if ((Test-Path -LiteralPath $project) -or (Test-Path -LiteralPath $output)) { throw 'Expected fresh synthetic project' }
+          git archive --format=zip -o $archive HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Archive failed' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $project
+          [IO.File]::WriteAllText((Join-Path $project ".native-integrity-probe-ci"), "isolated-native-integrity-ci")
+          python -m venv --without-pip (Join-Path $project ".venv")
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated Python setup failed' }
+          & desktop/web/tests/fixed-shell-integrity-probe.ps1 -Project $project -Output $output
+      - name: Upload anonymous environment evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fixed-webview2-integrity-evidence
+          path: ${{ runner.temp }}/fixed-integrity-result/integrity.json
+          if-no-files-found: warn
+          retention-days: 7

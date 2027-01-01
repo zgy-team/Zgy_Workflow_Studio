@@ -166,12 +166,30 @@ async function insert(id,edge,source,ref,{instrument=false}={}){
 async function verifyRealWindowBudget(){
  const base=await raw('maya-blank'),mut=mutations().length,pn=previews().length
  const p=await point(wire),firstN=choices().length
+ // Same position and immutable fixture for this isolated capacity check only.
+ // Cache the initial physical library label center and combine the original
+ // DOM predicates in one browser poll instead of multiple protocol round trips.
+ // Each gesture still uses actual mouse movement/dwell, real HTTP success,
+ // exact highlighted wire, Escape, and unchanged disk bytes.
+ const origin=await center(row('builtin',builtin).locator('strong').first())
+ const begin=async()=>{
+   await page.mouse.move(origin.x,origin.y);await page.mouse.down();await page.mouse.move(p.x,p.y)
+ }
+ const phase=async expected=>page.waitForFunction(({expected,sel})=>{
+   const ghost=document.querySelector('[data-testid=library-drag-preview]'),high=[...document.querySelectorAll('.zgy-gedge--highlighted')]
+   if(expected==='retired')return !ghost&&high.length===0
+   if(!ghost||!ghost.getBoundingClientRect().width||getComputedStyle(ghost).pointerEvents!=='none'||
+      ghost.getAttribute('data-drop-mode')!=='wire'||ghost.getAttribute('data-wire-phase')!==expected)return false
+   return expected==='ready'?ghost.textContent.includes('释放插入')&&high.length===1&&high[0]===document.querySelector(sel):high.length===0
+ },{expected,sel:selector(wire)})
  const readCancel=async()=>{
+   await waitForWireReadSlot('builtin:'+builtin)
    const count=choices().length,wait=response('insert-choices')
-   await start('builtin',builtin,p,{expectsRead:true})
+   await begin()
    const r=await wait;assert.equal(r.status(),200,await r.text());assert.deepEqual(r.request().postDataJSON().edge,wire)
-   await markReady(wire);assert.equal(choices().length,count+1)
-   await page.keyboard.press('Escape');await page.mouse.up();await unchanged('maya-blank',base,mut)
+   await phase('ready');assert.equal(choices().length,count+1)
+   await page.keyboard.press('Escape');await page.mouse.up();await phase('retired')
+   assert.equal(await raw('maya-blank'),base);assert.equal(mutations().length,mut)
  }
  // All 16 real requests are from separate native pointer gestures and each
  // is canceled *after* the real positive compatibility response.
@@ -188,9 +206,8 @@ async function verifyRealWindowBudget(){
  const prior=choices().length
  // No pacing here: deliberate budget exhaustion. True compatible target
  // and native dwell phase, then explicit invalid/no-highlight, no fetch.
- await start('builtin',builtin,p)
- await expect(preview()).toHaveAttribute('data-drop-mode','wire')
- await expect(preview()).toHaveAttribute('data-wire-phase','invalid')
+ await begin()
+ await phase('invalid')
  const limited=await wireReadWindow()
  assert.equal(limited.live.length,WINDOW_READS,'window expired before rejection')
  assert.equal(limited.all.length,state.all.length)
