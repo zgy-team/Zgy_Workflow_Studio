@@ -137,7 +137,9 @@ jobs:
 
   web-preview:
     runs-on: windows-latest
-    timeout-minutes: 12
+    # Full Windows browser coverage now exceeds the former 12-minute job cap.
+    # Keep all individual test assertions/timeouts; allow the complete suite.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -181,6 +183,19 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/wire-visibility-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/wire-visibility-independent-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/wire-focus-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/wire-focus-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_WIRES_DPR: '2'
       - run: node tests/connection-overview-contract.mjs
         working-directory: desktop/web
       - run: node tests/connection-overview-independent-contract.mjs

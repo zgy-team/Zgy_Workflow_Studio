@@ -8,6 +8,7 @@ import StudioAction from './StudioAction.vue'
 import WireInteraction from './WireInteraction.vue'
 import RunPanel from './RunPanel.vue'
 import CanvasGraphItems from './CanvasGraphItems.vue'
+import {relatedCanvasEdges,exactRenderedWireKeys} from './wireVisibility.js'
 import CanvasAnnotations from './CanvasAnnotations.vue'
 import NodeContextMenu from './NodeContextMenu.vue'
 import {canvasChainMenuItems,resolveCanvasChainSelection} from './canvasChainSelection.js'
@@ -166,6 +167,37 @@ function currentGroupScope(scope){
    scope.group.nodeIds.every((id,i)=>id===scope.ids[i])
 }
 const {ids:composeIds,marqueeState}=selection
+// Session-only display option. With the default off, neither the filter nor
+// the active wire projection/selection token subscribes to structural state.
+const onlySelectedWires=ref(false)
+const focusWires=computed(()=>onlySelectedWires.value&&composeIds.value.length>0&&!composing.value)
+const activeWireVisibility=computed(()=>focusWires.value?wire.value?.visibilityScope:null)
+const wireVisibilityToken=computed(()=>{
+ if(!onlySelectedWires.value)return null
+ return Object.freeze({selection:composeIds.value,effective:focusWires.value,selectedKey:selectedEdge.value?.key||'',
+   pendingId:pendingPort.value?.id||'',active:activeWireVisibility.value})
+})
+// Accept a native edge event only while its exact visual row remains
+// admitted. The default all mode bypasses the extra membership check.
+function currentVisibleWire(line){
+ if(!focusWires.value)return true
+ const scope=wireVisibilityToken.value
+ return Boolean(line&&scope&&relatedCanvasEdges(edges.value,new Set(scope.selection),scope.pendingId,scope.selectedKey,scope.active).includes(line))
+}
+const wireVisibilityTarget=el=>Boolean(el?.matches?.('[data-testid="wire-visibility-toggle"]'))
+const wireVisibilityBlocked=computed(()=>Boolean(!graph.value||page.value!=='graph'||hardBusy.value||gestureSaving.value||gestures.pending()||frameSaving||composing.value||
+ selection.active()||panning.value||annotationMoving.value||keyboardOffset.value||libraryDragActive.value||spaceArmed.value||spaceDragging.value||
+ pendingPort.value||wire.value?.interactionActive||annotationDraft.value||nodeMenu.value||canvasFind.value||clipboardCopyPending.value||
+ batchProposal.value||Object.keys(fieldDrafts.value).length||frameOutputUnavailable.value||topologyBlocked.value.has(active.value)||edgeDisconnectBlocked.has(active.value)||
+ clipboardBlocked.has(active.value)||authoringAdmission.snapshot().ordinaryUnknown||authoringAdmission.snapshot().ordinaryWrites))
+function toggleWireVisibility(event){
+ const admission=authoringAdmission.snapshot()
+ if(event.isTrusted!==true||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||wireVisibilityBlocked.value||document.hidden||findGestureActive()||gestures.pending()||frameSaving||
+    edgeDisconnectBlocked.has(active.value)||clipboardBlocked.has(active.value)||admission.ordinaryUnknown||admission.ordinaryWrites||
+    document.activeElement?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox]')||viewport.value?.querySelector('[role=dialog],dialog'))return
+ onlySelectedWires.value=!onlySelectedWires.value
+}
+
 const canArrangeVisual=()=>editable(true)&&!pendingPort.value&&!wire.value?.interactionActive&&!annotationDraft.value
 const arrangementLocked=()=>selection.active()||panning.value||annotationMoving.value
 const canArrange=()=>canArrangeVisual()&&!arrangementLocked()
@@ -370,7 +402,7 @@ const edgeAuthority=()=>({graph:graph.value,workspace:active.value,host:host.val
 function clearEdgeSelection(){if(selectedEdge.value)selectedEdge.value=null}
 function edgeSelectionAvailable(){return Boolean(canArrange()&&!findGestureActive()&&!gestureSaving.value&&!gestures.pending()&&!clipboardCopyPending.value&&!nodeMenu.value&&!canvasFind.value&&!Object.keys(fieldDrafts.value).length&&!viewport.value?.querySelector('[role=dialog],dialog')&&!authoringAdmission.snapshot().ordinaryWrites)}
 function selectCanvasEdge(line,event){
- if(!isEdgeSelectEvent(event,viewport.value))return
+ if(!isEdgeSelectEvent(event,viewport.value)||!currentVisibleWire(line))return
  if(!edgeSelectionAvailable()){
    if(!hardBusy.value&&!gestureSaving.value&&!findGestureActive()&&Object.keys(fieldDrafts.value).length)notice.value='请先处理未应用参数，再选择连线。'
    return
@@ -801,7 +833,7 @@ async function pasteCopiedNodes(){
 watch([active,revision,host,page,browsing,composing,composeIds,hardBusy,closeFrozen],invalidateClipboardCopy,{flush:'sync'})
 watch([active,page,host],forgetClipboardPointer,{flush:'sync'})
 function historyShortcut(event){
- if(closeFrozen.value||minimapTarget(event.target)||event.target?.closest?.('[data-testid=connection-peer-id]'))return
+ if(closeFrozen.value||minimapTarget(event.target)||wireVisibilityTarget(event.target)||event.target?.closest?.('[data-testid=connection-peer-id]'))return
  if(!canAuthor||annotationDraft.value||page.value!=='graph'||event.defaultPrevented||event.isComposing||event.altKey)return
  if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox],dialog,[role=dialog],[role=menu]'))return
  if(event.key==='Escape'&&selection.active()){event.preventDefault();selection.cancel();return}
@@ -1208,7 +1240,7 @@ function showNodeSearch(e){
  wire.value?.openPalette(e)
 }
 function openWireInsert(line,event,atPointer=true){
- if(!editable()||selection.active()||drag||!line||!edgeDraftsReady())return
+ if(!editable()||selection.active()||drag||!line||atPointer&&!currentVisibleWire(line)||!edgeDraftsReady())return
  if(waitForWire(event))return
  if(line.revision!==revision.value||!graph.value.edges.includes(line.link))return
  // Double-click's first native click may have selected this line. Restore
@@ -1230,8 +1262,8 @@ function spaceKeyUp(e){if(e.isTrusted&&isSpace(e)){spaceArmed.value=false;clipbo
 // SVG paths are not focus targets: their native pointerdown may blur the
 // viewport to body before the next click/dblclick. Keep the edge in that
 // narrow case; a real outside pointer/focus or window blur still clears it.
-function canvasBlur(e){if(e?.relatedTarget&&!minimapTarget(e.relatedTarget))clearEdgeSelection();keyboard.cancel();cancelSpacePan()}
-function edgeOutside(e){if(!minimapTarget(e.target)&&selectedEdge.value&&!viewport.value?.contains(e.target))clearEdgeSelection()}
+function canvasBlur(e){if(e?.relatedTarget&&!minimapTarget(e.relatedTarget)&&!wireVisibilityTarget(e.relatedTarget))clearEdgeSelection();keyboard.cancel();cancelSpacePan()}
+function edgeOutside(e){if(selectedEdge.value&&!viewport.value?.contains(e.target)&&!minimapTarget(e.target)&&!wireVisibilityTarget(e.target))clearEdgeSelection()}
 function spaceVisibility(){if(document.hidden){cancelSpacePan();selection.cancelGroup()}}
 function checkSpaceCapture(e){
  if(drag?.kind==='space'&&e.pointerId===drag.pointer&&(e.type==='pointercancel'||!viewport.value?.hasPointerCapture(e.pointerId)))cancelSpacePan()
@@ -1372,7 +1404,8 @@ function libraryObstacles(){
  return obstacles
 }
 function libraryScopeCurrent(identity){
- return Boolean(identity&&identity.graph===graph.value&&identity.edges===edges.value&&identity.viewport===viewport.value&&
+ return Boolean(identity&&(!identity.wireVisibility||identity.wireVisibility===wireVisibilityToken.value)&&
+   identity.graph===graph.value&&identity.edges===edges.value&&identity.viewport===viewport.value&&
    identity.root===workspace.value&&projectionCurrent()&&identity.workspace===active.value&&identity.revision===revision.value&&identity.host===host.value&&
    identity.cameraEpoch===cameraEpoch&&identity.zoom===zoom.value&&identity.pan.x===pan.value.x&&identity.pan.y===pan.value.y&&
    page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value&&identity.element.isConnected)
@@ -1447,6 +1480,12 @@ function beginLibraryDrag(event,m,source){
  if(!libraryAllowed(identity,event.currentTarget)||!projectionCurrent()&&!refreshGraphProjection())return
  cameraMotion.flush()
  const wireCapable=canSpliceLibraryModule(identity)
+ if(onlySelectedWires.value){
+   const token=wireVisibilityToken.value
+   const expected=token.effective?relatedCanvasEdges(edges.value,new Set(token.selection),token.pendingId,token.selectedKey,token.active):edges.value
+   if(!exactRenderedWireKeys(expected,workspace.value.querySelectorAll('[data-insert-edge] .zgy-gedge__hit')))return
+   identity.wireVisibility=token
+ }
  Object.assign(identity,{graph:graph.value,edges:edges.value,root:workspace.value,viewport:viewport.value,
    cameraEpoch,pan:Object.freeze({...pan.value}),zoom:zoom.value,obstacles:libraryObstacles(),wireCapable,
    wireHits:wireCapable?indexLibraryWireHits({root:workspace.value,viewport:viewport.value,edges:edges.value,authority:edgeAuthority(),describe:specFor}):null})
@@ -1456,6 +1495,9 @@ function libraryDoubleClick(event,m,embedded=false){
  if(!libraryDrag.suppressClick(event))newModule(m,embedded)
 }
 watch([active,revision,host,page,browsing,busy,composing,closeFrozen,gestureSaving,gestureFault,annotationDraft,theme,quality,graph,edges,workspace,viewport],()=>libraryDrag.cancel(),{flush:'sync'})
+// Default token is null and observes only the local toggle; structural
+// selection/active-wire changes retire a hidden-hit drag only when opted in.
+watch(wireVisibilityToken,(value,previous)=>{if(value!==previous&&(value||previous)&&libraryDrag.active())libraryDrag.cancel()},{flush:'sync'})
 watch([page,browsing,active],()=>{cameraEpoch++;clearGesture()},{flush:'sync'})
 watch([closeFrozen,hardBusy,composing,annotationDraft],()=>{if(closeFrozen.value||hardBusy.value||composing.value||annotationDraft.value)cancelSpacePan()},{flush:'sync'})
 watch(closeFrozen,value=>{if(value)selection.cancelBox()},{flush:'sync'})
@@ -1539,7 +1581,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
       <div v-if="graph" ref="workspace" class="workspace" :style="{transform:'translate('+pan.x+'px,'+pan.y+'px) scale('+zoom+')'}">
         <CanvasAnnotations v-if="canAuthor&&!browsing" :layout="layout" :nodes="graph.nodes" :zoom="zoom" :heights="nodeHeights" :revision="revision" :enabled="editable()" :selection="selection" @gesture="annotationMoving=$event" :commit="saveAnnotation" @open="openAnnotation"/>
         <CanvasGraphItems :nodes="graph.nodes" :edges="edges" :enabled="editable()" :busy="hardBusy" :browsing="browsing"
-          :composing="composing" :compose-ids="composeIds" :selected-edge-key="selectedEdge?.key||''" :library-edge-key="libraryEdgeKey" :pending-port="pendingPort" :width="width"
+          :composing="composing" :focus-wires="focusWires" :active-wire-visibility="activeWireVisibility" :compose-ids="composeIds" :selected-edge-key="selectedEdge?.key||''" :library-edge-key="libraryEdgeKey" :pending-port="pendingPort" :width="width"
           :spec-for="specFor" :connected="connected" :selection="selection"
           @open="enterComposite" @insert="openWireInsert" @socket="socketPress" @select-edge="selectCanvasEdge"/>
       </div>
@@ -1551,7 +1593,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
         :enabled="Boolean(canAuthor&&graph&&!busy&&!closeFrozen&&!gestureSaving&&!gestureFault&&!browsing&&!composing&&page==='graph')"
         @pending="pendingPort=$event" @notice="notice=$event" @created="selection.only($event)"/>
       <LibraryDragPreview :state="libraryPreviewState"/>
-    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 / 连线上停留插入 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><button class="minimap-toggle" data-testid="canvas-minimap-toggle" type="button" :aria-pressed="minimapOpen" title="展开或收起小地图（仅本次会话）" @pointerdown.prevent @click="toggleMinimap" @keydown.stop @keyup.stop>小地图</button><span>{{Math.round(zoom*100)}}%</span></footer></main>
+    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 / 连线上停留插入 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><button class="minimap-toggle" data-testid="canvas-minimap-toggle" type="button" :aria-pressed="minimapOpen" title="展开或收起小地图（仅本次会话）" @pointerdown.prevent @click="toggleMinimap" @keydown.stop @keyup.stop>小地图</button><button class="wire-visibility-toggle" type="button" data-testid="wire-visibility-toggle" aria-label="仅选区相关连线" :aria-pressed="onlySelectedWires" :aria-disabled="wireVisibilityBlocked" title="仅显示选中节点相关连线；无节点选区或封装时显示全部。再次点击恢复全部连线。" @pointerdown.prevent @click="toggleWireVisibility" @keydown.stop @keyup.stop>{{onlySelectedWires?'仅选区连线':'全部连线'}}</button><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <button v-if="canAuthor&&!browsing&&!composing&&batchSelection&&!batchProposal" data-testid="frame-batch-open" class="frame-batch-open" type="button" :disabled="!batchCanApply()" @click="startBatchFrames">批量设置时间范围 · {{batchSelection.ids.length}} 个节点</button><FrameBatchEditor v-if="batchProposal" :scope="batchProposal" :draft="batchDraft" :disabled="hardBusy" @update="updateBatchFrames" @apply="applyBatchFrames" @cancel="cancelBatchFrames"/><p v-if="batchUnknown.has(active)" role="status">批量时间范围结果未确认：{{batchUnknown.get(active).ids.length}} 个节点，目标 {{batchUnknown.get(active).value===null?'源场景时间范围':batchUnknown.get(active).value.join(' – ')}}。请重新读取核对。</p>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
@@ -1581,6 +1623,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
 </style>
 
 <style scoped>
+.wire-visibility-toggle{flex:none;padding:0 3px;border:0;background:transparent;color:inherit;font:inherit;line-height:inherit;cursor:pointer;white-space:nowrap}.wire-visibility-toggle[aria-pressed=true]{color:var(--zgy-accent,#81af9e)}.wire-visibility-toggle[aria-disabled=true]{opacity:.5;cursor:default}.wire-visibility-toggle:focus-visible{outline:1px solid var(--zgy-accent,#81af9e)}
 .minimap-toggle{flex:none;padding:0 3px;border:0;background:transparent;color:inherit;font:inherit;line-height:inherit;cursor:pointer;white-space:nowrap}.minimap-toggle[aria-pressed=true]{color:var(--zgy-accent,#81af9e)}.minimap-toggle:focus-visible{outline:1px solid var(--zgy-accent,#81af9e)}
 .selection-tools select{max-width:8em;font:inherit;color:inherit;background:var(--zgy-surface,#25303b);border:1px solid #79849470;border-radius:5px;padding:3px 5px}.selection-tools select:disabled{opacity:.5}
 </style>

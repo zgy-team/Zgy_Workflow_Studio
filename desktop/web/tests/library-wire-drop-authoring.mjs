@@ -157,7 +157,13 @@ try{
  await insert('maya-blank',wire,'installed',installed)
  // Pointer release before any compatibility confirmation, genuine late read,
  // and escape after a real request never become a simple node add.
- for(const stop of ['early','escape','outside','switch','wheel']){
+ for(const stop of ['early','escape','outside','switch','wheel','focused-switch']){
+   const focusToggle=page.getByTestId('wire-visibility-toggle')
+   if(stop==='focused-switch'){
+     await node('src').locator('.zgy-gnode__header').click()
+     await expect(node('src')).toHaveAttribute('aria-selected','true')
+     await focusToggle.click();await expect(focusToggle).toHaveAttribute('aria-pressed','true');await settle()
+   }
    const before=await raw('maya-blank'),n=mutations().length,p=await point(wire)
    let release,arrive,finished;const held=new Promise(r=>release=r),arrived=new Promise(r=>arrive=r),done=new Promise(r=>finished=r)
    let routeError=null,hit=0
@@ -176,13 +182,18 @@ try{
      }
      if(stop==='escape')await page.keyboard.press('Escape')
      if(stop==='outside'){const q=await center(page.locator('.inspector .pane-heading'));await page.mouse.move(q.x,q.y)}
-     if(stop==='switch'){const abc=page.getByRole('button',{name:/精确模型导出 ABC/});await abc.focus();await page.keyboard.press('Enter');await expect(page.locator('.templates button.active')).toContainText(/精确模型导出 ABC/)}
+     if(stop==='focused-switch'){
+       await expect(focusToggle).toBeDisabled()
+       await focusToggle.focus();await page.keyboard.press('Enter');await expect(focusToggle).toHaveAttribute('aria-pressed','true')
+     }
+     if(stop==='switch'||stop==='focused-switch'){const abc=page.getByRole('button',{name:/精确模型导出 ABC/});await abc.focus();await page.keyboard.press('Enter');await expect(page.locator('.templates button.active')).toContainText(/精确模型导出 ABC/)}
      if(stop==='wheel'){await page.mouse.wheel(0,-90);await settle()}
      await page.mouse.up();release()
      if(observed){const failed=await observed;assert.match(failed.failure()?.errorText||'',/ABORT|CANCEL/i);await done;assert.equal(hit,1);if(routeError)assert.match(String(routeError),/abort|cancel|interception|request.*handled|invalid|not found/i)}
      await unchanged('maya-blank',before,n)
    }finally{release();await page.unroute('**/api/authoring',delay)}
-   if(stop==='switch')await open(/空白工作流/)
+   if(stop==='switch'||stop==='focused-switch')await open(/空白工作流/)
+   if(stop==='focused-switch'){await expect(focusToggle).toHaveAttribute('aria-pressed','true');await focusToggle.click();await expect(focusToggle).toHaveAttribute('aria-pressed','false');await settle()}
  }
  // Authority read failures/ambiguity/truncation never elide to blank add.
  for(const mode of ['wrong-revision','wrong-pin','wrong-source','multiple','truncated']){

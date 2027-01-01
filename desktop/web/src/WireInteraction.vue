@@ -3,6 +3,7 @@
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue'
 import {requestAuthoring} from './authoringClient.js'
 import {makeSpliceOps} from './insertReceipt.js'
+import {wireActivityVisibility} from './wireVisibility.js'
 
 const props=defineProps({
   viewport:Object, workspace:String, revision:String, graph:Object, zoom:Number, pan:Object,
@@ -13,6 +14,9 @@ const panel=shallowRef(null), preview=shallowRef(null), panelEl=ref(null), searc
 const query=ref(''), highlight=ref(0), onlyFavorites=ref(false)
 const wireDown=ref(false),interactionActive=computed(()=>wireDown.value||Boolean(panel.value))
 let gesture=null, pending=null, token=0, frame=0, lastPoint=null
+// Pure identity, only requested by the opt-in selected-wire presentation.
+// Replacement confirmation clears pendingPort, so retain the exact old edge.
+const visibilityScope=computed(()=>wireActivityVisibility(wireDown.value,gesture,panel.value))
 const origin=(id,port,direction,artifact)=>({id,port,direction,artifact})
 const snapshot=()=>({workspace:props.workspace,revision:props.revision,graph:props.graph})
 const valid=s=>props.enabled&&s&&s.workspace===props.workspace&&s.revision===props.revision&&s.graph===props.graph
@@ -38,8 +42,8 @@ function begin(o,e){
   const button=e.currentTarget, r=button.getBoundingClientRect(), view=props.viewport.getBoundingClientRect()
   // Keep receiving release outside the viewport; actual drop target comes from hit testing.
   button.setPointerCapture(e.pointerId)
-  wireDown.value=true;gesture={...snapshot(),o,button,pointer:e.pointerId,down:{x:e.clientX,y:e.clientY},
-    anchor:{x:r.left+r.width/2-view.left,y:r.top+r.height/2-view.top},view,moved:false}
+  gesture={...snapshot(),o,button,pointer:e.pointerId,down:{x:e.clientX,y:e.clientY},
+    anchor:{x:r.left+r.width/2-view.left,y:r.top+r.height/2-view.top},view,moved:false};wireDown.value=true
 }
 function motion(e){
   const g=gesture
@@ -209,7 +213,7 @@ function setup(on){
 }
 onMounted(()=>setup(true))
 onBeforeUnmount(()=>{setup(false);clear()})
-defineExpose({interactionActive,begin,keyClick,cancel,openPalette,openInsert,cameraChanged:clear})
+defineExpose({interactionActive,visibilityScope,begin,keyClick,cancel,openPalette,openInsert,cameraChanged:clear})
 </script>
 <template>
   <svg v-if="preview" data-wire-preview class="wire-preview" aria-hidden="true"><path :d="preview"/></svg>

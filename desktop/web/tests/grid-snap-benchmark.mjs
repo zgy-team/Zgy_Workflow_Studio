@@ -21,6 +21,10 @@ const connectionMode=process.env.STUDIO_CONNECTION_BENCH_MODE||''
 assert.ok(['','baseline','candidate','off','on'].includes(connectionMode))
 if(connectionMode){assert.equal(snapMode,'off');assert.equal(minimapMode,'','connection A/B must not change other view features')}
 
+const wireMode=process.env.STUDIO_WIRE_BENCH_MODE||''
+assert.ok(['','baseline','off','on'].includes(wireMode))
+if(wireMode){assert.equal(snapMode,'off');assert.equal(minimapMode,'');assert.equal(connectionMode,'')}
+
 // Diagnostic tracing changes timings; never mix traced runs with comparison data.
 // Set STUDIO_BENCH_TRACE to an isolated local JSON output path.
 const tracePath=undefined
@@ -144,7 +148,8 @@ const port=(id,dir)=>page.locator('[data-node-id="'+id+'"] [data-port-direction=
 // Compare real SVG endpoints to the visible sockets, in CSS pixels.
 async function endpointError(){
   return page.evaluate(edge=>{
-    const curve=document.querySelector('[data-insert-edge="edge-0"] .zgy-gedge__hit')
+    const selector=['source','output','target','input'].map(k=>'[data-edge-'+k+'="'+edge[k]+'"]').join('')
+    const curve=document.querySelector(selector+' .zgy-gedge__hit')
     if(!curve)throw Error('未找到实际连线')
     return Math.max(...[[edge.source,'output',edge.output,0],[edge.target,'input',edge.input,curve.getTotalLength()]]
       .map(([id,dir,port,length])=>{
@@ -152,7 +157,7 @@ async function endpointError(){
         const r=el.getBoundingClientRect(),pt=curve.getPointAtLength(length).matrixTransform(curve.getScreenCTM())
         return Math.hypot(pt.x-r.x-r.width/2,pt.y-r.y-r.height/2)
       }))
-  },graph.edges[0])
+  },wireMode?graph.edges.find(e=>e.source==='source0'||e.target==='source0'):graph.edges[0])
 }
 const matrix=()=>page.locator('.workspace').evaluate(el=>el.style.transform)
 try {
@@ -272,6 +277,16 @@ s.serve_forever()`,
     }
     await settle()
   }
+  const wireToggle=page.getByTestId('wire-visibility-toggle')
+  if(wireMode){
+    if(wireMode==='baseline')assert.equal(await wireToggle.count(),0)
+    else {assert.equal(await wireToggle.count(),1);assert.equal(await wireToggle.getAttribute('aria-pressed'),'false');if(wireMode==='on')await wireToggle.click()}
+    assert.deepEqual(await page.locator('article[aria-selected=true]').evaluateAll(es=>es.map(e=>e.dataset.nodeId)),['source0'])
+    await settle()
+  }
+  const expectedVisible=wireMode==='on'?graph.edges.filter(e=>e.source==='source0'||e.target==='source0').length:150
+  const visibleBefore=await page.locator('svg.wires .zgy-gedge').count()
+  assert.equal(visibleBefore,expectedVisible)
   const viewportBox=await page.locator('.viewport').boundingBox(),initialCamera=await matrix(),initialGrid=await page.locator('.viewport').evaluate(e=>({image:getComputedStyle(e).backgroundImage,size:getComputedStyle(e).backgroundSize}))
   assert.match(initialGrid.image,/radial-gradient/);assert.equal(initialGrid.size,'19px 19px')
   if(layerPath){layerDiagnostic=await createLayerDiagnostic(cdp);await settle()}
@@ -316,5 +331,7 @@ s.serve_forever()`,
     assert.ok(metrics.pan.minimapMarkerChanges>0&&metrics.zoom.minimapMarkerChanges>0,'real camera moves should update minimap viewport marker')
   }
   if(['candidate','off','on'].includes(connectionMode))for(const name of ['drag','pan','zoom'])assert.equal(metrics[name].connectionStructuralChanges,0,name+': selected graph connection rows changed during physical motion')
-  console.log(JSON.stringify({purpose:'100/150 real physical drag and independent camera cost; no trace; RAF is not physical paint',mode:connectionMode||minimapMode||snapMode,comparison:connectionMode?'connection':minimapMode?'minimap':'snap',snapMode,browser:browser.version(),theme,nodes:100,edges:150,viewport:[1900,1080],viewportBox,deviceScaleFactor:1,initialCamera,finalCamera,initialGrid,dragOrigin:p,panOrigin:origin,dragEnd:[node.x,node.y],initialGraphMatchesUndo:true,metrics,endpointErrorPx:endpoints,atomicDraftWrites:await diskReplacements(),requests,gestureRequests},null,2))
+  const visibleAfter=await page.locator('svg.wires .zgy-gedge').count()
+  assert.equal(visibleAfter,expectedVisible)
+  console.log(JSON.stringify({wireMode,visibleBefore,visibleAfter,purpose:'100/150 real physical drag and independent camera cost; no trace; RAF is not physical paint',mode:wireMode||connectionMode||minimapMode||snapMode,comparison:wireMode?'wire-visibility':connectionMode?'connection':minimapMode?'minimap':'snap',snapMode,browser:browser.version(),theme,nodes:100,edges:150,viewport:[1900,1080],viewportBox,deviceScaleFactor:1,initialCamera,finalCamera,initialGrid,dragOrigin:p,panOrigin:origin,dragEnd:[node.x,node.y],initialGraphMatchesUndo:true,metrics,endpointErrorPx:endpoints,atomicDraftWrites:await diskReplacements(),requests,gestureRequests},null,2))
 }finally{if(browser)await browser.close();if(server&&server.exitCode===null&&!server.signalCode){const stopped=once(server,'exit');server.kill();await stopped}await rm(temp,{force:true,recursive:true})}
