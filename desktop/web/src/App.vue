@@ -21,6 +21,7 @@ import CanvasMinimap from './CanvasMinimap.vue'
 import {minimapGeometry,minimapPan} from './canvasMinimap.js'
 import {focusCameraAnchor,focusCameraPan,sameFocusCameraScope} from './canvasFocus.js'
 import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
+import {captureCompositeInspection,sameCompositeInspection,validCompositeInspection} from './compositeInspection.js'
 import {captureMoveTarget,planMoveTarget,createMoveTargetReceiptVerifier,isMoveTargetPress} from './moveTarget.js'
 import {captureEdgeSelection,captureGraphEdge,sameEdgeSelection,disconnectEdgeOperation,createDisconnectReceiptVerifier,isEdgeCommand,isEdgeSelectEvent} from './edgeSelection.js'
 import {currentInsertScope,isInsertChoice,makeSpliceOps,createInsertReceiptVerifier} from './insertReceipt.js'
@@ -969,21 +970,68 @@ async function reloadDraft(){if(canAuthor&&active.value){
    }
  }
 }}
+function compositeScopeState(){
+ return {workspace:active.value,host:host.value,revision:revision.value,graph:graph.value,
+   rootGraph:detailStack[0]?.graph||graph.value,rootSpecs:rootSpecs.value,detail:detail.value,depth:detailStack.length,
+   root:workspace.value,viewport:viewport.value,layout:layout.value,page:page.value,pageEpoch:movePageEpoch,cameraEpoch,
+   zoom:zoom.value,pan:pan.value,selected:selected.value,ids:composeIds.value,drafts:fieldDrafts.value}
+}
+function compositeInspectionIdle(report=false,inFlight=false){
+ const admission=authoringAdmission.snapshot()
+ const refuse=text=>{if(report)notice.value=text;return false}
+ if(!canAuthor||(!inFlight&&busy.value)||closeFrozen.value||projectionDisposed||document.hidden||page.value!=='graph'||composing.value||
+    !workspace.value?.isConnected||!viewport.value?.isConnected)return false
+ if(batchProposal.value)return refuse('请先应用或取消批量时间范围提案，再进入复合节点。')
+ if(currentMoveBlocked.value||frameBlocked.has(active.value)||batchUnknown.has(active.value)||topologyBlocked.value.has(active.value)||
+    edgeDisconnectBlocked.has(active.value)||clipboardBlocked.has(active.value)||gestureFault.value||gestures.blocked())
+   return refuse('请先重新读取并核对未确认的工作流保存，再进入复合节点。')
+ if(gestureSaving.value||gestures.pending()||frameSaving||admission.ordinaryWrites)
+   return refuse('正在保存工作流，请等待确认后再进入复合节点。')
+ if(annotationDraft.value||findGestureActive()||clipboardCopyPending.value||nodeMenu.value||canvasFind.value||focusResizing.value||
+    viewport.value.querySelector('[role=dialog],dialog'))
+   return refuse('请先结束当前画布操作或标注，再进入复合节点。')
+ // Buffered ordinary and typed inputs are not an operation: keep the exact
+ // root draft map, render only confirmed child values and return to it.
+ // Unlike batch proposals, switching to a read-only layer does not cancel
+ // them or submit a write.
+ return true
+}
 async function enterComposite(n,event){
- if(currentMoveBlocked.value)return
- if(!canAuthor||busy.value||composing.value||!isComposite(n)||event?.target?.closest?.('button'))return
- if(!await gestureBarrier())return
- if(!canAuthor||busy.value||composing.value||!isComposite(n)||event?.target?.closest?.('button'))return
- busy.value=true;notice.value='';pendingPort.value=null
+ if(!isComposite(n)||event?.target?.closest?.('button')||event&&event.isTrusted!==true||!compositeInspectionIdle(true))return
+ cameraMotion.flush()
+ const scope=captureCompositeInspection(n,compositeScopeState(),catalog)
+ if(!scope||!await gestureBarrier()||!compositeInspectionIdle(true)||!sameCompositeInspection(scope,compositeScopeState()))return
+ // Busy remains the existing single-request gate. Watch only for the life of
+ // this explicit read: even an away-and-back route/selection cannot revive it.
+ busy.value=true;notice.value=''
+ let retired=false
+ const retire=()=>{retired=true}
+ const stopScope=watch([graph,active,host,revision,detail,layout,rootSpecs,page,workspace,viewport,closeFrozen,composing,
+   annotationDraft,batchProposal,gestureSaving,gestureFault,()=>Object.entries(fieldDrafts.value)],retire,{flush:'sync'})
+ // Kit can re-select the same ID on a second click; that is not a change of
+ // selection. Different IDs/focus retire permanently, even if later restored.
+ const stopSelection=watch([composeIds,selected],()=>{
+   if(selected.value!==scope.selected||!sameJson(composeIds.value,scope.ids))retire()
+ },{flush:'sync'})
+ const stop=()=>{stopScope();stopSelection()}
+ const visibility=()=>{if(document.hidden)retire()}
+ document.addEventListener('visibilitychange',visibility)
+ const currentScope=()=>!retired&&compositeInspectionIdle(false,true)&&sameCompositeInspection(scope,compositeScopeState())
  try{
-   const result=await requestAuthoring('inspect',active.value,{revision:revision.value,path:[...(detail.value?.path||[]),n.id]})
-   // Freeze the actual camera before changing subgraph identity.
-   clearGesture()
-   detailStack.push({graph:graph.value,detail:detail.value,selected:selected.value,ids:[...composeIds.value],zoom:zoom.value,pan:{...pan.value},plan:plan.value})
+   const result=await requestAuthoring('inspect',scope.workspace,{revision:scope.revision,path:[...scope.path]})
+   if(!currentScope())return
+   if(!validCompositeInspection(scope,result))throw Error('复合节点读取结果未确认，保留当前画布。')
+   // The read now belongs to this exact view. Disarm before setting the new
+   // child layer so its legitimate selection/graph transition is not retired.
+   stop();cameraMotion.flush();clearGesture()
+   detailStack.push({graph:scope.graph,detail:scope.detail,selected:scope.selected,ids:[...scope.ids],zoom:scope.zoom,pan:{...scope.pan},plan:plan.value})
    detail.value=result;graph.value=copyGraph(result.graph);selection.only(graph.value.nodes[0]?.id)
-   plan.value=null;nextTick(()=>fit(false))
- }catch(e){notice.value=e.message}
- finally{busy.value=false}
+   plan.value=null
+   const child=graph.value,detailValue=detail.value,epoch=movePageEpoch,camera=cameraEpoch,childSelection=composeIds.value,childFocus=selected.value
+   nextTick(()=>{if(!projectionDisposed&&!closeFrozen.value&&page.value==='graph'&&graph.value===child&&detail.value===detailValue&&
+     movePageEpoch===epoch&&cameraEpoch===camera&&composeIds.value===childSelection&&selected.value===childFocus)fit(false)})
+ }catch(e){if(currentScope())notice.value=e.message}
+ finally{stop();document.removeEventListener('visibilitychange',visibility);busy.value=false}
 }
 function leaveComposite(){
  if(closeFrozen.value)return
@@ -1238,6 +1286,7 @@ async function load(id,frameReadback=null,topologyReadback=null,batchReadback=nu
    host.value===moveReadback.host&&host.value===moveReadback.intent.host&&graph.value===moveReadback.graph&&layout.value===moveReadback.layout&&
    revision.value===moveReadback.revision&&movePageEpoch===moveReadback.pageEpoch&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
  function readbackAllowed(){
+   if(browsing.value&&Object.keys(fieldDrafts.value).length){notice.value='父工作流有未应用输入，请先返回父层处理后再切换或重新读取。';return false}
    if(moveReadback&&!moveReadbackCurrent()){notice.value=moveReadbackNotice;return false}
    if(batchProposal.value){notice.value='请先取消批量时间范围提案。';return false}
    if(batchReadback&&!batchReadbackCurrent()){notice.value='批量时间范围读回范围已改变，请返回原工作区重新读取。';return false}

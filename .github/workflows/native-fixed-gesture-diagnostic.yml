@@ -1,0 +1,69 @@
+name: Fixed WebView2 gesture diagnostics (manual research)
+
+# Isolated synthetic projects only; never builds/replaces the shipped PE or
+# publishes/re-signs any resources. Not a production latency/release gate.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/native-fixed-gesture-diagnostic.yml
+      - desktop/web/tests/fixed-shell-gesture-diagnostic.mjs
+
+permissions:
+  contents: read
+
+jobs:
+  fixed-webview2-cdp:
+    if: github.repository == 'zgy-team/Zgy_Workflow_Studio'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: desktop/web
+      - name: Verify unchanged fixed PE provenance
+        run: python -m unittest discover -s tests -p test_native_artifact.py
+      - name: Exact fixed EXE attachment and three matched renderer pairs
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "fixed-gesture-archive.zip"
+          $results = Join-Path $env:RUNNER_TEMP "fixed-gesture-diagnostic"
+          New-Item -ItemType Directory -Path $results -ErrorAction Stop | Out-Null
+          git archive --format=zip -o $archive HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Archive failed' }
+          function Invoke-Diagnostic([string]$label, [string]$order) {
+            $project = Join-Path $env:RUNNER_TEMP "fixed-gesture-project-$label"
+            $output = Join-Path $results $label
+            if (Test-Path -LiteralPath $project) { throw 'Expected new isolated project' }
+            Expand-Archive -LiteralPath $archive -DestinationPath $project
+            [IO.File]::WriteAllText((Join-Path $project ".native-gesture-diagnostic-ci"), "isolated-native-gesture-ci")
+            python -m venv --without-pip (Join-Path $project ".venv")
+            if ($LASTEXITCODE -ne 0) { throw 'Isolated Python setup failed' }
+            $env:STUDIO_FIXED_DIAGNOSTIC_ROOT = $project
+            $env:STUDIO_FIXED_DIAGNOSTIC_OUT = $output
+            $env:STUDIO_FIXED_DIAGNOSTIC_ORDER = $order
+            $env:STUDIO_FIXED_DIAGNOSTIC_CALIBRATION = Join-Path $results "smoke/calibration.json"
+            node desktop/web/tests/fixed-shell-gesture-diagnostic.mjs
+            if ($LASTEXITCODE -ne 0) { throw "Blocked renderer diagnostic: $label; no comparable latency evidence" }
+          }
+          # Calibrate actual native viewport instead of assuming shell size.
+          Invoke-Diagnostic "smoke" "smoke"
+          Invoke-Diagnostic "pair1" "native-first"
+          Invoke-Diagnostic "pair2" "edge-first"
+          Invoke-Diagnostic "pair3" "native-first"
+          Write-Host 'Three matched CDP renderer comparisons complete. This does not measure physical Windows mouse-to-photon latency.'
+      - name: Upload private synthetic diagnostic evidence (not release assets)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fixed-webview2-gesture-research
+          path: ${{ runner.temp }}/fixed-gesture-diagnostic
+          if-no-files-found: warn
+          retention-days: 7
