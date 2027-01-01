@@ -1,11 +1,18 @@
 # 当前框架验证记录
 
+
+## Unreleased · 独立复合模板草稿存储（0.1.117-dev）
+
+- 新增内部单来源 immutable snapshot，来源完整 canonical origin SHA256 作为 ID；真实源 workspace 原始字节修订、已确认路径/固定 ref 与完整 SHA、DCC host 独立匹配，拒绝有效 sibling/另一来源冒充。索引 JSON 是唯一可见提交点，仅在独立 module_drafts 命名空间保存，不复制实际实例参数或更改源图、布局、历史、模块库。64 记录/256 KiB 索引/1 MiB 快照，严格普通文件、无链接/重解析点、唯一索引行及确切 byte SHA。独立跨进程锁及真实索引原字节 CAS；snapshot 先完整原子提交、索引再提交，失败时不可见孤立快照仅限后续当前索引确切同源、逐字节相同的显式创建复用，禁止自动扫描、恢复或删除。未知结果仅供显式索引与实际快照核对；不承诺硬件断电或恶意并发文件系统。读回逐条核验 exact origin/Registry 固定依赖闭包；合法初始多 sentinel 锁字节不重写。
+- Astra 开发、独立 QA 与 review：新专项 26 项（25 通过、1 Windows 专属 junction 跳过，28.606秒）实测 Maya/Blender 两宿主、跨进程同源/不同源 CAS、真实重启、索引前故障孤立快照、提交后丢回执、容量、源竞态、损坏/链接/不同来源、零原图与模块库变动。完整 Python 799 项（788通过、11 Windows 专属跳过、0失败/错误，710.033秒）。仍未开放任何 HTTP/UI/CLI/MCP、编辑/安装/执行/发布/替换入口；下一轮真实用户只读草稿入口。
+- 官方 UI Kit 1.19.1 七文件构建 JS index-YHU0tCKh.js SHA256 88a12bd89b052a0a49549db88213c755cb429b4e292ad1638ca7859265ecba58；旧 .116 JS 仅替换版本字面量即字节相同，CSS SHA256 e468f2fae959dcb971735ec36854d5fecf6112b09963936d19faa94ebb4dd3a7 原样。无 Web 业务热路径改动，不声称手感额外提升。固定 EXE 不变；完整 112/112 Web/Node 入口实测通过（含双 DPR 复合/画布/关闭保护及真实隔离 Blender 4.3.2 队列/FBX/产物），远端 CI 待推送。
+
 ## Unreleased · 独立复合模板草稿领域合同（0.1.116-dev）
 
 - 旧 .115 没有独立模板定义草稿合同；不能通过旧工作流重封装或模块库安装来代替，前者改变共享正式接口，后者是实际安装提交点。新增纯内部 schema1 来源 envelope，仅从可信已保存 workspace 实际原始字节 revision、host、doc 与 caller 预期 revision 独立匹配；路径1..8逐步查唯一实例 ref 与 schema2真实定义，私有 local.graph.* 精确 ref/full SHA，拒 bundled/public/unlisted 与 schema1 目标。Registry 精确规范化固定依赖闭包，完整保留原 formal defaults、端口与共享 target、step ID、绑定、元数据/许可/能力，不携带实例私人路径、文件名、布局、历史、executable，副本无 alias；不发明新 ID/version，不重新封装。第二次读取同一原始 workspace 字节 SHA，不创建 lock 或写入；仅证明两次读取一致，不称永久锁定。源 pending 保留并拒捕获。
 - 纯 validate/serialize/restore 采用独立可信 expected_origin、严格 JSON 重复键拒绝、1 MiB inclusive 限制、真实 Registry schema/host/pin/binding 型别、覆盖、精确完整依赖闭包（缺失/多余/重复/篡改重哈希仍拒）。不新增 HTTP/MCP/CLI dispatch、安装、发布、替换、保存/编辑、文件操作或执行能力。后续独立持久化和撤销合同须另行实现。
 - Astra 开发与独立 QA 实际 6+8 项根线程新 Python 测试全部通过（4.065s），真实 Maya/Blender GraphAuthoring source fixture、inner/outer、8层/超深、共享参数及输入、旧 sibling/不同实例、合法 Unicode/原数据完全隔离、未存储/过期/错误 origin/真实 pending 与第二读竞争、无任何文件/目录/模块库变动，真实1MiB/越界及重复JSON/篡改参数覆盖。独立 reviewer 两宿主真实 Registry 复制/恢复及删除 binding 后重新算 child/parent SHA且伪造 expected_origin仍拒绝；原图与旧客户端状态不变。Python-only内部合同，Web 前端无业务源码变更。
-- 官方 UI Kit 1.19.1 七文件构建 JS index-C3Fyi6SW.js SHA256 389f6a101451c978b1462ef174ad8fef11eb676c90a0328bf0a2c4c7c5e4d220，CSS index-CakMGi6X.css 与 .115 逐字相同 SHA256 e468f2fae959dcb971735ec36854d5fecf6112b09963936d19faa94ebb4dd3a7。旧生产 JS 仅将所有 0.1.115-dev 替换为 0.1.116-dev 即与新生产 JS 字节一致；不声称额外性能提升。最终 773 Python（763通过、10 Windows 专属跳过、0失败/错误，409.099秒），112/112 Web/Node 实际入口通过（原复合读取、画布、任务、关闭安全及隔离 Blender4.3.2 执行/产物）。固定 EXE 保持，远端常规 CI 待验。
+- 官方 UI Kit 1.19.1 七文件构建 JS index-C3Fyi6SW.js SHA256 389f6a101451c978b1462ef174ad8fef11eb676c90a0328bf0a2c4c7c5e4d220，CSS index-CakMGi6X.css 与 .115 逐字相同 SHA256 e468f2fae959dcb971735ec36854d5fecf6112b09963936d19faa94ebb4dd3a7。旧生产 JS 仅将所有 0.1.115-dev 替换为 0.1.116-dev 即与新生产 JS 字节一致；不声称额外性能提升。最终 773 Python（763通过、10 Windows 专属跳过、0失败/错误，409.099秒），112/112 Web/Node 实际入口通过（原复合读取、画布、任务、关闭安全及隔离 Blender4.3.2 执行/产物）。固定 EXE 保持；[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53148278315)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53148278325)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53148278316) 首轮通过，[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53148278418) 首轮 Windows 私有协议三项启动/停止超时，原样复验成功，四组最终均通过；未改变协议时限、测试或固定 EXE。
 
 ## Unreleased · 模块定义与实例对照（0.1.115-dev）
 
