@@ -1,6 +1,6 @@
 {
   "productName": "Zgy Workflow Studio",
-  "version": "0.1.119-dev",
+  "version": "0.1.120-dev",
   "identifier": "com.zgy.workflowstudio",
   "build": {"frontendDist": "embedded"},
   "app": {

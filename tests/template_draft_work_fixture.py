@@ -35,8 +35,11 @@ PINS={
 def ref_of(raw):
     return raw["module_id"]+"@"+raw["version"]
 
-def seed(directory, host):
+def seed(directory, host, *, unicode_names=False):
     workspace=host+"-fbx"
+    # Browser promotion QA can opt into actual supplementary-plane names.
+    # Escape literals keep subprocess command-line arguments entirely ASCII.
+    names_suffix=" \U00020bb7 \U0001f680" if unicode_names else ""
     api=GraphAuthoring(directory)
     def call(action,state=None,**extra):
         if state is not None:extra["revision"]=state["revision"]
@@ -56,10 +59,10 @@ def seed(directory, host):
     add("qa_obj","builtin.%s.export.obj-snapshot@1.0.0"%host,{"name":"PRIVATE_OBJ"})
     add("qa_nested_leaf","builtin.%s.export.fbx@1.0.0"%host,{"zip":False})
     state=call("edit",state,operations=operations)
-    state=call("compose",state,ids=["qa_nested_leaf"],name="Nested blocked "+host)
+    state=call("compose",state,ids=["qa_nested_leaf"],name="Nested blocked "+host+names_suffix)
     inner=state["graph"]["composites"][-1];inner_node=next(n for n in state["graph"]["nodes"] if n["ref"]==ref_of(inner))
     selected.remove("qa_nested_leaf");selected.append(inner_node["id"])
-    state=call("compose",state,ids=selected,name="Work defaults "+host)
+    state=call("compose",state,ids=selected,name="Work defaults "+host+names_suffix)
     graph=copy.deepcopy(state["graph"])
     outer=graph["composites"][-1]
     bound=next(s for s in outer["steps"] if s["ref"]=="builtin.%s.export.fbx@1.0.0"%host and s["params"]["zip"] is True)
@@ -110,5 +113,5 @@ def seed(directory, host):
 
 if __name__=="__main__":
     directory=Path(sys.argv[1])
-    metadata={host:seed(directory,host) for host in ("maya","blender")}
+    metadata={host:seed(directory,host,unicode_names="--unicode-names" in sys.argv[3:]) for host in ("maya","blender")}
     Path(sys.argv[2]).write_text(json.dumps(metadata,ensure_ascii=False),encoding="utf8")

@@ -7,6 +7,7 @@ import {isMoveBatchOperations} from './topologyReceipt.js'
 import {isAppearanceChange,isAppearanceReceipt} from './appearancePreferences.js'
 import {createTemplateDraftController} from './templateDraft.js'
 import {createTemplateWorkController} from './templateWork.js'
+import {createTemplatePromotionController} from './templatePromotion.js'
 import {validClipboardCopy,validClipboardPaste,validClipboardCopyReceipt,validClipboardPasteReceipt} from './nodeClipboard.js'
 // Trusted in-page admission accounting. No native IPC, endpoint, browser
 // event or close action is exposed by this module. An ordinary failed write
@@ -57,6 +58,11 @@ export function createAuthoringAdmission(transport,insertChoicesTransport,templa
  const templateDrafts=createTemplateDraftController({transport,ensureOpen,account:accountTemplate,
    snapshot:()=>({frozen,ordinaryWrites}),catalog:templateAuthority.catalog,workspaces:templateAuthority.workspaces})
  const templateWork=createTemplateWorkController({transport,ensureOpen,account:accountTemplate,snapshot:()=>({frozen,ordinaryWrites}),catalog:templateAuthority.catalog,isVerified:templateDrafts.isVerified})
+ // Promotion has no default-page state or listener: instantiate only when
+ // the draft UI explicitly requests its private controller.
+ let templatePromotion=null
+ function promotion(){return templatePromotion??=createTemplatePromotionController({transport,ensureOpen,account:accountTemplate,
+   snapshot:()=>({frozen,ordinaryWrites}),catalog:templateAuthority.catalog,isVerified:templateDrafts.isVerified,isWorkCurrent:templateWork.isCurrent})}
 
  async function runOrdinary(action,workspace,extra,verifyEditReceipt,invoke){
    ensureOpen();fields(extra)
@@ -68,7 +74,7 @@ export function createAuthoringAdmission(transport,insertChoicesTransport,templa
    if(verifyEditReceipt!==undefined&&(typeof verifyEditReceipt!=='function'||action!=='edit'||!Array.isArray(extra.operations)||
       !(extra.operations.length===1&&extra.operations[0]?.kind==='disconnect'||isSpliceOperations(extra.operations)||isMoveTargetOperations(extra.operations)||frameParameterOperation(extra.operations)||isMoveBatchOperations(extra.operations)||isFrameBatchOperations(extra.operations)||isOutputBatchOperations(extra.operations))))throw Error('连线验证上下文无效')
    const writes=WRITES.has(action)
-   if(writes&&(templateDrafts.isWriting()||templateWork.isWriting()))throw Error('模板草稿正在确认，未接受新的工作流写入')
+   if(writes&&(templateDrafts.isWriting()||templateWork.isWriting()||templatePromotion?.isWriting()))throw Error('模板草稿正在确认，未接受新的工作流写入')
    ordinaryInFlight++;if(writes)ordinaryWrites++
    try{
      const result=await invoke()
@@ -123,13 +129,13 @@ export function createAuthoringAdmission(transport,insertChoicesTransport,templa
    }finally{resourceInFlight--}
  }
  return {
-   ordinary,insertChoices,drainGesture,resource,templateDrafts,templateWork,
+   ordinary,insertChoices,drainGesture,resource,templateDrafts,templateWork,get templatePromotion(){return promotion()},
    freeze(value){
      if(typeof value!=='boolean')throw Error('无效的编辑冻结状态')
      if(frozen!==value){frozen=value;for(const listener of listeners)listener(value)}
    },
    subscribeFrozen(listener){listeners.add(listener);return ()=>listeners.delete(listener)},
-   snapshot:()=>({frozen,ordinaryInFlight,ordinaryWrites,ordinaryUnknown,templateDraftInFlight,templateDraftUnknown:templateDrafts.unknownCount()>0||templateWork.unknownCount()>0,resourceInFlight,resourceRunning,resourceUnknown})
+   snapshot:()=>({frozen,ordinaryInFlight,ordinaryWrites,ordinaryUnknown,templateDraftInFlight,templateDraftUnknown:templateDrafts.unknownCount()>0||templateWork.unknownCount()>0||Boolean(templatePromotion?.unknownCount()),resourceInFlight,resourceRunning,resourceUnknown})
  }
 }
 

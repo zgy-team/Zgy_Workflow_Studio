@@ -1,5 +1,6 @@
-// Cold, private definition snapshot verification. Never canonicalize a module
-// manifest in JS: Python float and Unicode serialization is authoritative.
+// Cold, private definition snapshot verification. Never synthesize Python
+// numeric spellings: promotion may canonicalize verified original lexical
+// tokens without re-encoding numbers.
 import {sameJson} from './edgeSelection.js'
 import {compositeDefinition} from './compositeDefinition.js'
 export const TEMPLATE_DRAFT_PAGE_SIZE=16
@@ -189,7 +190,12 @@ function decimalKey(token){
  const trimmed=digits.replace(/0+$/,'')
  return m[1]+trimmed+'e'+(power+digits.length-trimmed.length)
 }
-export function parseExactTemplateJson(text,{integersOnly=false}={}){
+// A promotion can only canonicalize the original Python number spellings.
+// Map objects have no prototype/setter hazards and use an explicit Unicode
+// codepoint comparator at serialization; the ordinary parser never retains
+// lexical trees. Only cold, verified snapshot/receipt callers use this mode.
+class TemplateNumberToken{constructor(token){this.token=token;Object.freeze(this)}}
+export function parseExactTemplateJson(text,{integersOnly=false,lexical=false}={}){
  let at=0
  const bad=()=>{throw Error('模板草稿原始 JSON 无法精确验证')}
  const ws=()=>{while(at<text.length&&/[ \t\r\n]/.test(text[at]))at++}
@@ -211,31 +217,54 @@ export function parseExactTemplateJson(text,{integersOnly=false}={}){
  function value(depth){
    if(depth>128)bad();ws()
    if(text[at]==='{'){
-     at++;ws();if(text[at]==='}'){at++;return}
+     at++;ws();const result=lexical?new Map():null
+     if(text[at]==='}'){at++;return result}
      const seen=new Set()
      while(true){
        ws();const key=str()
        if(seen.has(key))bad();seen.add(key);ws()
        if(text[at++]!==':')bad()
-       value(depth+1);ws();const end=text[at++]
-       if(end==='}')return
+       const child=value(depth+1);if(lexical)result.set(key,child)
+       ws();const end=text[at++]
+       if(end==='}')return result
        if(end!==',')bad()
      }
    }
    if(text[at]==='['){
-     at++;ws();if(text[at]===']'){at++;return}
-     while(true){value(depth+1);ws();const end=text[at++];if(end===']')return;if(end!==',')bad()}
+     at++;ws();const result=lexical?[]:null
+     if(text[at]===']'){at++;return result}
+     while(true){const child=value(depth+1);if(lexical)result.push(child);ws();const end=text[at++];if(end===']')return result;if(end!==',')bad()}
    }
-   if(text[at]==='"'){str();return}
-   for(const literal of ['true','false','null'])if(text.startsWith(literal,at)){at+=literal.length;return}
+   if(text[at]==='"')return str()
+   for(const literal of ['true','false','null'])if(text.startsWith(literal,at)){at+=literal.length;return literal==='null'?null:literal==='true'}
    number.lastIndex=at
    const m=number.exec(text)
    if(!m)bad()
    at=number.lastIndex;const n=Number(m[0])
    if(integersOnly&&/[.eE]/.test(m[0])||!Number.isFinite(n)||Number.isInteger(n)&&!Number.isSafeInteger(n)||decimalKey(m[0])!==decimalKey(String(n)))bad()
+   if(lexical)return new TemplateNumberToken(m[0])
  }
- value(0);ws();if(at!==text.length)bad()
- return JSON.parse(text)
+ const result=value(0);ws();if(at!==text.length)bad()
+ return lexical?result:JSON.parse(text)
+}
+function compareCodepoints(a,b){
+ const aa=[...a],bb=[...b]
+ for(let i=0;i<Math.min(aa.length,bb.length);i++){
+   const d=aa[i].codePointAt(0)-bb[i].codePointAt(0)
+   if(d)return d
+ }
+ return aa.length-bb.length
+}
+// Mirrors Python canonical formatting from already validated raw lexical
+// tokens. New numbers must be explicit safe integer tokens, not arbitrary
+// JS IEEE754 serialization. Manifest digest matching is required separately.
+export function canonicalTemplateLexical(value){
+ if(value instanceof TemplateNumberToken)return value.token
+ if(value instanceof Map)return '{'+[...value.keys()].sort(compareCodepoints).map(k=>JSON.stringify(k)+':'+canonicalTemplateLexical(value.get(k))).join(',')+'}'
+ if(Array.isArray(value))return '['+value.map(canonicalTemplateLexical).join(',')+']'
+ if(value===null||typeof value==='boolean'||validString(value))return JSON.stringify(value)
+ if(Number.isSafeInteger(value))return String(value)
+ throw Error('模板草稿原始数值无法安全重编码')
 }
 async function validEntry(entry,workspaces){
  return keys(entry,['id','origin','snapshot_sha256','size','label'])&&sha(entry.id)&&originValid(entry.origin,workspaces)&&

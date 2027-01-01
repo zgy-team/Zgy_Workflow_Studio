@@ -172,5 +172,5 @@ export function createTemplateWorkController({transport,ensureOpen,account,snaps
      }catch(error){unknown.set(key,{old:work,expected,epoch:count});throw error}
    })}finally{writing=false}
  }
- return {load,edit,status,isWriting:()=>writing,unknownCount:()=>unknown.size}
+ return {load,edit,status,isCurrent:(viewer,work)=>Boolean(isVerified(viewer)&&verified.get(work)===viewer&&latest.get(workKey(viewer))===work&&!unknown.has(workKey(viewer))),isWriting:()=>writing,unknownCount:()=>unknown.size}
 }

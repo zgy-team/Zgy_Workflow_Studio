@@ -233,13 +233,15 @@ function closeTemplateViewer(e){if(e.isTrusted===true&&!closeFrozen.value&&!temp
 const workController=authoringAdmission.templateWork
 const workOpen=ref(false),workBusy=ref(false),workReadBlocked=ref(false),workValue=shallowRef(null),workNotice=ref(''),workError=ref(''),workPulse=ref(0)
 const workBuffers=reactive(new Map())
+const promotionNotice=ref(''),promotionError=ref(''),promotionPulse=ref(0)
+const promotionController=()=>authoringAdmission.templatePromotion
 let workEpoch=0
 const workState=computed(()=>templateViewer.value&&workOpen.value?(workPulse.value,workController.status(templateViewer.value)):'ready')
 const workStatusFor=entry=>(workPulse.value,workController.status({entry}))
 const workBufferKey=(viewer,stepId,field)=>JSON.stringify([workKey(viewer),stepId,field])
 const workBufferFor=row=>templateViewer.value?workBuffers.get(workBufferKey(templateViewer.value,row.stepId,row.field)):undefined
 function retireTemplateWork(){
- workEpoch++;workOpen.value=false;workBusy.value=false;workReadBlocked.value=false;workValue.value=null;workNotice.value='';workError.value=''
+ workEpoch++;workOpen.value=false;workBusy.value=false;workReadBlocked.value=false;workValue.value=null;workNotice.value='';workError.value='';promotionNotice.value='';promotionError.value=''
 }
 function workingScope(viewer,epoch){
  const parentEpoch=templateViewEpoch
@@ -268,7 +270,7 @@ async function refreshTemplateWork(e){
  try{
    const result=await workController.load(viewer,scope.current)
    if(!scope.current())return
-   workValue.value=result;workReadBlocked.value=false
+   workValue.value=result;workReadBlocked.value=false;promotionNotice.value='';promotionError.value=''
    const state=workController.status(viewer)
    if(state!=='unknown')reconcileBuffers(viewer,result)
    workNotice.value=state==='unknown'?'仍未确认编辑结果；保留提案，不会重发。':state==='matched'?'已核对，实际工作副本与上次提案一致。':state==='unmatched'?'已核对，实际工作副本与上次提案不同；未重发，保留尚未生效的提案。':'已读取本机工作副本。'
@@ -302,7 +304,7 @@ async function submitTemplateWork(e,row,kind='set-step-default'){
  try{
    const result=await workController.edit(viewer,prior,operation,scope.current)
    if(key&&workBuffers.get(key)===proposal)workBuffers.delete(key)
-   if(scope.current()){workValue.value=result;workNotice.value='工作副本已保存；原始快照未改动。'}
+   if(scope.current()){workValue.value=result;workNotice.value='工作副本已保存；原始快照未改动。';promotionNotice.value='';promotionError.value=''}
  }catch{
    if(scope.current())workError.value=workController.status(viewer)==='unknown'?'编辑结果未知，请明确重新读取工作副本；不会自动重发。':'未接受编辑，请检查当前工作副本。'
  }finally{const current=scope.current();scope.stop();templateWorkWriting.value=false;if(workEpoch===epoch){workBusy.value=false;if(!current){workReadBlocked.value=true;workNotice.value='';workError.value='查看范围已失效，请重新读取工作副本。'}}workPulse.value++}
@@ -321,6 +323,55 @@ function changeTemplateWork(e,row){
  if(e.isTrusted!==true)return
  bufferTemplateWork(e,row,e.target.checked)
  submitTemplateWork(e,row)
+}
+
+// This is an explicit save into the configured private module library,
+// never a graph operation, publication, installation on the canvas or run.
+const promotionStatus=computed(()=>templateViewer.value&&workOpen.value?(promotionPulse.value,promotionController().status(templateViewer.value,workValue.value)):{state:'ready'})
+function promotionRowStatus(entry){return promotionPulse.value?promotionController().status({entry}).state:'ready'}
+function promotionSourceIdle(){
+ return Boolean(!busy.value&&!gestureSaving.value&&!gestureFault.value&&!gestures.pending()&&!findGestureActive()&&!frameSaving&&!composing.value&&!annotationDraft.value)
+}
+function promotionAllowed(){
+ if(!canAuthor||!templatePanelOpen.value||!workOpen.value||!templateViewer.value||!workValue.value||!libraryConfigured.value||
+    closeFrozen.value||workBusy.value||workReadBlocked.value||templateCreateWriting.value||workState.value==='unknown'||
+    workValue.value.eligible.some(row=>workBufferFor(row))||!promotionSourceIdle()||authoringAdmission.snapshot().ordinaryWrites)return false
+ promotionPulse.value
+ return promotionController().canSave(templateViewer.value,workValue.value)
+}
+const promotionAvailable=computed(()=>promotionAllowed())
+async function saveTemplatePromotion(e){
+ if(e.isTrusted!==true||!promotionAllowed())return
+ const viewer=templateViewer.value,work=workValue.value,epoch=++workEpoch,scope=workingScope(viewer,epoch)
+ const current=()=>scope.current()&&workValue.value===work
+ const admit=()=>current()&&promotionSourceIdle()&&libraryConfigured.value&&!workReadBlocked.value&&workState.value!=='unknown'&&!work.eligible.some(row=>workBufferFor(row))
+ // Existing shared admitted-write gate also covers the cold digest
+ // preparation. A retired scope is rechecked before any HTTP request.
+ workBusy.value=true;templateWorkWriting.value=true;promotionNotice.value='';promotionError.value=''
+ try{
+   await promotionController().save(viewer,work,admit)
+   if(current())promotionNotice.value='已另存为本地私有模块。返回画布后手动刷新模块库，再按需添加。'
+ }catch{
+   if(current())promotionError.value=promotionController().status(viewer,work).state==='unknown'?'另存结果未知，请明确核对原提案；不会重发。':'未接受另存，请核对已保存的工作副本及模块库。'
+ }finally{
+   scope.stop();templateWorkWriting.value=false
+   if(workEpoch===epoch)workBusy.value=false
+   promotionPulse.value++
+ }
+}
+async function proveTemplatePromotion(e){
+ if(e.isTrusted!==true||!templatePanelOpen.value||!workOpen.value||!templateViewer.value||closeFrozen.value||workBusy.value||templateCreateWriting.value||
+    promotionController().status(templateViewer.value,workValue.value).state!=='unknown')return
+ const viewer=templateViewer.value,epoch=++workEpoch,scope=workingScope(viewer,epoch)
+ workBusy.value=true;promotionNotice.value='';promotionError.value=''
+ try{
+   const result=await promotionController().proof(viewer,scope.current)
+   if(scope.current()){
+     if(result)promotionNotice.value='已核对原另存结果。返回画布后手动刷新模块库，再按需添加。'
+     else promotionError.value='未找到原提案的已提交模块；未知状态保留，不会重发。'
+   }
+ }catch{if(scope.current())promotionError.value='另存核对结果未确认，保留未知状态。'}
+ finally{scope.stop();if(workEpoch===epoch)workBusy.value=false;promotionPulse.value++}
 }
 
 const appearance=useAppearance({request:canAuthor?requestAuthoring:null,isFrozen:()=>closeFrozen.value})
@@ -2011,7 +2062,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;templateViewEpoch++;appearance.disp
   <div v-if="executionEnabled" v-show="page==='run'" :inert="templatePanelOpen||undefined" class="update-panel"><RunPanel :visible="page==='run'" :workspace="active" :revision="revision" :disabled="busy||templateCreateWriting||gestureSaving||gestureFault||browsing||composing||!active||frameOutputUnavailable||currentMoveBlocked" :blocked-reason="currentMoveBlocked?moveReadbackNotice:frameOutputUnavailable?'请返回画布完成或重新读取核对时间范围，再开始新的后台任务。':''"/></div>
   <UpdateManager :inert="templatePanelOpen||undefined" v-if="page==='updates'" :studio-version="data.productVersion" :mode-label="modeLabel" :local-project="localProject" :embedded-preview="embeddedPreview" :can-author="canAuthor" @close="!closeFrozen&&(page='graph')"/>
   <footer class="statusbar" :inert="templatePanelOpen||undefined"><span class="status-dot"/>Web UI Kit {{kit.version}} <span>·</span> Python 核心目录 <strong>{{data.modules.filter(m=>m.visible&&m.enabled).length}} 节点 / {{data.templates.length}} 模板</strong><div class="spacer"/>{{canAuthor?"本机工作流基座已连接 · 未连接 DCC":"独立渲染预览 · 未连接 DCC"}}<div v-if="appearanceNotice" class="appearance-status" role="status" data-testid="appearance-status"><span :title="appearanceNotice">{{appearanceNotice}}</span><StudioAction native :disabled="appearanceLoading||closeFrozen" @click="appearance.load()">重新读取外观</StudioAction></div></footer>
- <TemplateDraftPanel v-if="templatePanelOpen" :index="templateIndex" :viewer="templateViewer" :busy="templatePanelBusy" :frozen="closeFrozen" :notice="templatePanelNotice" :error="templatePanelError" :unknown-rows="templateUnknownRows" :status-for="templateState" @refresh="refreshTemplatePanel" @close="closeTemplatePanel" @load="loadLocalTemplate" @close-viewer="closeTemplateViewer" :work-open="workOpen" :work-busy="workBusy" :work-read-blocked="workReadBlocked" :work-writing="templateCreateWriting" :work-value="workValue" :work-notice="workNotice" :work-error="workError" :work-state="workState" :work-status-for="workStatusFor" :work-buffer-for="workBufferFor" :work-catalog="catalog" @work-open="openTemplateWork" @work-refresh="refreshTemplateWork" @work-close="closeTemplateWork" @work-buffer="bufferTemplateWork" @work-submit="submitTemplateWork" @work-change="changeTemplateWork" @work-discard="discardTemplateWork" @work-adopt="adoptTemplateWork"/>
+ <TemplateDraftPanel v-if="templatePanelOpen" :index="templateIndex" :viewer="templateViewer" :busy="templatePanelBusy" :frozen="closeFrozen" :notice="templatePanelNotice" :error="templatePanelError" :unknown-rows="templateUnknownRows" :status-for="templateState" @refresh="refreshTemplatePanel" @close="closeTemplatePanel" @load="loadLocalTemplate" @close-viewer="closeTemplateViewer" :work-open="workOpen" :work-busy="workBusy" :work-read-blocked="workReadBlocked" :work-writing="templateCreateWriting" :work-value="workValue" :work-notice="workNotice" :work-error="workError" :work-state="workState" :work-status-for="workStatusFor" :work-buffer-for="workBufferFor" :work-catalog="catalog" @work-open="openTemplateWork" @work-refresh="refreshTemplateWork" @work-close="closeTemplateWork" @work-buffer="bufferTemplateWork" @work-submit="submitTemplateWork" @work-change="changeTemplateWork" @work-discard="discardTemplateWork" @work-adopt="adoptTemplateWork" :promotion-status="promotionStatus" :promotion-available="promotionAvailable" :promotion-row-status="promotionRowStatus" :promotion-notice="promotionNotice" :promotion-error="promotionError" @promotion-save="saveTemplatePromotion" @promotion-proof="proveTemplatePromotion"/>
 </div>
 </ZThemeProvider>
 </template>

@@ -3,8 +3,8 @@ import {computed,ref,watch,onMounted} from 'vue'
 import CompositeParameterValue from './CompositeParameterValue.vue'
 import {TEMPLATE_DRAFT_PAGE_SIZE as size,templateOriginKey} from './templateDraft.js'
 import {effectiveValue} from './templateWork.js'
-const props=defineProps({index:Object,viewer:Object,busy:Boolean,frozen:Boolean,notice:String,error:String,unknownRows:Array,statusFor:Function,workOpen:Boolean,workBusy:Boolean,workReadBlocked:Boolean,workWriting:Boolean,workValue:Object,workNotice:String,workError:String,workState:String,workStatusFor:Function,workBufferFor:Function,workCatalog:Map})
-const emit=defineEmits(['refresh','close','load','close-viewer','work-open','work-refresh','work-close','work-buffer','work-submit','work-change','work-discard','work-adopt'])
+const props=defineProps({index:Object,viewer:Object,busy:Boolean,frozen:Boolean,notice:String,error:String,unknownRows:Array,statusFor:Function,workOpen:Boolean,workBusy:Boolean,workReadBlocked:Boolean,workWriting:Boolean,workValue:Object,workNotice:String,workError:String,workState:String,workStatusFor:Function,workBufferFor:Function,workCatalog:Map,promotionStatus:Object,promotionAvailable:Boolean,promotionRowStatus:Function,promotionNotice:String,promotionError:String})
+const emit=defineEmits(['refresh','close','load','close-viewer','work-open','work-refresh','work-close','work-buffer','work-submit','work-change','work-discard','work-adopt','promotion-save','promotion-proof'])
 const panel=ref(null),page=ref(0),formalPage=ref(0),dependencyPage=ref(0),workPage=ref(0),rawOpen=ref(false)
 const entries=computed(()=>props.index?.entries||[])
 const count=rows=>Math.max(1,Math.ceil(rows.length/size))
@@ -31,7 +31,7 @@ onMounted(()=>panel.value?.focus({preventScroll:true}))
  <section ref="panel" tabindex="-1" class="template-draft-overlay" data-testid="template-draft-panel" role="dialog" aria-modal="true" aria-label="模板草稿" @keydown.esc.stop="escape">
   <div class="draft-panel">
    <header class="draft-title">
-    <div><h2>模板草稿</h2><p>本机独立快照 · 工作副本可编辑内部默认配置 · 不会改动原工作流、安装或执行模块。</p></div>
+    <div><h2>模板草稿</h2><p>本机独立快照 · 可编辑内部默认配置与另存本地私有模块 · 不修改原工作流，不会自动添加或执行。</p></div>
     <div class="draft-actions">
      <button type="button" data-testid="template-draft-refresh" :disabled="busy||frozen" @click="act($event,'refresh')">重新读取列表</button>
      <button type="button" data-testid="template-draft-close" :disabled="frozen" @click="act($event,'close')">返回画布</button>
@@ -57,6 +57,7 @@ onMounted(()=>panel.value?.focus({preventScroll:true}))
       <small v-if="statusFor(templateOriginKey(row.origin))==='unknown'">待明确核对</small>
       <small v-if="statusFor(templateOriginKey(row.origin))==='reconciled'">已核对</small>
       <small v-if="workStatusFor(row)==='unknown'" data-testid="template-work-row-unknown">工作副本编辑待核对</small>
+      <small v-if="promotionRowStatus(row)==='unknown'" data-testid="template-promotion-row-unknown">另存模块待核对</small>
      </div>
      <button type="button" data-testid="template-draft-load" :disabled="busy||frozen" @click="act($event,'load',row)">查看草稿</button>
     </article>
@@ -103,6 +104,25 @@ onMounted(()=>panel.value?.focus({preventScroll:true}))
      <p v-if="workState==='unknown'" data-testid="template-work-unknown" role="alert" class="draft-error">编辑结果未知；请重新读取核对。不会重复提交未确认的操作。</p>
      <p v-if="workNotice" data-testid="template-work-status" role="status" class="draft-hint">{{workNotice}}</p>
      <p v-if="workError" data-testid="template-work-error" role="alert" class="draft-error">{{workError}}</p>
+     <section class="draft-promotion" aria-label="另存本地私有模块">
+       <h4>另存本地私有模块</h4>
+       <p class="draft-hint">须有已保存的有效改动。另存独立模块，不替换原快照、工作副本或工作流，不会自动添加节点、发布或执行。</p>
+       <div class="draft-actions">
+         <button type="button" data-testid="template-promotion-save" :disabled="!promotionAvailable||workBusy||workWriting||frozen" @click="act($event,'promotion-save')">另存为本地私有模块</button>
+         <button v-if="promotionStatus?.state==='unknown'" type="button" data-testid="template-promotion-proof" :disabled="workBusy||workWriting||frozen" @click="act($event,'promotion-proof')">核对原另存结果</button>
+       </div>
+       <p v-if="promotionStatus?.state==='unknown'" role="alert" class="draft-error" data-testid="template-promotion-unknown">另存结果未知，请核对原提案；不会重发。即使工作副本已改变，也只核对当时的目标。</p>
+       <div v-if="promotionStatus?.state==='saved'||promotionStatus?.previous" class="draft-hint" data-testid="template-promotion-receipt">
+         <strong>{{promotionStatus.state==='saved'?'此改动已另存并核对':'此前另存已核对'}}</strong>
+         <p>返回画布后手动刷新模块库，再按需添加。</p>
+       </div>
+       <template v-if="promotionStatus?.ref||promotionStatus?.previous">
+         <code data-testid="template-promotion-ref" tabindex="0">{{promotionStatus.ref||promotionStatus.previous.ref}}</code>
+         <code data-testid="template-promotion-sha" tabindex="0">{{promotionStatus.sha256||promotionStatus.previous.sha256}}</code>
+       </template>
+       <p v-if="promotionNotice" role="status" class="draft-hint" data-testid="template-promotion-status">{{promotionNotice}}</p>
+       <p v-if="promotionError" role="alert" class="draft-error" data-testid="template-promotion-error">{{promotionError}}</p>
+     </section>
      <template v-if="workValue">
        <code tabindex="0" data-testid="template-work-revision">{{workValue.revision}}</code>
        <p v-if="!workValue.eligible.length" class="draft-hint">此快照没有可编辑的白名单字段；原始 JSON 仍可查看。</p>
@@ -142,6 +162,6 @@ onMounted(()=>panel.value?.focus({preventScroll:true}))
 .draft-panel code,.draft-panel pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text}.draft-panel code{font-size:11px}.draft-panel pre{max-height:250px;overflow:auto;padding:9px;margin:0;border:1px solid var(--zgy-hairline,#53606f)}
 .draft-panel button{border:1px solid var(--zgy-soft-border,#53606f);border-radius:6px;background:transparent;color:inherit;padding:6px 9px;font:inherit;font-size:12px;cursor:pointer;flex:none}
 .draft-panel button:disabled{opacity:.48;cursor:default}.draft-panel :is(button,code,pre):focus-visible{outline:1px solid var(--zgy-accent,#81af9e)}
-.draft-work{display:grid;gap:10px;border:1px solid var(--zgy-soft-border,#53606f);border-radius:8px;padding:10px;min-width:0}.draft-work-row{display:grid;gap:7px;padding:8px 0;border-bottom:1px solid var(--zgy-hairline,#53606f)}.draft-work-row>div:first-child{display:grid;gap:4px}.draft-work-values,.draft-work-input{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.draft-work-input input[type=text]{max-width:140px;border:1px solid var(--zgy-soft-border,#53606f);background:var(--zgy-bg,#171a20);color:inherit;padding:5px;border-radius:5px;font:inherit}.draft-work-input input:focus-visible{outline:1px solid var(--zgy-accent,#81af9e)}
+.draft-work{display:grid;gap:10px;border:1px solid var(--zgy-soft-border,#53606f);border-radius:8px;padding:10px;min-width:0}.draft-promotion{display:grid;gap:6px;padding:9px;border:1px solid var(--zgy-hairline,#53606f);border-radius:7px}.draft-promotion h4,.draft-promotion p{margin:0}.draft-work-row{display:grid;gap:7px;padding:8px 0;border-bottom:1px solid var(--zgy-hairline,#53606f)}.draft-work-row>div:first-child{display:grid;gap:4px}.draft-work-values,.draft-work-input{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.draft-work-input input[type=text]{max-width:140px;border:1px solid var(--zgy-soft-border,#53606f);background:var(--zgy-bg,#171a20);color:inherit;padding:5px;border-radius:5px;font:inherit}.draft-work-input input:focus-visible{outline:1px solid var(--zgy-accent,#81af9e)}
 @media(max-width:440px){.draft-row{align-items:flex-start;flex-direction:column}.draft-viewer dl{grid-template-columns:1fr}}
 </style>
