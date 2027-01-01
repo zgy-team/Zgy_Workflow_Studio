@@ -308,6 +308,30 @@ try{
   await frame.freeze(true);await redraw(frame);unlock();const batchReceived=await batchAck;assert.equal(batchReceived.status(),200);const batchState=await batchReceived.json();await waitFor(async()=>!(await frame.read()).busy,'exact batch ACK under freeze');const batchCurrent=await frame.read();assert(!batchCurrent.unknown);assert(!batchCurrent.drafts);assert.equal(batchCurrent.revision,batchState.revision);assert.equal(frame.requests.length,batchBefore+1);await frame.freeze(false);await redraw(frame);await frame.page.unroute('**/api/authoring');assert.deepEqual(frame.pageErrors,[])
   assert.deepEqual(frame.pageErrors,[])
  }finally{unlock?.();await frame.stop()}
+ // Output directory proposals participate in the same real private close freeze.
+ // Drive a second fixed output through the ordinary API. Only this isolated
+ // fixture can freeze; the production bundle has no test-only native bridge.
+ const outputCase=await start('output-batch-close',false)
+ let finishOutput
+ try{
+  const x=outputCase.page,origin=new URL(x.url()).origin,token=await x.locator('meta[name="studio-session"]').getAttribute('content')
+  const ext=async(action,extra={})=>{const r=await x.request.post(origin+'/api/authoring',{headers:{Origin:origin,'X-Studio-Session':token,'Content-Type':'application/json'},data:{api:1,workspace:'maya-fbx',action,...extra}});assert.equal(r.status(),200,await r.text());return r.json()}
+  const startState=await ext('load')
+  await ext('edit',{revision:startState.revision,operations:[{kind:'add',id:'second_output',ref:'builtin.context.output@1.0.0',params:{directory:'原路径',name:'保留基名'},x:910,y:290}]})
+  const changed=x.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='load');await x.getByRole('button',{name:'重新读取',exact:true}).click();await changed;await waitFor(async()=>!(await outputCase.read()).busy,'output fixture ready');await x.getByRole('button',{name:'适应画布',exact:true}).click();await redraw(outputCase)
+  await x.locator('article[data-node-id="output"] header').click();await x.locator('article[data-node-id="second_output"] header').click({modifiers:['Control']});await redraw(outputCase)
+  await x.getByTestId('output-batch-open').click();const box=x.getByTestId('output-batch-editor'),input=box.getByLabel('批量输出目录',{exact:true}),apply=box.getByRole('button',{name:'应用到 2 个节点'});await input.fill('relative/只设置字段')
+  const mark=outputCase.requests.length;assert((await outputCase.read()).drafts)
+  await outputCase.freeze(true);await redraw(outputCase);assert(await input.isDisabled());assert(await apply.isDisabled());assert((await outputCase.read()).drafts);assert.equal(outputCase.requests.length,mark)
+  await outputCase.freeze(false);await redraw(outputCase);assert.equal(await input.inputValue(),'relative/只设置字段')
+  const ack=x.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='edit')
+  await x.route('**/api/authoring',async route=>{if(route.request().postDataJSON()?.action!=='edit')return route.continue();const real=await route.fetch();assert.equal(real.status(),200);await new Promise(r=>finishOutput=r);await route.fulfill({response:real})})
+  await apply.click();await waitFor(()=>Boolean(finishOutput),'real output batch ACK held');assert((await outputCase.read()).busy);assert(!(await outputCase.read()).unknown)
+  await outputCase.freeze(true);await redraw(outputCase);finishOutput();const received=await ack;assert.equal(received.status(),200);const body=await received.json();await waitFor(async()=>!(await outputCase.read()).busy,'admitted output ACK under freeze')
+  const state=await outputCase.read();assert(!state.drafts);assert(!state.unknown);assert.equal(state.revision,body.revision);assert.equal(outputCase.requests.length,mark+1)
+  const operations=outputCase.requests.at(-1).operations;assert.deepEqual(operations.map(o=>o.id).sort(),['output','second_output']);for(const op of operations)assert.deepEqual(op,{kind:'params',id:op.id,values:{directory:'relative/只设置字段'}})
+  await outputCase.freeze(false);await x.unroute('**/api/authoring');assert.deepEqual(outputCase.pageErrors,[])
+ }finally{finishOutput?.();await outputCase.stop()}
  // Native gate freezes a real grid drag before release, never a synthetic pointer.
  const gridCase=await start('grid-freeze',false)
  try{const toggle=gridCase.page.getByTestId('grid-snap-toggle'),node=header(gridCase),pos=()=>node.evaluate(e=>{const n=e.closest('article[data-node-id]'),m=new DOMMatrix(getComputedStyle(n).transform);return[m.e,m.f]});await toggle.check();await redraw(gridCase);assert(await toggle.isChecked());const before=gridCase.requests.length,old=await pos(),r=await node.boundingBox(),x=r.x+r.width*.4,y=r.y+Math.min(r.height*.5,13)

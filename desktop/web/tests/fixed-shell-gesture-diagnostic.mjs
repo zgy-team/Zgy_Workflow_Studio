@@ -11,10 +11,16 @@ import {join,resolve,relative,isAbsolute} from 'node:path'
 import {cpus,platform,release} from 'node:os'
 import {chromium} from '@playwright/test'
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
-let stage='preconditions'
+let stage='preconditions',outputChecked=false
+// Failure reports contain only fixed stage/codes and counts. Never serialize
+// a caught Error, command output, path, process/port ID, address or URL.
+class ProbeFailure extends Error {constructor(code){super(code);this.code=code}}
+const observations={polls:0,maxListenerRows:0,ownedWebViews:null,processExited:null,cleanupFailed:false,finalTreeUnavailable:false}
+const fail=code=>{throw new ProbeFailure(code)}
+const viewIds=tree=>new Set(tree.filter(p=>String(p.Name).toLowerCase()==='msedgewebview2.exe').map(p=>p.ProcessId))
 function requireThat(ok,msg){if(!ok)throw Error(msg)}
 const sha=b=>createHash('sha256').update(b).digest('hex')
-const checkTimeout=async(fn,ms,label)=>{const end=Date.now()+ms;while(Date.now()<end){const value=await fn();if(value)return value;await sleep(250)}throw Error(label)}
+const checkTimeout=async(fn,ms,label)=>{const end=Date.now()+ms;while(Date.now()<end){const value=await fn();if(value)return value;await sleep(250)}throw label instanceof ProbeFailure?label:Error(label)}
 const root=resolve(process.env.STUDIO_FIXED_DIAGNOSTIC_ROOT||'.'),out=resolve(process.env.STUDIO_FIXED_DIAGNOSTIC_OUT||'.')
 const order=process.env.STUDIO_FIXED_DIAGNOSTIC_ORDER||'',calibrationPath=process.env.STUDIO_FIXED_DIAGNOSTIC_CALIBRATION
 const marker='.native-gesture-diagnostic-ci'
@@ -23,23 +29,32 @@ const app=join(root,'launchers/windows/native/ZgyWorkflowStudio.exe'),dist=join(
 const expectedShellSha='dad430b74039ad30aa28cbfb76f601c3be931ba4e59a536f57709cfd0fe47366'
 const ps=script=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{encoding:'utf8',windowsHide:true,timeout:12000,stdio:['ignore','pipe','ignore']}).trim()
 function ownTree(pid){
- const json=ps("Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name | ConvertTo-Json -Compress")
+ const json=ps("Get-CimInstance Win32_Process -ErrorAction Stop | Select-Object ProcessId,ParentProcessId,Name | ConvertTo-Json -Compress")
  const rows=JSON.parse(json),all=Array.isArray(rows)?rows:[rows],ids=new Set([pid])
  let growing=true;while(growing){growing=false;for(const p of all)if(ids.has(p.ParentProcessId)&&!ids.has(p.ProcessId)){ids.add(p.ProcessId);growing=true}}
  return all.filter(p=>ids.has(p.ProcessId))
 }
 function listeners(port){
- const raw=ps("@(Get-NetTCPConnection -State Listen -LocalPort "+port+" -ErrorAction SilentlyContinue | Select-Object LocalAddress,OwningProcess) | ConvertTo-Json -Compress")
- if(!raw)return []
- const rows=JSON.parse(raw);return Array.isArray(rows)?rows:[rows]
+ try{
+   // An empty match is expected, but a failed query must never look like
+   // "no listener". Return only rows for the single reserved port.
+   const raw=ps("$ErrorActionPreference='Stop'; $rows=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -EQ "+port+" | Select-Object LocalAddress,OwningProcess); ConvertTo-Json -InputObject $rows -Compress")
+   const rows=JSON.parse(raw)
+   if(!Array.isArray(rows)||!rows.every(r=>typeof r?.LocalAddress==='string'&&Number.isInteger(r.OwningProcess)))fail('SOCKET_PROBE_ERROR')
+   return rows
+ }catch{fail('SOCKET_PROBE_ERROR')}
 }
 function checkedListener(port,pid){
- const rows=listeners(port);if(!rows.length)return false
+ const rows=listeners(port)
+ observations.maxListenerRows=Math.max(observations.maxListenerRows,rows.length)
+ if(!rows.length)return false
  // The ephemeral debugger has full renderer access. Fail before attachment
  // if unexpectedly exposed or owned by any other process.
- requireThat(rows.every(r=>['127.0.0.1','::1'].includes(r.LocalAddress)),'CDP listener is not exclusively loopback')
- const owned=ownTree(pid),ids=new Set(owned.filter(p=>String(p.Name).toLowerCase()==='msedgewebview2.exe').map(p=>p.ProcessId))
- requireThat(rows.every(r=>ids.has(r.OwningProcess)),'CDP listener is not owned by this exact WebView2 process tree')
+ if(!rows.every(r=>['127.0.0.1','::1'].includes(r.LocalAddress)))fail('NON_LOOPBACK')
+ let ids
+ try{ids=viewIds(ownTree(pid))}catch{fail('TREE_PROBE_ERROR')}
+ observations.ownedWebViews=ids.size
+ if(!rows.every(r=>ids.has(r.OwningProcess)))fail('WRONG_OWNER')
  return true
 }
 async function freePort(){
@@ -251,9 +266,9 @@ async function runGestures(page,browser,version,draft,seedDoc,calibration,screen
  return {identity:info,runtime:{product:ver.product,revision:ver.revision,protocolVersion:ver.protocolVersion},browserVersion:browser.version(),results,checks:{commits:1,undo:1,otherWrites:0,finalEdges:150}}
 }
 async function nativeArm(version,doc,calibration,smoke=false){
- let proc,browser,port
+ let proc,browser,port,primary
  try{
-  await seed(nativeDraft,doc);port=await freePort();requireThat(listeners(port).length===0,'selected CDP port already listening')
+  await seed(nativeDraft,doc);port=await freePort();if(listeners(port).length)fail('PORT_IN_USE')
   const userData=await mkdtemp(join(root,'diagnostic-webview-'))
   stage='native launch'
   const env={...process.env,WEBVIEW2_USER_DATA_FOLDER:userData,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port}
@@ -261,7 +276,11 @@ async function nativeArm(version,doc,calibration,smoke=false){
   proc=spawn(app,['--project-authoring'],{cwd:root,stdio:'ignore',windowsHide:false,env})
   await once(proc,'spawn')
   stage='native owned loopback CDP listener'
-  await checkTimeout(()=>{requireThat(proc.exitCode===null&&proc.signalCode===null,'fixed shell exited before readiness');return checkedListener(port,proc.pid)},25000,'fixed WebView2 CDP listener unavailable')
+  await checkTimeout(()=>{
+   observations.polls++
+   if(proc.exitCode!==null||proc.signalCode!==null)fail('PROCESS_EXIT')
+   return checkedListener(port,proc.pid)
+  },25000,new ProbeFailure('NO_LISTENER'))
   stage='native CDP exact target'
   browser=await chromium.connectOverCDP('http://127.0.0.1:'+port,{timeout:10000})
   const {page}=await selectExactPage(browser,version)
@@ -272,8 +291,21 @@ async function nativeArm(version,doc,calibration,smoke=false){
   stage='native fixed shell gestures'
   const report=await runGestures(page,browser,version,nativeDraft,doc,calibration,join(out,'fixed-webview.png'))
   requireThat(checkedListener(port,proc.pid),'native listener changed during measurement');return report
+ }catch(error){
+  primary=error
+  if(proc){observations.processExited=proc.exitCode!==null||proc.signalCode!==null
+   // Only a terminal, pre-attachment snapshot, never part of a gesture or
+   // a substitute for positive, per-listener ownership verification.
+   if(!observations.processExited&&stage==='native owned loopback CDP listener'&&observations.ownedWebViews===null){
+    try{observations.ownedWebViews=viewIds(ownTree(proc.pid)).size}catch{observations.finalTreeUnavailable=true}
+   }
+  }
+  throw error
  }finally{
-  try{if(proc)await closeShell(proc,port)}finally{if(browser)await browser.close().catch(()=>{})}
+  try{if(proc)await closeShell(proc,port)}catch{
+   observations.cleanupFailed=true
+   if(!primary)fail('CLEANUP_FAILURE')
+  }finally{if(browser)await browser.close().catch(()=>{})}
  }
 }
 async function edgeArm(version,doc,calibration){
@@ -310,7 +342,7 @@ try{
  requireThat(below(temp,realRoot)&&below(temp,out)&&await readFile(join(realRoot,marker),'utf8')==='isolated-native-gesture-ci','isolated archive marker missing')
  requireThat(['smoke','native-first','edge-first'].includes(order),'invalid diagnostic order')
  await mkdir(out,{recursive:true})
- requireThat(below(temp,await realpath(out)),'diagnostic output escaped runner')
+ requireThat(below(temp,await realpath(out)),'diagnostic output escaped runner');outputChecked=true
  const info=JSON.parse(await readFile(join(root,'launchers/windows/native/BUILD_INFO.json'),'utf8'))
  requireThat(info.shell_version==='0.1.51-dev'&&info.sha256===expectedShellSha&&sha(await readFile(app))===expectedShellSha,'fixed shell provenance mismatch')
  const version=await coreVersion(),resourceHash=await treeHash(dist),doc=await fixture()
@@ -338,6 +370,8 @@ try{
 }catch(error){
  // Do not log arbitrary CDP/frontend error strings, URL, session token,
  // WebSocket address, user paths, or screenshot of a non-target window.
- console.error('BLOCKED fixed-shell diagnostic at '+stage+' ['+(error?.name||'Error')+']; no latency result')
+ const report={stage,code:error instanceof ProbeFailure?error.code:'DIAGNOSTIC_ERROR',...observations}
+ console.error('BLOCKED fixed-shell diagnostic '+JSON.stringify(report)+'; no latency result')
+ if(outputChecked)await writeFile(join(out,'blocked.json'),JSON.stringify(report,null,2),{flag:'wx'}).catch(()=>{})
  process.exitCode=1
 }

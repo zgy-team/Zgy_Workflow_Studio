@@ -257,6 +257,18 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/output-batch-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/output-batch-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_OUTPUT_BATCH_DPR: "1"
+      - run: node tests/output-batch-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_OUTPUT_BATCH_DPR: "2"
       - run: node tests/frame-batch-contract.mjs
         working-directory: desktop/web
       - run: node tests/frame-batch-authoring.mjs

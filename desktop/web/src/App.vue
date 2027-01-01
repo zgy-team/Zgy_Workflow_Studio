@@ -41,7 +41,8 @@ import {createTopologyReceiptVerifier} from './topologyReceipt.js'
 import {validAuthoringReadback} from './authoringReadback.js'
 import AnnotationEditor from './AnnotationEditor.vue'
 import FrameRangeEditor from './FrameRangeEditor.vue'
-import FrameBatchEditor from './FrameBatchEditor.vue'
+import ParameterBatchEditor from './ParameterBatchEditor.vue'
+import {OUTPUT_REF,outputBatchSelection,outputBatchDraft,parseOutputBatchDraft,createOutputBatchReceiptVerifier,validOutputBatchReadback} from './outputBatch.js'
 import {frameBatchSelection,createFrameBatchReceiptVerifier} from './frameBatch.js'
 import {storedFrameRange,isFrameRangeDraft,parseFrameRangeDraft,frameFieldKey,makeFrameDraftRecord,sameFrameDraftField,displayFrameDraft,
  restoreFrameReadbackDrafts,createFrameRangeReceiptVerifier,unresolvedFrameDraft,validFrameReadback} from './frameRange.js'
@@ -65,7 +66,7 @@ async function openAnnotation(type,row=null){
 }
 async function saveAnnotation(operation){
  if(closeFrozen.value||currentMoveBlocked.value)return false
- if(operation.kind==='move-note'){if(batchBlocksParameters.value){notice.value='请先应用、取消或核对批量时间范围。';return false}return gestures.enqueue(active.value,operation)}
+ if(operation.kind==='move-note'){if(batchBlocksParameters.value){notice.value='请先应用、取消或核对批量'+activeBatchLabel()+'。';return false}return gestures.enqueue(active.value,operation)}
  if(frameDraftWouldBeLost()||!await gestureBarrier()||frameDraftWouldBeLost()||!editable())return
  const id=active.value,basis=revision.value,draft=annotationDraft.value
  const stillCurrent=()=>id===active.value&&basis===revision.value
@@ -680,7 +681,7 @@ const trustedCloseContext={
    active:libraryDrag.active()||selection.active()||Boolean(drag)||panning.value||annotationMoving.value||nudgePreview.active()||
      Boolean(pendingPort.value)||Boolean(wire.value?.interactionActive),
    busy:busy.value||barrierActive||favoriteBusy.value,
-   drafts:Boolean(annotationDraft.value)||composing.value||Object.keys(fieldDrafts.value).length>0||Boolean(batchProposal.value)||moveTargetBlocked.size>0,
+   drafts:Boolean(annotationDraft.value)||composing.value||Object.keys(fieldDrafts.value).length>0||Boolean(batchProposal.value)||batchUnknown.size>0||moveTargetBlocked.size>0,
    fault:gestures.blocked(),executionEnabled
  }),
  freeze:value=>authoringAdmission.freeze(value),
@@ -732,7 +733,7 @@ function blockedDisconnectOps(operations){
 }
 async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt,insertScope,insertChoice,insertPermitGuard,frameScope,topologyScope,moveTargetScope}={}){
  const hasDisconnect=operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true)
- if(batchBlocksParameters.value&&operations.length===1&&operations[0].kind==='translate'){notice.value='请先应用、取消或核对批量时间范围。';return false}
+ if(batchBlocksParameters.value&&operations.length===1&&operations[0].kind==='translate'){notice.value='请先应用、取消或核对批量'+activeBatchLabel()+'。';return false}
  if(closeFrozen.value||currentMoveBlocked.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady())return false
  if(insertScope&&(!currentInsertScope(insertScope,edgeAuthority())||!isInsertChoice(insertChoice,operations)||insertPermitGuard&&!insertPermitGuard()))return false
  if(operations.length===1&&operations[0].kind==='translate')return gestures.enqueue(active.value,operations[0])
@@ -950,7 +951,7 @@ async function reloadDraft(){if(canAuthor&&active.value){
  const topologyReadback=topologyBlocked.value.has(id)?
    {workspace:id,host:host.value,graph:graph.value,layout:layout.value,revision:revision.value}:null
  const moveIntent=moveTargetBlocked.get(id),moveReadback=moveIntent?{intent:moveIntent,graph:graph.value,layout:layout.value,host:host.value,revision:revision.value,pageEpoch:movePageEpoch}:null
- const batchIntent=batchUnknown.get(id),batchReadback=batchIntent?{intent:batchIntent,workspace:id,host:host.value,graph:graph.value,layout:layout.value,revision:revision.value}:null
+ const batchIntent=batchUnknown.get(id),batchReadback=batchIntent?{intent:batchIntent,workspace:id,host:host.value,graph:graph.value,layout:layout.value,revision:revision.value,pageEpoch:movePageEpoch,cameraEpoch,selected:selected.value,ids:[...composeIds.value]}:null
  if(await load(id,prior,topologyReadback,batchReadback,moveReadback)&&active.value===id){
    clipboardBlocked.delete(id);edgeDisconnectBlocked.delete(id)
    if(moveReadback&&host.value===moveReadback.host&&moveTargetBlocked.get(id)===moveIntent){
@@ -964,9 +965,9 @@ async function reloadDraft(){if(canAuthor&&active.value){
      frameBlocked.delete(id)
    }
    if(topologyReadback&&host.value===topologyReadback.host)topologyBlocked.value.delete(id)
-   if(batchReadback&&host.value===batchReadback.host){
-     const matches=batchIntent.ids.filter(id=>graph.value.nodes.some(n=>n.id===id&&n.ref===batchIntent.ref&&sameJson(n.params.frames,batchIntent.value))).length
-     batchUnknown.delete(id);notice.value+=` 批量时间范围当前权威值：${matches}/${batchIntent.ids.length} 个匹配上次请求；不会自动重发。`
+   if(batchReadback&&host.value===batchReadback.host&&batchUnknown.get(id)===batchIntent&&(batchIntent.key!=='directory'||page.value==='graph'&&batchReadback.pageEpoch===movePageEpoch)){
+     const matches=batchIntent.ids.filter(id=>graph.value.nodes.some(n=>n.id===id&&n.ref===batchIntent.ref&&sameJson(n.params[batchIntent.key],batchIntent.value))).length
+     batchUnknown.delete(id);notice.value+=` 批量${batchLabel(batchIntent.key)}当前权威值：${matches}/${batchIntent.ids.length} 个匹配上次请求；不会自动重发。`
    }
  }
 }}
@@ -981,7 +982,7 @@ function compositeInspectionIdle(report=false,inFlight=false){
  const refuse=text=>{if(report)notice.value=text;return false}
  if(!canAuthor||(!inFlight&&busy.value)||closeFrozen.value||projectionDisposed||document.hidden||page.value!=='graph'||composing.value||
     !workspace.value?.isConnected||!viewport.value?.isConnected)return false
- if(batchProposal.value)return refuse('请先应用或取消批量时间范围提案，再进入复合节点。')
+ if(batchProposal.value)return refuse('请先应用或取消批量'+activeBatchLabel()+'提案，再进入复合节点。')
  if(currentMoveBlocked.value||frameBlocked.has(active.value)||batchUnknown.has(active.value)||topologyBlocked.value.has(active.value)||
     edgeDisconnectBlocked.has(active.value)||clipboardBlocked.has(active.value)||gestureFault.value||gestures.blocked())
    return refuse('请先重新读取并核对未确认的工作流保存，再进入复合节点。')
@@ -1138,12 +1139,14 @@ function editParameter(spec,event){
 const fieldDrafts=ref({})
 const frameBlocked=reactive(new Set())
 const batchProposal=shallowRef(null),batchDraft=shallowRef(null),batchUnknown=reactive(new Map())
+const batchLabel=key=>key==='directory'?'输出目录':'时间范围'
+function activeBatchLabel(){return batchLabel(batchProposal.value?.selection.key||batchUnknown.get(active.value)?.key)}
 const batchBlocksParameters=computed(()=>Boolean(batchProposal.value||batchUnknown.has(active.value)))
 const frameOutputUnavailable=computed(()=>Boolean(canAuthor&&(batchBlocksParameters.value||frameBlocked.has(active.value)||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value))))
 function frameOutputGuard(action){
  if(currentMoveBlocked.value){notice.value=moveReadbackNotice;return true}
  if(!frameOutputUnavailable.value)return false
- notice.value='请先完成或重新读取核对时间范围，未'+action+'。';return true
+ notice.value='请先完成或重新读取核对'+activeBatchLabel()+'，未'+action+'。';return true
 }
 let frameSaving=null
 const frameScopes=computed(()=>{
@@ -1165,8 +1168,8 @@ function frameScopeAdoptable(scope){
 function frameScopeCurrent(scope){return !currentMoveBlocked.value&&!closeFrozen.value&&!annotationDraft.value&&page.value==='graph'&&frameScopeAdoptable(scope)}
 function frameDraftWouldBeLost(ignoreBatchUnknown=false,allowMoveRead=false){
  if(!allowMoveRead&&currentMoveBlocked.value){notice.value=moveReadbackNotice;return true}
- if(batchProposal.value){notice.value='请先应用或取消批量时间范围提案。';return true}
- if(!ignoreBatchUnknown&&batchUnknown.has(active.value)){notice.value='请先重新读取并核对上次批量时间范围保存结果。';return true}
+ if(batchProposal.value){notice.value='请先应用或取消批量'+activeBatchLabel()+'提案。';return true}
+ if(!ignoreBatchUnknown&&batchUnknown.has(active.value)){notice.value='请先重新读取并核对上次批量'+activeBatchLabel()+'保存结果。';return true}
  const pending=unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value)
  if(!pending)return false
  const label=specFor(pending.ref)?.label||pending.id
@@ -1201,50 +1204,60 @@ async function commitFrameRange(scope,draft){
    if(!saved&&!frameBlocked.has(scope.workspace)&&active.value===scope.workspace)notice.value='时间范围尚未保存，已保留本地输入。'
  }finally{if(frameSaving===record)frameSaving=null}
 }
-const batchSelection=computed(()=>frameBatchSelection(graph.value,composeIds.value,host.value,rootSpecs.value,data.modules))
+const batchSelection=computed(()=>{
+ const ids=composeIds.value
+ if(ids.length<2||ids.length>64)return null
+ const ref=graph.value?.nodes.find(n=>n.id===ids[0])?.ref
+ const select=ref===OUTPUT_REF?outputBatchSelection:frameBatchSelection
+ return select(graph.value,ids,host.value,rootSpecs.value,data.modules)
+})
 function batchCanApply(){
- return Boolean(batchSelection.value&&canArrange()&&!frameSaving&&!frameBlocked.has(active.value)&&!topologyBlocked.value.has(active.value)&&!batchUnknown.has(active.value)&&!findGestureActive()&&!gestureSaving.value&&!gestures.pending()&&!clipboardCopyPending.value&&!nodeMenu.value&&!canvasFind.value&&!Object.keys(fieldDrafts.value).length)
+ return Boolean(batchSelection.value&&canArrange()&&(batchSelection.value.key!=='directory'||!clipboardBlocked.has(active.value)&&!edgeDisconnectBlocked.has(active.value)&&!focusResizing.value&&!viewport.value?.querySelector('[role=dialog],dialog'))&&!frameSaving&&!frameBlocked.has(active.value)&&!topologyBlocked.value.has(active.value)&&!batchUnknown.has(active.value)&&!findGestureActive()&&!gestureSaving.value&&!gestures.pending()&&!clipboardCopyPending.value&&!nodeMenu.value&&!canvasFind.value&&!Object.keys(fieldDrafts.value).length)
 }
 function batchAdoptable(scope){
  return Boolean(scope&&scope.graph===graph.value&&scope.layout===layout.value&&scope.workspace===active.value&&scope.host===host.value&&scope.revision===revision.value&&!browsing.value&&!composing.value)
 }
-function batchCurrent(scope){return Boolean(scope&&batchAdoptable(scope)&&sameJson(scope.selection,batchSelection.value))}
-function startBatchFrames(e){
+function batchCurrent(scope){return Boolean(scope&&batchAdoptable(scope)&&
+ (scope.selection.key!=='directory'||page.value==='graph'&&movePageEpoch===scope.pageEpoch)&&sameJson(scope.selection,batchSelection.value))}
+function startParameterBatch(e){
  if(e.isTrusted!==true||batchProposal.value||!batchCanApply())return
- batchProposal.value={graph:graph.value,layout:layout.value,workspace:active.value,host:host.value,revision:revision.value,selection:batchSelection.value}
- batchDraft.value={mode:'',start:'',end:'',blocked:false}
+ batchProposal.value={graph:graph.value,layout:layout.value,workspace:active.value,host:host.value,revision:revision.value,selection:batchSelection.value,pageEpoch:movePageEpoch}
+ batchDraft.value=batchSelection.value.key==='directory'?outputBatchDraft(batchSelection.value):{mode:'',start:'',end:'',blocked:false}
 }
-function cancelBatchFrames(){
+function cancelParameterBatch(){
  batchProposal.value=null;batchDraft.value=null
 }
-function updateBatchFrames(draft){
+function updateParameterBatch(draft){
  if(!hardBusy.value&&batchCurrent(batchProposal.value))batchDraft.value=draft
 }
-watch([graph,layout,active,host,revision,composeIds,browsing,composing],()=>{
+watch([graph,layout,active,host,revision,composeIds,browsing,composing,page],()=>{
  if(batchProposal.value&&!batchCurrent(batchProposal.value)){
-   cancelBatchFrames();notice.value='选区或草稿已改变，批量提案已取消；仍使用已保存的时间范围。'
+   const label=activeBatchLabel();cancelParameterBatch();notice.value='选区或草稿已改变，批量提案已取消；仍使用已保存的'+label+'。'
  }
 },{flush:'sync'})
-async function applyBatchFrames(){
+async function applyParameterBatch(){
  const scope=batchProposal.value,draft=batchDraft.value
  if(!batchCurrent(scope)||!batchCanApply())return
- const parsed=parseFrameRangeDraft(draft);if(!parsed.valid)return
- if(scope.selection.values.every(v=>sameJson(v,parsed.value))){cancelBatchFrames();notice.value='时间范围未改变，无需保存。';return}
+ const key=scope.selection.key,label=batchLabel(key),output=key==='directory'
+ const parsed=output?parseOutputBatchDraft(draft):parseFrameRangeDraft(draft);if(!parsed.valid)return
+ if(scope.selection.values.every(v=>sameJson(v,parsed.value))){cancelParameterBatch();notice.value=label+'未改变，无需保存。';return}
  if(!await gestureBarrier()||batchProposal.value!==scope||batchDraft.value!==draft||!batchCurrent(scope)||!batchCanApply())return
- const operations=scope.selection.ids.map(id=>({kind:'params',id,values:{frames:parsed.value===null?null:[...parsed.value]}}))
- const verify=createFrameBatchReceiptVerifier(scope,{graph:graph.value,layout:layout.value,workspace:active.value,host:host.value,revision:revision.value},{graph:lastSaved,layout:lastLayout},{modules:rootSpecs.value,embedded:embeddedModules.value,moduleLibraryConfigured:libraryConfigured.value},operations,data.modules)
- if(!verify){notice.value='批量时间范围基线未确认，保留提案。';return}
- const intent={host:scope.host,workspace:scope.workspace,ref:scope.selection.ref,ids:[...scope.selection.ids],before:scope.selection.values.map(v=>v===null?null:[...v]),value:operations[0].values.frames}
+ const operations=scope.selection.ids.map(id=>({kind:'params',id,values:{[key]:copyGraph(parsed.value)}}))
+ const makeVerifier=output?createOutputBatchReceiptVerifier:createFrameBatchReceiptVerifier
+ const verify=makeVerifier(scope,{graph:graph.value,layout:layout.value,workspace:active.value,host:host.value,revision:revision.value},{graph:lastSaved,layout:lastLayout},{modules:rootSpecs.value,embedded:embeddedModules.value,moduleLibraryConfigured:libraryConfigured.value},operations,data.modules)
+ if(!verify){notice.value='批量'+label+'基线未确认，保留提案。';return}
+ const intent={host:scope.host,workspace:scope.workspace,ref:scope.selection.ref,ids:[...scope.selection.ids],key,value:copyGraph(parsed.value)}
  busy.value=true;notice.value='';plan.value=null
  try{
    const state=await requestAuthoring('edit',scope.workspace,{revision:scope.revision,operations},verify)
-   cancelBatchFrames()
-   if(!batchAdoptable(scope)){
-     batchUnknown.set(scope.workspace,intent);notice.value='批量时间范围已确认保存；原工作区已变化，请返回重新读取。';return
+   const adopt=batchAdoptable(scope)&&(!output||batchProposal.value===scope&&batchCurrent(scope))
+   cancelParameterBatch()
+   if(!adopt){
+     batchUnknown.set(scope.workspace,intent);notice.value='批量'+label+'已确认保存；原工作区已变化，请返回重新读取。';return
    }
-   stateToGraph(state,scope.workspace,false,true);notice.value='批量时间范围已保存。'
+   stateToGraph(state,scope.workspace,false,true);notice.value='批量'+label+'已保存。'
  }catch(e){
-   cancelBatchFrames();batchUnknown.set(scope.workspace,intent);notice.value='批量时间范围保存结果未确认，请重新读取核对；不会自动重发。'+e.message
+   cancelParameterBatch();batchUnknown.set(scope.workspace,intent);notice.value='批量'+label+'保存结果未确认，请重新读取核对；不会自动重发。'+e.message
  }finally{busy.value=false}
 }
 const fieldKey=p=>current.value?.id+'|'+p.key
@@ -1281,15 +1294,15 @@ async function load(id,frameReadback=null,topologyReadback=null,batchReadback=nu
  const topologyReadbackCurrent=()=>Boolean(topologyReadback&&topologyBlocked.value.has(id)&&topologyReadback.workspace===id&&
    active.value===id&&topologyReadback.host===host.value&&topologyReadback.graph===graph.value&&topologyReadback.layout===layout.value&&
    topologyReadback.revision===revision.value&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
- const batchReadbackCurrent=()=>Boolean(batchReadback&&batchUnknown.get(id)===batchReadback.intent&&batchReadback.workspace===id&&active.value===id&&batchReadback.host===host.value&&batchReadback.intent.host===host.value&&batchReadback.graph===graph.value&&batchReadback.layout===layout.value&&batchReadback.revision===revision.value&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
+ const batchReadbackCurrent=()=>Boolean(batchReadback&&batchUnknown.get(id)===batchReadback.intent&&batchReadback.workspace===id&&active.value===id&&batchReadback.host===host.value&&batchReadback.intent.host===host.value&&batchReadback.graph===graph.value&&batchReadback.layout===layout.value&&batchReadback.revision===revision.value&&(batchReadback.intent.key!=='directory'||batchReadback.pageEpoch===movePageEpoch&&batchReadback.cameraEpoch===cameraEpoch&&batchReadback.selected===selected.value&&sameJson(batchReadback.ids,composeIds.value))&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
  const moveReadbackCurrent=()=>Boolean(moveReadback&&moveTargetBlocked.get(id)===moveReadback.intent&&active.value===id&&
    host.value===moveReadback.host&&host.value===moveReadback.intent.host&&graph.value===moveReadback.graph&&layout.value===moveReadback.layout&&
    revision.value===moveReadback.revision&&movePageEpoch===moveReadback.pageEpoch&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
  function readbackAllowed(){
    if(browsing.value&&Object.keys(fieldDrafts.value).length){notice.value='父工作流有未应用输入，请先返回父层处理后再切换或重新读取。';return false}
    if(moveReadback&&!moveReadbackCurrent()){notice.value=moveReadbackNotice;return false}
-   if(batchProposal.value){notice.value='请先取消批量时间范围提案。';return false}
-   if(batchReadback&&!batchReadbackCurrent()){notice.value='批量时间范围读回范围已改变，请返回原工作区重新读取。';return false}
+   if(batchProposal.value){notice.value='请先取消批量'+activeBatchLabel()+'提案。';return false}
+   if(batchReadback&&!batchReadbackCurrent()){notice.value='批量'+batchLabel(batchReadback.intent.key)+'读回范围已改变，请返回原工作区重新读取。';return false}
    // Topology recovery alone does not grant permission to discard frame drafts.
    if(frameReadback?!readbackCurrent():frameDraftWouldBeLost(Boolean(batchReadback),true))return false
    if(topologyReadback&&!topologyReadbackCurrent()){notice.value='节点排列读回范围已改变，请返回原工作区重新读取。';return false}
@@ -1304,12 +1317,13 @@ async function load(id,frameReadback=null,topologyReadback=null,batchReadback=nu
     try{
       const state=await requestAuthoring('load',id)
       if(moveReadback&&(!moveReadbackCurrent()||!validAuthoringReadback(state,moveReadback.host)))throw Error(moveReadbackNotice)
-      if(batchReadback&&(!batchReadbackCurrent()||!validAuthoringReadback(state,batchReadback.host)))throw Error('批量时间范围读回未确认，保留当前画布；请重新读取。')
+      if(batchReadback&&(!batchReadbackCurrent()||!validAuthoringReadback(state,batchReadback.host)||batchReadback.intent.key==='directory'&&!validOutputBatchReadback(state,batchReadback.host,data.modules)))throw Error('批量'+batchLabel(batchReadback.intent.key)+'读回未确认，保留当前画布；请重新读取。')
       if(topologyReadback&&(!topologyReadbackCurrent()||!validAuthoringReadback(state,topologyReadback.host)))
         throw Error('节点排列读回未确认，保留当前画布；请重新读取。')
       if(frameReadback&&(!readbackCurrent()||!validFrameReadback(state,frameReadback.host)))throw Error('时间范围读回未确认，保留现有输入。')
       const retained=frameReadback?restoreFrameReadbackDrafts(frameReadback.graph,state.graph,frameReadback.drafts,id,frameReadback.host):null
-      stateToGraph(state,id,true,false,retained);await readInstalled();return true
+      const keepView=batchReadback?.intent.key==='directory'
+      stateToGraph(state,id,!keepView,keepView,retained);await readInstalled();return true
     }
     catch(e){notice.value=e.message;return false}
     finally{busy.value=false}
@@ -1777,7 +1791,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
       <LibraryDragPreview :state="libraryPreviewState"/>
     </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 / 连线上停留插入 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><button class="minimap-toggle" data-testid="canvas-minimap-toggle" type="button" :aria-pressed="minimapOpen" title="展开或收起小地图（仅本次会话）" @pointerdown.prevent @click="toggleMinimap" @keydown.stop @keyup.stop>小地图</button><button class="wire-visibility-toggle" type="button" data-testid="wire-visibility-toggle" aria-label="仅选区相关连线" :aria-pressed="onlySelectedWires" :aria-disabled="wireVisibilityBlocked" title="仅显示选中节点相关连线；无节点选区或封装时显示全部。再次点击恢复全部连线。" @pointerdown.prevent @click="toggleWireVisibility" @keydown.stop @keyup.stop>{{onlySelectedWires?'仅选区连线':'全部连线'}}</button><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
-      <button v-if="canAuthor&&!browsing&&!composing&&batchSelection&&!batchProposal" data-testid="frame-batch-open" class="frame-batch-open" type="button" :disabled="!batchCanApply()" @click="startBatchFrames">批量设置时间范围 · {{batchSelection.ids.length}} 个节点</button><FrameBatchEditor v-if="batchProposal" :scope="batchProposal" :draft="batchDraft" :disabled="hardBusy" @update="updateBatchFrames" @apply="applyBatchFrames" @cancel="cancelBatchFrames"/><p v-if="currentMoveBlocked" role="status">{{moveReadbackNotice}}</p><p v-if="batchUnknown.has(active)" role="status">批量时间范围结果未确认：{{batchUnknown.get(active).ids.length}} 个节点，目标 {{batchUnknown.get(active).value===null?'源场景时间范围':batchUnknown.get(active).value.join(' – ')}}。请重新读取核对。</p>
+      <button v-if="canAuthor&&!browsing&&!composing&&batchSelection&&!batchProposal" :data-testid="batchSelection.key==='directory'?'output-batch-open':'frame-batch-open'" class="frame-batch-open" type="button" :disabled="!batchCanApply()" @click="startParameterBatch">批量设置{{batchLabel(batchSelection.key)}} · {{batchSelection.ids.length}} 个节点</button><ParameterBatchEditor v-if="batchProposal" :scope="batchProposal" :draft="batchDraft" :disabled="hardBusy" @update="updateParameterBatch" @apply="applyParameterBatch" @cancel="cancelParameterBatch"/><p v-if="currentMoveBlocked" role="status">{{moveReadbackNotice}}</p><p v-if="batchUnknown.has(active)" role="status">批量{{activeBatchLabel()}}结果未确认：{{batchUnknown.get(active).ids.length}} 个节点，目标 {{batchUnknown.get(active).key==='directory'?(batchUnknown.get(active).value||'清空目录'):batchUnknown.get(active).value===null?'源场景时间范围':batchUnknown.get(active).value.join(' – ')}}。请重新读取核对。</p>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
       <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><FrameRangeEditor v-if="p.kind==='frames'" :value="current.params[p.key]" :draft="!browsing&&canAuthor?frameDraftFor(p):null"

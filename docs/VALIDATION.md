@@ -1,12 +1,20 @@
 # 当前框架验证记录
 
+## Unreleased · 批量输出目录（0.1.114-dev）
+
+- Astra 开发、独立 QA 及审查：实际旧 .113 真浏览器选中两个固定输出节点，没有批量编辑入口、磁盘零写；独立旧 core 在 550000 字符源和 schema2 pending 下直接 generic 两目录 params 编辑，candidate.pending 消失且 undo 空，实际无磁盘写。新增只识别当前同宿主固定官方 builtin.context.output@1.0.0（摘要 d43a10a8e6d035bfb27d6e83cb4d939c84d87bde2177e67a9384c145692b1607）的2–64 唯一节点与同一 directory 值，严格历史/pending前后保护，保持 name（文件基名）、其余参数、边、布局、非选区与正常单节点操作。目录字符串不规范化、不裁剪、不查询/创建目录或新增执行权限；空、空格、中文、UNC、相对路径保留，CR/LF/NUL及非字符串拒绝。共用原时间范围批量精确合同，旧 frame 纯合同通过。
+- 真 Chromium158 最终双 DPR 通过：混合提示与空值不同，显式清空，真实 navigator.clipboard 写入及可信 Ctrl+V，合法 UNC/中文路径首尾空格原样保存，实际 CRLF/LF/NUL 到达原生 paste 并被拒、原值保留、Apply禁用、Enter零写、纠正后单次提交。实际一次 exact CAS、撤销/重做与同值零写，取消/选区变化/未应用父级参数/只读子图不写；真实409胜者保留、未选 sibling.name 假ACK保守待核对、切页往返的在途真实ACK与读回需重新确认，两个宿主与64/65边界；真实输出不存在、执行请求零、浏览器无错误。独立真实 close-admission 私有 freeze/在途写保护通过。新6项 Python 真实 public API/store 测试、pending/历史容量、两个 host、fresh持久化 undo/redo 均通过。
+- [18轮普通手势实测](benchmarks/output-batch-0.1.114.json.gz)：100节点150边20组64注释，液态玻璃 DPR1，3+3 每种，同视口、初末相机、物理起点和输入完全一致。node P95 33.4→33.4ms/task1158.39→1097.32ms，pan33.4→33.4/task776.62→769.60，zoom50→50/task959.40→991.57。普通手势表现相当，采样RAF非物理呈现，不宣称普遍加速。
+- 独立固定 EXE 研究增强匿名定位，仅诊断脚本变更。原25秒时限、fixed PE、启动flag/独立profile和自有回环监听器条件未改；缺监听、非回环、错误归属、进程退出、socket/进程树查询异常、端口在用和收尾失败分开，保留首失败而非被 finally 覆盖，隔离 blocked.json 仅安全分类与计数，不输出PID、端口、URL、用户路径、token或原异常字符串。Node/静态验证通过，实际Windows新分类待验。
+- 官方 UI Kit 1.19.1 七文件构建 JS index-DSmgsiBT.js SHA256 ab7962dde51e17eeb2b24e40dd64ad67aa6682dcb3ecf86468c3dd5fb56bb05f，CSS index-BTkaHe3Y.css SHA256 0ed66327b453aa0e9c6cc50c3eda7076ca905ded4da0dcdd0f18c878ce7bbc1b；最终 109/109 Web/Node 入口通过（原画布手势、复合节点、真实父级与关闭保护、隔离 Blender 4.3.2 队列及 FBX/产物回归）；完整 Python 759 项（749 通过、10 Windows 专属跳过、0失败/错误，366.420秒）。固定 EXE 不变，常规远端 CI 和独立研究新分类待验。
+
 ## Unreleased · 复合节点只读检查（0.1.113-dev）
 
 - 实际旧 0.1.112：持有真实 inspect 请求，切换到更新管理，释放原真实回执后返回时错误进入第1层只读子图，根画布应保持（旧预期0、实际1）。修复精确固定实例、清单摘要、投影模块/参数/布局和路径/版本、图和选择/相机/页面世代；只有仍属原视图且准确响应才进入，迟到错误同样不覆盖新视图。仅在显式只读请求期间订阅范围，普通指针无新增每帧测量。保留父层普通与类型化未应用输入，子层仅显示确认值；父层草稿未处理时禁止在子层切换/重新加载，批量提案和未知写入保持原护栏。原协议与执行权限不变。
 - 真实 Chromium158 双 DPR 最终资源通过：实际被动切页往返、选择/相机、更改作用域、实际 busy 边界、嵌套进入/返回、父层无效草稿保留、批量取消、错误/篡改回执和真实409；inspect 零写。纯 exact scope/实例/投影合同通过，实际 Python 三种嵌套模板及四份官方示例共10个投影一致。
 - [36轮普通手势实测](benchmarks/composite-inspection-0.1.113.json.gz)：100节点150边20组64注释、液态玻璃DPR1，真实64输入，视口、初末相机、物理起点/输入完全一致。node初3+3 P95波动，补至9+9 P95中位33.4→33.4ms/task1250.28→1235.30ms，pan3+3 P95 66.6→50.1/task894.77→915.76，zoom6+6 58.4→50/task1087.66→1115.15。保留统计波动，不称普遍加速或物理显示延迟。
 - 独立固定 EXE 诊断新增研究脚本与路径限定 CI。固定 0.1.51-dev PE 摘要 dad430b74039ad30aa28cbfb76f601c3be931ba4e59a536f57709cfd0fe47366 不变；仅 Windows Actions 隔离合成项目、专属 profile、显式回环调试并核验自有 WebView2 进程、精确资源版本/图/DPR/相机与可见窗口。对照三对原生 WebView2 与 headed Edge，采样可信 CDP 输入至首变化及 RAF/P95/TaskDuration、图提交和撤销/取消；身份或环境不符则明确阻断。Node 语法与 YAML 解析通过，尚无 Windows 实测结果；不调用真实用户电脑、不发布或更新实际 EXE，不称物理鼠标到显示器延迟。
-- 官方 UI Kit 1.19.1 七文件构建 JS index-CKOJ8PJs.js SHA256 2735c34101789f9f971d6a959164841ea650a91fb4f5f65a9985f23ce27708fc，CSS index-yLY537sp.css SHA256 997f33a2f5070a3d95cc9090558cabe6b57f2b283616da107fa357edeb6390e8。最终 106/106 Web/Node 入口全通过（包含新双 DPR、原图与手势、关闭保护、实际隔离 Blender 4.3.2 队列/FBX/产物核验）；完整 Python 753 项（743 通过、10 Windows 专属跳过，0 失败/错误，349.081秒）。固定 EXE 保持，远端 CI 与独立原生诊断待验。
+- 官方 UI Kit 1.19.1 七文件构建 JS index-CKOJ8PJs.js SHA256 2735c34101789f9f971d6a959164841ea650a91fb4f5f65a9985f23ce27708fc，CSS index-yLY537sp.css SHA256 997f33a2f5070a3d95cc9090558cabe6b57f2b283616da107fa357edeb6390e8。最终 106/106 Web/Node 入口全通过（包含新双 DPR、原图与手势、关闭保护、实际隔离 Blender 4.3.2 队列/FBX/产物核验）；完整 Python 753 项（743 通过、10 Windows 专属跳过，0 失败/错误，349.081秒）。固定 EXE 保持；[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53123219265)、[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53123219271)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53123219301)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53123219279) 四组常规CI通过。独立研究 [run53123219284](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53123219284) 固定 PE 身份校验通过，但 smoke 在 native owned loopback CDP listener 阶段受阻、无性能数据，不据此推断桌面端时延。
 
 ## Unreleased · Alt 移动已有连接目标（0.1.112-dev）
 

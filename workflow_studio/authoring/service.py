@@ -92,30 +92,49 @@ def _group_edit(raw, op):
         row["y"] += op["dy"]
 
 
-def _fixed_frame_batch(graph, ops, host):
-    """Identify only the explicit fixed built-in frame batch; old edits stay unchanged."""
-    if host not in ("maya", "blender") or not isinstance(ops, list) or not 2 <= len(ops) <= MAX_OPERATIONS:
-        return False
-    ref = "builtin." + host + ".context.frames@1.0.0"
+def _fixed_parameter_batch(graph, ops, host):
+    """Only two exact built-in parameter batches gain stronger history guards."""
+    if (host not in ("maya", "blender") or not isinstance(ops, list)
+            or not 2 <= len(ops) <= MAX_OPERATIONS or not isinstance(ops[0], dict)):
+        return None
+    first = ops[0].get("values")
+    if not isinstance(first, dict) or len(first) != 1:
+        return None
+    field = next(iter(first))
+    if field == "frames":
+        ref = "builtin." + host + ".context.frames@1.0.0"
+    elif field == "directory":
+        ref = "builtin.context.output@1.0.0"
+    else:
+        return None
     nodes = {n.id: n.instance for n in graph.nodes}
-    seen, values = set(), []
+    seen = set()
     for op in ops:
         if not isinstance(op, dict) or set(op) != {"kind", "id", "values"} or op["kind"] != "params":
-            return False
+            return None
         ident, params = op["id"], op["values"]
         if (not isinstance(ident, str) or ident in seen or ident not in nodes or nodes[ident].ref != ref
-                or not isinstance(params, dict) or set(params) != {"frames"}):
-            return False
-        value = params["frames"]
-        if value is not None and (not isinstance(value, list) or len(value) != 2
-                or any(type(v) is not int or abs(v) > 1000000 for v in value) or value[0] > value[1]):
-            return False
+                or not isinstance(params, dict) or set(params) != {field}):
+            return None
+        value = params[field]
+        if field == "frames":
+            if value is not None and (not isinstance(value, list) or len(value) != 2
+                    or any(type(v) is not int or abs(v) > 1000000 for v in value) or value[0] > value[1]):
+                return None
+        elif not isinstance(value, str) or any(c in value for c in ("\0", "\r", "\n")):
+            return None
+        if value != first[field]:
+            return None
         seen.add(ident)
-        values.append(value)
-    if not all(value == values[0] for value in values):
-        return False
     spec = Registry(graph.composites).get(ref)
-    return [p.key for p in spec.parameters if p.kind == "frames"] == ["frames"]
+    if field == "directory" and (spec.sha256 != "d43a10a8e6d035bfb27d6e83cb4d939c84d87bde2177e67a9384c145692b1607"
+            or host not in spec.hosts or [(p.key, p.kind) for p in spec.parameters] != [("directory", "directory"), ("name", "string")]):
+        return None
+    return field if [p.key for p in spec.parameters if p.kind == field] == [field] else None
+
+
+def _fixed_frame_batch(graph, ops, host):
+    return _fixed_parameter_batch(graph, ops, host) == "frames"
 
 
 def edit_graph(graph, operations, host, *, installed=None):
@@ -718,8 +737,8 @@ class GraphAuthoring:
         elif action in ("edit", "insert-preview"):
             ops = request["operations"]
             splice = _splice_operations(ops)
-            batch_frames = action == "edit" and _fixed_frame_batch(graph, ops, host)
-            if batch_frames and doc.get("pending") is not None:
+            batch_field = _fixed_parameter_batch(graph, ops, host) if action == "edit" else None
+            if batch_field and doc.get("pending") is not None:
                 raise ValidationError("请先处理当前未应用的参数草稿")
             if action == "insert-preview" and not splice:
                 raise ValidationError("仅支持已有连线的精确插入预览")
@@ -734,8 +753,8 @@ class GraphAuthoring:
                 _splice_choice(graph, installed, ops[1], request["choice"])
             updated = edit_graph(graph, ops, host, installed=installed)
             candidate = store.transition(doc, host, edited=updated.document())
-            if batch_frames and candidate is not doc and not candidate["undo"]:
-                raise ValidationError("草稿空间不足，无法保存可撤销的批量时间范围")
+            if batch_field and candidate is not doc and not candidate["undo"]:
+                raise ValidationError("草稿空间不足，无法保存可撤销的批量" + ("输出目录" if batch_field == "directory" else "时间范围"))
             if candidate is not doc and any(op["kind"] == "remove-many" for op in ops) and not candidate["undo"]:
                 raise ValidationError("草稿空间不足，无法保存可撤销的删除选区操作")
             # Explicit position-only arrangements are one undoable edit.

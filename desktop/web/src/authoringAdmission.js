@@ -2,6 +2,7 @@ import {isMoveTargetOperations} from './moveTarget.js'
 import {isSpliceOperations} from './insertReceipt.js'
 import {frameParameterOperation} from './frameRange.js'
 import {isFrameBatchOperations} from './frameBatch.js'
+import {isOutputBatchOperations} from './outputBatch.js'
 import {isMoveBatchOperations} from './topologyReceipt.js'
 import {isAppearanceChange,isAppearanceReceipt} from './appearancePreferences.js'
 import {validClipboardCopy,validClipboardPaste,validClipboardCopyReceipt,validClipboardPasteReceipt} from './nodeClipboard.js'
@@ -53,7 +54,7 @@ export function createAuthoringAdmission(transport,insertChoicesTransport){
    // Optional local expectation adds to the normal state check. Only
    // the exact disconnect, target move, picker splice, frame value or explicit move batch may use it.
    if(verifyEditReceipt!==undefined&&(typeof verifyEditReceipt!=='function'||action!=='edit'||!Array.isArray(extra.operations)||
-      !(extra.operations.length===1&&extra.operations[0]?.kind==='disconnect'||isSpliceOperations(extra.operations)||isMoveTargetOperations(extra.operations)||frameParameterOperation(extra.operations)||isMoveBatchOperations(extra.operations)||isFrameBatchOperations(extra.operations))))throw Error('连线验证上下文无效')
+      !(extra.operations.length===1&&extra.operations[0]?.kind==='disconnect'||isSpliceOperations(extra.operations)||isMoveTargetOperations(extra.operations)||frameParameterOperation(extra.operations)||isMoveBatchOperations(extra.operations)||isFrameBatchOperations(extra.operations)||isOutputBatchOperations(extra.operations))))throw Error('连线验证上下文无效')
    const writes=WRITES.has(action)
    ordinaryInFlight++;if(writes)ordinaryWrites++
    try{
