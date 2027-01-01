@@ -294,5 +294,10 @@ try{
   await frame.freeze(true);await redraw(frame);unlock();const batchReceived=await batchAck;assert.equal(batchReceived.status(),200);const batchState=await batchReceived.json();await waitFor(async()=>!(await frame.read()).busy,'exact batch ACK under freeze');const batchCurrent=await frame.read();assert(!batchCurrent.unknown);assert(!batchCurrent.drafts);assert.equal(batchCurrent.revision,batchState.revision);assert.equal(frame.requests.length,batchBefore+1);await frame.freeze(false);await redraw(frame);await frame.page.unroute('**/api/authoring');assert.deepEqual(frame.pageErrors,[])
   assert.deepEqual(frame.pageErrors,[])
  }finally{unlock?.();await frame.stop()}
+ // Native gate freezes a real grid drag before release, never a synthetic pointer.
+ const gridCase=await start('grid-freeze',false)
+ try{const toggle=gridCase.page.getByTestId('grid-snap-toggle'),node=header(gridCase),pos=()=>node.evaluate(e=>{const n=e.closest('article[data-node-id]'),m=new DOMMatrix(getComputedStyle(n).transform);return[m.e,m.f]});await toggle.check();await redraw(gridCase);assert(await toggle.isChecked());const before=gridCase.requests.length,old=await pos(),r=await node.boundingBox(),x=r.x+r.width*.4,y=r.y+Math.min(r.height*.5,13)
+  await gridCase.page.mouse.move(x,y);await gridCase.page.mouse.down();await gridCase.page.mouse.move(x+38,y+24,{steps:8});await redraw(gridCase);assert.notDeepEqual(await pos(),old);await gridCase.freeze(true);await redraw(gridCase);assert(await toggle.isDisabled());await gridCase.page.mouse.up();await redraw(gridCase);assert.deepEqual(await pos(),old);assert.equal(gridCase.requests.length,before);assert(!(await gridCase.read()).unknown);await gridCase.freeze(false);await redraw(gridCase);assert(await toggle.isChecked());assert(!(await toggle.isDisabled()));assert.deepEqual(gridCase.pageErrors,[])
+ }finally{await gridCase.stop()}
  console.log('PASS: isolated real App admission classifier, B/C accepted drain, frozen real user inputs, ordinary lost ACK and buffered draft retention')
 }finally{if(browser)await browser.close();await rm(temp,{recursive:true,force:true})}

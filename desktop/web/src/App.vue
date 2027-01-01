@@ -134,7 +134,8 @@ function canvasKeyClick(e){
  wire.value?.keyClick(e)
 }
 const editable=(visual=false)=>Boolean(canAuthor&&graph.value&&!hardBusy.value&&!browsing.value&&!composing.value&&page.value==='graph')
-const selection=useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,
+const gridSnap=ref(false)
+const selection=useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,snapEnabled:()=>gridSnap.value,
  preview:()=>!canAuthor&&page.value==='graph',commit:saveOps,measure:scheduleEdges,notice,groupScope:captureGroupScope,currentGroupScope,sameGroupGraphScope})
 // A native group-title drag snapshots exact structural and camera identity,
 // not the revision: a prior position-only queue ACK may advance the revision
@@ -176,7 +177,7 @@ function cameraForNodes(ids){
  const rect=viewport.value.getBoundingClientRect()
  return selectionCamera(measureSelection(workspace.value,graph.value.nodes,ids,zoom.value),rect.width,rect.height)
 }
-function applyFocusCamera(camera){libraryDrag.cancel();cameraEpoch++;pan.value=camera.pan;zoom.value=camera.zoom;viewport.value.focus({preventScroll:true})}
+function applyFocusCamera(camera){if(gridSnap.value&&selection.active())return;libraryDrag.cancel();cameraEpoch++;pan.value=camera.pan;zoom.value=camera.zoom;viewport.value.focus({preventScroll:true})}
 function focusSelection(){
  if(!canArrange()||!workspace.value||!viewport.value||!composeIds.value.length)return
  try{const camera=cameraForNodes(composeIds.value);if(camera)applyFocusCamera(camera)}catch(e){notice.value=e.message}
@@ -252,6 +253,8 @@ async function invokeNodeMenu(action,e){
 // Find is a read-only projection of the current graph layer. Use a shallow
 // capture so query typing cannot subscribe to live drag coordinates.
 const canvasFind=shallowRef(null)
+const gridSnapToggleDisabled=computed(()=>!canAuthor||page.value!=='graph'||browsing.value||composing.value||hardBusy.value||gestureSaving.value||selection.active()||panning.value||annotationMoving.value||Boolean(keyboardOffset.value)||libraryDragActive.value||spaceArmed.value||spaceDragging.value||Boolean(pendingPort.value)||Boolean(wire.value?.interactionActive)||Boolean(annotationDraft.value))
+function setGridSnap(e){if(e.isTrusted!==true||gridSnapToggleDisabled.value||findGestureActive()){e.target.checked=gridSnap.value;return}gridSnap.value=e.target.checked===true}
 function findGestureActive(){return Boolean(drag||panning.value||selection.active()||annotationMoving.value||nudgePreview.active()||libraryDrag.active()||spaceArmed.value||spaceDragging.value||clipboardSpaceHeld||pendingPort.value||wire.value?.interactionActive)}
 function findAvailable(){return Boolean(graph.value&&workspace.value&&viewport.value&&page.value==='graph'&&!hardBusy.value&&!gestureSaving.value&&!gestures.pending()&&!composing.value&&!annotationDraft.value&&!Object.keys(fieldDrafts.value).length&&!findGestureActive()&&!clipboardCopyPending.value&&!nodeMenu.value&&!viewport.value.querySelector('[role=dialog],dialog'))}
 function sameFindScope(scope){return scope&&scope.graph===graph.value&&scope.workspace===active.value&&scope.host===host.value&&scope.revision===revision.value&&scope.detail===detail.value&&page.value==='graph'}
@@ -1093,7 +1096,7 @@ function measureEdges(){
  return true
 }
 function fit(remeasure=true){
- if(closeFrozen.value)return
+ if(closeFrozen.value||gridSnap.value&&selection.active())return
  libraryDrag.cancel();selection.cancelGroup();cameraEpoch++
  if(drag)clearGesture();else cameraMotion.flush()
  if(!viewport.value||!graph.value)return
@@ -1441,7 +1444,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
       <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" data-library-source="builtin" :data-library-ref="m.ref" @pointerdown="beginLibraryDrag($event,m,'builtin')" @click.capture="libraryDrag.suppressClick($event)" @dragstart.prevent @dblclick="libraryDoubleClick($event,m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><LibraryFavorite :disabled="favoriteBusy||closeFrozen" :module="m" source="builtin" :pressed="isFavorite(m,'builtin')" @toggle="toggleFavorite"/><StudioAction native  v-if="canAuthor" class="module-add" :disabled="hardBusy||browsing||composing" :aria-label="'添加 '+m.label" @dblclick.stop @click.stop="newModule(m)">+</StudioAction></div></div>
 
     </aside>
-    <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><StudioAction  v-if="browsing" :disabled="hardBusy" @click="leaveComposite">返回上一级</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||(!canUndo&&!gestureSaving)" title="Ctrl+Z" @click="applyHistory('undo')">撤销</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing" :disabled="hardBusy||!graph?.nodes.length" @click="startCompose">封装节点</StudioAction><ZButton @click="fit">适应画布</ZButton><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing" @click="runPreflight">执行预检</StudioAction><StudioAction  :disabled="hardBusy||browsing||composing" @click="exportGraph">导出 JSON</StudioAction></div>
+    <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><StudioAction  v-if="browsing" :disabled="hardBusy" @click="leaveComposite">返回上一级</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||(!canUndo&&!gestureSaving)" title="Ctrl+Z" @click="applyHistory('undo')">撤销</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing" :disabled="hardBusy||!graph?.nodes.length" @click="startCompose">封装节点</StudioAction><label v-if="canAuthor" class="grid-snap-toggle" title="仅本次会话；20 世界单位坐标吸附，背景点阵不随吸附变化"><input type="checkbox" data-testid="grid-snap-toggle" aria-label="坐标吸附" :checked="gridSnap" :disabled="gridSnapToggleDisabled" @change="setGridSnap"/>坐标吸附</label><ZButton @click="fit">适应画布</ZButton><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing" @click="runPreflight">执行预检</StudioAction><StudioAction  :disabled="hardBusy||browsing||composing" @click="exportGraph">导出 JSON</StudioAction></div>
     <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除 · Ctrl+C/V 复制/粘贴</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐、等距或按流程排列，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option><option :value="TOPOLOGY_ARRANGEMENT" :disabled="!topologyCanApply()">按流程排列（左→右）</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 立即创建副本，仅保留选区内部连线，不替换工作流剪贴板" aria-keyshortcuts="Control+D" @click="selection.duplicate">克隆选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy||closeFrozen" @submit="submitAnnotation" @cancel="!closeFrozen&&(annotationDraft=null)" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy||closeFrozen" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><StudioAction  :disabled="hardBusy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</StudioAction><StudioAction  :disabled="hardBusy" @click="cancelCompose">取消</StudioAction></div>

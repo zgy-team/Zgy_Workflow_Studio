@@ -1,8 +1,9 @@
 // A selection is local UI state. Commit only the final relative gesture, never pointer moves.
 import {ref,shallowRef,markRaw,getCurrentInstance,onMounted,onUnmounted} from 'vue'
 import {snapshot,position} from './canvasMotion.js'
+import {captureSnapAnchor,snappedTranslation} from './canvasSnap.js'
 
-export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice,groupScope=()=>null,currentGroupScope=()=>false,sameGroupGraphScope=scope=>scope.graph===graph.value}) {
+export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice,snapEnabled=()=>false,groupScope=()=>null,currentGroupScope=()=>false,sameGroupGraphScope=scope=>scope.graph===graph.value}) {
   const ids=ref([]),nodeDown=ref(false),boxActive=ref(false)
   // Rectangle updates belong only to the stable presentation boundary.
   // The shell and edit guards still observe start/end of the actual box.
@@ -32,7 +33,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     if(!e.isPrimary||e.button!==0||motion||box||pending?.kind==='group')return
     pending=null;nodeDown.value=false;skipClick=null
     if(eligible&&(editable()||preview())){
-      pending={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,multi:multi(e),capture:e.target?.closest('.zgy-gnode__header'),base:[...ids.value],focus:selected.value}
+      pending={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,snap:snapEnabled()&&editable(),multi:multi(e),capture:e.target?.closest('.zgy-gnode__header'),base:[...ids.value],focus:selected.value}
       nodeDown.value=true
     }
   }
@@ -52,7 +53,9 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     nodeDown.value=true;motion=makeMotion({id,pointer:e.pointerId,...initial},ids.value)
   }
   function makeMotion(initial,members){
-    return {...initial,...snapshot(graph.value.nodes,edges.value,members),dx:0,dy:0,drawX:0,drawY:0,frame:null,moved:false}
+    const m={...initial,...snapshot(graph.value.nodes,edges.value,members),dx:0,dy:0,drawX:0,drawY:0,frame:null,moved:false}
+    if(m.snap)m.snapAnchor=captureSnapAnchor(m.nodes,m.id,m.kind==='group')
+    return m
   }
   // 预览只绘制本次手势的最新位置；结束/取消时不得留下延迟回调。
   function paint(m){
@@ -70,7 +73,9 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
   function moveMotion(m,e){
     const px=e.clientX-m.x,py=e.clientY-m.y
     if(!m.moved&&Math.hypot(px,py)<3)return
-    m.moved=true;m.dx=px/m.scale;m.dy=py/m.scale
+    m.moved=true
+    if(m.snap){const delta=snappedTranslation(m.snapAnchor,px,py,m.scale);m.snapInvalid=!delta;m.dx=delta?.dx??0;m.dy=delta?.dy??0}
+    else {m.dx=px/m.scale;m.dy=py/m.scale}
     if(m.frame!==null)return
     m.frame=requestAnimationFrame(()=>{m.frame=null;if(motion===m)paint(m)})
   }
@@ -87,6 +92,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     if(!m.moved)return
     paint(m)
     if(m.kind!=='group')skipClick=m.id
+    if(m.snapInvalid){position(m,0,0);measure();notice.value='坐标吸附超出画布坐标范围，未保存移动。';return}
     if(!editable()&&!preview()){position(m,0,0);measure();return}
     if((m.dx||m.dy)&&editable()){position(m,0,0);commit([{kind:'translate',ids:m.ids,dx:m.dx,dy:m.dy}])}
     else measure()
@@ -119,7 +125,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     const members=basis?.ids,known=new Set(graph.value.nodes.map(n=>n.id))
     if(!basis||!Array.isArray(members)||!members.length||new Set(members).size!==members.length||
        members.some(id=>!known.has(id)))return false
-    const g={kind:'group',id:group.id,group,basis,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,
+    const g={kind:'group',id:group.id,group,basis,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,snap:snapEnabled(),
       capture:e.currentTarget,base:[...ids.value],focus:selected.value}
     try{g.capture.setPointerCapture(g.pointer)}catch{return false}
     pending=g;nodeDown.value=true;e.stopPropagation();return true

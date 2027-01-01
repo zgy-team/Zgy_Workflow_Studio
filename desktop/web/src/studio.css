@@ -81,3 +81,5 @@
 /* Temporary camera mode; hit targets remain intact, only cursor changes. */
 .viewport.space-pan-ready,.viewport.space-pan-ready .workspace,.viewport.space-pan-ready .workspace *{cursor:grab!important}
 .viewport.space-pan-dragging,.viewport.space-pan-dragging .workspace,.viewport.space-pan-dragging .workspace *{cursor:grabbing!important}
+
+.grid-snap-toggle{display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}.grid-snap-toggle input{accent-color:var(--zgy-accent,#81af9e)}

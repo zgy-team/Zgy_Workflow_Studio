@@ -179,6 +179,14 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/canvas-snap-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/canvas-snap-motion-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/grid-snap-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/frame-batch-contract.mjs
         working-directory: desktop/web
       - run: node tests/frame-batch-authoring.mjs

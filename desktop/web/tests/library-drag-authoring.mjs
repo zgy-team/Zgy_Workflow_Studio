@@ -112,6 +112,8 @@ print(next(m["sha256"] for m in rows if m["module_id"]=="zgy.test.maya.delivery"
  await page.goto(url)
  await page.waitForFunction(()=>document.querySelector('.statusbar')?.innerText.includes('本机工作流基座已连接'))
  await openTemplate(/空白工作流/)
+ // Reuse this exact real placement suite in an optional grid-on run.
+ if(process.env.STUDIO_LIBRARY_SNAP==='1'){const toggle=page.getByTestId('grid-snap-toggle');await expect(toggle).not.toBeChecked();await toggle.check();await expect(toggle).toBeChecked();await expect(page.getByTestId('canvas-snap-grid')).toHaveCount(0);await frames()}
  // Set a non-default real pan+zoom before the drop. Verify coordinates by
  // the DOM transform and the server's persisted exact CAS, not by screenshot.
  const origin=await point(.10,.10)

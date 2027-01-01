@@ -1,6 +1,14 @@
 # 当前框架验证记录
 
 
+## Unreleased · 可选坐标吸附与世界网格研究（0.1.101-dev）
+
+- .100 actual main `1c3834c` 四组 CI 全绿：[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53057434041) 8/8，Windows Edge job 164293985698 LF/强制 CRLF 两项及 batch contract 成功，private close 164293985614 成功；[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53057434048)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53057434149)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53057434074) 成功。
+- 默认关闭的会话级「坐标吸附」只在真实节点/多选/组标题按下时冻结；用被按节点或组成员左上坐标一次捕获基准与成员边界，20 世界单位最近倍数、半格向正无穷、未移动轴及回原点精确零、不反方向跳动。所有成员共用一个 delta、保持相对距离，边界越界整笔恢复。不改默认拖动公式、键盘微移、注释、库放置、相机/连线或普通手势，沿原真实 pointerup、FIFO、一次撤销及取消保护，无新增逐帧 DOM 读取。初版测试真实 CDP mouseMoved button:none 触发 lostpointercapture，不是产品拖动失败；改持有左键时传 button:left，并以原始日志核对真实 pointerdown/capture/move/up，未改业务以通过。真实 DPR1/2 负坐标、0.25/1/2.5 倍率、真实末次释放、反向原点/无移动、Esc/捕获取消、FIFO 前 ACK 延迟、组相对位置及单 CAS/undo/redo、旧默认路径、库摆放与 freeze 均通过。
+- **拒绝动态世界网格渲染。** [33 轮实际原始样本及候选源码](benchmarks/coordinate-snap-research-0.1.101.json.gz)，真实 Chromium158 100/150 图、液态玻璃同相机/viewport/拖动原点，64实际drag move、64 pan move、32 wheel，测试独占、无 trace。原正式 baseline→初版默认 off 三轮对照，拖/平/缩 P95 中位33.4→33.3、66.6→50.1、33.4→33.4ms；累计 renderer task 中位2780.85→2772.30ms，背景19px、坐标/路径及实际事件完全同，不宣称全面更快。原启用动态网格的相机中位 P95 pan100/zoom66.7 vs off50.1/33.4。独立 3+3 direct paint vs 同原图层：pan P95 83.4→100、renderer task989.48→1561.05ms，拒绝。SVG tile vs 原图层 3+3：pan P95 83.4→83.3、task1566.57→877.82，但未改善帧间隔；不透明 SVG vs 透明 SVG 3+3 pan P95 83.4→150/task942.59→1106.46，再拒绝。原背景仍是固定屏幕点阵，并非世界网格；最终选用纯坐标吸附、不新增动态背景层或视觉开销。
+- 最终纯坐标模式候选独占 off/on 3+3：两模式背景/相机/viewport/物理起点一致，拖/平/缩 P95 中位33.4→16.8、50.1→50、33.4→33.3ms，camera renderer task 844.22→851.41、652.62→659.12ms 基本一致；drag task1033.22→229.97ms 是量化导致实际 SVG 路径更新960→144 的代价差，不能解释为一般渲染性能提升。drag/pan DOM reads 均0、zoom 均32；64/64/32真实输入、一次真实移动及 undo、独立相机终值、真实端点均核对。中位数仍不能保证每帧16.7ms，未宣称达到总体60fps。
+- 正式官方 Kit1.19.1 七文件 build，JS `index-C_yqzjfO.js` SHA256 `a5d5d7443421c7faa54b36614e5d61d5acc89869d1276c77ba5c9f9b5b00cdfc`，CSS `index-DavxPiAk.css` SHA256 `05c25ed6ec1d59fe6c842f0fbea1ec14c06a7ba07be09a47cf49f74d71358e39`。正式 73 个 Web/Node 入口全部通过（含 2 snap 合同、双 DPR、坐标吸附开启的真实节点库放置、强制 CRLF 批量帧、原67入口及真实隔离 Blender4.3.2 FBX 单次确认执行、源文件不变和产物校验）；Linux 完整 Python 702 项（693 pass、9 Windows 专属 skip、0 fail/error，439.653秒，真实隔离 Blender4.3.2）；Windows 远端 CI 待复验。固定EXE不变，无Tag/Release。
+
 ## Unreleased · Windows 批量时间范围审计测试（0.1.100-dev）
 
 - .99 远端 [contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53056131288) 7/8 jobs 成功；实际 Windows Edge job164289766225 的 `frame-batch-authoring.mjs` 在第 26 行第 235 列的真实写入审计计数出现 0≠1。该行之前已断言实际 HTTP200 与一次 edit 请求；该项未完成最终图/历史断言，不将其报告为 Windows 业务通过。审计 Python 文本文件默认 Windows CRLF，旧 JS `.split('\n')` 后按严格 id 比较会保留 CR（实验旧计数 0、新计数 1）。修正仅测试生产者固定 LF（显式测试可强制 CRLF）、消费者同时识别 LF/CRLF，保持原有精确请求数、原子写次数和完整磁盘/回执/撤销断言，Windows CI 添加强制 CRLF 真实用例，业务源不变。
