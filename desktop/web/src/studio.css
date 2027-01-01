@@ -109,3 +109,9 @@
  .canvas-footer>*{flex:none}
  .canvas-footer>span:first-child{flex:0 0 100px;min-width:0}
 }
+
+/* Visible only inside the explicitly expanded connection inspector. */
+.connection-view-tabs{display:flex;gap:4px;margin:4px 0 0;padding:2px;border:1px solid var(--zgy-soft-border,#53606f);border-radius:7px}
+.connection-view-tabs button{flex:1;min-width:0;padding:5px 3px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}
+.connection-view-tabs button[aria-pressed=true]{background:var(--zgy-control-bg,#45546a);color:var(--zgy-accent,#81af9e)}
+.connection-view-tabs button:focus-visible{outline:1px solid var(--zgy-accent,#81af9e)}

@@ -29,6 +29,10 @@ const focusMode=process.env.STUDIO_FOCUS_BENCH_MODE||''
 assert.ok(['','baseline','off','on'].includes(focusMode))
 if(focusMode){assert.equal(snapMode,'off');assert.equal(minimapMode,'');assert.equal(connectionMode,'');assert.equal(wireMode,'')}
 
+const portMode=process.env.STUDIO_PORT_BENCH_MODE||''
+assert.ok(['','baseline','off','on'].includes(portMode))
+if(portMode){assert.equal(snapMode,'off');assert.equal(minimapMode,'');assert.equal(connectionMode,'');assert.equal(wireMode,'');assert.equal(focusMode,'')}
+
 // Diagnostic tracing changes timings; never mix traced runs with comparison data.
 // Set STUDIO_BENCH_TRACE to an isolated local JSON output path.
 const tracePath=undefined
@@ -206,7 +210,7 @@ s.serve_forever()`,
       sample.prev=t;sample.frameId=requestAnimationFrame(frame)
     }
     window.startBench=()=>{
-      sample={times:[],prev:null,rects:0,paths:0,moves:0,wheels:0,mapStatic:0,mapMarker:0,connectionRows:0}
+      sample={times:[],prev:null,rects:0,paths:0,moves:0,wheels:0,mapStatic:0,mapMarker:0,connectionRows:0,portRows:0}
       sample.obs=new MutationObserver(records=>{if(sample)sample.paths+=records.length})
       sample.obs.observe(document.querySelector('.workspace svg.wires'),{subtree:true,attributes:true,attributeFilter:['d']})
       const minimap=document.querySelector('[data-testid=canvas-minimap-map]')
@@ -222,6 +226,9 @@ s.serve_forever()`,
       // drag/pan/zoom while the selected source is unchanged.
       sample.connObs=new MutationObserver(records=>{if(sample)for(const r of records){
         const el=r.target.nodeType===1?r.target:r.target.parentElement
+        if(el?.closest?.('[data-testid=port-overview-row]'))sample.portRows++
+        else for(const n of [...r.addedNodes,...r.removedNodes])
+          if(n.nodeType===1&&(n.matches('[data-testid=port-overview-row]')||n.querySelector('[data-testid=port-overview-row]')))sample.portRows++
         if(el?.closest?.('[data-testid=connection-overview-row]'))sample.connectionRows++
         else for(const n of [...r.addedNodes,...r.removedNodes])
           if(n.nodeType===1&&(n.matches('[data-testid=connection-overview-row]')||n.querySelector('[data-testid=connection-overview-row]')))sample.connectionRows++
@@ -235,7 +242,7 @@ s.serve_forever()`,
       const s=sample; sample=null; cancelAnimationFrame(s.frameId);s.obs.disconnect();s.mapObs?.disconnect();s.connObs?.disconnect()
       const times=s.times.sort((a,b)=>a-b),pct=q=>(times[Math.max(0,Math.ceil(q*times.length)-1)]||0)
       return {frames:times.length,p50Ms:pct(.5),p95Ms:pct(.95),maxMs:pct(1),over16_7:times.filter(x=>x>16.7+1e-6).length,
-        rectReads:s.rects, svgPathChanges:s.paths,pointerMoves:s.moves,wheelEvents:s.wheels,minimapStaticChanges:s.mapStatic,minimapMarkerChanges:s.mapMarker,connectionStructuralChanges:s.connectionRows}
+        rectReads:s.rects, svgPathChanges:s.paths,pointerMoves:s.moves,wheelEvents:s.wheels,minimapStaticChanges:s.mapStatic,minimapMarkerChanges:s.mapMarker,connectionStructuralChanges:s.connectionRows,portStructuralChanges:s.portRows}
     }
   })
   page.on('pageerror',err=>errors.push(err.message))
@@ -300,12 +307,23 @@ s.serve_forever()`,
     if(focusMode==='on'){assert.equal(await page.locator('.workbench>.library').isVisible(),false);assert.equal(await page.locator('.workbench>.inspector').isVisible(),false)}
     else {assert.equal(await page.locator('.workbench>.library').isVisible(),true);assert.equal(await page.locator('.workbench>.inspector').isVisible(),true)}
   }
+  const portView=page.getByTestId('port-overview'),portTab=page.getByTestId('connections-view-ports'),portBefore={viewport:await page.locator('.viewport').boundingBox(),camera:await matrix()}
+  if(portMode){
+    assert.equal(await portView.count(),0);assert.equal(await portTab.count(),0)
+    await settle()
+    if(portMode==='on'){
+      await page.getByTestId('connection-overview-toggle').click();await portTab.click();await portView.waitFor({state:'visible'})
+      assert.ok(await portView.getByTestId('port-overview-row').count()>0)
+    }
+    await settle()
+  }
   const expectedVisible=wireMode==='on'?graph.edges.filter(e=>e.source==='source0'||e.target==='source0').length:150
   const visibleBefore=await page.locator('svg.wires .zgy-gedge').count()
   assert.equal(visibleBefore,expectedVisible)
   const viewportBox=await page.locator('.viewport').boundingBox(),initialCamera=await matrix(),initialGrid=await page.locator('.viewport').evaluate(e=>({image:getComputedStyle(e).backgroundImage,size:getComputedStyle(e).backgroundSize}))
   if(focusMode==='on')assert.ok(viewportBox.width>beforeFocusGeometry.viewport.width,'focus must enlarge actual viewport')
   if(focusMode==='off'||focusMode==='baseline')assert.deepEqual({viewport:viewportBox,camera:initialCamera},beforeFocusGeometry,'default must not move camera or reflow viewport')
+  if(portMode)assert.deepEqual({viewport:viewportBox,camera:initialCamera},portBefore,'port view must not reflow canvas or move camera')
   assert.match(initialGrid.image,/radial-gradient/);assert.equal(initialGrid.size,'19px 19px')
   if(layerPath){layerDiagnostic=await createLayerDiagnostic(cdp);await settle()}
   if(tracePath)await cdp.send('Tracing.start',{categories:'devtools.timeline,disabled-by-default-devtools.timeline.frame,blink.user_timing,cc,v8.execute',transferMode:'ReturnAsStream'})
@@ -349,7 +367,8 @@ s.serve_forever()`,
     assert.ok(metrics.pan.minimapMarkerChanges>0&&metrics.zoom.minimapMarkerChanges>0,'real camera moves should update minimap viewport marker')
   }
   if(['candidate','off','on'].includes(connectionMode))for(const name of ['drag','pan','zoom'])assert.equal(metrics[name].connectionStructuralChanges,0,name+': selected graph connection rows changed during physical motion')
+  if(portMode)for(const name of ['drag','pan','zoom'])assert.equal(metrics[name].portStructuralChanges,0,name+': port rows changed during physical movement')
   const visibleAfter=await page.locator('svg.wires .zgy-gedge').count()
   assert.equal(visibleAfter,expectedVisible)
-  console.log(JSON.stringify({focusMode,beforeFocusGeometry,comparisonEquivalent:focusMode==='on'?false:true,wireMode,visibleBefore,visibleAfter,purpose:'100/150 real physical drag and independent camera cost; no trace; RAF is not physical paint',mode:focusMode||wireMode||connectionMode||minimapMode||snapMode,comparison:focusMode?'canvas-focus':wireMode?'wire-visibility':connectionMode?'connection':minimapMode?'minimap':'snap',snapMode,browser:browser.version(),theme,nodes:100,edges:150,viewport:[1900,1080],viewportBox,deviceScaleFactor:1,initialCamera,finalCamera,initialGrid,dragOrigin:p,panOrigin:origin,dragEnd:[node.x,node.y],initialGraphMatchesUndo:true,metrics,endpointErrorPx:endpoints,atomicDraftWrites:await diskReplacements(),requests,gestureRequests},null,2))
+  console.log(JSON.stringify({portMode,portBefore,focusMode,beforeFocusGeometry,comparisonEquivalent:focusMode==='on'?false:true,wireMode,visibleBefore,visibleAfter,purpose:'100/150 real physical drag and independent camera cost; no trace; RAF is not physical paint',mode:portMode||focusMode||wireMode||connectionMode||minimapMode||snapMode,comparison:portMode?'port-overview':focusMode?'canvas-focus':wireMode?'wire-visibility':connectionMode?'connection':minimapMode?'minimap':'snap',snapMode,browser:browser.version(),theme,nodes:100,edges:150,viewport:[1900,1080],viewportBox,deviceScaleFactor:1,initialCamera,finalCamera,initialGrid,dragOrigin:p,panOrigin:origin,dragEnd:[node.x,node.y],initialGraphMatchesUndo:true,metrics,endpointErrorPx:endpoints,atomicDraftWrites:await diskReplacements(),requests,gestureRequests},null,2))
 }finally{if(browser)await browser.close();if(server&&server.exitCode===null&&!server.signalCode){const stopped=once(server,'exit');server.kill();await stopped}await rm(temp,{force:true,recursive:true})}

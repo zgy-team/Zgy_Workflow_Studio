@@ -183,6 +183,19 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/port-overview-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/port-overview-independent-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/port-overview-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/port-overview-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_PORT_DPR: '2'
       - run: node tests/canvas-focus-contract.mjs
         working-directory: desktop/web
       - run: node tests/canvas-focus-authoring.mjs
