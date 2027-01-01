@@ -19,6 +19,7 @@ def main(argv=None):
     execute.add_argument("--receipt")
     execute.add_argument("--durable-receipt",action="store_true")
     execute.add_argument("--started")
+    execute.add_argument("--managed-stage",action="store_true")
     args = parser.parse_args(argv)
     # Machine-readable JSON must survive Windows legacy console/pipe encodings.
     if args.command == "capabilities":
@@ -35,6 +36,10 @@ def main(argv=None):
         validate_request(args.run_id, args.receipt)
     if args.durable_receipt!=bool(args.started) or (args.durable_receipt and not args.receipt):
         parser.error("Durable receipt requires run id, receipt and start marker")
+    if args.managed_stage:
+        from .managed_stage import supported
+        if not args.receipt or args.durable_receipt or not supported(job):
+            parser.error("Managed stage requires a normal receipt and an independent Blender FBX/OBJ job")
     proofs=[] if args.durable_receipt else None
     if args.durable_receipt:
         from . import durable
@@ -43,12 +48,14 @@ def main(argv=None):
         import maya.standalone
         maya.standalone.initialize(name="python")
         try:
-            paths = run(job,durable_proofs=proofs,batch_token=args.run_id if args.durable_receipt else None)
+            paths = run(job,durable_proofs=proofs,batch_token=args.run_id if args.durable_receipt else None,
+                        managed_token=args.run_id if args.managed_stage else None)
             if args.durable_receipt:durable.write_receipt(args.run_id,args.receipt,proofs)
         finally:
             maya.standalone.uninitialize()
     else:
-        paths = run(job,durable_proofs=proofs,batch_token=args.run_id if args.durable_receipt else None)
+        paths = run(job,durable_proofs=proofs,batch_token=args.run_id if args.durable_receipt else None,
+                        managed_token=args.run_id if args.managed_stage else None)
         if args.durable_receipt:durable.write_receipt(args.run_id,args.receipt,proofs)
     if args.receipt and not args.durable_receipt:
         write_receipt(args.run_id, args.receipt, paths)

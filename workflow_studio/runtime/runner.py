@@ -123,13 +123,21 @@ def plan(job, adapters=None):
     return adapter, names
 
 
-def run(job, adapters=None, *, durable_proofs=None, batch_token=None):
+def run(job, adapters=None, *, durable_proofs=None, batch_token=None, managed_token=None):
     """Stage on the target filesystem. Never replace existing output files."""
     adapter, names = plan(job, adapters)
     outputs = [job.output_dir / name for name in names]
     if any(os.path.lexists(p) for p in outputs):
         raise FileExistsError("Planned output already exists; choose a new name")
-    if batch_token is not None:
+    managed=None
+    if managed_token is not None:
+        from contextlib import nullcontext
+        from .managed_stage import ManagedStage,supported
+        if batch_token is not None or durable_proofs is not None or not supported(job):
+            raise ValidationError("Managed stage supports only independent Blender FBX/OBJ without options")
+        managed=ManagedStage.borrow(job.output_dir,managed_token,names)
+        staging=nullcontext(managed.path)
+    elif batch_token is not None:
         if durable_proofs is None:raise ValueError("Batch stage requires durable proof")
         from .durable import stage_directory
         staging=stage_directory(job.output_dir,batch_token)
@@ -137,6 +145,7 @@ def run(job, adapters=None, *, durable_proofs=None, batch_token=None):
     with staging as td:
         stage = Path(td)
         adapter.export(job, stage)
+        if managed is not None:managed.check_publish()
         for name in names:
             path = stage / name
             if path.is_symlink() or not path.is_file() or path.stat().st_size <= 0:

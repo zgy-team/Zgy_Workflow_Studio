@@ -323,7 +323,16 @@ class ArtifactIntegrityEntryTests(unittest.TestCase):
                        "--threads","1","--python-exit-code","17","--python-expr",fixture,"--",str(w.scene)],
                        cwd=w.root,env=env,check=True,timeout=90,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         source_before = hashlib.sha256(w.scene.read_bytes()).digest()
-        with w.serving():
+        from workflow_studio.runtime.task_profile import prepare_run
+        reservations=[]
+        def observed_prepare(*args,**kwargs):
+            req=prepare_run(*args,**kwargs)
+            self.assertIsNotNone(req.managed_stage)
+            self.assertTrue(req.managed_stage.marker.is_file())
+            self.assertIn("--managed-stage",req.args)
+            reservations.append(req.managed_stage.path)
+            return req
+        with w.serving(),patch("workflow_studio.native_run.prepare_run",side_effect=observed_prepare):
             fbx_run = w.expect_ok(w.prepared_start())["runId"]
             fbx = w.terminal_state(fbx_run,90)
             self.assertEqual(fbx["status"],"succeeded")
@@ -331,6 +340,9 @@ class ArtifactIntegrityEntryTests(unittest.TestCase):
             fbx_out = Path(fbx["outputs"][0])
             self.assertTrue(fbx_out.read_bytes().startswith(b"Kaydara FBX Binary"))
             fbx_result = self.checked(fbx_run,fbx_i,fbx_out,"FBX","FBX")
+            self.assertEqual(len(reservations),1)
+            self.assertFalse(reservations[0].exists())
+            self.assertEqual(fbx_out.stat().st_nlink,1)
             # OBJ may only sample one explicit frame. Use the existing queue
             # entry and ticket; the queue starts after a service restart.
             w.workspace = "blender-obj"
@@ -339,7 +351,7 @@ class ArtifactIntegrityEntryTests(unittest.TestCase):
                 dict(kind="params",id="frames",values={"frames":[2,2]})]),"/api/authoring")["revision"]
             prepared = w.expect_ok(w.request_prepare(rev))
             w.expect_ok(dict(action="enqueue",workspace=w.workspace,revision=rev,ticket=prepared["ticket"]))
-        with w.serving():
+        with w.serving(),patch("workflow_studio.native_run.prepare_run",side_effect=observed_prepare):
             queue = w.expect_ok(dict(action="queue"))
             w.expect_ok(dict(action="queueStart",queueRevision=queue["queueRevision"]))
             deadline = time.monotonic()+90
@@ -356,6 +368,10 @@ class ArtifactIntegrityEntryTests(unittest.TestCase):
             obj_out = Path(obj["outputs"][0])
             self.assertIn(b"\nv ",obj_out.read_bytes())
             obj_result = self.checked(obj_run,obj_i,obj_out,"OBJ","FileSet")
+            self.assertEqual(len(reservations),2)
+            self.assertNotEqual(reservations[0],reservations[1])
+            self.assertTrue(all(not stage.exists() for stage in reservations))
+            self.assertEqual(obj_out.stat().st_nlink,1)
         self.assertEqual(hashlib.sha256(w.scene.read_bytes()).digest(),source_before)
         with w.serving(),patch("workflow_studio.native_run.prepare_run",
                               side_effect=AssertionError("verification attempted replay")):

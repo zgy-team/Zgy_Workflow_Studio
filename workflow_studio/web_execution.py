@@ -62,7 +62,7 @@ class WebExecution:
             if not name or not Path(name).is_absolute() or not os.access(name, os.X_OK):
                 raise ValidationError("宿主程序必须是可信的绝对可执行路径")
             self.programs[host] = resolve_program(host, str(name))
-        self.runner = NativeWorkflowRun(authoring.directory / ".execution")
+        self.runner = NativeWorkflowRun(authoring.directory / ".execution", managed_stage=True)
         self.history = RunHistory(self.runner.directory)
         self.queue = WebQueue(self.runner.directory)
         self.queue_id = self.batch_id = self._running_item = None

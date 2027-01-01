@@ -237,7 +237,16 @@ class WebRunContract(unittest.TestCase):
                 self.assertTrue(state.get("message"), state)
                 self.assertFalse(state["receipt"]["verified"], state)
                 self.assertEqual(state["outputs"], [])
-                self.assertFalse(any(self.outputs.iterdir()))
+                if code != 0:
+                    self.assertEqual(list(self.outputs.iterdir()), [])
+                else:
+                    stage, = self.outputs.iterdir()
+                    self.assertTrue(stage.is_dir())
+                    self.assertRegex(stage.name,r"^\.zgy-owned-[0-9a-f]{32}$")
+                    marker, = stage.iterdir()
+                    self.assertEqual(marker.name,".zgy-owner-"+stage.name[len(".zgy-owned-"):]+".json")
+                    self.assertTrue(marker.is_file())
+                    self.assertEqual(list(self.outputs.glob("*.fbx")),[])
 
     def test_separate_servers_sharing_drafts_only_start_one_worker(self):
         marker = self.programs / "one-worker"

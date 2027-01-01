@@ -195,6 +195,7 @@ class RunRequest:
     receipt: Path
     token: str
     temporary: object
+    managed_stage: object = None
 
     def close(self):
         if self.temporary is not None:
@@ -202,8 +203,12 @@ class RunRequest:
             self.temporary = None
 
 
-def prepare_run(draft, executable, *, attempt=None):
+def prepare_run(draft, executable, *, attempt=None, managed_stage=False):
     preview = preflight(draft)
+    if managed_stage:
+        from .managed_stage import supported
+        if attempt is not None or not supported(preview.job):
+            raise ValidationError("Managed stage is limited to independent Blender FBX/OBJ jobs")
     if preview.conflicts:
         raise FileExistsError("预检发现已有输出；必须更改名称或目录")
     program = resolve_program(preview.job.host, executable)
@@ -229,8 +234,13 @@ def prepare_run(draft, executable, *, attempt=None):
                        BLENDER_USER_DATAFILES=str(directory/"blender_data"))
         argv=arguments(preview.job.host,profile,token,receipt)
         if attempt is not None:argv += ["--durable-receipt","--started",str(attempt/"started.json")]
+        stage=None
+        if managed_stage:
+            from .managed_stage import ManagedStage
+            stage=ManagedStage.reserve(preview.job.output_dir,token,tuple(p.name for p in preview.outputs))
+            argv+=["--managed-stage"]
         return RunRequest(program, argv, directory,
-                          env, preview.outputs, receipt, token, temp)
+                          env, preview.outputs, receipt, token, temp, stage)
     except BaseException:
         temp.cleanup()
         raise

@@ -1,10 +1,16 @@
 # 当前框架验证记录
 
+## Unreleased · Web 后台独占暂存（0.1.110-dev）
+
+- 实际原非 durable runner 在宿主进程内用 TemporaryDirectory(.zgy-export-*)；真实合成 CLI 子进程强制结束后旧 stage 残留，RunRequest.close() 只负责私有 profile。新路径只 Web Native 明确 opt-in、精确 Blender 单一 FBX / OBJ ref、空 options：父 exclusive mkdir + tokenized marker + 原始 root/stage/marker identity，固定内部 --managed-stage 无任意路径；子仅借用并原子不覆盖发布。root/stage 身份/reparse/marker/唯一预期正规文件及硬链接逐次核对，最多检查本次目录三项，不扫描旧目录、不递归删、不删最终产物。成功先移除 stage hardlink 再保留原 receipt 供原 witness 核对；明确失败/取消且无 final 才清除；未知、未确认退出、异常 spawn、任何归属/清理异常保留并禁止原任务重放，不新增哈希或导出权限。未声明同用户恶意 TOCTOU 防护。
+- 实际 31 项新增测试（30 通过，1 Windows junction 仅 Windows 待验）：真实小型 Python CLI 子进程使用实际 runner / receipt，SIGTERM 忽略再 kill、正常成功、非零/零无回执、部分 publish hardlink、marker/目录替换、链接与未知；真实 HTTP 直接/队列成功、取消自动暂停后续、unknown 原队列项重试/移除 409 且重启字节不变。最初 QA 错把显式启动其他 pending 项认作重放，按原契约改测 unknown 原项（不改生产）。原无回执测试加强：明确失败无暂存、无回执未知仅留精确 marker，仍无最终 FBX。旧模式真实退出残留如旧、不扫旧文件。
+- 真 Blender4.3.2 直接 FBX及重启后的队列 OBJ（真实 HTTP、真实 CLI、无需重放）验证父预留两个不同 token marker，结果成功时两个原暂存均消失、最终 nlink=1，原 artifact witness/源 SHA 不变；已有 8 项产物专项 7 通过、1 Windows别名跳过。原 run/queue/runtime/profile/batch/capture/video 合计 59 项通过，含真实 FBX 重导入选取对象、旧持久队列与拍屏不变。官方 UI Kit 1.19.1 七文件构建；JS index-EHJGsYQT.js SHA256 3233e31b477c5a52c6d957b4d96dcd4dfe04885b7b67fabf64aca1e6b5240333，CSS index-DsZ3U0Ha.css SHA256 4903cee9011ae252f06078a1b2fe885e85f2b324b7bf42668e29b0842f668f61。最终 94/94 Web/Node 入口全通过（新增真实 Chromium 队列 FBX 和产物校验，原单次运行/关闭/画布回归），完整 Python 753 项（743 通过、10 Windows 专属跳过、0 失败/错误，560.548 秒）。固定 EXE、协议、Kit lock 与适配器保持。远端 CI 待验。
+
 ## Unreleased · 独立 Qt 宿主迟到回执（0.1.109-dev）
 
 - 真实旧版 0.1.108 Qt5（认证 TCP、真实 ConnectionHub/QThread、原生 owner 队列）复现：工作流输出目录变化、对象检查请求相同，旧回执仍显示 Body 通过。纯合同另复现同对象帧参数改变与混入非 Blender 节点被静默忽略。
 - 共享精确语义包含有效节点 ref/params、完整真实边、固定复合清单；仅忽略顶层坐标与标题、边顺序。同对象但语义改变要求重新核对，拒绝混合 DCC；结果绑定选中配对 ID、宿主、endpoint、DCC 版本、能力、选区世代及原快照，切换 A→B→A 仍使旧回执无效。刷新允许重读忙/断开的原连接，但回执必须仍属同配对且已连接；迟到成功/错误、重新配对及 attach 均保留真实新选区。快照摘要不代表网格内容版本，每次实际查询。无协议、SDK、模块权限或执行改变。
-- 32 项纯合同通过；Qt5/Qt6 各 6 项真实测试通过，含新认证合成宿主竞态、原 monitor、MayaReader 合成帧预览，以及 Blender4.3.2 原生对象/报告/帧预览（图及场景不改）。最初复合测试夹具 shallow document 误修改两个对象，校正为独立深拷贝并断言两个 digest 确不同后两 Qt 通过。无真实 Maya 执行。官方 UI Kit 1.19.1 七文件构建，JS index-CoHiymrV.js SHA256 bf6a5b7bd9aaf4856103b8d44f53dbd6f0579dbe3533bb9fa48f1ef400a1ae7d，CSS index-DsZ3U0Ha.css SHA256 4903cee9011ae252f06078a1b2fe885e85f2b324b7bf42668e29b0842f668f61。最终 92/92 Web/Node 入口全通过（含原画布、关闭保护及真 Blender4.3.2 FBX 单次确认、源未变）；Python 722 项（713 通过、9 Windows 专属跳过、0 失败/错误，339.721 秒）。固定 EXE 不变，远端 CI 待验。
+- 32 项纯合同通过；Qt5/Qt6 各 6 项真实测试通过，含新认证合成宿主竞态、原 monitor、MayaReader 合成帧预览，以及 Blender4.3.2 原生对象/报告/帧预览（图及场景不改）。最初复合测试夹具 shallow document 误修改两个对象，校正为独立深拷贝并断言两个 digest 确不同后两 Qt 通过。无真实 Maya 执行。官方 UI Kit 1.19.1 七文件构建，JS index-CoHiymrV.js SHA256 bf6a5b7bd9aaf4856103b8d44f53dbd6f0579dbe3533bb9fa48f1ef400a1ae7d，CSS index-DsZ3U0Ha.css SHA256 4903cee9011ae252f06078a1b2fe885e85f2b324b7bf42668e29b0842f668f61。最终 92/92 Web/Node 入口全通过（含原画布、关闭保护及真 Blender4.3.2 FBX 单次确认、源未变）；Python 722 项（713 通过、9 Windows 专属跳过、0 失败/错误，339.721 秒）。固定 EXE 不变；[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53096772463)、[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53096772455)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53096772454)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53096772495) 四组 CI 全绿；真实 Windows Qt6 job 164420423734 新迟到回执入口通过。
 
 ## Unreleased · 全部端口信息（0.1.108-dev）
 
