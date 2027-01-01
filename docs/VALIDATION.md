@@ -1,5 +1,10 @@
 # 当前框架验证记录
 
+## Unreleased · Windows 小地图审计测试（0.1.103-dev）
+
+- 0.1.102-dev [远端 Windows Edge](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53069269790/job/164332701148) 的小地图合同通过；真实 authoring 测试经过点击定位、缩放、取消、捕获丢失、连线、复合只读与零小地图写入，并取得粘贴 HTTP 200 后，严格原始字符串断言读到 `maya-fbx\r\n` 而期望 `maya-fbx\n`。这是 Python 文本日志的 Windows 原生换行差异，不是已证实的小地图业务故障；测试当时未继续到撤销。
+- 测试专用审计生产明确采用 LF，可显式注入 CRLF；读取严格检查恰好一条粘贴、两条含撤销的工作区 ID 并校验完整原始换行，不放宽额外写入、原图及布局恢复、受保护交互或 CAS。CI 新增 DPR2 强制 CRLF 的真实 Edge 入口。Linux Chromium158 使用 .102 正式资源通过 DPR1/2 × LF/CRLF 四种真实组合及小地图合同；正式 0.1.103-dev 官方 Kit 1.19.1 七文件构建，JS `index-DfDYpHys.js` SHA256 `8d4787de804eccc3770818e2fdf4f808dfbe7694769db5712c3a7b444cf75b71`、CSS 与 .102 逐字节相同。正式资源再验证小地图合同 + 四种真实组合、剪贴板、相机、库拖线、私有关闭冻结、普通预览，共 10 个 Web/Node 入口；固定 EXE 合同、Web 资源发行与资源版本测试共 11 项全部通过。.102 其余三组远端 CI 成功、contracts 仅此 Windows 换行失败；.103 全部远端门禁待复验。固定 EXE 与业务源码保持不变。
+
 
 ## Unreleased · 可折叠小地图与相机导航（0.1.102-dev）
 

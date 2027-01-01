@@ -51,7 +51,7 @@ def audit(event,args):
  if event=='os.rename' and isinstance(args[1],(str,bytes)):
   target=os.path.abspath(os.fsdecode(args[1]))
   if target.startswith(drafts+os.sep) and target.endswith(os.sep+'workspace.json'):
-   with open(sys.argv[3],'a',encoding='utf-8') as log:log.write(os.path.basename(os.path.dirname(target))+'\\n')
+   with open(sys.argv[3],'a',encoding='utf-8',newline='\\r\\n' if os.environ.get('STUDIO_MINIMAP_AUDIT_CRLF')=='1' else '\\n') as log:log.write(os.path.basename(os.path.dirname(target))+'\\n')
 sys.addaudithook(audit)
 s=server_for(sys.argv[1],sys.argv[2]);print('http://127.0.0.1:%d/'%s.server_port,flush=True);s.serve_forever()`,dist,drafts,audit],{cwd:root,stdio:['ignore','pipe','inherit']})
  const url=await new Promise((yes,no)=>{const t=setTimeout(()=>no(Error('server timeout')),20000);server.stdout.on('data',b=>{const m=String(b).match(/http:\/\/127\.0\.0\.1:\d+\//);if(m){clearTimeout(t);yes(m[0])}});server.once('exit',no)})
@@ -83,7 +83,7 @@ s=server_for(sys.argv[1],sys.argv[2]);print('http://127.0.0.1:%d/'%s.server_port
  let r=response('clipboard-copy');await page.keyboard.press('Control+c');assert.equal((await r).status(),200);await expect(page.locator('.canvas-footer')).toContainText('已复制 1 个节点');await show()
  const old=JSON.parse(await raw('maya-fbx')),view=await area().boundingBox(),anchor={x:view.x+20,y:view.y+20};await page.mouse.move(anchor.x,anchor.y);await navigate(-780,-60);assert.equal(await writes(),'');await expect(area()).toBeFocused()
  const n=req.length;await surface().focus();await page.keyboard.press('Control+v');await settle();assert.equal(req.length,n);await area().focus();const after=await camera()
- r=response('clipboard-paste');await page.keyboard.press('Control+v');const res=await r;assert.equal(res.status(),200,await res.text());const op=res.request().postDataJSON();near(op.x,Math.round((anchor.x-view.x-after.x)/after.z),1);near(op.y,Math.round((anchor.y-view.y-after.y)/after.z),1);await ready();assert.equal(await writes(),'maya-fbx\n')
- r=response('undo');await page.getByRole('button',{name:'撤销',exact:true}).click();assert.equal((await r).status(),200);await ready();const restored=JSON.parse(await raw('maya-fbx'));assert.deepEqual(restored.graph,old.graph);assert.deepEqual(restored.layout,old.layout);assert.equal(await writes(),'maya-fbx\nmaya-fbx\n')
+ r=response('clipboard-paste');await page.keyboard.press('Control+v');const res=await r;assert.equal(res.status(),200,await res.text());const op=res.request().postDataJSON();near(op.x,Math.round((anchor.x-view.x-after.x)/after.z),1);near(op.y,Math.round((anchor.y-view.y-after.y)/after.z),1);await ready();assert.deepEqual((await writes()).split(/\r?\n/),['maya-fbx',''])
+ r=response('undo');await page.getByRole('button',{name:'撤销',exact:true}).click();assert.equal((await r).status(),200);await ready();const restored=JSON.parse(await raw('maya-fbx'));assert.deepEqual(restored.graph,old.graph);assert.deepEqual(restored.layout,old.layout);assert.deepEqual((await writes()).split(/\r?\n/),['maya-fbx','maya-fbx','']);const expectedNewline=process.env.STUDIO_MINIMAP_AUDIT_CRLF==='1'?'\r\n':'\n';assert.equal(await writes(),('maya-fbx'+expectedNewline).repeat(2))
  assert.deepEqual(errors,[]);console.log('PASS DPR '+dpr+': minimap CTM/zoom/terminal/cancel/edge/clipboard/overlay/readonly/zero map writes')
 }finally{await browser?.close();if(server&&server.exitCode===null&&!server.signalCode){const done=once(server,'exit');server.kill();await done}await rm(temp,{recursive:true,force:true})}
