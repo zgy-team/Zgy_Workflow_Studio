@@ -189,7 +189,7 @@ function decimalKey(token){
  const trimmed=digits.replace(/0+$/,'')
  return m[1]+trimmed+'e'+(power+digits.length-trimmed.length)
 }
-export function parseExactTemplateJson(text){
+export function parseExactTemplateJson(text,{integersOnly=false}={}){
  let at=0
  const bad=()=>{throw Error('模板草稿原始 JSON 无法精确验证')}
  const ws=()=>{while(at<text.length&&/[ \t\r\n]/.test(text[at]))at++}
@@ -232,7 +232,7 @@ export function parseExactTemplateJson(text){
    const m=number.exec(text)
    if(!m)bad()
    at=number.lastIndex;const n=Number(m[0])
-   if(!Number.isFinite(n)||Number.isInteger(n)&&!Number.isSafeInteger(n)||decimalKey(m[0])!==decimalKey(String(n)))bad()
+   if(integersOnly&&/[.eE]/.test(m[0])||!Number.isFinite(n)||Number.isInteger(n)&&!Number.isSafeInteger(n)||decimalKey(m[0])!==decimalKey(String(n)))bad()
  }
  value(0);ws();if(at!==text.length)bad()
  return JSON.parse(text)
@@ -280,7 +280,7 @@ export function createTemplateDraftController({transport,ensureOpen,account,snap
  // No graph state lives here. Each indeterminate write retains its frozen
  // definition, not a mutable view. Only a later explicit trusted list/load
  // can retire uncertainty; no retry of that origin, even after recovery.
- const unknown=new Map(),resolved=new Set(),listAuthority=new WeakMap()
+ const unknown=new Map(),resolved=new Set(),listAuthority=new WeakMap(),verified=new WeakSet()
  let listEpoch=0,createPending=false
  function state(key){return unknown.has(key)?'unknown':resolved.has(key)?'reconciled':'ready'}
  function unknownRows(){return [...unknown.values()].map(x=>({origin:x.expected.origin,label:x.expected.definition.name}))}
@@ -338,8 +338,8 @@ export function createTemplateDraftController({transport,ensureOpen,account,snap
        if(!sameJson(result.envelope,pending.expected))throw Error('模板草稿与未确认来源不匹配')
        unknown.delete(key);resolved.add(key)
      }
-     return result
+     if(guard()&&!snapshot().frozen)verified.add(result);return result
    })
  }
- return {list,create,load,state,unknownRows,unknownCount:()=>unknown.size,isWriting:()=>createPending,capacity:()=>unknown.size<MAX_UNKNOWN&&resolved.size<MAX_ENTRIES}
+ return {list,create,load,state,isVerified:result=>verified.has(result),unknownRows,unknownCount:()=>unknown.size,isWriting:()=>createPending,capacity:()=>unknown.size<MAX_UNKNOWN&&resolved.size<MAX_ENTRIES}
 }

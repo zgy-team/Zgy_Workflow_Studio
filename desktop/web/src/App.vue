@@ -25,6 +25,7 @@ import {captureCompositeInspection,sameCompositeInspection,validCompositeInspect
 import CompositeDefinitionInspector from './CompositeDefinitionInspector.vue'
 import TemplateDraftPanel from './TemplateDraftPanel.vue'
 import {captureTemplateDraft,templateOriginKey} from './templateDraft.js'
+import {workKey,effectiveValue} from './templateWork.js'
 import {captureMoveTarget,planMoveTarget,createMoveTargetReceiptVerifier,isMoveTargetPress} from './moveTarget.js'
 import {captureEdgeSelection,captureGraphEdge,sameEdgeSelection,disconnectEdgeOperation,createDisconnectReceiptVerifier,isEdgeCommand,isEdgeSelectEvent} from './edgeSelection.js'
 import {currentInsertScope,isInsertChoice,makeSpliceOps,createInsertReceiptVerifier} from './insertReceipt.js'
@@ -133,7 +134,8 @@ const composing=ref(false), composeName=ref(''), edges=ref([])
 const closeFrozen=ref(authoringAdmission.snapshot().frozen)
 const templateDrafts=authoringAdmission.templateDrafts,templateWorkspaces=new Map(data.templates.map(t=>[t.id,t.host]))
 const templatePanelOpen=ref(false),templatePanelBusy=ref(false),templateIndex=shallowRef(null),templateViewer=shallowRef(null)
-const templatePanelNotice=ref(''),templatePanelError=ref(''),templateCreateBusy=ref(false),templateCreateWriting=ref(false),templatePulse=ref(0)
+const templatePanelNotice=ref(''),templatePanelError=ref(''),templateCreateBusy=ref(false),templateCreateOnlyWriting=ref(false),templateWorkWriting=ref(false),templatePulse=ref(0)
+const templateCreateWriting=computed(()=>templateCreateOnlyWriting.value||templateWorkWriting.value)
 const templateReceipts=new Map()
 let templateViewEpoch=0,templateReturnFocus=null
 const templateTarget=el=>Boolean(el?.closest?.('[data-testid=template-draft-list],[data-testid=template-draft-panel],[data-testid=template-draft-create]'))
@@ -168,7 +170,7 @@ async function createLocalTemplate(e,offered,stillOpen){
  try{
    const index=await templateDrafts.list()
    if(!current())return
-   templateCreateWriting.value=true
+   templateCreateOnlyWriting.value=true
    const result=await templateDrafts.create(expected,index,current)
    // Retired views never switch pages or receive a foreign notice. The
    // receipt belongs only to the immutable origin, so record it there.
@@ -176,7 +178,7 @@ async function createLocalTemplate(e,offered,stillOpen){
  }catch(error){
    if(templateDrafts.state(key)!=='unknown'&&current()&&(templateReceipts.size<64||templateReceipts.has(key)))templateReceipts.set(key,'未能创建本地草稿，请明确重新读取。')
  }finally{
-   stop();document.removeEventListener('visibilitychange',hidden);templateCreateWriting.value=false;templateCreateBusy.value=false;templatePulse.value++
+   stop();document.removeEventListener('visibilitychange',hidden);templateCreateOnlyWriting.value=false;templateCreateBusy.value=false;templatePulse.value++
  }
 }
 function templatePanelCurrent(epoch){return !projectionDisposed&&templatePanelOpen.value&&templateViewEpoch===epoch&&!closeFrozen.value&&!document.hidden}
@@ -192,7 +194,7 @@ function templatePanelScope(epoch){
 async function refreshTemplatePanel(e){
  if(e.isTrusted!==true||!templatePanelOpen.value||closeFrozen.value||templatePanelBusy.value)return
  const epoch=++templateViewEpoch,scope=templatePanelScope(epoch)
- templateIndex.value=null;templateViewer.value=null;templatePanelNotice.value='';templatePanelError.value='';templatePanelBusy.value=true
+ retireTemplateWork();templateIndex.value=null;templateViewer.value=null;templatePanelNotice.value='';templatePanelError.value='';templatePanelBusy.value=true
  try{const index=await templateDrafts.list();if(scope.current())templateIndex.value=index}
  catch{if(scope.current())templatePanelError.value='模板草稿列表未确认，请重新读取。'}
  finally{scope.stop();if(templateViewEpoch===epoch)templatePanelBusy.value=false;templatePulse.value++}
@@ -204,7 +206,7 @@ function openTemplatePanel(e){
 }
 function closeTemplatePanel(e){
  if(e.isTrusted!==true||closeFrozen.value||!templatePanelOpen.value)return
- templateViewEpoch++;templatePanelOpen.value=false;templatePanelBusy.value=false;templateIndex.value=null;templateViewer.value=null
+ retireTemplateWork();templateViewEpoch++;templatePanelOpen.value=false;templatePanelBusy.value=false;templateIndex.value=null;templateViewer.value=null
  templatePanelNotice.value='';templatePanelError.value=''
  const old=templateReturnFocus;templateReturnFocus=null
  nextTick(()=>{if(!templatePanelOpen.value&&old?.isConnected)old.focus({preventScroll:true})})
@@ -213,7 +215,7 @@ async function loadLocalTemplate(e,row){
  if(e.isTrusted!==true||!templatePanelOpen.value||closeFrozen.value||templatePanelBusy.value||!templateIndex.value?.entries.includes(row))return
  const epoch=++templateViewEpoch,index=templateIndex.value,key=templateOriginKey(row.origin),scope=templatePanelScope(epoch)
  const wasUnknown=templateDrafts.state(key)==='unknown'
- templatePanelBusy.value=true;templateViewer.value=null;templatePanelNotice.value='';templatePanelError.value=''
+ retireTemplateWork();templatePanelBusy.value=true;templateViewer.value=null;templatePanelNotice.value='';templatePanelError.value=''
  const current=()=>scope.current()&&templateIndex.value===index
  try{
    const result=await templateDrafts.load(index,row,current)
@@ -224,7 +226,102 @@ async function loadLocalTemplate(e,row){
  }catch{if(current())templatePanelError.value='模板草稿读取结果未确认，请重新读取列表后核对。'}
  finally{scope.stop();if(templateViewEpoch===epoch)templatePanelBusy.value=false;templatePulse.value++}
 }
-function closeTemplateViewer(e){if(e.isTrusted===true&&!closeFrozen.value&&!templatePanelBusy.value){templateViewer.value=null;templatePanelNotice.value='';templatePanelError.value=''}}
+function closeTemplateViewer(e){if(e.isTrusted===true&&!closeFrozen.value&&!templatePanelBusy.value){retireTemplateWork();templateViewer.value=null;templatePanelNotice.value='';templatePanelError.value=''}}
+
+// Only explicit editor opening subscribes to working-state requests. All
+// proposals stay keyed by immutable draft identity when its viewer retires.
+const workController=authoringAdmission.templateWork
+const workOpen=ref(false),workBusy=ref(false),workReadBlocked=ref(false),workValue=shallowRef(null),workNotice=ref(''),workError=ref(''),workPulse=ref(0)
+const workBuffers=reactive(new Map())
+let workEpoch=0
+const workState=computed(()=>templateViewer.value&&workOpen.value?(workPulse.value,workController.status(templateViewer.value)):'ready')
+const workStatusFor=entry=>(workPulse.value,workController.status({entry}))
+const workBufferKey=(viewer,stepId,field)=>JSON.stringify([workKey(viewer),stepId,field])
+const workBufferFor=row=>templateViewer.value?workBuffers.get(workBufferKey(templateViewer.value,row.stepId,row.field)):undefined
+function retireTemplateWork(){
+ workEpoch++;workOpen.value=false;workBusy.value=false;workReadBlocked.value=false;workValue.value=null;workNotice.value='';workError.value=''
+}
+function workingScope(viewer,epoch){
+ const parentEpoch=templateViewEpoch
+ const scope=templatePanelScope(parentEpoch)
+ let retired=false
+ const stop=watch([templateViewer,workOpen],()=>{retired=true},{flush:'sync'})
+ return {current:()=>!retired&&scope.current()&&workOpen.value&&workEpoch===epoch&&templateViewer.value===viewer,
+   stop(){stop();scope.stop()}}
+}
+function reconcileBuffers(viewer,result){
+ for(const row of result.eligible){
+   const key=workBufferKey(viewer,row.stepId,row.field),proposal=workBuffers.get(key)
+   if(!proposal)continue
+   if(proposal.value===effectiveValue(result,row)||row.kind==='integer'&&/^\d+$/.test(proposal.value)&&Number(proposal.value)===effectiveValue(result,row))workBuffers.delete(key)
+ }
+}
+async function openTemplateWork(e){
+ if(e.isTrusted!==true||!templateViewer.value||!templatePanelOpen.value||closeFrozen.value||workBusy.value||templatePanelBusy.value||templateCreateWriting.value)return
+ workOpen.value=true
+ await refreshTemplateWork(e)
+}
+async function refreshTemplateWork(e){
+ if(e.isTrusted!==true||!templateViewer.value||!workOpen.value||!templatePanelOpen.value||closeFrozen.value||workBusy.value||templateCreateWriting.value)return
+ const viewer=templateViewer.value,epoch=++workEpoch,scope=workingScope(viewer,epoch)
+ workBusy.value=true;workNotice.value='';workError.value=''
+ try{
+   const result=await workController.load(viewer,scope.current)
+   if(!scope.current())return
+   workValue.value=result;workReadBlocked.value=false
+   const state=workController.status(viewer)
+   if(state!=='unknown')reconcileBuffers(viewer,result)
+   workNotice.value=state==='unknown'?'仍未确认编辑结果；保留提案，不会重发。':state==='matched'?'已核对，实际工作副本与上次提案一致。':state==='unmatched'?'已核对，实际工作副本与上次提案不同；未重发，保留尚未生效的提案。':'已读取本机工作副本。'
+ }catch{if(scope.current()){workReadBlocked.value=true;workError.value='读取工作副本未确认，请明确重新读取。'}}
+ finally{const current=scope.current();scope.stop();if(workEpoch===epoch){workBusy.value=false;if(!current){workReadBlocked.value=true;workNotice.value='';workError.value='查看范围已失效，请重新读取工作副本。'}}workPulse.value++}
+}
+function closeTemplateWork(e){if(e.isTrusted===true&&!closeFrozen.value)retireTemplateWork()}
+function bufferTemplateWork(e,row,value){
+ if(e.isTrusted!==true||closeFrozen.value||!workValue.value?.eligible.includes(row)||!workOpen.value||workBusy.value||workReadBlocked.value||templateCreateWriting.value||workState.value==='unknown')return
+ const viewer=templateViewer.value,key=workBufferKey(viewer,row.stepId,row.field)
+ workBuffers.set(key,{value,revision:workValue.value.revision})
+ workError.value=''
+}
+async function submitTemplateWork(e,row,kind='set-step-default'){
+ if(e.isTrusted!==true||!templateViewer.value||!workValue.value||!workOpen.value||!templatePanelOpen.value||closeFrozen.value||workBusy.value||workReadBlocked.value||templateCreateWriting.value||workState.value==='unknown'||authoringAdmission.snapshot().ordinaryWrites)return
+ const viewer=templateViewer.value,prior=workValue.value,key=row?workBufferKey(viewer,row.stepId,row.field):null,proposal=key?workBuffers.get(key):null
+ let operation={kind}
+ if(kind==='set-step-default'){
+   if(!prior.eligible.includes(row)||!proposal||proposal.revision!==prior.revision)return
+   let value=proposal.value
+   if(row.kind==='integer'){
+     if(typeof value!=='string'||!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value))||Number(value)<row.min||Number(value)>row.max||row.even&&Number(value)%2){workError.value='请输入范围内的整数'+(row.even?'（MP4 要求偶数）':'')+'；输入已保留。';return}
+     value=Number(value)
+   }
+   if(typeof value!==(row.kind==='integer'?'number':'boolean'))return
+   if(value===effectiveValue(prior,row)){workBuffers.delete(key);return}
+   operation={kind,stepId:row.stepId,field:row.field,value}
+ }
+ const epoch=++workEpoch,scope=workingScope(viewer,epoch)
+ workBusy.value=true;templateWorkWriting.value=true;workNotice.value='';workError.value=''
+ try{
+   const result=await workController.edit(viewer,prior,operation,scope.current)
+   if(key&&workBuffers.get(key)===proposal)workBuffers.delete(key)
+   if(scope.current()){workValue.value=result;workNotice.value='工作副本已保存；原始快照未改动。'}
+ }catch{
+   if(scope.current())workError.value=workController.status(viewer)==='unknown'?'编辑结果未知，请明确重新读取工作副本；不会自动重发。':'未接受编辑，请检查当前工作副本。'
+ }finally{const current=scope.current();scope.stop();templateWorkWriting.value=false;if(workEpoch===epoch){workBusy.value=false;if(!current){workReadBlocked.value=true;workNotice.value='';workError.value='查看范围已失效，请重新读取工作副本。'}}workPulse.value++}
+}
+function discardTemplateWork(e,row){
+ if(e.isTrusted!==true||closeFrozen.value||!workValue.value?.eligible.includes(row)||!workOpen.value||workBusy.value||workReadBlocked.value||templateCreateWriting.value||workState.value==='unknown')return
+ workBuffers.delete(workBufferKey(templateViewer.value,row.stepId,row.field));workError.value=''
+}
+function adoptTemplateWork(e,row){
+ if(e.isTrusted!==true||closeFrozen.value||!workValue.value?.eligible.includes(row)||!workOpen.value||workBusy.value||workReadBlocked.value||templateCreateWriting.value||workState.value==='unknown')return
+ const proposal=workBufferFor(row)
+ if(!proposal||proposal.revision===workValue.value.revision)return
+ bufferTemplateWork(e,row,proposal.value);submitTemplateWork(e,row)
+}
+function changeTemplateWork(e,row){
+ if(e.isTrusted!==true)return
+ bufferTemplateWork(e,row,e.target.checked)
+ submitTemplateWork(e,row)
+}
 
 const appearance=useAppearance({request:canAuthor?requestAuthoring:null,isFrozen:()=>closeFrozen.value})
 const {theme,quality,disabled:appearanceDisabled,notice:appearanceNotice,loading:appearanceLoading}=appearance
@@ -785,7 +882,7 @@ const trustedCloseContext={
    active:libraryDrag.active()||selection.active()||Boolean(drag)||panning.value||annotationMoving.value||nudgePreview.active()||
      Boolean(pendingPort.value)||Boolean(wire.value?.interactionActive),
    busy:busy.value||barrierActive||favoriteBusy.value,
-   drafts:Boolean(annotationDraft.value)||composing.value||Object.keys(fieldDrafts.value).length>0||Boolean(batchProposal.value)||batchUnknown.size>0||moveTargetBlocked.size>0,
+   drafts:workBuffers.size>0||Boolean(annotationDraft.value)||composing.value||Object.keys(fieldDrafts.value).length>0||Boolean(batchProposal.value)||batchUnknown.size>0||moveTargetBlocked.size>0,
    fault:gestures.blocked(),executionEnabled
  }),
  freeze:value=>authoringAdmission.freeze(value),
@@ -793,7 +890,7 @@ const trustedCloseContext={
 }
 function warnClose(e){
  const state=trustedCloseContext.readState()
- if(authoringAdmission.snapshot().templateDraftInFlight||authoringAdmission.snapshot().templateDraftUnknown||state.pending||state.fault||moveTargetBlocked.size||frameSaving||frameBlocked.size||batchProposal.value||batchUnknown.size||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value)){e.preventDefault();e.returnValue=''}
+ if(workBuffers.size||authoringAdmission.snapshot().templateDraftInFlight||authoringAdmission.snapshot().templateDraftUnknown||state.pending||state.fault||moveTargetBlocked.size||frameSaving||frameBlocked.size||batchProposal.value||batchUnknown.size||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value)){e.preventDefault();e.returnValue=''}
 }
 async function switchPage(next){
  libraryDrag.cancel();selection.cancelGroup()
@@ -1914,7 +2011,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;templateViewEpoch++;appearance.disp
   <div v-if="executionEnabled" v-show="page==='run'" :inert="templatePanelOpen||undefined" class="update-panel"><RunPanel :visible="page==='run'" :workspace="active" :revision="revision" :disabled="busy||templateCreateWriting||gestureSaving||gestureFault||browsing||composing||!active||frameOutputUnavailable||currentMoveBlocked" :blocked-reason="currentMoveBlocked?moveReadbackNotice:frameOutputUnavailable?'请返回画布完成或重新读取核对时间范围，再开始新的后台任务。':''"/></div>
   <UpdateManager :inert="templatePanelOpen||undefined" v-if="page==='updates'" :studio-version="data.productVersion" :mode-label="modeLabel" :local-project="localProject" :embedded-preview="embeddedPreview" :can-author="canAuthor" @close="!closeFrozen&&(page='graph')"/>
   <footer class="statusbar" :inert="templatePanelOpen||undefined"><span class="status-dot"/>Web UI Kit {{kit.version}} <span>·</span> Python 核心目录 <strong>{{data.modules.filter(m=>m.visible&&m.enabled).length}} 节点 / {{data.templates.length}} 模板</strong><div class="spacer"/>{{canAuthor?"本机工作流基座已连接 · 未连接 DCC":"独立渲染预览 · 未连接 DCC"}}<div v-if="appearanceNotice" class="appearance-status" role="status" data-testid="appearance-status"><span :title="appearanceNotice">{{appearanceNotice}}</span><StudioAction native :disabled="appearanceLoading||closeFrozen" @click="appearance.load()">重新读取外观</StudioAction></div></footer>
- <TemplateDraftPanel v-if="templatePanelOpen" :index="templateIndex" :viewer="templateViewer" :busy="templatePanelBusy" :frozen="closeFrozen" :notice="templatePanelNotice" :error="templatePanelError" :unknown-rows="templateUnknownRows" :status-for="templateState" @refresh="refreshTemplatePanel" @close="closeTemplatePanel" @load="loadLocalTemplate" @close-viewer="closeTemplateViewer"/>
+ <TemplateDraftPanel v-if="templatePanelOpen" :index="templateIndex" :viewer="templateViewer" :busy="templatePanelBusy" :frozen="closeFrozen" :notice="templatePanelNotice" :error="templatePanelError" :unknown-rows="templateUnknownRows" :status-for="templateState" @refresh="refreshTemplatePanel" @close="closeTemplatePanel" @load="loadLocalTemplate" @close-viewer="closeTemplateViewer" :work-open="workOpen" :work-busy="workBusy" :work-read-blocked="workReadBlocked" :work-writing="templateCreateWriting" :work-value="workValue" :work-notice="workNotice" :work-error="workError" :work-state="workState" :work-status-for="workStatusFor" :work-buffer-for="workBufferFor" :work-catalog="catalog" @work-open="openTemplateWork" @work-refresh="refreshTemplateWork" @work-close="closeTemplateWork" @work-buffer="bufferTemplateWork" @work-submit="submitTemplateWork" @work-change="changeTemplateWork" @work-discard="discardTemplateWork" @work-adopt="adoptTemplateWork"/>
 </div>
 </ZThemeProvider>
 </template>

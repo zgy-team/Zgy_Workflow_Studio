@@ -64,6 +64,65 @@ def _identity(info):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
+def _windows_regular(info):
+    # File identity must actually be available, not zero-valued placeholders
+    # from a filesystem/API that cannot establish the file's identity.
+    return _regular(info) and info.st_dev > 0 and info.st_ino > 0
+
+
+def _windows_kind_identity(info):
+    return _identity(info) + (getattr(info, "st_birthtime_ns", None),)
+
+
+def _windows_cross_identity(info):
+    # CPython 3.12 win32_xstat reports creation time as path st_ctime,
+    # while fstat's FILE_BASIC_INFO can report metadata ChangeTime.
+    # Compare like-kind ctime exactly and cross-check the common fields,
+    # including birthtime when the runtime supplies it. We do not omit
+    # either device/file ID or the same-kind change/creation time checks.
+    # https://github.com/python/cpython/issues/157671
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns,
+            getattr(info, "st_birthtime_ns", None))
+
+
+def _read_windows_file(path, limit, before):
+    """Use the same handle API for both actual and path-witness identity.
+
+    On Windows 3.8/3.12 fstat obtains Win32 handle metadata. The second
+    independent read-only path open checks the actual path while the data
+    handle is still open. Path lstat remains an independent before/after
+    guard, including ctime and reparse/nlink checks. Ordinary replacement
+    is rejected; this does not promise hostile same-user TOCTOU resistance.
+    """
+    if not _windows_regular(before):
+        raise ValidationError("Template draft file identity is unavailable")
+    with _safe_path(path).open("rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if (not _windows_regular(opened)
+                or _windows_cross_identity(opened) != _windows_cross_identity(before)):
+            raise ValidationError("Template draft file changed while opening")
+        data = stream.read(limit + 1)
+        readback = os.fstat(stream.fileno())
+        handle_identity = _windows_kind_identity(opened)
+        if (not _windows_regular(readback) or _windows_kind_identity(readback) != handle_identity
+                or len(data) != before.st_size or len(data) > limit):
+            raise ValidationError("Template draft file changed while reading")
+        # Both descriptors reference ordinary independent files and must
+        # report the same complete handle identity; this also rejects a
+        # changed pathname even if the original stream remains readable.
+        with _safe_path(path).open("rb") as witness:
+            rebound = os.fstat(witness.fileno())
+            final = os.fstat(stream.fileno())
+            if (not _windows_regular(rebound) or not _windows_regular(final)
+                    or _windows_kind_identity(rebound) != handle_identity
+                    or _windows_kind_identity(final) != handle_identity):
+                raise ValidationError("Template draft file changed while reading")
+    after = _safe_path(path).lstat()
+    if not _windows_regular(after) or _windows_kind_identity(before) != _windows_kind_identity(after):
+        raise ValidationError("Template draft file changed while reading")
+    return data
+
+
 def _read_file(path, limit, *, missing=False):
     """Bound and check an independent regular file, before and after reading.
 
@@ -83,6 +142,8 @@ def _read_file(path, limit, *, missing=False):
     if not _regular(before) or not 0 <= before.st_size <= limit:
         raise ValidationError("Template draft file is not independent or exceeds its limit")
     try:
+        if os.name == "nt":
+            return _read_windows_file(path, limit, before)
         with path.open("rb") as stream:
             opened = os.fstat(stream.fileno())
             if not _regular(opened) or _identity(opened) != _identity(before):

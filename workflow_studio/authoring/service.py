@@ -29,6 +29,7 @@ from .inspection import inspect_composite, graph_module_specs
 from .template_draft import capture_template_draft, MAX_TEMPLATE_DRAFT_BYTES
 from .template_draft_store import (TemplateDraftStore, TemplateDraftConflict, _index_revision,
                                    _read_file as _read_template_draft_file)
+from .template_draft_work_store import TemplateDraftWorkStore
 from .installed import (installed_registry, catalog_entries, pinned_manifests,
                         embedded_closure, save_local_closure)
 from workflow_studio.host_context import require_host
@@ -447,6 +448,27 @@ class GraphAuthoring:
             # The existing handler maps RuntimeError to workspace_unavailable.
             raise RuntimeError("模块草稿存储结果未确认，请重新读取核对") from exc
 
+    def _template_draft_work_dispatch(self, action, request):
+        """Edit only independent working default overlays, never a module pin."""
+        shapes = {
+            "template-draft-work-load": ("api", "action", "id", "snapshotSha256"),
+            "template-draft-work-edit": ("api", "action", "id", "snapshotSha256", "revision", "operation"),
+        }
+        _shape(request, shapes[action])
+        store = TemplateDraftWorkStore(self.directory / "module_drafts")
+        try:
+            if action == "template-draft-work-load":
+                result, raw = store.load(request["id"], request["snapshotSha256"])
+            else:
+                result, raw = store.edit(request["id"], request["snapshotSha256"],
+                                         request["revision"], request["operation"])
+            return dict(api=API, **result,
+                        working_base64=None if raw is None else base64.b64encode(raw).decode("ascii"))
+        except TemplateDraftConflict as exc:
+            raise RevisionConflict("独立模块草稿已变化或结果未确认，请重新读取核对") from exc
+        except OSError as exc:
+            raise RuntimeError("独立模块草稿存储结果未确认，请重新读取核对") from exc
+
     def verify_close_checkpoint(self, workspace, revision):
         """Private read-only close reservation verifier; not dispatchable."""
         _, store, doc, _ = self._load(workspace)
@@ -696,6 +718,8 @@ class GraphAuthoring:
         action = request.get("action")
         if action in ("template-draft-list", "template-draft-create", "template-draft-load"):
             return self._template_draft_dispatch(action, request)
+        if action in ("template-draft-work-load", "template-draft-work-edit"):
+            return self._template_draft_work_dispatch(action, request)
         if action == "journal-proof-state":
             return self._journal_proof_state(request)
         if isinstance(action, str) and action.startswith("journal-"):

@@ -2,9 +2,10 @@
 import {computed,ref,watch,onMounted} from 'vue'
 import CompositeParameterValue from './CompositeParameterValue.vue'
 import {TEMPLATE_DRAFT_PAGE_SIZE as size,templateOriginKey} from './templateDraft.js'
-const props=defineProps({index:Object,viewer:Object,busy:Boolean,frozen:Boolean,notice:String,error:String,unknownRows:Array,statusFor:Function})
-const emit=defineEmits(['refresh','close','load','close-viewer'])
-const panel=ref(null),page=ref(0),formalPage=ref(0),dependencyPage=ref(0),rawOpen=ref(false)
+import {effectiveValue} from './templateWork.js'
+const props=defineProps({index:Object,viewer:Object,busy:Boolean,frozen:Boolean,notice:String,error:String,unknownRows:Array,statusFor:Function,workOpen:Boolean,workBusy:Boolean,workReadBlocked:Boolean,workWriting:Boolean,workValue:Object,workNotice:String,workError:String,workState:String,workStatusFor:Function,workBufferFor:Function,workCatalog:Map})
+const emit=defineEmits(['refresh','close','load','close-viewer','work-open','work-refresh','work-close','work-buffer','work-submit','work-change','work-discard','work-adopt'])
+const panel=ref(null),page=ref(0),formalPage=ref(0),dependencyPage=ref(0),workPage=ref(0),rawOpen=ref(false)
 const entries=computed(()=>props.index?.entries||[])
 const count=rows=>Math.max(1,Math.ceil(rows.length/size))
 const visible=(rows,cursor)=>rows.slice(cursor*size,(cursor+1)*size)
@@ -12,19 +13,25 @@ const trusted=e=>e.isTrusted===true&&!props.frozen
 function act(e,event,...args){if(trusted(e))emit(event,e,...args)}
 function move(e,cursor,rows,delta){
  if(!trusted(e)||props.busy)return
- const target=cursor==='list'?page:cursor==='formal'?formalPage:dependencyPage
+ const target=cursor==='list'?page:cursor==='formal'?formalPage:cursor==='work'?workPage:dependencyPage
  if(target.value+delta>=0&&target.value+delta<count(rows))target.value+=delta
 }
 function escape(e){if(trusted(e)&&e.key==='Escape'){e.preventDefault();emit('close',e)}}
 watch(()=>props.index,()=>{page.value=0})
-watch(()=>props.viewer,()=>{formalPage.value=0;dependencyPage.value=0;rawOpen.value=false})
+watch(()=>props.viewer,()=>{formalPage.value=0;dependencyPage.value=0;workPage.value=0;rawOpen.value=false})
+watch(()=>props.workOpen,()=>{workPage.value=0})
+const workLocked=computed(()=>props.frozen||props.workBusy||props.workReadBlocked||props.workWriting||props.workState==='unknown')
+const workField=row=>props.workCatalog?.get(row.ref)?.parameters.find(x=>x.key===row.field)?.label||row.field
+const workDisplay=value=>typeof value==='boolean'?value?'开启':'关闭':String(value)
+const workInput=row=>props.workBufferFor(row)?.value??effectiveValue(props.workValue,row)
+const workStale=row=>Boolean(props.workBufferFor(row)&&props.workBufferFor(row).revision!==props.workValue.revision)
 onMounted(()=>panel.value?.focus({preventScroll:true}))
 </script>
 <template>
  <section ref="panel" tabindex="-1" class="template-draft-overlay" data-testid="template-draft-panel" role="dialog" aria-modal="true" aria-label="模板草稿" @keydown.esc.stop="escape">
   <div class="draft-panel">
    <header class="draft-title">
-    <div><h2>模板草稿</h2><p>本机独立快照 · 只读查看 · 不会改动原工作流、安装或执行模块。</p></div>
+    <div><h2>模板草稿</h2><p>本机独立快照 · 工作副本可编辑内部默认配置 · 不会改动原工作流、安装或执行模块。</p></div>
     <div class="draft-actions">
      <button type="button" data-testid="template-draft-refresh" :disabled="busy||frozen" @click="act($event,'refresh')">重新读取列表</button>
      <button type="button" data-testid="template-draft-close" :disabled="frozen" @click="act($event,'close')">返回画布</button>
@@ -49,6 +56,7 @@ onMounted(()=>panel.value?.focus({preventScroll:true}))
       <code tabindex="0">{{row.id}}</code>
       <small v-if="statusFor(templateOriginKey(row.origin))==='unknown'">待明确核对</small>
       <small v-if="statusFor(templateOriginKey(row.origin))==='reconciled'">已核对</small>
+      <small v-if="workStatusFor(row)==='unknown'" data-testid="template-work-row-unknown">工作副本编辑待核对</small>
      </div>
      <button type="button" data-testid="template-draft-load" :disabled="busy||frozen" @click="act($event,'load',row)">查看草稿</button>
     </article>
@@ -83,6 +91,38 @@ onMounted(()=>panel.value?.focus({preventScroll:true}))
      <button type="button" data-testid="template-draft-dependency-prev" :disabled="busy||frozen||dependencyPage===0" @click="move($event,'dependency',viewer.envelope.dependencies,-1)">上一页</button><span>{{dependencyPage+1}} / {{count(viewer.envelope.dependencies)}}</span>
      <button type="button" data-testid="template-draft-dependency-next" :disabled="busy||frozen||dependencyPage+1>=count(viewer.envelope.dependencies)" @click="move($event,'dependency',viewer.envelope.dependencies,1)">下一页</button>
     </div>
+    <button v-if="!workOpen" type="button" data-testid="template-work-open" :disabled="busy||workWriting||frozen" @click="act($event,'work-open')">编辑内部默认配置</button>
+    <section v-else class="draft-work" data-testid="template-work-panel" :data-draft-id="viewer.entry.id" aria-label="独立工作副本">
+     <header class="draft-title"><div><h4>内部默认配置 · 独立工作副本</h4><p>只编辑白名单内的直接内置节点；不修改原始快照、正式参数、依赖或工作流。其他字段保持只读。</p></div><button type="button" data-testid="template-work-close" :disabled="frozen" @click="act($event,'work-close')">收起编辑</button></header>
+     <div class="draft-actions">
+       <button type="button" data-testid="template-work-refresh" :disabled="workBusy||workWriting||frozen" @click="act($event,'work-refresh')">重新读取工作副本</button>
+       <button type="button" data-testid="template-work-undo" :disabled="workLocked||!workValue?.state.undo.length" @click="act($event,'work-submit',null,'undo')">撤销默认值修改</button>
+       <button type="button" data-testid="template-work-redo" :disabled="workLocked||!workValue?.state.redo.length" @click="act($event,'work-submit',null,'redo')">重做默认值修改</button>
+     </div>
+     <p v-if="workBusy" role="status" class="draft-hint">正在核对本机工作副本…</p>
+     <p v-if="workState==='unknown'" data-testid="template-work-unknown" role="alert" class="draft-error">编辑结果未知；请重新读取核对。不会重复提交未确认的操作。</p>
+     <p v-if="workNotice" data-testid="template-work-status" role="status" class="draft-hint">{{workNotice}}</p>
+     <p v-if="workError" data-testid="template-work-error" role="alert" class="draft-error">{{workError}}</p>
+     <template v-if="workValue">
+       <code tabindex="0" data-testid="template-work-revision">{{workValue.revision}}</code>
+       <p v-if="!workValue.eligible.length" class="draft-hint">此快照没有可编辑的白名单字段；原始 JSON 仍可查看。</p>
+       <article v-for="row in visible(workValue.eligible,workPage)" :key="row.stepId+':'+row.field" data-testid="template-work-row" :data-step-id="row.stepId" :data-field="row.field" class="draft-work-row">
+         <div><strong>{{workCatalog.get(row.ref)?.label||row.ref}} · {{workField(row)}}</strong><code tabindex="0">{{row.stepId}} / {{row.field}} · {{row.ref}}</code></div>
+         <div class="draft-work-values"><small>原始值 <strong data-testid="template-work-base">{{workDisplay(row.baseValue)}}</strong></small><small>本机有效值 <strong data-testid="template-work-effective">{{workDisplay(effectiveValue(workValue,row))}}</strong></small></div>
+         <label class="draft-work-input"><span>{{row.kind==='boolean'?'修改并保存':'修改（回车或离开输入框保存）'}}</span>
+           <input v-if="row.kind==='boolean'" type="checkbox" data-testid="template-work-input" :aria-label="row.stepId+' '+workField(row)" :checked="workInput(row)" :disabled="workLocked" @change="act($event,'work-change',row)"/>
+           <input v-else type="text" inputmode="numeric" maxlength="32" data-testid="template-work-input" :aria-label="row.stepId+' '+workField(row)" :value="workInput(row)" :disabled="workLocked" @input="act($event,'work-buffer',row,$event.target.value)" @keydown.enter.prevent.stop="!$event.isComposing&&act($event,'work-submit',row)" @blur="act($event,'work-submit',row)"/>
+         </label>
+         <small v-if="row.kind==='integer'">允许 {{row.min}}–{{row.max}} 的整数{{row.even?'；必须为偶数':''}}{{row.field==='fps'?'；0 为场景速率':''}}</small>
+         <div v-if="workBufferFor(row)" class="draft-actions">
+           <small data-testid="template-work-proposal">{{workStale(row)?'未保存输入（来自旧版本）':'未保存输入'}}：{{workDisplay(workBufferFor(row).value)}}</small>
+           <button v-if="workStale(row)" type="button" :disabled="workLocked" data-testid="template-work-adopt" @click="act($event,'work-adopt',row)">按当前版本采用输入</button>
+           <button type="button" :disabled="workLocked" data-testid="template-work-discard" @click="act($event,'work-discard',row)">放弃本字段输入</button>
+         </div>
+       </article>
+       <div v-if="count(workValue.eligible)>1" class="draft-pagination"><button type="button" data-testid="template-work-prev" :disabled="workBusy||frozen||workPage===0" @click="move($event,'work',workValue.eligible,-1)">上一页</button><span>{{workPage+1}} / {{count(workValue.eligible)}}</span><button type="button" data-testid="template-work-next" :disabled="workBusy||frozen||workPage+1>=count(workValue.eligible)" @click="move($event,'work',workValue.eligible,1)">下一页</button></div>
+     </template>
+    </section>
     <button type="button" data-testid="template-draft-raw-toggle" :aria-expanded="rawOpen" :disabled="frozen" @click="trusted($event)&&(rawOpen=!rawOpen)">{{rawOpen?'收起原始 JSON':'展开原始 JSON（只读）'}}</button>
     <pre v-if="rawOpen" data-testid="template-draft-raw" tabindex="0">{{viewer.text}}</pre>
    </section>
@@ -102,5 +142,6 @@ onMounted(()=>panel.value?.focus({preventScroll:true}))
 .draft-panel code,.draft-panel pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text}.draft-panel code{font-size:11px}.draft-panel pre{max-height:250px;overflow:auto;padding:9px;margin:0;border:1px solid var(--zgy-hairline,#53606f)}
 .draft-panel button{border:1px solid var(--zgy-soft-border,#53606f);border-radius:6px;background:transparent;color:inherit;padding:6px 9px;font:inherit;font-size:12px;cursor:pointer;flex:none}
 .draft-panel button:disabled{opacity:.48;cursor:default}.draft-panel :is(button,code,pre):focus-visible{outline:1px solid var(--zgy-accent,#81af9e)}
+.draft-work{display:grid;gap:10px;border:1px solid var(--zgy-soft-border,#53606f);border-radius:8px;padding:10px;min-width:0}.draft-work-row{display:grid;gap:7px;padding:8px 0;border-bottom:1px solid var(--zgy-hairline,#53606f)}.draft-work-row>div:first-child{display:grid;gap:4px}.draft-work-values,.draft-work-input{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.draft-work-input input[type=text]{max-width:140px;border:1px solid var(--zgy-soft-border,#53606f);background:var(--zgy-bg,#171a20);color:inherit;padding:5px;border-radius:5px;font:inherit}.draft-work-input input:focus-visible{outline:1px solid var(--zgy-accent,#81af9e)}
 @media(max-width:440px){.draft-row{align-items:flex-start;flex-direction:column}.draft-viewer dl{grid-template-columns:1fr}}
 </style>
