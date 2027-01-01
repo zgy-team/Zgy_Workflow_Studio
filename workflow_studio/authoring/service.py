@@ -25,6 +25,7 @@ from .journal import (JournalStore, check_before, validate_entry, validate_appen
                       session_id, MAX_SEQUENCE, MAX_ENTRIES, MAX_BATCH_ENTRIES)
 from .layout import IDENT as NOTE_ID, empty_layout, edit_layout
 from .inspection import inspect_composite, graph_module_specs
+from .template_draft import capture_template_draft
 from .installed import (installed_registry, catalog_entries, pinned_manifests,
                         embedded_closure, save_local_closure)
 from workflow_studio.host_context import require_host
@@ -341,6 +342,25 @@ class GraphAuthoring:
             doc = dict(schema=1, graph=graph.document(), executables={}, pending=None)
         graph = require_host(GraphWorkflow.parse(doc["graph"]), host)
         return host, store, doc, graph
+
+    def _capture_template_draft(self, workspace, revision, path, ref, sha256):
+        """Internal only: freeze a definition at an exact persisted source.
+
+        Double-read the original bytes without creating a lock file. This
+        confirms the captured revision, not that future edits are impossible.
+        No authoring dispatch, library, graph or execution mutation is added.
+        """
+        host, store, doc, graph = self._load(workspace)
+        actual = _revision(store, doc)
+        if store.signature is None or actual != revision:
+            raise RevisionConflict("模块模板草稿来源未保存或已变化，请重新读取")
+        snapshot = capture_template_draft(workspace=workspace, host=host,
+            stored_revision=actual, expected_revision=revision, doc=doc, graph=graph,
+            path=path, ref=ref, sha256=sha256)
+        raw = store._raw()
+        if raw is None or hashlib.sha256(raw).digest() != store.signature:
+            raise RevisionConflict("模块模板草稿来源已变化，请重新读取")
+        return snapshot
 
     def verify_close_checkpoint(self, workspace, revision):
         """Private read-only close reservation verifier; not dispatchable."""

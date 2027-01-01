@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.115--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.116--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.115-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.116-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -82,7 +82,7 @@
 
 | 版本 | 含义 |
 | --- | --- |
-| 工作台项目 `0.1.115-dev` | 当前源码、Python 核心和对应的 Web 项目界面 |
+| 工作台项目 `0.1.116-dev` | 当前源码、Python 核心和对应的 Web 项目界面 |
 | 固定 Windows EXE `0.1.51-dev` | 可打开当前项目的原生壳，不会随每次 Web 修订重建 |
 | 离线预览 `0.1.28-dev` | 直接打开固定 EXE 时的内置保底界面 |
 | 当前 Web UI Kit `1.19.1` | 已验证并集成到工作台的组件库版本，不等同上游最新发布 |
@@ -191,6 +191,7 @@
 
 ## 最近更新
 
+- **0.1.116-dev**：打磨复合模块编辑基座，内部新增安全定义草稿快照合同，完整保留固定模板及依赖，不复制实例的私有参数。实际编辑、持久化仍待开放。
 - **0.1.115-dev**：进入复合节点后可对照模块的定义默认值与当前实例实际值，查看共享参数与绑定关系；只读，不改原模块、工作流或草稿。
 - **0.1.114-dev**：同一工作流中可多选 2–64 个内置输出目录节点并一次设置目录，保留文件名，支持撤销和重做；混合值、清空与粘贴都有明确保护。
 - **0.1.113-dev**：进入复合节点时准确核对当前画布和迟到的只读结果，切换页面或选择后不误进入旧子图。保留父层未应用输入。独立 Windows EXE 交互诊断仅用于研发。
