@@ -171,14 +171,19 @@ class TemplateDraftStore:
         data = _read_file(self._snapshot_path(entry["id"]), MAX_TEMPLATE_DRAFT_BYTES)
         return data, self._decode_entry(data, entry)
 
-    def _state(self):
+    def _state(self, *, keep_id=None):
         raw = self._raw_index()
         doc = _index_document(raw)
         # Full indexed verification is deliberately bounded and cold; never
         # enumerate unindexed snapshots or interrupted staging directories.
+        # Retain only the one requested record and its original verified bytes.
+        # A response must not reconstruct bytes from a parsed envelope.
+        selected = None
         for entry in doc["entries"]:
-            self._read_entry(entry)
-        return raw, doc
+            data, envelope = self._read_entry(entry)
+            if entry["id"] == keep_id:
+                selected = (copy.deepcopy(entry), data, envelope)
+        return raw, doc, selected
 
     @contextmanager
     def _locked(self):
@@ -197,28 +202,65 @@ class TemplateDraftStore:
             raise TemplateDraftConflict("Template draft store is busy or changed; reread explicitly") from exc
 
     def list(self):
-        """Read the committed index and verify all of its exact snapshots."""
-        raw, doc = self._state()
+        """Preserve the internal committed index view without a byte receipt."""
+        raw, doc, _ = self._state()
         return dict(revision=_revision(raw), entries=copy.deepcopy(doc["entries"]))
 
-    def load(self, ident, expected_snapshot_sha256):
-        """Never load from an arbitrary path or an unindexed snapshot."""
+    def list_with_bytes(self):
+        """Public readback: verify every entry and reconfirm actual index bytes."""
+        raw, doc, _ = self._state()
+        confirmed = self._confirm_index(raw)
+        return dict(revision=_revision(confirmed), entries=copy.deepcopy(doc["entries"])), confirmed
+
+    def _confirm_index(self, expected):
+        # Explicit readback at this point, not a promise that future writers
+        # cannot advance the index. A failed recheck is uncertain, not replay.
+        try:
+            current = self._raw_index()
+        except (ValidationError, OSError) as exc:
+            raise TemplateDraftConflict("Template draft index could not be reconfirmed") from exc
+        if current != expected:
+            raise TemplateDraftConflict("Template draft index changed during readback")
+        return current
+
+    def _selected(self, ident, expected_snapshot_sha256, *, require_current=False):
         _sha(ident)
         _sha(expected_snapshot_sha256)
-        _, doc = self._state()
-        entry = next((row for row in doc["entries"] if row["id"] == ident), None)
-        if entry is None or entry["snapshot_sha256"] != expected_snapshot_sha256:
+        raw, _, selected = self._state(keep_id=ident)
+        if selected is None or selected[0]["snapshot_sha256"] != expected_snapshot_sha256:
             raise ValidationError("Unknown template draft or snapshot identity changed")
-        _, envelope = self._read_entry(entry)
-        return envelope
+        if require_current:
+            self._confirm_index(raw)
+        return selected
+
+    def load(self, ident, expected_snapshot_sha256):
+        """Preserve the internal parsed-envelope contract."""
+        return self._selected(ident, expected_snapshot_sha256)[2]
+
+    def load_with_bytes(self, ident, expected_snapshot_sha256):
+        """The exact verified index entry and original immutable bytes.
+
+        Every indexed snapshot is validated in one pass; only the selected
+        original byte buffer is retained. The same raw index is confirmed
+        after the snapshot read without creating a lock or retrying.
+        """
+        entry, data, _ = self._selected(ident, expected_snapshot_sha256, require_current=True)
+        return entry, data
 
     def create(self, snapshot, expected_origin, expected_revision):
+        """Preserve the internal receipt-only contract."""
+        receipt, _, _ = self.create_with_bytes(snapshot, expected_origin, expected_revision)
+        return receipt
+
+    def create_with_bytes(self, snapshot, expected_origin, expected_revision):
         """Append a trusted server capture using an independently read index CAS.
 
         Creation requires independently established source identity from the
         internal caller; the snapshot may not attest its own origin. On the
         read side, origin authority is solely the verified committed index.
-        A stale index is a conflict even if the exact origin is saved.
+        A stale index is a conflict even if the exact origin is saved. Return
+        only verified original snapshot and confirmed index byte buffers with
+        the receipt; the caller must not synthesize either from parsed JSON.
         """
         expected_revision = _index_revision(expected_revision)
         origin = _origin(expected_origin)
@@ -226,15 +268,16 @@ class TemplateDraftStore:
         entry = dict(id=_identifier(origin), origin=origin, snapshot_sha256=_digest(data),
                      size=len(data), label=snapshot["definition"]["name"])
         with self._locked():
-            old_raw, doc = self._state()
+            old_raw, doc, selected = self._state(keep_id=entry["id"])
             if _revision(old_raw) != expected_revision:
                 raise TemplateDraftConflict("Template draft index has changed; reread explicitly")
-            existing = next((row for row in doc["entries"] if row["id"] == entry["id"]), None)
-            if existing is not None:
-                old_data, _ = self._read_entry(existing)
+            if selected is not None:
+                existing, old_data, _ = selected
                 if existing != entry or old_data != data:
                     raise ValidationError("Immutable template draft identity conflict")
-                return dict(revision=_revision(old_raw), entry=copy.deepcopy(existing), status="already-saved")
+                confirmed = self._confirm_index(old_raw)
+                receipt = dict(revision=_revision(confirmed), entry=existing, status="already-saved")
+                return receipt, old_data, confirmed
             if len(doc["entries"]) >= MAX_TEMPLATE_DRAFTS:
                 raise ValidationError("Template draft count limit reached")
             index = _bytes(dict(schema=1, entries=doc["entries"] + [entry]))
@@ -259,6 +302,24 @@ class TemplateDraftStore:
             _replace(_safe_path(self.path), index)
             # No rollback or replay if publication committed but its final
             # receipt cannot be verified. An explicit list is authoritative.
-            if self._raw_index() != index:
-                raise TemplateDraftConflict("Template draft commit could not be confirmed")
-            return dict(revision=_revision(index), entry=copy.deepcopy(entry), status="saved")
+            try:
+                committed = self._raw_index()
+                if committed != index:
+                    raise TemplateDraftConflict("Template draft commit could not be confirmed")
+                # Re-read the actual committed record and its exact disk bytes
+                # in this same lock. Comparing to the pre-capture serialization
+                # is an integrity guard, never the response byte source.
+                actual = next((row for row in _index_document(committed)["entries"]
+                               if row["id"] == entry["id"]), None)
+                if actual != entry:
+                    raise TemplateDraftConflict("Template draft committed identity could not be confirmed")
+                committed_bytes, _ = self._read_entry(actual)
+                if committed_bytes != data:
+                    raise TemplateDraftConflict("Template draft commit could not be confirmed")
+                confirmed = self._confirm_index(committed)
+            except (ValidationError, OSError) as exc:
+                # An index might already be committed. Do not misreport this
+                # as a validation-only refusal or try to replay the write.
+                raise TemplateDraftConflict("Template draft commit could not be confirmed") from exc
+            return (dict(revision=_revision(confirmed), entry=copy.deepcopy(actual), status="saved"),
+                    committed_bytes, confirmed)

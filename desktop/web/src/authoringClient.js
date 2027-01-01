@@ -1,4 +1,5 @@
 import {createAuthoringAdmission} from './authoringAdmission.js'
+import data from './snapshot.json' with {type:'json'}
 const token = document.querySelector('meta[name="studio-session"]')?.content || ''
 export const canAuthor = Boolean(token)
 async function fetchAuthoring(action, workspace, extra, signal) {
@@ -40,6 +41,6 @@ async function insertChoicesTransport(workspace,extra,signal){
 }
 
 // Private module-scoped controller; no production close intent calls it yet.
-export const authoringAdmission=createAuthoringAdmission(transport,insertChoicesTransport)
+export const authoringAdmission=createAuthoringAdmission(transport,insertChoicesTransport,{catalog:new Map(data.modules.map(m=>[m.ref,m])),workspaces:new Map(data.templates.map(t=>[t.id,t.host]))})
 export const requestAuthoring=authoringAdmission.ordinary
 export const requestGestureAuthoring=authoringAdmission.drainGesture

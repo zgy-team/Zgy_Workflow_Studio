@@ -44,7 +44,7 @@ const mutations=()=>requests.filter(p=>['layout','edit','gesture-commit','undo',
 const checkpoint=async()=>({file:await file(),writes:await writes(),mutations:mutations().length})
 const statePart=x=>({graph:x.graph,layout:x.layout})
 const settle=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
-const waitReady=()=>expect(page.getByRole('button',{name:'刷新模块库'})).toBeEnabled()
+const waitReady=()=>expect(page.getByRole('button',{name:'刷新模块库'})).toBeEnabled({timeout:mode==='bench'?15000:5000})
 const action=r=>r.url().endsWith('/api/authoring')?r.request().postDataJSON()?.action:null
 const response=a=>page.waitForResponse(r=>action(r)===a)
 const button=name=>page.getByRole('button',{name,exact:true})

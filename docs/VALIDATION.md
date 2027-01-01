@@ -1,11 +1,20 @@
 # 当前框架验证记录
 
 
+## Unreleased · Web 独立复合模板草稿创建与只读查看（0.1.118-dev）
+
+- 三条有界现有同源 authoring 动作：实际索引原字节及快照原字节、严格字段/源身份/原始字节 CAS；创建回执需独立来源完整定义与依赖闭包、真实索引完整前缀+唯一追加（已存在则原索引逐字相同），读取在同一次索引验证中返回匹配原记录和字节，再核 raw index。索引 256KiB+快照1MiB base64 保留现有2MiB响应限制。独立草稿只读，无原工作流、布局、撤销、模块库、queue、执行/安装/发布入口修改；原 .117 Python 私有契约保持。新界面仅可信显式创建/打开列表/读取，16分页、原始JSON按需展开；切页/返回真实世代退役，未发 create 零写；已发请求仅记录精确来源。未知按来源独立保留，显式 list+verified load 才清对应项，禁止同源重发，旧普通 unknown 不清。实际创建阶段只挡竞争性普通编辑、原位保留视图及只读导航，关闭冻结和未知计入现有保护。静态预览无新动作。
+- Astra 开发、独立 QA 与静态复审：52 专项 Python（51通过、1 Windows 专属跳过，69.269s），真实 HTTP 两宿主、严格原索引256KiB/快照1MiB、CAS、真实索引提前/提交后丢回执、实际字节 proof。Node 新模板合同+旧关闭合同通过；实际 Chromium158 DPR1/2 双轮通过，17既有条目真实16+1分页、实际 Maya/Blender 嵌套精确源、源更改后重启回读、原JSON字节、五种首次 saved 和九种 already-saved 恶意回执，重算索引及快照摘要的伪造依赖闭包仍拒绝；未知清理仅对应合法行，未发写在切页后保持零写，真实持有创建回执时父层编辑/拖/加节点不变、结束后唯一真实父参数编辑有效。首次 DPR1 测试误等只读子图本应禁用的刷新模块库按钮；仅修正测试等待实际定义控件及回执，原断言不减，两 DPR 重新通过。扩展独立真实 App close-context fixture 通过，非生产固定 EXE关闭验证。
+- [18轮真实普通交互对照](benchmarks/template-draft-0.1.118.json.gz)：100 节点 / 150 连线 / 20组 / 64注释，液态玻璃 DPR1，同视口、相机首尾、起点与输入完全一致。节点拖动 P95 133.4→133.3ms，主线程 task中位4603.842→4163.268ms；平移149.9→149.9ms/task2929.168→3154.525ms（累计成本+7.7%）；缩放166.7→150.1ms/task3643.822→3620.862ms。两次旧版预测量启动等待超时；仅 benchmark mode启动等待改为15s，常规QA5s和实际采样未改。慢云 RAF采样，不能当物理延迟或声称60fps/普遍提速。普通图帧间隔无持续退化。
+- 连线限流回归：慢云原测试 .117 32 个真实手势仅 15/16、.118 初次14/16；仅优化测试 CDP 原生输入往返、预先只观察 trusted down/move/Escape/up、合并实际浏览器时钟/DOM轮询；独立与根实际分别 8383ms、7856ms 达 16 个真实请求/12秒，额外手势真实零读取/零写，真实老化后第17次读取成功。原生产时钟、dwell/限额与所有写入、退役断言保持。Node24 旧取消合同发现新 JSON import 缺 attribute；加标准 import attribute 后实际合同通过，重新官方构建 JS与CSS SHA完全不变。
+- 官方 UI Kit 1.19.1 七文件构建 JS index-D9WzH814.js SHA256 26783fd56df7dc9edcccbc9f5380ec5097f8092ab644a89945745a2bd6bc2cdf，CSS index-ChzvsS-C.css SHA256 4df97d9e693bae0b646dfd8ef0c44b1a3a0836ffd8b7726b0aadbd0ad13b81a0。完整 Python 811 项（800通过、11 Windows 专属跳过、0失败/错误，1042.022秒）。完整旧 112/112 Web/Node 入口加新 3 项（双 DPR 和 Node 模板草稿合同）共 115 项实测通过。CI 单独新增 Windows Edge 双 DPR 真实草稿入口及旧纯模板存储合同，既有回归不删。固定 EXE 不变；远端 CI 待推送。
+
+
 ## Unreleased · 独立复合模板草稿存储（0.1.117-dev）
 
 - 新增内部单来源 immutable snapshot，来源完整 canonical origin SHA256 作为 ID；真实源 workspace 原始字节修订、已确认路径/固定 ref 与完整 SHA、DCC host 独立匹配，拒绝有效 sibling/另一来源冒充。索引 JSON 是唯一可见提交点，仅在独立 module_drafts 命名空间保存，不复制实际实例参数或更改源图、布局、历史、模块库。64 记录/256 KiB 索引/1 MiB 快照，严格普通文件、无链接/重解析点、唯一索引行及确切 byte SHA。独立跨进程锁及真实索引原字节 CAS；snapshot 先完整原子提交、索引再提交，失败时不可见孤立快照仅限后续当前索引确切同源、逐字节相同的显式创建复用，禁止自动扫描、恢复或删除。未知结果仅供显式索引与实际快照核对；不承诺硬件断电或恶意并发文件系统。读回逐条核验 exact origin/Registry 固定依赖闭包；合法初始多 sentinel 锁字节不重写。
 - Astra 开发、独立 QA 与 review：新专项 26 项（25 通过、1 Windows 专属 junction 跳过，28.606秒）实测 Maya/Blender 两宿主、跨进程同源/不同源 CAS、真实重启、索引前故障孤立快照、提交后丢回执、容量、源竞态、损坏/链接/不同来源、零原图与模块库变动。完整 Python 799 项（788通过、11 Windows 专属跳过、0失败/错误，710.033秒）。仍未开放任何 HTTP/UI/CLI/MCP、编辑/安装/执行/发布/替换入口；下一轮真实用户只读草稿入口。
-- 官方 UI Kit 1.19.1 七文件构建 JS index-YHU0tCKh.js SHA256 88a12bd89b052a0a49549db88213c755cb429b4e292ad1638ca7859265ecba58；旧 .116 JS 仅替换版本字面量即字节相同，CSS SHA256 e468f2fae959dcb971735ec36854d5fecf6112b09963936d19faa94ebb4dd3a7 原样。无 Web 业务热路径改动，不声称手感额外提升。固定 EXE 不变；完整 112/112 Web/Node 入口实测通过（含双 DPR 复合/画布/关闭保护及真实隔离 Blender 4.3.2 队列/FBX/产物），远端 CI 待推送。
+- 官方 UI Kit 1.19.1 七文件构建 JS index-YHU0tCKh.js SHA256 88a12bd89b052a0a49549db88213c755cb429b4e292ad1638ca7859265ecba58；旧 .116 JS 仅替换版本字面量即字节相同，CSS SHA256 e468f2fae959dcb971735ec36854d5fecf6112b09963936d19faa94ebb4dd3a7 原样。无 Web 业务热路径改动，不声称手感额外提升。固定 EXE 不变；完整 112/112 Web/Node 入口实测通过（含双 DPR 复合/画布/关闭保护及真实隔离 Blender 4.3.2 队列/FBX/产物）。四组常规远端 CI 均通过：[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53161227049)、[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53161227373)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53161227014)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53161227092)。
 
 ## Unreleased · 独立复合模板草稿领域合同（0.1.116-dev）
 

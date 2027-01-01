@@ -5,6 +5,7 @@ import {isFrameBatchOperations} from './frameBatch.js'
 import {isOutputBatchOperations} from './outputBatch.js'
 import {isMoveBatchOperations} from './topologyReceipt.js'
 import {isAppearanceChange,isAppearanceReceipt} from './appearancePreferences.js'
+import {createTemplateDraftController} from './templateDraft.js'
 import {validClipboardCopy,validClipboardPaste,validClipboardCopyReceipt,validClipboardPasteReceipt} from './nodeClipboard.js'
 // Trusted in-page admission accounting. No native IPC, endpoint, browser
 // event or close action is exposed by this module. An ordinary failed write
@@ -41,11 +42,20 @@ function validMutationReceipt(action,value,extra,workspace){
    typeof value.canUndo==='boolean'&&typeof value.canRedo==='boolean'&&
    Array.isArray(value.modules)&&Array.isArray(value.embedded)&&typeof value.moduleLibraryConfigured==='boolean'
 }
-export function createAuthoringAdmission(transport,insertChoicesTransport){
- let frozen=false,ordinaryInFlight=0,ordinaryWrites=0,ordinaryUnknown=false
+export function createAuthoringAdmission(transport,insertChoicesTransport,templateAuthority={catalog:new Map(),workspaces:new Map()}){
+ let frozen=false,ordinaryInFlight=0,ordinaryWrites=0,ordinaryUnknown=false,templateDraftInFlight=0
  let resourceInFlight=0,resourceRunning=false,resourceUnknown=false,runningEpoch=0
  const listeners=new Set()
  function ensureOpen(){if(frozen)throw Error('正在进行关闭检查，未接受新的操作')}
+ async function accountTemplate(write,invoke){
+   ensureOpen()
+   ordinaryInFlight++;templateDraftInFlight++;if(write)ordinaryWrites++
+   try{return await invoke()}
+   finally{ordinaryInFlight--;templateDraftInFlight--;if(write)ordinaryWrites--}
+ }
+ const templateDrafts=createTemplateDraftController({transport,ensureOpen,account:accountTemplate,
+   snapshot:()=>({frozen,ordinaryWrites}),catalog:templateAuthority.catalog,workspaces:templateAuthority.workspaces})
+
  async function runOrdinary(action,workspace,extra,verifyEditReceipt,invoke){
    ensureOpen();fields(extra)
    if(!READS.has(action)&&!WRITES.has(action))throw Error('不支持的普通工作流请求')
@@ -56,6 +66,7 @@ export function createAuthoringAdmission(transport,insertChoicesTransport){
    if(verifyEditReceipt!==undefined&&(typeof verifyEditReceipt!=='function'||action!=='edit'||!Array.isArray(extra.operations)||
       !(extra.operations.length===1&&extra.operations[0]?.kind==='disconnect'||isSpliceOperations(extra.operations)||isMoveTargetOperations(extra.operations)||frameParameterOperation(extra.operations)||isMoveBatchOperations(extra.operations)||isFrameBatchOperations(extra.operations)||isOutputBatchOperations(extra.operations))))throw Error('连线验证上下文无效')
    const writes=WRITES.has(action)
+   if(writes&&templateDrafts.isWriting())throw Error('模板草稿正在确认，未接受新的工作流写入')
    ordinaryInFlight++;if(writes)ordinaryWrites++
    try{
      const result=await invoke()
@@ -110,13 +121,13 @@ export function createAuthoringAdmission(transport,insertChoicesTransport){
    }finally{resourceInFlight--}
  }
  return {
-   ordinary,insertChoices,drainGesture,resource,
+   ordinary,insertChoices,drainGesture,resource,templateDrafts,
    freeze(value){
      if(typeof value!=='boolean')throw Error('无效的编辑冻结状态')
      if(frozen!==value){frozen=value;for(const listener of listeners)listener(value)}
    },
    subscribeFrozen(listener){listeners.add(listener);return ()=>listeners.delete(listener)},
-   snapshot:()=>({frozen,ordinaryInFlight,ordinaryWrites,ordinaryUnknown,resourceInFlight,resourceRunning,resourceUnknown})
+   snapshot:()=>({frozen,ordinaryInFlight,ordinaryWrites,ordinaryUnknown,templateDraftInFlight,templateDraftUnknown:templateDrafts.unknownCount()>0,resourceInFlight,resourceRunning,resourceUnknown})
  }
 }
 
@@ -128,6 +139,6 @@ export function classifyTrustedCloseState({workspace,revision:baseRevision,durab
    workspace,revision:baseRevision,mode:durable?'durable':'memory',pending:count,
    undurable:durable?pending.filter(item=>item.durable!==true).length:count,
    active:Boolean(active),busy:Boolean(busy||executionEnabled||admission.ordinaryInFlight||admission.resourceInFlight||admission.resourceRunning),
-   drafts:Boolean(drafts),unknown:Boolean(admission.ordinaryUnknown||admission.resourceUnknown),fault:Boolean(fault)
+   drafts:Boolean(drafts),unknown:Boolean(admission.ordinaryUnknown||admission.templateDraftUnknown||admission.resourceUnknown),fault:Boolean(fault)
  }
 }

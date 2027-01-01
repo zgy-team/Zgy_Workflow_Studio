@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {mkdir,mkdtemp,readFile,readdir,rm} from 'node:fs/promises'
+import {mkdir,mkdtemp,readFile,readdir,rm,access} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -332,6 +332,80 @@ try{
   const operations=outputCase.requests.at(-1).operations;assert.deepEqual(operations.map(o=>o.id).sort(),['output','second_output']);for(const op of operations)assert.deepEqual(op,{kind:'params',id:op.id,values:{directory:'relative/只设置字段'}})
   await outputCase.freeze(false);await x.unroute('**/api/authoring');assert.deepEqual(outputCase.pageErrors,[])
  }finally{finishOutput?.();await outputCase.stop()}
+ // Actual .118 entry through the pre-existing private native-close fixture.
+ // Freeze a preliminary read before create, then an admitted write after real
+ // index commit. Unknown receipts must keep close unsafe until exact readback.
+ const draftCase=await start('template-draft-close',false)
+ let releaseDraft
+ try{
+  const x=draftCase.page,origin=new URL(x.url()).origin,token=await x.locator('meta[name="studio-session"]').getAttribute('content')
+  const ext=async(action,extra={})=>{const r=await x.request.post(origin+'/api/authoring',{headers:{Origin:origin,'X-Studio-Session':token,'Content-Type':'application/json'},data:{api:1,workspace:'maya-fbx',action,...extra}});assert.equal(r.status(),200,await r.text());return r.json()}
+  const original=await ext('load'),made=await ext('compose',{revision:original.revision,ids:['output','frames'],name:'冻结模板'})
+  const local=made.graph.nodes.find(n=>n.ref.startsWith('local.graph.')),source=join(draftCase.drafts,'maya-fbx','workspace.json'),before=await readFile(source),index=join(draftCase.drafts,'module_drafts','index.json')
+  let waiting=x.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='load')
+  await x.getByRole('button',{name:'重新读取',exact:true}).click();assert.equal((await waiting).status(),200)
+  await waitFor(async()=>!(await draftCase.read()).busy,'draft source ready')
+  await x.getByRole('button',{name:'适应画布',exact:true}).click();await x.locator('article[data-node-id="'+local.id+'"] header').click()
+  waiting=x.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='inspect')
+  await x.getByRole('button',{name:'进入复合节点',exact:true}).click();assert.equal((await waiting).status(),200);await redraw(draftCase)
+  await x.getByTestId('composite-definition-toggle').click()
+  const create=x.getByTestId('template-draft-create'),list=x.getByTestId('template-draft-list')
+  await waitFor(()=>create.isEnabled(),'eligible template draft')
+  const checkpoint=await draftCase.read(),startRequests=draftCase.requests.length
+  await draftCase.freeze(true);await redraw(draftCase);assert(await create.isDisabled());assert(await list.isDisabled())
+  for(const control of [create,list]){
+    await control.scrollIntoViewIfNeeded();const r=await control.boundingBox();await x.mouse.click(r.x+r.width/2,r.y+r.height/2)
+  }
+  await redraw(draftCase);assert.equal(draftCase.requests.length,startRequests);await assert.rejects(access(index),{code:'ENOENT'})
+  await draftCase.freeze(false);await redraw(draftCase)
+  waiting=x.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='template-draft-list')
+  await x.route('**/api/authoring',async route=>{
+    if(route.request().postDataJSON()?.action!=='template-draft-list')return route.continue()
+    const actual=await route.fetch();assert.equal(actual.status(),200);await new Promise(r=>releaseDraft=r);await route.fulfill({response:actual})
+  })
+  await create.click();await waitFor(()=>Boolean(releaseDraft),'held preliminary list');assert((await draftCase.read()).busy)
+  await draftCase.freeze(true);await redraw(draftCase);releaseDraft();assert.equal((await waiting).status(),200)
+  await waitFor(async()=>!(await draftCase.read()).busy,'held list retired under close freeze')
+  assert.equal(draftCase.requests.length,startRequests+1);await assert.rejects(access(index),{code:'ENOENT'})
+  assert(!(await draftCase.read()).unknown);await draftCase.freeze(false);await x.unroute('**/api/authoring');await redraw(draftCase)
+  // Legitimate create now crosses the server commit point before freeze.
+  releaseDraft=undefined;waiting=x.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='template-draft-create')
+  await x.route('**/api/authoring',async route=>{
+    if(route.request().postDataJSON()?.action!=='template-draft-create')return route.continue()
+    const actual=await route.fetch();assert.equal(actual.status(),200);await new Promise(r=>releaseDraft=r);await route.fulfill({response:actual})
+  })
+  await create.click();await waitFor(()=>Boolean(releaseDraft),'real template index commit ACK held')
+  const committed=await readFile(index);assert((await draftCase.read()).busy);assert(!(await draftCase.read()).unknown)
+  await draftCase.freeze(true);await redraw(draftCase);releaseDraft();assert.equal((await waiting).status(),200)
+  await waitFor(async()=>!(await draftCase.read()).busy,'valid template ACK settles under freeze')
+  let state=await draftCase.read();assert(!state.unknown&&!state.drafts);assert.equal(state.revision,checkpoint.revision)
+  assert.equal(draftCase.requests.length,startRequests+3);assert.deepEqual(await readFile(source),before)
+  await draftCase.freeze(false);await x.unroute('**/api/authoring');await redraw(draftCase)
+  // The same-origin already-saved response is now deliberately corrupted.
+  // The actual store still has the identical committed bytes; the UI cannot
+  // conclude success, and native close remains unknown until exact list/load.
+  releaseDraft=undefined;waiting=x.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='template-draft-create')
+  await x.route('**/api/authoring',async route=>{
+    if(route.request().postDataJSON()?.action!=='template-draft-create')return route.continue()
+    const actual=await route.fetch();assert.equal(actual.status(),200);const body=await actual.json();await new Promise(r=>releaseDraft=r);await route.fulfill({response:actual,json:{...body,snapshot_base64:'AA=='}})
+  })
+  await create.click();await waitFor(()=>Boolean(releaseDraft),'held malformed template ACK');await draftCase.freeze(true);releaseDraft();assert.equal((await waiting).status(),200)
+  await waitFor(async()=>!(await draftCase.read()).busy&&Boolean((await draftCase.read()).unknown),'template unknown survives freeze')
+  assert.deepEqual(await readFile(index),committed);assert.deepEqual(await readFile(source),before)
+  await draftCase.freeze(false);await x.unroute('**/api/authoring');await redraw(draftCase)
+  waiting=x.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='template-draft-list')
+  await list.click();assert.equal((await waiting).status(),200);await waitFor(()=>x.getByTestId('template-draft-load').isEnabled(),'explicit template row')
+  assert((await draftCase.read()).unknown)
+  const load=x.getByTestId('template-draft-load'),refresh=x.getByTestId('template-draft-refresh')
+  const count=draftCase.requests.length
+  await draftCase.freeze(true);await redraw(draftCase);assert(await load.isDisabled());assert(await refresh.isDisabled());assert.equal(draftCase.requests.length,count)
+  await draftCase.freeze(false);await redraw(draftCase)
+  waiting=x.waitForResponse(r=>r.url().endsWith('/api/authoring')&&r.request().postDataJSON()?.action==='template-draft-load')
+  await load.click();assert.equal((await waiting).status(),200)
+  await waitFor(async()=>!(await draftCase.read()).busy&&!(await draftCase.read()).unknown,'exact explicit template readback clears close unknown')
+  await x.getByTestId('template-draft-close').click();await redraw(draftCase);assert(await create.isDisabled())
+  assert.equal(draftCase.requests.length,count+1);assert.deepEqual(await readFile(index),committed);assert.deepEqual(await readFile(source),before);assert.deepEqual(draftCase.pageErrors,[])
+ }finally{releaseDraft?.();await draftCase.stop()}
  // Native gate freezes a real grid drag before release, never a synthetic pointer.
  const gridCase=await start('grid-freeze',false)
  try{const toggle=gridCase.page.getByTestId('grid-snap-toggle'),node=header(gridCase),pos=()=>node.evaluate(e=>{const n=e.closest('article[data-node-id]'),m=new DOMMatrix(getComputedStyle(n).transform);return[m.e,m.f]});await toggle.check();await redraw(gridCase);assert(await toggle.isChecked());const before=gridCase.requests.length,old=await pos(),r=await node.boundingBox(),x=r.x+r.width*.4,y=r.y+Math.min(r.height*.5,13)

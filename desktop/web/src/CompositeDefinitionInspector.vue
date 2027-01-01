@@ -1,15 +1,30 @@
 <script setup>
-import {computed,ref} from 'vue'
+import {computed,ref,onBeforeUnmount} from 'vue'
+import {captureTemplateDraft,templateOriginKey} from './templateDraft.js'
 import {COMPOSITE_DEFINITION_PAGE_SIZE as size,compositeDefinition} from './compositeDefinition.js'
 import CompositeParameterValue from './CompositeParameterValue.vue'
-const props=defineProps({rootGraph:Object,layers:Array,detail:Object,revision:String,focusedId:String,disabled:Boolean})
+const props=defineProps({rootGraph:Object,layers:Array,detail:Object,revision:String,focusedId:String,disabled:Boolean,templateWorkspace:String,templateHost:String,templateCatalog:Map,templateWorkspaces:Map,templateAvailable:Function,templateVisible:Boolean,templateBusy:Boolean,templateStatus:Function})
+const emit=defineEmits(['create-template'])
 const open=ref(false),formalPage=ref(0),bindingPage=ref(0)
+let definitionEpoch=0,alive=true
+onBeforeUnmount(()=>{alive=false;definitionEpoch++})
 // No graph walk, JSON formatting, history or event listener while closed.
 const projection=computed(()=>open.value?compositeDefinition(props.rootGraph,props.layers,props.detail,props.revision):null)
 const count=rows=>Math.max(1,Math.ceil(rows.length/size))
 const visibleRows=(rows,page)=>rows.slice(page*size,(page+1)*size)
 const focusedBindings=computed(()=>projection.value?.bindings.filter(b=>b.stepId===props.focusedId)||[])
-function toggle(e){if(e.isTrusted!==true||props.disabled)return;open.value=!open.value;formalPage.value=0;bindingPage.value=0}
+// Only the explicitly expanded, previously confirmed private definition can
+// offer snapshot capture; no work or request while the inspector is closed.
+const draftSource=computed(()=>open.value&&projection.value&&props.templateCatalog&&props.templateWorkspaces?
+ captureTemplateDraft(props.rootGraph,props.layers,props.detail,props.revision,props.templateWorkspace,props.templateHost,props.templateCatalog,props.templateWorkspaces):null)
+const draftStatus=computed(()=>draftSource.value?props.templateStatus?.(templateOriginKey(draftSource.value.origin)):null)
+function create(e){
+ if(e.isTrusted!==true||props.disabled||!props.templateAvailable?.()||props.templateBusy||!draftSource.value||draftStatus.value?.blocked)return
+ const expected=draftSource.value,epoch=definitionEpoch
+ emit('create-template',e,expected,()=>alive&&open.value&&definitionEpoch===epoch&&draftSource.value===expected)
+}
+
+function toggle(e){if(e.isTrusted!==true||props.disabled)return;definitionEpoch++;open.value=!open.value;formalPage.value=0;bindingPage.value=0}
 function move(page,rows,delta,e){
  if(e.isTrusted!==true||props.disabled)return
  const cursor=page==='formal'?formalPage:bindingPage
@@ -24,6 +39,13 @@ function move(page,rows,delta,e){
    <p class="definition-hint">只读对照。当前值来自直接父图中此实例的已保存参数，不会改变原模块或父工作流。</p>
    <code tabindex="0" data-testid="composite-definition-ref">{{projection.ref}}</code>
    <code tabindex="0" data-testid="composite-definition-sha">{{projection.sha256}}</code>
+   <div v-if="draftSource&&templateVisible" class="draft-capture">
+    <button type="button" data-testid="template-draft-create" :disabled="disabled||!templateAvailable?.()||templateBusy||draftStatus?.blocked" @click="create">创建本地草稿</button>
+    <small>从固定定义保存独立只读模板，不使用实例当前参数。</small>
+    <p v-if="draftStatus?.unknown" data-testid="template-draft-unknown" role="status">创建结果未确认；禁止重复创建。请在模板草稿列表明确读取核对。</p>
+    <p v-else-if="draftStatus?.message" data-testid="template-draft-receipt" role="status">{{draftStatus.message}}</p>
+   </div>
+
    <div class="definition-title"><strong>公开参数</strong><small>{{projection.rows.length}} 项</small></div>
    <p v-if="!projection.rows.length" class="definition-hint">无公开参数</p>
    <article v-for="row in visibleRows(projection.rows,formalPage)" :key="row.key" class="formal-row" data-testid="composite-formal-row" :data-formal-key="row.key">
@@ -56,8 +78,8 @@ function move(page,rows,delta,e){
 .formal-row,.formal-binding{display:grid;gap:5px;min-width:0;border-top:1px solid var(--zgy-hairline,#53606f);padding-top:7px}
 .formal-row label{color:var(--zgy-muted,#aab7c7);font-size:11px}
 .formal-binding.focused{border-inline-start:2px solid var(--zgy-accent,#81af9e);padding-inline-start:6px}
-.definition-toggle,.definition-title button{border:1px solid var(--zgy-soft-border,#53606f);border-radius:5px;background:transparent;color:inherit;padding:4px 6px;font:inherit;cursor:pointer}
+.draft-capture{display:grid;gap:5px;padding:6px;border:1px solid var(--zgy-soft-border,#53606f);border-radius:6px}.draft-capture p{margin:0;overflow-wrap:anywhere}.draft-capture button,.definition-toggle,.definition-title button{border:1px solid var(--zgy-soft-border,#53606f);border-radius:5px;background:transparent;color:inherit;padding:4px 6px;font:inherit;cursor:pointer}
 .definition-toggle{width:100%;margin:6px 0}
-.definition-title button:disabled,.definition-toggle:disabled{opacity:.48;cursor:default}
+.draft-capture button:disabled,.definition-title button:disabled,.definition-toggle:disabled{opacity:.48;cursor:default}
 .definition-inspector :is(button,code):focus-visible,.definition-toggle:focus-visible{outline:1px solid var(--zgy-accent,#81af9e)}
 </style>

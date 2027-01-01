@@ -166,59 +166,97 @@ async function insert(id,edge,source,ref,{instrument=false}={}){
 async function verifyRealWindowBudget(){
  const base=await raw('maya-blank'),mut=mutations().length,pn=previews().length
  const p=await point(wire),firstN=choices().length
- // Same position and immutable fixture for this isolated capacity check only.
- // Cache the initial physical library label center and combine the original
- // DOM predicates in one browser poll instead of multiple protocol round trips.
- // Each gesture still uses actual mouse movement/dwell, real HTTP success,
- // exact highlighted wire, Escape, and unchanged disk bytes.
  const origin=await center(row('builtin',builtin).locator('strong').first())
- const begin=async()=>{
-   await page.mouse.move(origin.x,origin.y);await page.mouse.down();await page.mouse.move(p.x,p.y)
+ // A dedicated real Chromium input session sends ordered native commands
+ // without waiting for a separate Playwright roundtrip per mouse/key event.
+ // This changes only the test driver, not DOM events, dwell or app clocks.
+ const cdp=await page.context().newCDPSession(page)
+ // The observer is installed before the App's window capture handlers,
+ // which legitimately stop propagation of held pointer/Escape events.
+ await page.evaluate(()=>{window.__studioWireBudgetInputs.length=0})
+ const mouse=(type,q,button='none',buttons=0,clickCount=0)=>cdp.send('Input.dispatchMouseEvent',{type,x:q.x,y:q.y,button,buttons,clickCount})
+ const key=type=>cdp.send('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27})
+ const begin=()=>Promise.all([mouse('mouseMoved',origin),mouse('mousePressed',origin,'left',1,1),mouse('mouseMoved',p,'left',1)])
+ const cancel=()=>Promise.all([key('rawKeyDown'),key('keyUp'),mouse('mouseReleased',p,'left',0,1)])
+ const release=()=>mouse('mouseReleased',p,'left',0,1)
+ // The entire DOM phase and monotonic issuance/event snapshot is a single
+ // in-page poll. No extra locator/JSHandle roundtrips between gestures.
+ const phase=expected=>page.evaluate(({expected,sel,windowMs})=>new Promise((resolve,reject)=>{
+   const deadline=performance.now()+20000
+   const state=()=>{const now=performance.now(),all=window.__studioWireReadTimes.slice();return {now,all,live:all.filter(row=>row.at>now-windowMs),inputs:window.__studioWireBudgetInputs.slice()}}
+   const poll=()=>{
+     const ghost=document.querySelector('[data-testid=library-drag-preview]'),high=[...document.querySelectorAll('.zgy-gedge--highlighted')]
+     const retired=!ghost&&high.length===0
+     const visible=ghost&&ghost.getBoundingClientRect().width&&getComputedStyle(ghost).pointerEvents==='none'&&
+        ghost.getAttribute('data-drop-mode')==='wire'&&ghost.getAttribute('data-wire-phase')===expected
+     const ok=expected==='retired'?retired:visible&&(expected==='ready'?ghost.textContent.includes('释放插入')&&high.length===1&&high[0]===document.querySelector(sel):high.length===0)
+     if(ok)return resolve(expected==='ready'?true:state())
+     if(performance.now()>deadline)return reject(Error('native budget phase did not settle: '+expected))
+     requestAnimationFrame(poll)
+   };poll()
+ }),{expected,sel:selector(wire),windowMs:WINDOW_MS})
+ let inputOffset=0
+ function nativeGesture(state,escape){
+   const events=state.inputs.slice(inputOffset);inputOffset=state.inputs.length
+   assert.ok(events.every(e=>e.trusted===true),'budget input must be native trusted')
+   const downs=events.filter(e=>e.type==='pointerdown'),ups=events.filter(e=>e.type==='pointerup'),keys=events.filter(e=>e.type==='keydown')
+   assert.equal(downs.length,1);assert.equal(ups.length,1)
+   const near=(e,q)=>Math.abs(e.x-q.x)<=1&&Math.abs(e.y-q.y)<=1
+   assert.ok(near(downs[0],origin)&&downs[0].button===0&&downs[0].buttons===1,'physical library pointerdown')
+   const moved=events.findIndex(e=>e.type==='pointermove'&&e.buttons===1&&near(e,p))
+   assert.ok(moved>events.indexOf(downs[0])&&moved<events.indexOf(ups[0]),'actual held pointer movement to exact wire: '+JSON.stringify({events,origin,p}))
+   assert.ok(near(ups[0],p)&&ups[0].button===0&&ups[0].buttons===0,'physical pointer release')
+   assert.equal(keys.length,escape?1:0)
+   if(escape)assert.ok(keys[0].key==='Escape'&&events.indexOf(keys[0])>moved&&events.indexOf(keys[0])<events.indexOf(ups[0]),'trusted cancellation before release')
  }
- const phase=async expected=>page.waitForFunction(({expected,sel})=>{
-   const ghost=document.querySelector('[data-testid=library-drag-preview]'),high=[...document.querySelectorAll('.zgy-gedge--highlighted')]
-   if(expected==='retired')return !ghost&&high.length===0
-   if(!ghost||!ghost.getBoundingClientRect().width||getComputedStyle(ghost).pointerEvents!=='none'||
-      ghost.getAttribute('data-drop-mode')!=='wire'||ghost.getAttribute('data-wire-phase')!==expected)return false
-   return expected==='ready'?ghost.textContent.includes('释放插入')&&high.length===1&&high[0]===document.querySelector(sel):high.length===0
- },{expected,sel:selector(wire)})
- const readCancel=async()=>{
-   await waitForWireReadSlot('builtin:'+builtin)
+ const readCancel=async prior=>{
+   // An already observed free slot cannot become occupied spontaneously:
+   // only this test's next trusted gesture issues another compatibility read.
+   if(!prior||prior.live.length>=WINDOW_READS)await waitForWireReadSlot('builtin:'+builtin)
    const count=choices().length,wait=response('insert-choices')
    await begin()
-   const r=await wait;assert.equal(r.status(),200,await r.text());assert.deepEqual(r.request().postDataJSON().edge,wire)
-   await phase('ready');assert.equal(choices().length,count+1)
-   await page.keyboard.press('Escape');await page.mouse.up();await phase('retired')
+   const [r]=await Promise.all([wait,phase('ready')])
+   if(r.status()!==200)assert.equal(r.status(),200,await r.text())
+   assert.equal(r.status(),200);assert.deepEqual(r.request().postDataJSON().edge,wire)
+   assert.equal(choices().length,count+1)
+   await cancel();const retired=await phase('retired');nativeGesture(retired,true)
    assert.equal(await raw('maya-blank'),base);assert.equal(mutations().length,mut)
+   return retired
  }
- // All 16 real requests are from separate native pointer gestures and each
- // is canceled *after* the real positive compatibility response.
- // If a slow runner cannot fill the rolling window, keep trying boundedly,
- // and require concrete saturation rather than silently passing a skip.
- let issued=0,state
- do{
-   await readCancel();issued++;state=await wireReadWindow()
-   if(state.live.length===WINDOW_READS&&state.now-state.live[0].at<10000)break
- }while(issued<32)
- assert.equal(state.live.length,WINDOW_READS,'runner did not reach real capacity: '+JSON.stringify(state))
- assert.ok(state.now-state.live[0].at<10000,'insufficient real budget boundary headroom')
- assert.equal(state.all.length,issued);assert.equal(choices().length,firstN+issued)
- const prior=choices().length
- // No pacing here: deliberate budget exhaustion. True compatible target
- // and native dwell phase, then explicit invalid/no-highlight, no fetch.
- await begin()
- await phase('invalid')
- const limited=await wireReadWindow()
- assert.equal(limited.live.length,WINDOW_READS,'window expired before rejection')
- assert.equal(limited.all.length,state.all.length)
- assert.equal(choices().length,prior);assert.equal(await highlight().count(),0)
- await page.mouse.up();await unchanged('maya-blank',base,mut)
- assert.equal(previews().length,pn);assert.equal(choices().length,prior)
- // Real clock aging, not a mock or page reload. Only after a slot becomes
- // available does another fresh physical gesture get a real read.
- await readCancel()
- assert.equal(choices().length,prior+1);assert.equal(previews().length,pn);await unchanged('maya-blank',base,mut)
- console.log('PASS: actual 16/12s rolling library read budget, exhausted gesture zero transport/zero write, aged slot recovery')
+ try{
+   // Every actual HTTP success belongs to its own native trusted pointer
+   // gesture, exact ready/highlight, Escape and pointer release. The real
+   // rolling window and 10s boundary headroom are not relaxed.
+   let issued=0,state
+   do{
+     state=await readCancel(state);issued++
+     if(state.live.length===WINDOW_READS&&state.now-state.live[0].at<10000){
+       // Recheck clock after the last filesystem assertion, before probing
+       // exhaustion, rather than credit a window that already aged.
+       const current=await wireReadWindow()
+       if(current.live.length===WINDOW_READS&&current.now-current.live[0].at<10000){state=current;break}
+       state=current
+     }
+   }while(issued<32)
+   assert.equal(state.live.length,WINDOW_READS,'runner did not reach real capacity: '+JSON.stringify(state))
+   assert.ok(state.now-state.live[0].at<10000,'insufficient real budget boundary headroom')
+   assert.equal(state.all.length,issued);assert.equal(choices().length,firstN+issued)
+   const capacityAge=state.now-state.live[0].at,prior=choices().length
+   // No pacing: the exhausted window must reject a separate actual physical
+   // gesture on a compatible wire, with no HTTP request or highlight.
+   await begin()
+   const limited=await phase('invalid')
+   assert.equal(limited.live.length,WINDOW_READS,'window expired before rejection')
+   assert.equal(limited.all.length,state.all.length)
+   assert.equal(choices().length,prior);assert.equal(await highlight().count(),0)
+   await release();nativeGesture(await phase('retired'),false);await unchanged('maya-blank',base,mut)
+   assert.equal(previews().length,pn);assert.equal(choices().length,prior)
+   // Real wall-clock aging (never a fake clock/reload) restores one physical
+   // read slot; it again reaches true HTTP success and exact ready phase.
+   await readCancel(limited)
+   assert.equal(choices().length,prior+1);assert.equal(previews().length,pn);await unchanged('maya-blank',base,mut)
+   console.log('PASS: actual 16/12s rolling library read budget, exhausted gesture zero transport/zero write, aged slot recovery; native gestures='+issued+', capacityAgeMs='+Math.round(capacityAge))
+ }finally{await cdp.detach()}
 }
 
 try{
@@ -230,7 +268,13 @@ try{
  browser=await chromium.launch({headless:true,...(process.env.STUDIO_BROWSER_EXECUTABLE?{executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}:process.env.STUDIO_BROWSER_CHANNEL?{channel:process.env.STUDIO_BROWSER_CHANNEL}:{})})
  const dpr=Number(process.env.STUDIO_WIRE_DPR||1);page=await browser.newPage({viewport:{width:1900,height:1080},deviceScaleFactor:dpr});page.setDefaultTimeout(20000)
  page.on('request',r=>{if(r.url().endsWith('/api/authoring'))requests.push(r.postDataJSON())});page.on('pageerror',e=>errors.push(e.message))
- await page.addInitScript(()=>{
+ await page.addInitScript(({budgetOnly})=>{
+   if(budgetOnly){
+     window.__studioWireBudgetInputs=[]
+     for(const type of ['pointerdown','pointermove','pointerup','keydown'])window.addEventListener(type,e=>{
+       window.__studioWireBudgetInputs.push({type:e.type,trusted:e.isTrusted,x:e.clientX,y:e.clientY,button:e.button,buttons:e.buttons,key:e.key})
+     },{capture:true})
+   }
    const original=window.fetch
    window.__studioWireReadTimes=[]
    window.fetch=function(input,init){
@@ -240,7 +284,7 @@ try{
      }
      return original.apply(this,arguments)
    }
- })
+ },{budgetOnly:process.env.STUDIO_WIRE_BUDGET_ONLY==='1'})
  await page.goto(url);assert.equal(await page.evaluate(()=>devicePixelRatio),dpr);await open(/空白工作流/);await expect(node('dst')).toBeVisible()
  if(process.env.STUDIO_WIRE_BUDGET_ONLY==='1'){
    await verifyRealWindowBudget()

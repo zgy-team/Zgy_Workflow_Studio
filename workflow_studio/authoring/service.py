@@ -4,6 +4,7 @@ The graph parser/registry/compiler stay the sole semantic authority. No
 arbitrary filesystem paths, subprocesses, scripts or execution commands are
 accepted by this service.
 """
+import base64
 import copy
 import hashlib
 from pathlib import Path
@@ -26,11 +27,13 @@ from .journal import (JournalStore, check_before, validate_entry, validate_appen
 from .layout import IDENT as NOTE_ID, empty_layout, edit_layout
 from .inspection import inspect_composite, graph_module_specs
 from .template_draft import capture_template_draft, MAX_TEMPLATE_DRAFT_BYTES
-from .template_draft_store import TemplateDraftStore, _read_file as _read_template_draft_file
+from .template_draft_store import (TemplateDraftStore, TemplateDraftConflict, _index_revision,
+                                   _read_file as _read_template_draft_file)
 from .installed import (installed_registry, catalog_entries, pinned_manifests,
                         embedded_closure, save_local_closure)
 from workflow_studio.host_context import require_host
-from workflow_studio.model import ModuleInstance, Registry, ValidationError, MAX_STEPS, INSTANCE_ID
+from workflow_studio.model import ModuleInstance, Registry, ValidationError, MAX_STEPS, MAX_DEPTH, INSTANCE_ID
+from workflow_studio.module_paths import SHA256, ref_parts
 from workflow_studio.runtime.task_profile import _bytes
 from workflow_studio.sample_composites import authoring_registry, is_sample
 
@@ -366,8 +369,8 @@ class GraphAuthoring:
     def _template_draft_store(self):
         return TemplateDraftStore(self.directory / "module_drafts")
 
-    def _create_template_draft(self, workspace, revision, path, ref, sha256, expected_index_revision):
-        """Internal only: persist one independently captured definition."""
+    def _template_draft_source(self, workspace, revision, path, ref, sha256):
+        """Independently capture one exact stored source and its authority."""
         # Known template ID first: never interpret a caller string as a path.
         host, _ = _initial(workspace)
         source = self.directory / workspace / "workspace.json"
@@ -383,6 +386,11 @@ class GraphAuthoring:
         snapshot = self._capture_template_draft(workspace, revision, path, ref, sha256)
         if _read_template_draft_file(source, MAX_TEMPLATE_DRAFT_BYTES, missing=True) != before:
             raise RevisionConflict("模块模板草稿来源已变化，请重新读取")
+        return snapshot, expected_origin
+
+    def _create_template_draft(self, workspace, revision, path, ref, sha256, expected_index_revision):
+        """Preserve the private receipt-only contract."""
+        snapshot, expected_origin = self._template_draft_source(workspace, revision, path, ref, sha256)
         return self._template_draft_store().create(snapshot, expected_origin, expected_index_revision)
 
     def _list_template_drafts(self):
@@ -392,6 +400,52 @@ class GraphAuthoring:
     def _load_template_draft(self, ident, expected_snapshot_sha256):
         """Internal only: read one verified immutable template snapshot."""
         return self._template_draft_store().load(ident, expected_snapshot_sha256)
+
+    def _template_draft_dispatch(self, action, request):
+        """Use the existing authoring transport; no blob upload or path API."""
+        shapes = {
+            "template-draft-list": ("api", "action"),
+            "template-draft-create": ("api", "action", "workspace", "revision",
+                                      "path", "ref", "sha256", "indexRevision"),
+            "template-draft-load": ("api", "action", "id", "snapshotSha256"),
+        }
+        _shape(request, shapes[action])
+        try:
+            if action == "template-draft-list":
+                result, raw_index = self._template_draft_store().list_with_bytes()
+                return dict(api=API, **result,
+                            index_base64=None if raw_index is None else base64.b64encode(raw_index).decode("ascii"))
+            if action == "template-draft-load":
+                entry, data = self._template_draft_store().load_with_bytes(
+                    request["id"], request["snapshotSha256"])
+                return dict(api=API, entry=entry, snapshot_base64=base64.b64encode(data).decode("ascii"))
+            # Reject non-JSON identities and malformed wire scope before
+            # opening any source document. A syntactically valid new/stale
+            # source revision is still the existing authoritative conflict.
+            revision, path = request["revision"], request["path"]
+            if (type(request["workspace"]) is not str or type(revision) is not str
+                    or revision.partition(":")[0] not in ("stored", "new")
+                    or not SHA256.fullmatch(revision.partition(":")[2])
+                    or type(path) is not list or not 1 <= len(path) <= MAX_DEPTH
+                    or any(type(part) is not str or not INSTANCE_ID.fullmatch(part) for part in path)
+                    or type(request["sha256"]) is not str or not SHA256.fullmatch(request["sha256"])):
+                raise ValidationError("Invalid template draft source identity")
+            ref_parts(request["ref"])
+            _index_revision(request["indexRevision"])
+            snapshot, expected_origin = self._template_draft_source(
+                request["workspace"], revision, path, request["ref"], request["sha256"])
+            receipt, data, raw_index = self._template_draft_store().create_with_bytes(
+                snapshot, expected_origin, request["indexRevision"])
+            return dict(api=API, **receipt, snapshot_base64=base64.b64encode(data).decode("ascii"),
+                        index_base64=base64.b64encode(raw_index).decode("ascii"))
+        except TemplateDraftConflict as exc:
+            # Existing handler maps revision conflicts to HTTP 409. A lost
+            # response is not replayed; the client must explicitly read.
+            raise RevisionConflict("模块草稿索引已变化或正在写入，请重新读取核对") from exc
+        except OSError as exc:
+            # Avoid disclosing local paths in an unconfirmed storage failure.
+            # The existing handler maps RuntimeError to workspace_unavailable.
+            raise RuntimeError("模块草稿存储结果未确认，请重新读取核对") from exc
 
     def verify_close_checkpoint(self, workspace, revision):
         """Private read-only close reservation verifier; not dispatchable."""
@@ -640,6 +694,8 @@ class GraphAuthoring:
         if not isinstance(request, dict) or type(request.get("api")) is not int or request.get("api") != API:
             raise ValidationError("Unsupported authoring API")
         action = request.get("action")
+        if action in ("template-draft-list", "template-draft-create", "template-draft-load"):
+            return self._template_draft_dispatch(action, request)
         if action == "journal-proof-state":
             return self._journal_proof_state(request)
         if isinstance(action, str) and action.startswith("journal-"):
