@@ -524,7 +524,7 @@ function focusSelection(){
 }
 import {createNudgePreview,snapshot,position} from './canvasMotion.js'
 import {isSpace,plainSpace,primaryLeft,createSpaceClickGuard} from './spacePan.js'
-import {createPanCoalescer} from './cameraMotion.js'
+import {createPanCoalescer,normalPanEndpoint,trustedPrimaryMouse} from './cameraMotion.js'
 const nudgePreview=createNudgePreview(()=>snapshot(graph.value.nodes,edges.value,composeIds.value))
 const keyboardOffset=ref('')
 const keyboard=createCanvasKeyboard({
@@ -1757,7 +1757,8 @@ function canvasDoubleClick(e){
 }
 function beginCameraPan(e,kind='normal'){
  e.preventDefault();cameraMotion.flush()
- cameraEpoch++;panning.value=true;drag={kind,pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,px:pan.value.x,py:pan.value.y}
+ cameraEpoch++;panning.value=true;drag={kind,pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,px:pan.value.x,py:pan.value.y,
+   terminalMouse:kind==='normal'&&trustedPrimaryMouse(e),downX:e.clientX,downY:e.clientY,seenMove:false}
  if(kind==='space')spaceDragging.value=true
  viewport.value.setPointerCapture(e.pointerId)
 }
@@ -1773,6 +1774,7 @@ function recordLeftDrag(value){lastLeftDrags.push(value);if(lastLeftDrags.length
 function movePan(e){
  if(selection.updateBox(e))return
  if(!drag||e.pointerId!==drag.pointer)return
+ if(drag.terminalMouse&&!drag.seenMove&&e.type==='pointermove'&&trustedPrimaryMouse(e))drag.seenMove=true
  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
  drag.lastX=e.clientX;drag.lastY=e.clientY
  if(Math.hypot(dx,dy)>=5)drag.moved=true
@@ -1788,6 +1790,13 @@ function endPan(e){
    if(e.type==='pointerup')movePan(e)
    else spaceArmed.value=false
    cameraMotion.flush();drag=null;spaceDragging.value=false;panning.value=false;recordLeftDrag(true);return
+ }
+ const endpoint=normalPanEndpoint(drag,e)
+ if(endpoint){
+   // Classify the complete drag before the ordinary blank-click path clears
+   // selection. A wheel may have rebased the absolute motion origin.
+   if(endpoint.moved)drag.moved=true
+   if(endpoint.update)movePan(e)
  }
  cameraMotion.flush()
  if(drag.button===0){

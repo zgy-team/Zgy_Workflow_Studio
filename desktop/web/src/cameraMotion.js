@@ -26,3 +26,15 @@ export function createPanCoalescer(publish,{
     cancel(){cancelPending();latest=null}
   }
 }
+
+// Ordinary mouse pan: a trusted matching release may carry a newer position
+// than the last pointermove. Keep the original press independent of the
+// wheel-rebased origin; do not turn a click into a camera movement.
+export const trustedPrimaryMouse=e=>e?.isTrusted===true&&e.isPrimary===true&&e.pointerType==='mouse'
+export function normalPanEndpoint(drag,e){
+  if(!drag?.terminalMouse||e?.type!=='pointerup'||!trustedPrimaryMouse(e)||
+     e.pointerId!==drag.pointer||e.button!==drag.button)return null
+  const moved=Math.hypot(e.clientX-drag.downX,e.clientY-drag.downY)>=5
+  if(!drag.seenMove&&!moved)return null
+  return {moved,update:e.clientX!==drag.lastX||e.clientY!==drag.lastY}
+}
