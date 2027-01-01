@@ -1,6 +1,6 @@
 """Read-only exact host FBX frame projection, never an execution plan."""
-import json
 import math
+from .bridge_preview_scope import semantic_basis
 from .graph import GraphWorkflow
 from .graph_composite import flatten_graph
 from .model import Composite, Registry
@@ -21,16 +21,6 @@ def _host_refs(host):
     return _REFS[host]
 
 
-def _semantic_basis(graph):
-    """Stable exact semantics for readback, ignoring canvas coordinates/name."""
-    raw = graph.document()
-    nodes = [{k: row[k] for k in ("id", "ref", "params")} for row in raw["nodes"]]
-    edges = sorted(raw["edges"], key=lambda e: (e["source"], e["output"], e["target"], e["input"]))
-    composites = sorted(raw["composites"], key=lambda c: (c["module_id"], c["version"]))
-    return json.dumps(dict(nodes=sorted(nodes, key=lambda n: n["id"]), edges=edges, composites=composites),
-                      ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
-
-
 def frame_preview_plan(graph, host="blender"):
     """Return wire-derived requests and their exact semantic graph checkpoint.
 
@@ -39,7 +29,7 @@ def frame_preview_plan(graph, host="blender"):
     """
     label, fbx_ref, source_ref, frames_ref = _host_refs(host)
     graph = GraphWorkflow.parse(graph.document() if isinstance(graph, GraphWorkflow) else graph)
-    basis = _semantic_basis(graph)
+    basis = semantic_basis(graph)
     registry = Registry(graph.composites)
     paths = {node.id: (node.id,) for node in graph.nodes}
     if any(isinstance(registry.get(n.instance.ref), Composite) for n in graph.nodes):

@@ -103,6 +103,7 @@ jobs:
       - run: python tests/live_qt_smoke.py
       - run: python tests/bridge_monitor_qt_smoke.py
       - run: python tests/bridge_maya_frame_preview_qt_smoke.py
+      - run: python tests/bridge_late_scope_qt_smoke.py
       - run: python tests/module_gallery_qt_smoke.py
 
   native-fixed-project:

@@ -1,11 +1,17 @@
 # 当前框架验证记录
 
+## Unreleased · 独立 Qt 宿主迟到回执（0.1.109-dev）
+
+- 真实旧版 0.1.108 Qt5（认证 TCP、真实 ConnectionHub/QThread、原生 owner 队列）复现：工作流输出目录变化、对象检查请求相同，旧回执仍显示 Body 通过。纯合同另复现同对象帧参数改变与混入非 Blender 节点被静默忽略。
+- 共享精确语义包含有效节点 ref/params、完整真实边、固定复合清单；仅忽略顶层坐标与标题、边顺序。同对象但语义改变要求重新核对，拒绝混合 DCC；结果绑定选中配对 ID、宿主、endpoint、DCC 版本、能力、选区世代及原快照，切换 A→B→A 仍使旧回执无效。刷新允许重读忙/断开的原连接，但回执必须仍属同配对且已连接；迟到成功/错误、重新配对及 attach 均保留真实新选区。快照摘要不代表网格内容版本，每次实际查询。无协议、SDK、模块权限或执行改变。
+- 32 项纯合同通过；Qt5/Qt6 各 6 项真实测试通过，含新认证合成宿主竞态、原 monitor、MayaReader 合成帧预览，以及 Blender4.3.2 原生对象/报告/帧预览（图及场景不改）。最初复合测试夹具 shallow document 误修改两个对象，校正为独立深拷贝并断言两个 digest 确不同后两 Qt 通过。无真实 Maya 执行。官方 UI Kit 1.19.1 七文件构建，JS index-CoHiymrV.js SHA256 bf6a5b7bd9aaf4856103b8d44f53dbd6f0579dbe3533bb9fa48f1ef400a1ae7d，CSS index-DsZ3U0Ha.css SHA256 4903cee9011ae252f06078a1b2fe885e85f2b324b7bf42668e29b0842f668f61。最终 92/92 Web/Node 入口全通过（含原画布、关闭保护及真 Blender4.3.2 FBX 单次确认、源未变）；Python 722 项（713 通过、9 Windows 专属跳过、0 失败/错误，339.721 秒）。固定 EXE 不变，远端 CI 待验。
+
 ## Unreleased · 全部端口信息（0.1.108-dev）
 
 - 已有「连接一览」默认收起，打开首屏仍是原连接视图；切到「端口」才读取当前定义及原始 graph.edges，包含未连接输入输出。官方内置55模块只在 exact ref/规范端口/固定 pin 对应时提供已知名称中文，所有类型/完整机器 ID/artifact 原样展示；未知名称/类型不猜测。输入必需/可选依据显式 boolean，缺失未标注，输出不强称必需。连接数按 exact direction/name/四元组全图统计，画布筛线不影响；错误节点/重复端口/错线保守拒绝投影。方向独立每16条分页，多选仅当前节点、只读复合当前层，文字原生可选复制，Ctrl+Z/Y 不触发工程历史；原定位/插入/断开逻辑不变，不新增画布 tooltip/端口 DOM 或上游权限。
 - 纯合同 55内置 definitions + 150 fanout + 各边界和独立输入输出，geometry/params getter 抛错证明无坐标或属性订阅；真实 fixture 经合法 GraphAuthoring/ModuleLibrary pin 安装 7节点4边和2 manifests，包含 exact 同名输入输出、18/18 分页，真实 Chromium DPR1/2 对照 99 fanout、隐藏不相关线、必需/可选未连、同名端口、readonly 两层、原生 Tab/Enter/复制和实际历史保护、原连接定位/插断与数据不变均通过。实际模块 schema 限定10类 artifact+布尔 required，未知类型/未标注只由纯合同测试，不冒充合法安装。原连接一览、连线筛选、专注模式真实回归通过。
 - [9轮实际物理 A/B 样本](benchmarks/port-overview-0.1.108.json.gz)：Chromium158、100节点150边、液态玻璃，同 viewport/原背景/初末相机/真实物理起终点和端点误差，64 drag/64 pan/32 wheel，独占无 trace；baseline3/default folded3/ports on3。默认 P95 med33.4→33.3、50→50、33.4→33.4ms，累计 renderer task2552.92→2509.20ms，表现相当；选择显示端口3轮33.4/66.6/33.4ms task2639.37，平移小样本波动，非普遍加速。三个模式端口结构行/文本 mutation 均0，rect reads0/0/32、相邻 SVG更新次数与原CAS/undo相同。
-- 官方 Kit1.19.1 七文件正式 build，JS index-Dpgg020m.js SHA256 87d2dadcd2da73ca58c51f87c4cd898c01ccd420245411912529b25332bc8a29，CSS index-DsZ3U0Ha.css SHA256 4903cee9011ae252f06078a1b2fe885e85f2b324b7bf42668e29b0842f668f61。固定EXE无改动。最终正式资源 92/92 Web/Node 入口全通过（含两纯合同及真实双 DPR 端口核对、原画布及关闭保护、真实隔离 Blender4.3.2 FBX 单次确认和源文件未变）；Python 714 项（705 通过、9 Windows 专属跳过、0 失败/错误，335.941 秒）。Windows 远端待验。
+- 官方 Kit1.19.1 七文件正式 build，JS index-Dpgg020m.js SHA256 87d2dadcd2da73ca58c51f87c4cd898c01ccd420245411912529b25332bc8a29，CSS index-DsZ3U0Ha.css SHA256 4903cee9011ae252f06078a1b2fe885e85f2b324b7bf42668e29b0842f668f61。固定EXE无改动。最终正式资源 92/92 Web/Node 入口全通过（含两纯合同及真实双 DPR 端口核对、原画布及关闭保护、真实隔离 Blender4.3.2 FBX 单次确认和源文件未变）；Python 714 项（705 通过、9 Windows 专属跳过、0 失败/错误，335.941 秒）。[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53092792626)、[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53092792695)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53092792561)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53092792622) 四组远端全绿；Windows Edge 双 DPR 新端口测试首次通过，旧嵌入模块拖线测试首次等待 insert-choices 超时；第二次 164411192313 全部通过，未改测试条件。
 
 ## Unreleased · 画布专注模式（0.1.107-dev）
 

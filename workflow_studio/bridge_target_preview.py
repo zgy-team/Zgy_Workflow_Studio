@@ -1,4 +1,5 @@
 """Fixed data-only projection of Blender FBX / OBJ target nodes, not execution."""
+from .bridge_preview_scope import semantic_basis
 from .graph import GraphWorkflow
 from .graph_composite import flatten_graph
 from .model import Registry, Composite
@@ -12,16 +13,19 @@ _SOURCE="builtin.blender.scene.source@1.0.0"
 _SELECTION="builtin.blender.context.selection@1.0.0"
 
 
-def target_requests(graph,snapshot):
+def target_preview_plan(graph,snapshot):
     if snapshot.mode!="OBJECT":
         raise ValueError("请切换 Blender 到物体模式并重新读取场景。")
     graph=GraphWorkflow.parse(graph.document() if isinstance(graph,GraphWorkflow) else graph)
+    basis=semantic_basis(graph)
     registry=Registry(graph.composites);paths={n.id:(n.id,) for n in graph.nodes}
     if any(isinstance(registry.get(n.instance.ref),Composite) for n in graph.nodes):
         graph,paths=flatten_graph(graph);registry=Registry(graph.composites)
     nodes={n.id:n.instance for n in graph.nodes}
     if any(isinstance(registry.get(n.ref),Composite) for n in nodes.values()):
         raise ValueError("顺序复合模块无法核对对象连线。请使用图形节点。")
+    if any("blender" not in registry.get(n.ref).hosts for n in nodes.values()):
+        raise ValueError("当前画布与已连接的 Blender 宿主不一致；不支持混合 DCC 对象核对。")
     exports=[n for n in nodes.values() if n.ref in _FORMATS]
     if not exports:raise ValueError("当前画布没有可检查的 Blender 动画 FBX 或指定帧 OBJ 节点。")
     roots=[n for n in nodes.values() if registry.get(n.ref).executor=="context.scene"]
@@ -49,7 +53,13 @@ def target_requests(graph,snapshot):
     try:checked=parse_target_checks(list(checks.values()))
     except BridgeError as exc:
         raise ValueError("对象核对仅支持最多 128 个不同格式/精确名称组合，总名称 32 KiB，名称不能包含控制字符。") from exc
-    return tuple(requests),checked
+    return tuple(requests),checked,basis
+
+
+def target_requests(graph,snapshot):
+    """Compatibility entry returning only ordered object requests and checks."""
+    requests,checks,_=target_preview_plan(graph,snapshot)
+    return requests,checks
 
 
 def target_lines(requests,result):
