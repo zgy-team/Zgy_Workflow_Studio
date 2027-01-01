@@ -85,3 +85,27 @@
 .grid-snap-toggle{display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}.grid-snap-toggle input{accent-color:var(--zgy-accent,#81af9e)}
 
 .connection-overview-toggle{display:block;width:100%;text-align:left;margin:6px 0;padding:6px 8px;background:transparent;color:inherit;border:1px solid var(--zgy-soft-border,#53606f);border-radius:7px;font-size:12px;cursor:pointer}.connection-overview-toggle:hover,.connection-overview-toggle:focus-visible{outline:1px solid var(--zgy-accent,#81af9e);outline-offset:-1px}
+
+/* Session-only focus view. Do not unmount the panel models or modify the
+   default grid, node slots, wire layer, or viewport gesture path. */
+.workbench.canvas-focus-mode{grid-template-columns:minmax(0,1fr)}
+.workbench.canvas-focus-mode>.library,.workbench.canvas-focus-mode>.inspector{display:none}
+.canvas-title-line{display:flex;align-items:center;gap:6px;min-width:0}.canvas-focus-toggle{display:inline-flex;align-items:center;gap:3px;flex:none;padding:0 3px;border:0;background:transparent;color:inherit;font:inherit;font-size:11px;line-height:1.1;cursor:pointer;white-space:nowrap}
+.canvas-focus-toggle[aria-pressed=true]{color:var(--zgy-accent,#81af9e)}
+.canvas-focus-toggle[aria-disabled=true]{opacity:.5;cursor:default}
+.canvas-focus-toggle:focus-visible{outline:1px solid var(--zgy-accent,#81af9e)}
+@media(max-width:740px){.focus-toggle-label{display:none}}
+
+/* At phone-width, wrapping every workspace command into a 128px column
+   used to consume the entire canvas height. Keep all commands reachable
+   by horizontal scroll and the focus/restore entry with the graph title. */
+@media(max-width:480px){
+ .canvas-toolbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;flex:none;gap:6px;padding:6px 8px}
+ .canvas-toolbar>*{flex:none;white-space:nowrap}
+ .selection-tools,.compose-bar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;flex:none;gap:6px;padding:5px 8px;white-space:nowrap}
+ .selection-tools>*,.compose-bar>*{flex:none}
+ .selection-tools button{margin-left:0}
+ .canvas-footer{overflow-x:auto;overflow-y:hidden;flex:none;gap:6px;padding:5px 8px}
+ .canvas-footer>*{flex:none}
+ .canvas-footer>span:first-child{flex:0 0 100px;min-width:0}
+}

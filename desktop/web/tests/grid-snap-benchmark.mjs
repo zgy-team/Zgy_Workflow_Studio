@@ -25,6 +25,10 @@ const wireMode=process.env.STUDIO_WIRE_BENCH_MODE||''
 assert.ok(['','baseline','off','on'].includes(wireMode))
 if(wireMode){assert.equal(snapMode,'off');assert.equal(minimapMode,'');assert.equal(connectionMode,'')}
 
+const focusMode=process.env.STUDIO_FOCUS_BENCH_MODE||''
+assert.ok(['','baseline','off','on'].includes(focusMode))
+if(focusMode){assert.equal(snapMode,'off');assert.equal(minimapMode,'');assert.equal(connectionMode,'');assert.equal(wireMode,'')}
+
 // Diagnostic tracing changes timings; never mix traced runs with comparison data.
 // Set STUDIO_BENCH_TRACE to an isolated local JSON output path.
 const tracePath=undefined
@@ -284,10 +288,24 @@ s.serve_forever()`,
     assert.deepEqual(await page.locator('article[aria-selected=true]').evaluateAll(es=>es.map(e=>e.dataset.nodeId)),['source0'])
     await settle()
   }
+  const focusToggle=page.getByTestId('canvas-focus-toggle')
+  const beforeFocusGeometry={viewport:await page.locator('.viewport').boundingBox(),camera:await matrix()}
+  if(focusMode){
+    if(focusMode==='baseline')assert.equal(await focusToggle.count(),0)
+    else {
+      assert.equal(await focusToggle.count(),1);assert.equal(await focusToggle.getAttribute('aria-pressed'),'false')
+      if(focusMode==='on'){await focusToggle.click();await focusToggle.waitFor({state:'visible'});assert.equal(await focusToggle.getAttribute('aria-pressed'),'true')}
+    }
+    await settle()
+    if(focusMode==='on'){assert.equal(await page.locator('.workbench>.library').isVisible(),false);assert.equal(await page.locator('.workbench>.inspector').isVisible(),false)}
+    else {assert.equal(await page.locator('.workbench>.library').isVisible(),true);assert.equal(await page.locator('.workbench>.inspector').isVisible(),true)}
+  }
   const expectedVisible=wireMode==='on'?graph.edges.filter(e=>e.source==='source0'||e.target==='source0').length:150
   const visibleBefore=await page.locator('svg.wires .zgy-gedge').count()
   assert.equal(visibleBefore,expectedVisible)
   const viewportBox=await page.locator('.viewport').boundingBox(),initialCamera=await matrix(),initialGrid=await page.locator('.viewport').evaluate(e=>({image:getComputedStyle(e).backgroundImage,size:getComputedStyle(e).backgroundSize}))
+  if(focusMode==='on')assert.ok(viewportBox.width>beforeFocusGeometry.viewport.width,'focus must enlarge actual viewport')
+  if(focusMode==='off'||focusMode==='baseline')assert.deepEqual({viewport:viewportBox,camera:initialCamera},beforeFocusGeometry,'default must not move camera or reflow viewport')
   assert.match(initialGrid.image,/radial-gradient/);assert.equal(initialGrid.size,'19px 19px')
   if(layerPath){layerDiagnostic=await createLayerDiagnostic(cdp);await settle()}
   if(tracePath)await cdp.send('Tracing.start',{categories:'devtools.timeline,disabled-by-default-devtools.timeline.frame,blink.user_timing,cc,v8.execute',transferMode:'ReturnAsStream'})
@@ -333,5 +351,5 @@ s.serve_forever()`,
   if(['candidate','off','on'].includes(connectionMode))for(const name of ['drag','pan','zoom'])assert.equal(metrics[name].connectionStructuralChanges,0,name+': selected graph connection rows changed during physical motion')
   const visibleAfter=await page.locator('svg.wires .zgy-gedge').count()
   assert.equal(visibleAfter,expectedVisible)
-  console.log(JSON.stringify({wireMode,visibleBefore,visibleAfter,purpose:'100/150 real physical drag and independent camera cost; no trace; RAF is not physical paint',mode:wireMode||connectionMode||minimapMode||snapMode,comparison:wireMode?'wire-visibility':connectionMode?'connection':minimapMode?'minimap':'snap',snapMode,browser:browser.version(),theme,nodes:100,edges:150,viewport:[1900,1080],viewportBox,deviceScaleFactor:1,initialCamera,finalCamera,initialGrid,dragOrigin:p,panOrigin:origin,dragEnd:[node.x,node.y],initialGraphMatchesUndo:true,metrics,endpointErrorPx:endpoints,atomicDraftWrites:await diskReplacements(),requests,gestureRequests},null,2))
+  console.log(JSON.stringify({focusMode,beforeFocusGeometry,comparisonEquivalent:focusMode==='on'?false:true,wireMode,visibleBefore,visibleAfter,purpose:'100/150 real physical drag and independent camera cost; no trace; RAF is not physical paint',mode:focusMode||wireMode||connectionMode||minimapMode||snapMode,comparison:focusMode?'canvas-focus':wireMode?'wire-visibility':connectionMode?'connection':minimapMode?'minimap':'snap',snapMode,browser:browser.version(),theme,nodes:100,edges:150,viewport:[1900,1080],viewportBox,deviceScaleFactor:1,initialCamera,finalCamera,initialGrid,dragOrigin:p,panOrigin:origin,dragEnd:[node.x,node.y],initialGraphMatchesUndo:true,metrics,endpointErrorPx:endpoints,atomicDraftWrites:await diskReplacements(),requests,gestureRequests},null,2))
 }finally{if(browser)await browser.close();if(server&&server.exitCode===null&&!server.signalCode){const stopped=once(server,'exit');server.kill();await stopped}await rm(temp,{force:true,recursive:true})}

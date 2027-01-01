@@ -183,6 +183,17 @@ jobs:
         working-directory: desktop/web
         env:
           STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/canvas-focus-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/canvas-focus-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+      - run: node tests/canvas-focus-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_FOCUS_DPR: '2'
       - run: node tests/wire-visibility-contract.mjs
         working-directory: desktop/web
       - run: node tests/wire-visibility-independent-contract.mjs

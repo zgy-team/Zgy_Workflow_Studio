@@ -17,6 +17,7 @@ import ConnectionOverview from './ConnectionOverview.vue'
 import {buildConnectionOverview,sameConnectionRow} from './connectionOverview.js'
 import CanvasMinimap from './CanvasMinimap.vue'
 import {minimapGeometry,minimapPan} from './canvasMinimap.js'
+import {focusCameraAnchor,focusCameraPan,sameFocusCameraScope} from './canvasFocus.js'
 import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
 import {captureEdgeSelection,captureGraphEdge,sameEdgeSelection,disconnectEdgeOperation,createDisconnectReceiptVerifier,isEdgeCommand,isEdgeSelectEvent} from './edgeSelection.js'
 import {currentInsertScope,isInsertChoice,makeSpliceOps,createInsertReceiptVerifier} from './insertReceipt.js'
@@ -196,6 +197,46 @@ function toggleWireVisibility(event){
     edgeDisconnectBlocked.has(active.value)||clipboardBlocked.has(active.value)||admission.ordinaryUnknown||admission.ordinaryWrites||
     document.activeElement?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox]')||viewport.value?.querySelector('[role=dialog],dialog'))return
  onlySelectedWires.value=!onlySelectedWires.value
+}
+
+// Focus mode is intentionally only a session presentation preference. Keep
+// the panel instances mounted so an explicit restore retains their state.
+const canvasFocus=ref(false),focusResizing=ref(false)
+const focusToggleTarget=el=>Boolean(el?.closest?.('[data-testid="canvas-focus-toggle"]'))
+const focusResizeBlocked=computed(()=>Boolean(!graph.value||!workspace.value||!viewport.value||page.value!=='graph'||focusResizing.value||
+ busy.value||closeFrozen.value||gestureSaving.value||frameSaving||selection.active()||panning.value||annotationMoving.value||keyboardOffset.value||
+ libraryDragActive.value||spaceArmed.value||spaceDragging.value||pendingPort.value||wire.value?.interactionActive||
+ annotationDraft.value||nodeMenu.value||canvasFind.value||clipboardCopyPending.value||authoringAdmission.snapshot().ordinaryWrites))
+// Entering hides recovery UI, so it has the full ordinary edit/draft gate.
+// Restoring does not discard drafts or resolve unknown outcomes; keep that
+// recovery route available after a failed write (including a gesture fault).
+const focusToggleBlocked=computed(()=>focusResizeBlocked.value||(!canvasFocus.value&&(wireVisibilityBlocked.value||composing.value)))
+function focusToggleAllowed(){
+ const admission=authoringAdmission.snapshot()
+ return Boolean(!focusToggleBlocked.value&&!document.hidden&&!findGestureActive()&&!clipboardSpaceHeld&&!frameSaving&&
+ !admission.frozen&&!admission.ordinaryWrites&&!viewport.value?.querySelector('[role=dialog],dialog')&&
+ (canvasFocus.value||(!gestures.pending()&&!edgeDisconnectBlocked.has(active.value)&&!clipboardBlocked.has(active.value)&&!admission.ordinaryUnknown&&
+ !document.activeElement?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox]'))))
+}
+function focusScope(){
+ return {graph:graph.value,active:active.value,host:host.value,detail:detail.value,revision:revision.value,page:page.value,
+ root:workspace.value,viewport:viewport.value,epoch:cameraEpoch,zoom:zoom.value,pan:pan.value,mode:canvasFocus.value}
+}
+async function toggleCanvasFocus(event){
+ if(event.isTrusted!==true||event.isComposing||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||!focusToggleAllowed())return
+ cameraMotion.flush()
+ const view=viewport.value,anchor=focusCameraAnchor({width:view.clientWidth,height:view.clientHeight},pan.value,zoom.value)
+ if(!anchor)return
+ // This is a camera intent, not a workflow operation. Retire old camera
+ // intents immediately, even if the next DOM tick no longer has this scope.
+ cameraEpoch++;focusResizing.value=true;canvasFocus.value=!canvasFocus.value
+ const scope=focusScope()
+ try{
+   await nextTick()
+   if(closeFrozen.value||document.hidden||findGestureActive()||!view.isConnected||!sameFocusCameraScope(scope,focusScope()))return
+   const next=focusCameraPan(anchor,{width:view.clientWidth,height:view.clientHeight})
+   if(next)pan.value=next
+ }finally{focusResizing.value=false}
 }
 
 const canArrangeVisual=()=>editable(true)&&!pendingPort.value&&!wire.value?.interactionActive&&!annotationDraft.value
@@ -833,7 +874,7 @@ async function pasteCopiedNodes(){
 watch([active,revision,host,page,browsing,composing,composeIds,hardBusy,closeFrozen],invalidateClipboardCopy,{flush:'sync'})
 watch([active,page,host],forgetClipboardPointer,{flush:'sync'})
 function historyShortcut(event){
- if(closeFrozen.value||minimapTarget(event.target)||wireVisibilityTarget(event.target)||event.target?.closest?.('[data-testid=connection-peer-id]'))return
+ if(closeFrozen.value||minimapTarget(event.target)||wireVisibilityTarget(event.target)||focusToggleTarget(event.target)||event.target?.closest?.('[data-testid=connection-peer-id]'))return
  if(!canAuthor||annotationDraft.value||page.value!=='graph'||event.defaultPrevented||event.isComposing||event.altKey)return
  if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox],dialog,[role=dialog],[role=menu]'))return
  if(event.key==='Escape'&&selection.active()){event.preventDefault();selection.cancel();return}
@@ -1262,8 +1303,8 @@ function spaceKeyUp(e){if(e.isTrusted&&isSpace(e)){spaceArmed.value=false;clipbo
 // SVG paths are not focus targets: their native pointerdown may blur the
 // viewport to body before the next click/dblclick. Keep the edge in that
 // narrow case; a real outside pointer/focus or window blur still clears it.
-function canvasBlur(e){if(e?.relatedTarget&&!minimapTarget(e.relatedTarget)&&!wireVisibilityTarget(e.relatedTarget))clearEdgeSelection();keyboard.cancel();cancelSpacePan()}
-function edgeOutside(e){if(selectedEdge.value&&!viewport.value?.contains(e.target)&&!minimapTarget(e.target)&&!wireVisibilityTarget(e.target))clearEdgeSelection()}
+function canvasBlur(e){if(e?.relatedTarget&&!minimapTarget(e.relatedTarget)&&!wireVisibilityTarget(e.relatedTarget)&&!focusToggleTarget(e.relatedTarget))clearEdgeSelection();keyboard.cancel();cancelSpacePan()}
+function edgeOutside(e){if(selectedEdge.value&&!viewport.value?.contains(e.target)&&!minimapTarget(e.target)&&!wireVisibilityTarget(e.target)&&!focusToggleTarget(e.target))clearEdgeSelection()}
 function spaceVisibility(){if(document.hidden){cancelSpacePan();selection.cancelGroup()}}
 function checkSpaceCapture(e){
  if(drag?.kind==='space'&&e.pointerId===drag.pointer&&(e.type==='pointercancel'||!viewport.value?.hasPointerCapture(e.pointerId)))cancelSpacePan()
@@ -1541,7 +1582,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
   <ZSelect aria-label="界面主题" :disabled="appearanceDisabled" :model-value="theme" :options="appearanceThemes" @update:model-value="appearance.change('theme',$event)"/>
   <ZSelect class="appearance-quality" aria-label="界面画质" :disabled="appearanceDisabled" :model-value="quality" :options="appearanceQualities" @update:model-value="appearance.change('quality',$event)"/>
   <ZButton v-if="executionEnabled" @click="switchPage(page==='run'?'graph':'run')">{{page==='run'?'返回画布':'后台运行'}}</ZButton><ZButton @click="switchPage(page==='updates'?'graph':'updates')">更新管理</ZButton></header>
-  <div v-show="page==='graph'" class="workbench">
+  <div v-show="page==='graph'" class="workbench" :class="{'canvas-focus-mode':canvasFocus}">
     <aside class="library pane" :data-library-drag-enabled="editable()&&!gestureSaving&&!annotationDraft?'true':undefined"><div class="pane-heading"><small>WORKSPACE</small><h2>工作流</h2></div>
       <div class="templates"><StudioAction native  v-for="t in choices" :key="t.id" :class="{active:active===t.id}" :disabled="hardBusy" @click="load(t.id)"><span>{{t.name}}</span><small>{{t.nodes}} 节点</small></StudioAction></div>
       <GestureRecoveryPanel v-if="durableGestures&&active" :workspace="active" :current-session-id="gestureFault?null:gestureSessionId"/>
@@ -1572,7 +1613,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
       <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" data-library-source="builtin" :data-library-ref="m.ref" @pointerdown="beginLibraryDrag($event,m,'builtin')" @click.capture="libraryDrag.suppressClick($event)" @dragstart.prevent @dblclick="libraryDoubleClick($event,m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><LibraryFavorite :disabled="favoriteBusy||closeFrozen" :module="m" source="builtin" :pressed="isFavorite(m,'builtin')" @toggle="toggleFavorite"/><StudioAction native  v-if="canAuthor" class="module-add" :disabled="hardBusy||browsing||composing" :aria-label="'添加 '+m.label" @dblclick.stop @click.stop="newModule(m)">+</StudioAction></div></div>
 
     </aside>
-    <main class="canvas-pane"><div class="canvas-toolbar"><div><small>{{host.toUpperCase()}}</small><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><StudioAction  v-if="browsing" :disabled="hardBusy" @click="leaveComposite">返回上一级</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||(!canUndo&&!gestureSaving)" title="Ctrl+Z" @click="applyHistory('undo')">撤销</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing" :disabled="hardBusy||!graph?.nodes.length" @click="startCompose">封装节点</StudioAction><label v-if="canAuthor" class="grid-snap-toggle" title="仅本次会话；20 世界单位坐标吸附，背景点阵不随吸附变化"><input type="checkbox" data-testid="grid-snap-toggle" aria-label="坐标吸附" :checked="gridSnap" :disabled="gridSnapToggleDisabled" @change="setGridSnap"/>坐标吸附</label><ZButton @click="fit">适应画布</ZButton><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing" @click="runPreflight">执行预检</StudioAction><StudioAction  :disabled="hardBusy||browsing||composing" @click="exportGraph">导出 JSON</StudioAction></div>
+    <main class="canvas-pane"><div class="canvas-toolbar"><div><div class="canvas-title-line"><small>{{host.toUpperCase()}}</small><button class="canvas-focus-toggle" type="button" data-testid="canvas-focus-toggle" :aria-pressed="canvasFocus" :aria-disabled="focusToggleBlocked" :aria-label="canvasFocus?'恢复侧栏':'专注画布'" :title="canvasFocus?'恢复模块库与节点属性':'隐藏模块库与节点属性（仅本次会话）'" @pointerdown.prevent @click="toggleCanvasFocus" @keydown.stop @keyup.stop><span class="focus-toggle-icon" aria-hidden="true">◫</span><span class="focus-toggle-label">{{canvasFocus?'恢复侧栏':'专注画布'}}</span></button></div><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><StudioAction  v-if="browsing" :disabled="hardBusy" @click="leaveComposite">返回上一级</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||(!canUndo&&!gestureSaving)" title="Ctrl+Z" @click="applyHistory('undo')">撤销</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing" :disabled="hardBusy||!graph?.nodes.length" @click="startCompose">封装节点</StudioAction><label v-if="canAuthor" class="grid-snap-toggle" title="仅本次会话；20 世界单位坐标吸附，背景点阵不随吸附变化"><input type="checkbox" data-testid="grid-snap-toggle" aria-label="坐标吸附" :checked="gridSnap" :disabled="gridSnapToggleDisabled" @change="setGridSnap"/>坐标吸附</label><ZButton @click="fit">适应画布</ZButton><StudioAction  v-if="canAuthor" :disabled="hardBusy||browsing||composing" @click="runPreflight">执行预检</StudioAction><StudioAction  :disabled="hardBusy||browsing||composing" @click="exportGraph">导出 JSON</StudioAction></div>
     <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除 · Ctrl+C/V 复制/粘贴</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐、等距或按流程排列，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option><option :value="TOPOLOGY_ARRANGEMENT" :disabled="!topologyCanApply()">按流程排列（左→右）</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canArrangeVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="hardBusy||!composeIds.length" title="Ctrl+D · 立即创建副本，仅保留选区内部连线，不替换工作流剪贴板" aria-keyshortcuts="Control+D" @click="selection.duplicate">克隆选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="hardBusy||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="hardBusy" @click="openAnnotation('note')">添加注释</StudioAction></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy||closeFrozen" @submit="submitAnnotation" @cancel="!closeFrozen&&(annotationDraft=null)" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy||closeFrozen" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><StudioAction  :disabled="hardBusy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</StudioAction><StudioAction  :disabled="hardBusy" @click="cancelCompose">取消</StudioAction></div>

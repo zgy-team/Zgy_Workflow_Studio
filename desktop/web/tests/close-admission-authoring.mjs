@@ -89,7 +89,13 @@ try{
    await s.freeze(true);await redraw(s);assert(await connection.isDisabled())
    await connection.scrollIntoViewIfNeeded();const cbox=await connection.boundingBox();await s.page.mouse.click(cbox.x+cbox.width/2,cbox.y+cbox.height/2);await redraw(s)
    assert.deepEqual(await sel(),initialSelection);assert.equal(await s.page.locator('.workspace').evaluate(el=>el.style.transform),connectionCamera);assert.equal(s.requests.length,initialRequests)
+   const focusView=s.page.getByTestId('canvas-focus-toggle')
+   assert(await focusView.isDisabled());await focusView.focus();await s.page.keyboard.press('Enter');assert.equal(await focusView.getAttribute('aria-pressed'),'false')
    await s.freeze(false);await redraw(s);assert(await connection.isEnabled())
+   await focusView.click();await redraw(s);assert.equal(await focusView.getAttribute('aria-pressed'),'true');assert.equal(await s.page.locator('.workbench>.inspector').isVisible(),false)
+   await s.freeze(true);await redraw(s);assert(await focusView.isDisabled());await focusView.focus();await s.page.keyboard.press('Space');assert.equal(await focusView.getAttribute('aria-pressed'),'true')
+   await s.freeze(false);await redraw(s);assert(await focusView.isEnabled());await focusView.click();await redraw(s);assert.equal(await focusView.getAttribute('aria-pressed'),'false');assert.equal(await s.page.locator('.workbench>.inspector').isVisible(),true)
+   assert.deepEqual(await sel(),initialSelection);assert.equal(s.requests.length,initialRequests)
    const p=await s.page.locator('.viewport').evaluate(v=>{const r=v.getBoundingClientRect()
      for(let y=r.top+15;y<r.bottom-60;y+=24)for(let x=r.left+15;x<r.right-60;x+=24)
        if(document.elementFromPoint(x,y)===v)return {x,y}

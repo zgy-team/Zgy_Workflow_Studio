@@ -25,7 +25,7 @@ const tuple=['source','output','target','input'],selector=edge=>tuple.map(k=>'[d
 const camera=()=>page.locator('.workspace').evaluate(e=>{const m=new DOMMatrixReadOnly(getComputedStyle(e).transform);return {x:m.e,y:m.f,z:m.a}})
 const selectedNodes=()=>page.locator('article[aria-selected=true]').evaluateAll(es=>es.map(e=>e.dataset.nodeId).sort())
 async function expectNodes(ids){await page.waitForFunction(x=>JSON.stringify([...document.querySelectorAll('article[aria-selected=true]')].map(e=>e.dataset.nodeId).sort())===JSON.stringify(x),[...ids].sort());assert.deepEqual(await selectedNodes(),[...ids].sort())}
-async function ready(){await expect(page.getByRole('button',{name:'刷新模块库'})).toBeEnabled();await settle()}
+async function ready(){await expect(page.getByRole('button',{name:'刷新模块库',includeHidden:true})).toBeEnabled();await settle()}
 async function open(name){await page.getByRole('button',{name}).click();await expect(page.locator('.templates button.active')).toContainText(name);await ready()}
 async function choose(ids){await header(ids[0]).click();for(const id of ids.slice(1))await header(id).click({modifiers:['Control']});await expectNodes(ids)}
 async function edgePoint(edge){return await (await page.waitForFunction(sel=>{const el=document.querySelector(sel+' .zgy-gedge__hit');if(!el)return false;const m=el.getScreenCTM(),len=el.getTotalLength();if(!m||!len)return false;for(let i=20;i<81;i+=3){const p=el.getPointAtLength(len*i/100).matrixTransform(m),x=Math.round(p.x),y=Math.round(p.y);if([[0,0],[-1,0],[1,0],[0,-1],[0,1]].every(([dx,dy])=>document.elementFromPoint(x+dx,y+dy)===el))return {x,y}}return false},selector(edge))).jsonValue()}
@@ -108,6 +108,8 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
    // write. Later deliver this genuine old scoped read to the real picker
    // so its confirm actor is exercised despite the live CAS having advanced.
    let pt=await edgePoint(reversed),choicesWait=response('insert-choices');await page.mouse.click(pt.x,pt.y,{button:'right'});const choices=await choicesWait;assert.equal(choices.status(),200);const oldChoices=await choices.json();await expect(page.locator('[data-insert-picker]')).toBeVisible();await page.keyboard.press('Escape');await expect(page.locator('[data-insert-picker]')).toBeHidden()
+   const focusView=page.getByTestId('canvas-focus-toggle')
+   if(mode==='false400'){await focusView.click();await expect(focusView).toHaveAttribute('aria-pressed','true');await expect(page.locator('.workbench>.inspector')).toBeHidden();await settle()}
    await pick(forward);const faultBefore=await snapshot('maya-fbx'),faultDoc=await disk('maya-fbx')
    const exactBefore=faultDoc.graph.edges
    assert.ok(exactBefore.some(e=>tuple.every(k=>e[k]===forward[k]))&&exactBefore.some(e=>tuple.every(k=>e[k]===reversed[k])),mode+' fixture must contain both wires')
@@ -142,6 +144,11 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
    assert.equal((await writes()).length,faultBefore.w+1);const committed=await disk('maya-fbx');assert.deepEqual(committed.graph,expectedGraph);assert.deepEqual(committed.layout,faultDoc.layout);assert.equal(await page.evaluate(k=>window[k].readState().unknown,marker),true)
    routeActor=null;await expect(page.locator(selector(forward))).toHaveCount(1);await expect(page.locator(selector(reversed))).toHaveCount(1);const faultN=mutations().length
    const unknownToggle=page.getByTestId('wire-visibility-toggle');await expect(unknownToggle).toBeDisabled();await unknownToggle.focus();await page.keyboard.press('Enter');await expect(unknownToggle).toHaveAttribute('aria-pressed','false');assert.equal(mutations().length,faultN);assert.equal(await page.evaluate(k=>window[k].readState().unknown,marker),true)
+   if(mode==='false400'){
+     const recovery=await snapshot('maya-fbx')
+     await expect(focusView).toBeEnabled();await focusView.click();await expect(focusView).toHaveAttribute('aria-pressed','false');await expect(page.locator('.workbench>.inspector')).toBeVisible()
+     await unchanged('maya-fbx',recovery,{view:false});assert.equal(await page.evaluate(k=>window[k].readState().unknown,marker),true,'visual recovery must not acknowledge unknown')
+   }else{await expect(focusView).toBeDisabled()}
    // Direct repeated edge Delete and the inspector path must both be blocked.
    await pick(forward);await page.keyboard.press('Delete');await expect(footer()).toContainText('上次断线结果未确认');assert.equal(mutations().length,faultN)
    await header('result').click();await page.getByRole('button',{name:'断开 destination',exact:true}).click();await expect(footer()).toContainText('上次断线结果未确认');assert.equal(mutations().length,faultN)
