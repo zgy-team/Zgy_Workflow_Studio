@@ -138,6 +138,10 @@ print("http://127.0.0.1:%d/"%s.server_port,flush=True);s.serve_forever()`,dist,d
  await page.route('**/api/authoring',bad);await keyboard('Control+v');await expect(page.locator('.canvas-footer')).toContainText('粘贴结果未确认');await selected(priorSelection)
  assert.equal((await writes()).length,beforeFail+1);assert.equal((await disk('maya-blank')).graph.nodes.length,targetBefore.graph.nodes.length+2)
  await page.unroute('**/api/authoring',bad);pc=pastes().length;await keyboard('Control+v');await expect(page.locator('.canvas-footer')).toContainText('上次粘贴结果未确认');assert.equal(pastes().length,pc)
+ // Unknown clipboard admission must block actual direct-node navigation.
+ await page.getByRole('button',{name:'适应画布',exact:true}).click();await settled();const linked=await page.locator('.zgy-gedge').first().getAttribute('data-edge-source');assert(linked);await header(linked).click();await selected([linked]);const toggle=page.getByTestId('connection-overview-toggle');if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();const nav=page.getByTestId('connection-overview').getByTestId('connection-locate').first();await expect(nav).toBeDisabled();const navCamera=await area().locator('.workspace').evaluate(el=>el.style.transform),navCount=requests.length,navWrites=(await writes()).length
+ await nav.scrollIntoViewIfNeeded();const navBox=await nav.boundingBox();await page.mouse.click(navBox.x+navBox.width/2,navBox.y+navBox.height/2);await settled();await selected([linked]);assert.equal(requests.length,navCount);assert.equal((await writes()).length,navWrites);assert.equal(await area().locator('.workspace').evaluate(el=>el.style.transform),navCamera)
+
  await page.getByRole('button',{name:'重新读取',exact:true}).click();await ready();await page.waitForFunction(ids=>ids.every(id=>document.querySelector('article[data-node-id="'+id+'"]')),sent.newIds)
  assert.equal(await page.evaluate(k=>window[k].readState().unknown,marker),true)
  // Real read-only composite keeps keyboard clipboard shortcuts inert.

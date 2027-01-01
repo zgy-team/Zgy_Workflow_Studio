@@ -12,6 +12,8 @@ import CanvasAnnotations from './CanvasAnnotations.vue'
 import NodeContextMenu from './NodeContextMenu.vue'
 import {canvasChainMenuItems,resolveCanvasChainSelection} from './canvasChainSelection.js'
 import CanvasFind from './CanvasFind.vue'
+import ConnectionOverview from './ConnectionOverview.vue'
+import {buildConnectionOverview,sameConnectionRow} from './connectionOverview.js'
 import CanvasMinimap from './CanvasMinimap.vue'
 import {minimapGeometry,minimapPan} from './canvasMinimap.js'
 import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
@@ -174,10 +176,10 @@ function deleteSelectedNodes(){
  saveOps([{kind:'remove-many',ids}])
 }
 import {createCanvasKeyboard,selectionCamera} from './canvasKeyboard.js'
-function cameraForNodes(ids){
+function cameraForNodes(ids,fixedZoom=null){
  if(!workspace.value||!viewport.value||!ids.length)return null
  const rect=viewport.value.getBoundingClientRect()
- return selectionCamera(measureSelection(workspace.value,graph.value.nodes,ids,zoom.value),rect.width,rect.height)
+ return selectionCamera(measureSelection(workspace.value,graph.value.nodes,ids,zoom.value),rect.width,rect.height,fixedZoom)
 }
 function applyFocusCamera(camera){if(gridSnap.value&&selection.active())return;libraryDrag.cancel();cameraEpoch++;pan.value=camera.pan;zoom.value=camera.zoom;viewport.value.focus({preventScroll:true})}
 function focusSelection(){
@@ -290,6 +292,46 @@ function setGridSnap(e){if(e.isTrusted!==true||gridSnapToggleDisabled.value||fin
 function findGestureActive(){return Boolean(drag||panning.value||selection.active()||annotationMoving.value||nudgePreview.active()||libraryDrag.active()||spaceArmed.value||spaceDragging.value||clipboardSpaceHeld||pendingPort.value||wire.value?.interactionActive)}
 function findAvailable(){return Boolean(graph.value&&workspace.value&&viewport.value&&page.value==='graph'&&!hardBusy.value&&!gestureSaving.value&&!gestures.pending()&&!composing.value&&!annotationDraft.value&&!Object.keys(fieldDrafts.value).length&&!findGestureActive()&&!clipboardCopyPending.value&&!nodeMenu.value&&!viewport.value.querySelector('[role=dialog],dialog'))}
 function sameFindScope(scope){return scope&&scope.graph===graph.value&&scope.workspace===active.value&&scope.host===host.value&&scope.revision===revision.value&&scope.detail===detail.value&&page.value==='graph'}
+// Opt-in session-only. While folded, do not subscribe to graph structure
+// or instantiate the inspector rows; no background calculation for this view.
+const connectionsOpen=ref(false)
+function toggleConnections(e){if(e.isTrusted===true&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey)connectionsOpen.value=!connectionsOpen.value}
+// Keep the structural rows independent of position changes and ACK revision.
+// A new scope on an ACK invalidates pending native activation, not pagination.
+const connectionOverview=computed(()=>{
+ if(!connectionsOpen.value||!graph.value||page.value!=='graph'||composing.value||!current.value||!selectedSpec.value)return null
+ return buildConnectionOverview(graph.value,current.value.id,specFor)
+})
+const connectionScope=computed(()=>connectionOverview.value?Object.freeze({projection:connectionOverview.value,graph:graph.value,workspace:active.value,
+ host:host.value,revision:revision.value,detail:detail.value,root:workspace.value,viewport:viewport.value}):null)
+const connectionLocateReady=computed(()=>{
+ if(!connectionOverview.value)return false
+ const admission=authoringAdmission.snapshot()
+ return Boolean(connectionOverview.value&&composeIds.value.length===1&&composeIds.value[0]===connectionOverview.value.sourceId&&
+ workspace.value&&viewport.value&&!hardBusy.value&&!gestureSaving.value&&!gestures.pending()&&!frameSaving&&!selection.active()&&!panning.value&&!annotationMoving.value&&!keyboardOffset.value&&
+ !libraryDragActive.value&&!spaceArmed.value&&!spaceDragging.value&&!pendingPort.value&&!wire.value?.interactionActive&&!canvasFind.value&&!nodeMenu.value&&!selectedEdge.value&&
+ !clipboardCopyPending.value&&!annotationDraft.value&&!batchProposal.value&&!frameOutputUnavailable.value&&!topologyBlocked.value.has(active.value)&&!Object.keys(fieldDrafts.value).length&&
+ !edgeDisconnectBlocked.has(active.value)&&!clipboardBlocked.has(active.value)&&!admission.ordinaryWrites&&!admission.ordinaryUnknown)
+})
+function connectionLocateAvailable(){
+ const admission=authoringAdmission.snapshot()
+ return Boolean(connectionLocateReady.value&&!document.hidden&&!findGestureActive()&&!gestures.pending()&&!frameSaving&&!edgeDisconnectBlocked.has(active.value)&&!clipboardBlocked.has(active.value)&&
+ !admission.ordinaryWrites&&!admission.ordinaryUnknown&&!document.activeElement?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox]')&&!viewport.value.querySelector('[role=dialog],dialog'))
+}
+function locateConnection(row,scope,event){
+ if(event?.isTrusted!==true||event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||!scope||scope!==connectionScope.value||!sameFindScope(scope)||
+ scope.root!==workspace.value||scope.viewport!==viewport.value||!connectionLocateAvailable()||
+ !sameConnectionRow(scope.projection,row,graph.value,selected.value))return
+ try{
+   cameraMotion.flush()
+   const camera=cameraForNodes([row.peerId],zoom.value)
+   if(!camera){notice.value='对端节点尺寸尚未就绪，请稍后重试。';return}
+   // Measurement is synchronous; recheck the authority before explicit selection.
+   if(scope!==connectionScope.value||!sameFindScope(scope)||!connectionLocateAvailable()||!sameConnectionRow(scope.projection,row,graph.value,selected.value))return
+   selection.only(row.peerId);applyFocusCamera(camera)
+ }catch(e){notice.value=e.message}
+}
+
 function closeCanvasFind(restore=false){
  const scope=canvasFind.value;if(!scope)return
  canvasFind.value=null
@@ -759,7 +801,7 @@ async function pasteCopiedNodes(){
 watch([active,revision,host,page,browsing,composing,composeIds,hardBusy,closeFrozen],invalidateClipboardCopy,{flush:'sync'})
 watch([active,page,host],forgetClipboardPointer,{flush:'sync'})
 function historyShortcut(event){
- if(closeFrozen.value||minimapTarget(event.target))return
+ if(closeFrozen.value||minimapTarget(event.target)||event.target?.closest?.('[data-testid=connection-peer-id]'))return
  if(!canAuthor||annotationDraft.value||page.value!=='graph'||event.defaultPrevented||event.isComposing||event.altKey)return
  if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox],dialog,[role=dialog],[role=menu]'))return
  if(event.key==='Escape'&&selection.active()){event.preventDefault();selection.cancel();return}
@@ -1517,6 +1559,8 @@ onBeforeUnmount(()=>{projectionDisposed=true;appearance.dispose();unsubscribeClo
       <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><FrameRangeEditor v-if="p.kind==='frames'" :value="current.params[p.key]" :draft="!browsing&&canAuthor?frameDraftFor(p):null"
         :scope="frameScopeFor(p)" :disabled="hardBusy||batchBlocksParameters" :readonly="!canAuthor||browsing" @draft="bufferFrameRange" @commit="commitFrameRange" @cancel="cancelFrameRange"/>
         <template v-else-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="hardBusy||batchBlocksParameters" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="hardBusy||batchBlocksParameters" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
+      <button type="button" class="connection-overview-toggle" data-testid="connection-overview-toggle" :aria-expanded="connectionsOpen" @pointerdown.prevent @click="toggleConnections">{{connectionsOpen?'收起连接一览':'连接一览 · 上下游'}}</button>
+      <ConnectionOverview v-if="connectionsOpen&&connectionOverview" :projection="connectionOverview" :scope="connectionScope" :can-locate="connectionLocateReady" :multiple="composeIds.length!==1" @locate="locateConnection"/>
       <StudioAction  v-if="canAuthor&&isComposite(current)" :disabled="hardBusy" @click="enterComposite(current)">进入复合节点</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing&&isComposite(current)" data-testid="expand-composite" :disabled="hardBusy" title="将当前实例展开一层，保留连线和参数，不修改模块库" @click="expandCurrent">展开为可编辑节点</StudioAction><template v-if="canAuthor&&!browsing"><StudioAction  :disabled="hardBusy" @click="saveOps([{kind:'remove',id:current.id}])">{{composeIds.length>1?'仅删除当前节点':'删除节点'}}</StudioAction><div class="property" v-for="edge in graph.edges.filter(e=>e.target===current.id)" :key="edge.input"><label>{{edge.input}} · 已连接</label><StudioAction  :disabled="hardBusy" @click="openWireInsert(edges.find(e=>e.link===edge),$event,false)">在线上插入节点</StudioAction><StudioAction  :disabled="hardBusy" @click="disconnect(edge)">断开 {{edge.input}}</StudioAction></div></template>
       <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><div class="property" v-for="b in detail.bindings" :key="b.step_id+'.'+b.field"><label>{{b.parameter}}</label><small>{{b.step_id}}.{{b.field}}</small></div><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
     </aside>

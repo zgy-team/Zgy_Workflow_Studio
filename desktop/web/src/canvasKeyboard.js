@@ -34,10 +34,11 @@ export function createCanvasKeyboard({allowed,ids,commit,focus,remove=()=>{},can
   }
   return {down,up,cancel}
 }
-export function selectionCamera(rows,width,height){
+export function selectionCamera(rows,width,height,fixedZoom=null){
   if(!rows.length||width<=0||height<=0||rows.some(r=>![r.x,r.y,r.width,r.height].every(Number.isFinite)||r.width<=0||r.height<=0))return null
   const x=Math.min(...rows.map(r=>r.x)), y=Math.min(...rows.map(r=>r.y))
   const w=Math.max(...rows.map(r=>r.x+r.width))-x,h=Math.max(...rows.map(r=>r.y+r.height))-y
-  const zoom=Math.max(.25,Math.min(2.5,(width-64)/w,(height-64)/h))
+  if(fixedZoom!==null&&(!Number.isFinite(fixedZoom)||fixedZoom<.25||fixedZoom>2.5))return null
+  const zoom=fixedZoom===null?Math.max(.25,Math.min(2.5,(width-64)/w,(height-64)/h)):fixedZoom
   return {zoom,pan:{x:(width-w*zoom)/2-x*zoom,y:(height-h*zoom)/2-y*zoom}}
 }

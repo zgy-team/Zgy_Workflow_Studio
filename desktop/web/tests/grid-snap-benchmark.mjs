@@ -17,6 +17,10 @@ assert.ok(['baseline','off','on'].includes(snapMode))
 const minimapMode=process.env.STUDIO_MINIMAP_BENCH_MODE||''
 assert.ok(['','baseline','off','on'].includes(minimapMode))
 if(minimapMode)assert.equal(snapMode,'off','minimap A/B must not change coordinate snap')
+const connectionMode=process.env.STUDIO_CONNECTION_BENCH_MODE||''
+assert.ok(['','baseline','candidate','off','on'].includes(connectionMode))
+if(connectionMode){assert.equal(snapMode,'off');assert.equal(minimapMode,'','connection A/B must not change other view features')}
+
 // Diagnostic tracing changes timings; never mix traced runs with comparison data.
 // Set STUDIO_BENCH_TRACE to an isolated local JSON output path.
 const tracePath=undefined
@@ -193,7 +197,7 @@ s.serve_forever()`,
       sample.prev=t;sample.frameId=requestAnimationFrame(frame)
     }
     window.startBench=()=>{
-      sample={times:[],prev:null,rects:0,paths:0,moves:0,wheels:0,mapStatic:0,mapMarker:0}
+      sample={times:[],prev:null,rects:0,paths:0,moves:0,wheels:0,mapStatic:0,mapMarker:0,connectionRows:0}
       sample.obs=new MutationObserver(records=>{if(sample)sample.paths+=records.length})
       sample.obs.observe(document.querySelector('.workspace svg.wires'),{subtree:true,attributes:true,attributeFilter:['d']})
       const minimap=document.querySelector('[data-testid=canvas-minimap-map]')
@@ -204,15 +208,25 @@ s.serve_forever()`,
         }})
         sample.mapObs.observe(minimap,{subtree:true,attributes:true,attributeFilter:['viewBox','d','x','y','width','height']})
       }
+      // Both modes attach the same inspector observer, excluding tiny
+      // aria-disabled/hint changes; the structural rows must stay stable on
+      // drag/pan/zoom while the selected source is unchanged.
+      sample.connObs=new MutationObserver(records=>{if(sample)for(const r of records){
+        const el=r.target.nodeType===1?r.target:r.target.parentElement
+        if(el?.closest?.('[data-testid=connection-overview-row]'))sample.connectionRows++
+        else for(const n of [...r.addedNodes,...r.removedNodes])
+          if(n.nodeType===1&&(n.matches('[data-testid=connection-overview-row]')||n.querySelector('[data-testid=connection-overview-row]')))sample.connectionRows++
+      }})
+      if(document.querySelector('.inspector'))sample.connObs.observe(document.querySelector('.inspector'),{subtree:true,childList:true,characterData:true})
       sample.frameId=requestAnimationFrame(frame)
     }
     window.addEventListener('pointermove',()=>{if(sample)sample.moves++},{capture:true})
     window.addEventListener('wheel',()=>{if(sample)sample.wheels++},{capture:true,passive:true})
     window.endBench=()=>{
-      const s=sample; sample=null; cancelAnimationFrame(s.frameId);s.obs.disconnect();s.mapObs?.disconnect()
+      const s=sample; sample=null; cancelAnimationFrame(s.frameId);s.obs.disconnect();s.mapObs?.disconnect();s.connObs?.disconnect()
       const times=s.times.sort((a,b)=>a-b),pct=q=>(times[Math.max(0,Math.ceil(q*times.length)-1)]||0)
       return {frames:times.length,p50Ms:pct(.5),p95Ms:pct(.95),maxMs:pct(1),over16_7:times.filter(x=>x>16.7+1e-6).length,
-        rectReads:s.rects, svgPathChanges:s.paths,pointerMoves:s.moves,wheelEvents:s.wheels,minimapStaticChanges:s.mapStatic,minimapMarkerChanges:s.mapMarker}
+        rectReads:s.rects, svgPathChanges:s.paths,pointerMoves:s.moves,wheelEvents:s.wheels,minimapStaticChanges:s.mapStatic,minimapMarkerChanges:s.mapMarker,connectionStructuralChanges:s.connectionRows}
     }
   })
   page.on('pageerror',err=>errors.push(err.message))
@@ -242,6 +256,21 @@ s.serve_forever()`,
       if(minimapMode==='on'){await mapToggle.click();await map.waitFor({state:'visible'});assert.equal(await mapToggle.getAttribute('aria-pressed'),'true')}
     }
     await settle();assert.equal(await map.count(),minimapMode==='on'?1:0)
+  }
+  if(connectionMode){
+    const panel=page.getByTestId('connection-overview')
+    if(connectionMode==='baseline')assert.equal(await panel.count(),0)
+    else {
+      const toggle=page.getByTestId('connection-overview-toggle')
+      if(connectionMode==='off'||connectionMode==='on'){
+        assert.equal(await toggle.getAttribute('aria-expanded'),'false')
+        assert.equal(await panel.count(),0)
+        if(connectionMode==='on')await toggle.click()
+      }
+      if(connectionMode!=='off'){await panel.waitFor({state:'visible'});assert.equal(await page.locator('article[data-node-id="source0"][aria-selected=true]').count(),1);assert.ok(await panel.getByTestId('connection-overview-row').count()>0)}
+      else assert.equal(await panel.count(),0)
+    }
+    await settle()
   }
   const viewportBox=await page.locator('.viewport').boundingBox(),initialCamera=await matrix(),initialGrid=await page.locator('.viewport').evaluate(e=>({image:getComputedStyle(e).backgroundImage,size:getComputedStyle(e).backgroundSize}))
   assert.match(initialGrid.image,/radial-gradient/);assert.equal(initialGrid.size,'19px 19px')
@@ -286,5 +315,6 @@ s.serve_forever()`,
     assert.equal(metrics.pan.minimapStaticChanges,0,'camera pan must not regenerate graph minimap geometry');assert.equal(metrics.zoom.minimapStaticChanges,0,'camera zoom must not regenerate graph minimap geometry')
     assert.ok(metrics.pan.minimapMarkerChanges>0&&metrics.zoom.minimapMarkerChanges>0,'real camera moves should update minimap viewport marker')
   }
-  console.log(JSON.stringify({purpose:'100/150 real physical drag and independent camera cost; no trace; RAF is not physical paint',mode:minimapMode||snapMode,comparison:minimapMode?'minimap':'snap',snapMode,browser:browser.version(),theme,nodes:100,edges:150,viewport:[1900,1080],viewportBox,deviceScaleFactor:1,initialCamera,finalCamera,initialGrid,dragOrigin:p,panOrigin:origin,dragEnd:[node.x,node.y],initialGraphMatchesUndo:true,metrics,endpointErrorPx:endpoints,atomicDraftWrites:await diskReplacements(),requests,gestureRequests},null,2))
+  if(['candidate','off','on'].includes(connectionMode))for(const name of ['drag','pan','zoom'])assert.equal(metrics[name].connectionStructuralChanges,0,name+': selected graph connection rows changed during physical motion')
+  console.log(JSON.stringify({purpose:'100/150 real physical drag and independent camera cost; no trace; RAF is not physical paint',mode:connectionMode||minimapMode||snapMode,comparison:connectionMode?'connection':minimapMode?'minimap':'snap',snapMode,browser:browser.version(),theme,nodes:100,edges:150,viewport:[1900,1080],viewportBox,deviceScaleFactor:1,initialCamera,finalCamera,initialGrid,dragOrigin:p,panOrigin:origin,dragEnd:[node.x,node.y],initialGraphMatchesUndo:true,metrics,endpointErrorPx:endpoints,atomicDraftWrites:await diskReplacements(),requests,gestureRequests},null,2))
 }finally{if(browser)await browser.close();if(server&&server.exitCode===null&&!server.signalCode){const stopped=once(server,'exit');server.kill();await stopped}await rm(temp,{force:true,recursive:true})}

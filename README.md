@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.104--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.105--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.104-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.105-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -82,7 +82,7 @@
 
 | 版本 | 含义 |
 | --- | --- |
-| 工作台项目 `0.1.104-dev` | 当前源码、Python 核心和对应的 Web 项目界面 |
+| 工作台项目 `0.1.105-dev` | 当前源码、Python 核心和对应的 Web 项目界面 |
 | 固定 Windows EXE `0.1.51-dev` | 可打开当前项目的原生壳，不会随每次 Web 修订重建 |
 | 离线预览 `0.1.28-dev` | 直接打开固定 EXE 时的内置保底界面 |
 | 当前 Web UI Kit `1.19.1` | 已验证并集成到工作台的组件库版本，不等同上游最新发布 |
@@ -191,6 +191,7 @@
 
 ## 最近更新
 
+- **0.1.105-dev**：属性面板可展开「连接一览」，查看当前节点的上、下游直连及对端端口；单选可快速定位，保持缩放，不修改工作流。默认收起。
 - **0.1.104-dev**：独立 Qt 宿主只读面板新增 Maya 场景 FBX 时间核对，按画布连线显示场景/自定义帧、总帧数及播放时长；不执行导出。
 - **0.1.103-dev**：修正小地图回归的 Windows 写盘审计换行，新增强制 CRLF 与高像素密度交叉验证；业务功能不变。
 - **0.1.102-dev**：新增可展开的小地图，大图中点击快速定位，保持选区、缩放和草稿不变；默认收起，窄屏自动隐藏。

@@ -83,3 +83,5 @@
 .viewport.space-pan-dragging,.viewport.space-pan-dragging .workspace,.viewport.space-pan-dragging .workspace *{cursor:grabbing!important}
 
 .grid-snap-toggle{display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}.grid-snap-toggle input{accent-color:var(--zgy-accent,#81af9e)}
+
+.connection-overview-toggle{display:block;width:100%;text-align:left;margin:6px 0;padding:6px 8px;background:transparent;color:inherit;border:1px solid var(--zgy-soft-border,#53606f);border-radius:7px;font-size:12px;cursor:pointer}.connection-overview-toggle:hover,.connection-overview-toggle:focus-visible{outline:1px solid var(--zgy-accent,#81af9e);outline-offset:-1px}
