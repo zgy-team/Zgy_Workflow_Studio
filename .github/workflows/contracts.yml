@@ -34,6 +34,7 @@ jobs:
       - run: python -m unittest discover -s tests -p test_template_draft.py
       - run: python -m unittest discover -s tests -p test_template_draft_snapshot.py
       - run: python -m unittest discover -s tests -p "test_template_draft_store*.py"
+      - run: python -m unittest discover -s tests -p test_template_draft_windows_identity.py
       - run: python -m unittest discover -s tests -p test_web_release.py
       - run: python -m unittest discover -s tests -p test_kit_build_release.py
       - run: python -m unittest discover -s tests -p test_native_artifact.py
