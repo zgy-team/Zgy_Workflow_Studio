@@ -1,9 +1,15 @@
 # 当前框架验证记录
 
+## Unreleased · Maya 场景 FBX 只读帧范围（0.1.104-dev）
+
+- 独立 Qt 已明确配对的 Maya 场景 FBX 固定模块，沿同一宿主的唯一 scene source 和真实时间 wire、复合 flatten 路径核对帧范围；未接 timeline 或值为空使用当前宿主播放区间。含首尾帧数、FPS 和播放时长，不是实际导出耗时；区间超出提示而不裁剪，整数/上下界/逆序/分数严格拒绝；Maya 负帧仅依据现有执行器整数规则，Blender 负起始帧仍拒绝。只支持确切场景 FBX，selection-FBX/Hair、混合 DCC、错来源、顺序复合均非本轮能力。
+- 连接 record 的 ID/host/endpoint/capabilities/paired、fresh snapshot 完整读回与规范图语义共同绑定预览；顶层坐标/名称不改变时间语义，节点、连线、参数或复合定义变化不能显示旧结果。独立 QA 进一步实测发现迟到读取会重新选择旧宿主（真实 Qt5 assertion late read reset the newer host selection 失败）；先核对当前选中连接，保留新选择并要求重新读回；复验不丢选择或显示旧结果。无新 RPC、场景写入或导出能力，原 Blender 对象检查权限不变。
+- 真实本地 Qt 5.15.15 / PySide2 5.15.16 及 Qt 6.8.3 / PySide6 6.8.3 各三入口通过：独立 StudioWindow 实际菜单→BridgeMonitor / QThread / 本机认证 TCP，合成只读 MayaReader SDK-shaped 查询与真实线程检测；切换/重配/陈旧图、场景/选择/时间变化、断开及负帧，原多宿主监控和真实隔离 Blender 4.3.2 帧范围读取（graph/scene 不变）。纯时间合同 18 项全部通过。真实 Maya SDK/插件或 Maya FBX 产物未测试，Web/固定 EXE 暂无此入口。同步新增 Windows Qt6 与跨平台纯合同 CI。全 Python discover 714 项（705 通过、9 Windows 专属跳过、0 失败/错误，350.568 秒）；官方 Kit 1.19.1 七文件构建 JS `index-SKdfZOzE.js` SHA256 `f6b79c6af87a8fdacb27f3610d6f44b748ffca3a9003078dcd4d10dbf776ca82`，CSS 同 .103。正式构建六项 Web/Node 入口（小地图合同、真实 DPR1/LF 和 DPR2/CRLF、预览、私有关闭、相机）全部通过。固定 EXE 未变。0.1.104-dev 远端实际 Windows CI 待复验。
+
 ## Unreleased · Windows 小地图审计测试（0.1.103-dev）
 
 - 0.1.102-dev [远端 Windows Edge](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53069269790/job/164332701148) 的小地图合同通过；真实 authoring 测试经过点击定位、缩放、取消、捕获丢失、连线、复合只读与零小地图写入，并取得粘贴 HTTP 200 后，严格原始字符串断言读到 `maya-fbx\r\n` 而期望 `maya-fbx\n`。这是 Python 文本日志的 Windows 原生换行差异，不是已证实的小地图业务故障；测试当时未继续到撤销。
-- 测试专用审计生产明确采用 LF，可显式注入 CRLF；读取严格检查恰好一条粘贴、两条含撤销的工作区 ID 并校验完整原始换行，不放宽额外写入、原图及布局恢复、受保护交互或 CAS。CI 新增 DPR2 强制 CRLF 的真实 Edge 入口。Linux Chromium158 使用 .102 正式资源通过 DPR1/2 × LF/CRLF 四种真实组合及小地图合同；正式 0.1.103-dev 官方 Kit 1.19.1 七文件构建，JS `index-DfDYpHys.js` SHA256 `8d4787de804eccc3770818e2fdf4f808dfbe7694769db5712c3a7b444cf75b71`、CSS 与 .102 逐字节相同。正式资源再验证小地图合同 + 四种真实组合、剪贴板、相机、库拖线、私有关闭冻结、普通预览，共 10 个 Web/Node 入口；固定 EXE 合同、Web 资源发行与资源版本测试共 11 项全部通过。.102 其余三组远端 CI 成功、contracts 仅此 Windows 换行失败；.103 全部远端门禁待复验。固定 EXE 与业务源码保持不变。
+- 测试专用审计生产明确采用 LF，可显式注入 CRLF；读取严格检查恰好一条粘贴、两条含撤销的工作区 ID 并校验完整原始换行，不放宽额外写入、原图及布局恢复、受保护交互或 CAS。CI 新增 DPR2 强制 CRLF 的真实 Edge 入口。Linux Chromium158 使用 .102 正式资源通过 DPR1/2 × LF/CRLF 四种真实组合及小地图合同；正式 0.1.103-dev 官方 Kit 1.19.1 七文件构建，JS `index-DfDYpHys.js` SHA256 `8d4787de804eccc3770818e2fdf4f808dfbe7694769db5712c3a7b444cf75b71`、CSS 与 .102 逐字节相同。正式资源再验证小地图合同 + 四种真实组合、剪贴板、相机、库拖线、私有关闭冻结、普通预览，共 10 个 Web/Node 入口；固定 EXE 合同、Web 资源发行与资源版本测试共 11 项全部通过。.102 其余三组远端 CI 成功、contracts 仅此 Windows 换行失败；.103 [contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53070559177) 8/8，真实 Windows Edge [164336819816](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53070559177/job/164336819816) 小地图合同/LF/DPR2 CRLF 全通过、private close 成功；[原生](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53070559145)、[宿主](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53070559106)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53070559109) 全绿。固定 EXE 与业务源码保持不变。
 
 
 ## Unreleased · 可折叠小地图与相机导航（0.1.102-dev）

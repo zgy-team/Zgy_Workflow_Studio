@@ -85,8 +85,9 @@ class BridgeMonitor(w.QDialog):
         supported="scene.report" in record.get("capabilities",())
         bound=bool(self._snapshot_binding and self._snapshot_binding[0]==self._current())
         self.frame_preview_button.setEnabled(self._graph_provider is not None and not busy and bound and
-            record.get("host")=="blender" and record.get("state")=="paired")
-        self.frame_preview_button.setToolTip("从当前画布的 Blender 动画 FBX 节点读取帧范围；不会执行导出。")
+            self._frame_connection_scope(self._current()) is not None)
+        frame_label="Maya 场景 FBX" if record.get("host")=="maya" else "Blender 动画 FBX"
+        self.frame_preview_button.setToolTip("从当前画布的 %s 节点读取帧范围；不会执行导出。" % frame_label)
         supports_targets="scene.target-check" in record.get("capabilities",())
         self.target_preview_button.setEnabled(self._graph_provider is not None and not busy and bound and
             record.get("host")=="blender" and record.get("state")=="paired" and supports_targets)
@@ -142,17 +143,26 @@ class BridgeMonitor(w.QDialog):
         self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)))
         self._start(lambda:self.hub.inspect_scene(ident,snapshot),done)
         self.status.setText("正在检查当前场景…")
+    def _frame_connection_scope(self, ident):
+        record=self._records.get(ident,{})
+        raw_capabilities=record.get("capabilities")
+        capabilities=tuple(raw_capabilities) if isinstance(raw_capabilities,(tuple,list)) else ()
+        if (not ident or record.get("host") not in ("maya","blender") or record.get("state")!="paired"
+                or not record.get("endpoint_id") or "scene.snapshot" not in capabilities):
+            return None
+        return ident,record["host"],record["endpoint_id"],capabilities
+
     def preview_frames(self):
-        from .bridge_frame_preview import frame_requests, preview_lines
-        ident=self._current();record=self._records.get(ident,{})
-        if (self.worker is not None or self._graph_provider is None or record.get("host")!="blender"
-            or record.get("state")!="paired" or not self._snapshot_binding or self._snapshot_binding[0]!=ident):
+        from .bridge_frame_preview import frame_preview_plan, preview_lines
+        ident=self._current();scope=self._frame_connection_scope(ident)
+        if (self.worker is not None or self._graph_provider is None or scope is None
+            or not self._snapshot_binding or self._snapshot_binding[0]!=ident):
             return
-        snapshot=self._snapshot_binding[1]
+        host=scope[1];snapshot=self._snapshot_binding[1]
         self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)))
         try:
-            requests=frame_requests(self._graph_provider())
-            lines=preview_lines(requests,snapshot)
+            requests,basis=frame_preview_plan(self._graph_provider(),host)
+            lines=preview_lines(requests,snapshot,host)
         except (ValueError,RuntimeError,OSError) as exc:
             self.status.setText(str(exc));return
         def read():
@@ -160,14 +170,19 @@ class BridgeMonitor(w.QDialog):
             if fresh!=snapshot:raise BridgeError("scene_changed","Read the new scene first")
             return lines
         def done(lines):
+            # A late result must not reselect its old host if the UI changed
+            # while the read was queued. Refresh the newer list selection.
+            current_ident=self._current()
+            if current_ident!=ident:
+                self._list(current_ident)
+                self.status.setText("宿主选择已变化，请重新读取当前场景。");return
             self._list(ident)
-            if self._snapshot_binding!=(ident,snapshot) or self._current()!=ident:
-                self._clear_snapshot();return
-            try:
-                current=frame_requests(self._graph_provider())
-            except (ValueError,RuntimeError,OSError):
-                current=None
-            if current!=requests:
+            if (self._snapshot_binding!=(ident,snapshot) or self._current()!=ident
+                    or self._frame_connection_scope(ident)!=scope):
+                self._clear_snapshot();self.status.setText("宿主连接已变化，请重新读取当前场景。");return
+            try:current=frame_preview_plan(self._graph_provider(),host)
+            except (ValueError,RuntimeError,OSError):current=None
+            if current!=(requests,basis):
                 self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)))
                 self.status.setText("画布帧参数已变化，请重新预览");return
             self.snapshot.setPlainText("\n".join(self._snapshot_lines(snapshot)+[""]+lines))

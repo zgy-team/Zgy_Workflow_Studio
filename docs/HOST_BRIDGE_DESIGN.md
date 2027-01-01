@@ -45,7 +45,7 @@
 
 握手返回固定 capability 和 host/endpoint/session 身份；同一宿主重新配对会替换旧桌面会话，多宿主分别保持独立连接。快照包括场景 ID、文件路径、模式、是否修改、精确有界选择、当前帧、播放区间和帧率。新建/打开或切换实际场景生成新场景 ID；连接丢失或宿主主线程超时明确报告不可用，不伪装为最新数据。运行中的 Maya 主线程通过 [MTimerMessage 闲置计时回调](https://help.autodesk.com/cloudhelp/2026/JPN/MAYA-API-REF/py_ref/class_open_maya_1_1_m_timer_message.html) 驱动读取队列；Blender 使用 [bpy.app.timers](https://docs.blender.org/api/5.0/bpy.app.timers.html)，网络线程不调用 SDK。停止连接会取消队列、关闭本机监听并清理注册回调。
 
-接口与 transport 无 Qt/DCC 依赖，独立 GUI 当前通过 ConnectionHub 使用同一客户端；未来 Web/Tauri 桥请继续用核心接口，不暴露原始传输认证数据给不可信页面。当前不支持跨设备通信。Blender 的已配对场景数量报告、帧范围预览及固定 FBX / OBJ 对象资格检查是 B2 的有限只读切片，并不执行工作流。完整执行请求/plan_digest、宿主写入许可、持久回执和事务在 B2 阶段独立实现，不用只读协议冒充。
+接口与 transport 无 Qt/DCC 依赖，独立 GUI 当前通过 ConnectionHub 使用同一客户端；未来 Web/Tauri 桥请继续用核心接口，不暴露原始传输认证数据给不可信页面。当前不支持跨设备通信。Blender 的已配对场景数量报告及固定 FBX / OBJ 对象资格检查、Maya 场景 FBX 与 Blender 动画 FBX 的画布帧范围预览是 B2 的有限只读切片，并不执行工作流。Maya 时间预览沿用已有场景快照能力，不增加 Maya 对象检查、报告或导出权限；负帧仅依据现有执行器的静态整数规则，不代表实际 Maya FBX 插件验证。完整执行请求/plan_digest、宿主写入许可、持久回执和事务在 B2 阶段独立实现，不用只读协议冒充。
 
 ## 实施顺序与验收
 

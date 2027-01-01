@@ -6,7 +6,7 @@
 
 将场景处理、动画烘焙、缓存导出、镜头预览等命令组合为可重复运行的制作流程。Maya 与 Blender 使用独立命令和宿主适配器；本地制作无需自建服务器。
 
-![Status](https://img.shields.io/badge/status-0.1.103--dev-orange)
+![Status](https://img.shields.io/badge/status-0.1.104--dev-orange)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 ![Maya](https://img.shields.io/badge/Maya-2024%20%2F%202025-134155)
 ![Blender](https://img.shields.io/badge/Blender-5.0%20%2F%205.2-134155)
@@ -17,7 +17,7 @@
 
 [嵌套模块实拍](docs/nested-module.png) · [兼容节点搜索](docs/connection-picker.png) · [双向换线实拍](docs/wire-replace.png) · [节点参数实拍](docs/node-parameters.png) · [高级参数](docs/node-options.png) · [模块封装实拍](docs/module-workshop-preview.png) · [快速运行实拍](docs/quick-run-preview.png)
 
-> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.103-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
+> 当前为框架打磨阶段，尚未正式发布。当前为 `0.1.104-dev`，每次提交推送仅递增修订号，当前暂停 Tag 和 Release；历史高版本仅为开发测试快照。
 
 ## 核心功能
 
@@ -29,7 +29,7 @@
 - **跨 DCC**：Maya 与 Blender 使用独立模块和执行适配器；通用模块明确标记 Common。
 - **模块中心**：分类卡片、版本管理、官方目录及链接安装。已安装模块、配置和流程本地保存。
 - **安全执行**：固定版本与摘要校验，保护源场景及已有输出；模块分享不下载执行任意脚本。
-- **本机宿主连接（只读）**：独立 Qt 工作台通过配对码连接 Maya / Blender，读取当前场景、选择、帧范围；Blender 支持显式检查当前场景对象数量，以及当前编排画布中 FBX 帧范围、FBX/OBJ 精确对象资格（只读，不执行导出）；Maya 暂只提供快照。尚不执行在线写入/导出任务。[连接指南](docs/WORKFLOW_HOSTS.md#独立工作台的本机只读连接) · [连接面板实拍](docs/host-bridge-monitor.png)
+- **本机宿主连接（只读）**：独立 Qt 工作台通过配对码连接 Maya / Blender，读取当前场景、选择、帧范围；Maya 场景 FBX / Blender 动画 FBX 支持按画布实际连线核对配对场景的帧范围（仅时间预览）；Blender 另支持当前场景对象数量和 FBX/OBJ 精确对象资格检查（只读，不执行导出）。尚不执行在线写入/导出任务。[连接指南](docs/WORKFLOW_HOSTS.md#独立工作台的本机只读连接) · [连接面板实拍](docs/host-bridge-monitor.png)
 - **双执行模式**：默认后台；Maya 画布/快速运行和 Blender 原生侧栏可直接运行当前内存场景（未保存亦可），支持基础检查、OBJ、FBX 与精确 ABC。[当前场景运行指南](docs/CURRENT_SCENE.md)
 - **产物检查**：在已授权的 Web 后台运行及历史详情，可显式校验本次成功生成的 Blender FBX / OBJ 主产物的身份与 SHA-256（有界 32 MiB / 文件），不再次导出，不判断模型质量。跨节点处理仍在开发。[产物链路线](docs/ARTIFACT_DATAFLOW.md)
 - **批量队列**：多场景拖入、任务快照、独立输出目录、实际进度和基于历史耗时的 ETA；中断后复核回执并仅续跑未完成任务。
@@ -82,7 +82,7 @@
 
 | 版本 | 含义 |
 | --- | --- |
-| 工作台项目 `0.1.103-dev` | 当前源码、Python 核心和对应的 Web 项目界面 |
+| 工作台项目 `0.1.104-dev` | 当前源码、Python 核心和对应的 Web 项目界面 |
 | 固定 Windows EXE `0.1.51-dev` | 可打开当前项目的原生壳，不会随每次 Web 修订重建 |
 | 离线预览 `0.1.28-dev` | 直接打开固定 EXE 时的内置保底界面 |
 | 当前 Web UI Kit `1.19.1` | 已验证并集成到工作台的组件库版本，不等同上游最新发布 |
@@ -191,6 +191,7 @@
 
 ## 最近更新
 
+- **0.1.104-dev**：独立 Qt 宿主只读面板新增 Maya 场景 FBX 时间核对，按画布连线显示场景/自定义帧、总帧数及播放时长；不执行导出。
 - **0.1.103-dev**：修正小地图回归的 Windows 写盘审计换行，新增强制 CRLF 与高像素密度交叉验证；业务功能不变。
 - **0.1.102-dev**：新增可展开的小地图，大图中点击快速定位，保持选区、缩放和草稿不变；默认收起，窄屏自动隐藏。
 - **0.1.101-dev**：画布新增可选「坐标吸附」，拖动节点或组时按 20 世界单位对齐，保留节点相对距离；默认关闭，原背景点阵不变。

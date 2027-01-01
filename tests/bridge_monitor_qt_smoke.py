@@ -21,7 +21,8 @@ errors=[];old=sys.excepthook
 def hook(t,v,tb):errors.append(str(v));old(t,v,tb)
 sys.excepthook=hook
 with tempfile.TemporaryDirectory() as td:
-    a=BridgeServer("maya","2024",lambda:make_snapshot(new_id(),"Synthetic Maya","",True,"maya",1002,[1001,1005],30,["|Body"])).start()
+    maya_state={"scene":new_id()}
+    a=BridgeServer("maya","2024",lambda:make_snapshot(maya_state["scene"],"Synthetic Maya","",True,"maya",1002,[1001,1005],30,["|Body"])).start()
     state={"scene":new_id(),"meshes":3,"calls":0}
     def snapshot_blender():
         return make_snapshot(state["scene"],"Synthetic Blender","",True,"OBJECT",102,[101,105],30,["Body"])
@@ -67,7 +68,17 @@ with tempfile.TemporaryDirectory() as td:
     assert "网格对象：7" in text and state["calls"]==2,text
     dialog.hosts.setCurrentRow(0);app.processEvents();assert dialog.snapshot.toPlainText()=="" and not dialog.inspect_button.isEnabled()
     dialog.refresh_button.click();wait();assert "Maya" in dialog.snapshot.toPlainText() and "|Body" in dialog.snapshot.toPlainText() and not dialog.inspect_button.isEnabled()
-    assert not dialog.frame_preview_button.isEnabled() and not dialog.target_preview_button.isEnabled()
+    assert dialog.frame_preview_button.isEnabled() and not dialog.target_preview_button.isEnabled()
+    dialog.frame_preview_button.click();wait();assert "宿主不一致" in dialog.status.toolTip()
+    assert "自定义：" not in dialog.snapshot.toPlainText()
+    graph=build("maya-fbx",{"frames":[-2,3]})
+    dialog.frame_preview_button.click();wait()
+    assert "自定义：-2 – 3（含首尾，共 6 帧）" in dialog.snapshot.toPlainText()
+    assert not dialog.inspect_button.isEnabled() and not dialog.target_preview_button.isEnabled()
+    maya_state["scene"]=new_id();dialog.frame_preview_button.click();wait()
+    assert dialog.snapshot.toPlainText()=="" and not dialog.frame_preview_button.isEnabled()
+    dialog.refresh_button.click();wait();dialog.frame_preview_button.click();wait()
+    assert "自定义：-2 – 3（含首尾，共 6 帧）" in dialog.snapshot.toPlainText()
     if snap:dialog.grab().save(str(Path(snap)/("bridge-monitor-"+w.__name__.split(".")[0]+".png")))
     a.stop();dialog.refresh_button.click();wait();assert dialog.snapshot.toPlainText()=="" and "断开" in dialog.status.toolTip()
     dialog.disconnect_button.click();app.processEvents();assert dialog.hosts.count()==1
