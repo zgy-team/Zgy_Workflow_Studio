@@ -1,12 +1,20 @@
 # 当前框架验证记录
 
+## Unreleased · 从节点输入/输出端口中键平移（0.1.122-dev）
+
+- 旧版双DPR真实复现：可信中键按下准确命中当前真实输入/输出 socket，但 Kit端口的 stopPropagation 阻止旧 viewport 入口，实际未捕获且相机位移0,0，真实终点期望34,17；选区、原图/历史保持。禁用端口在旧版及候选仍不接收该行为。显式适配只在已有捕获入口对真实可信 primary mouse 中键、当前图已启用且精确身份的端口。先取得本次确切捕获，再进入原 normal pan actor；失败不吞原事件或留下手势，不扩展写入、宿主执行权限、不动 Kit。没有新每帧布局读写、RAF或监听；普通左键、右键、Space、触控、笔、禁用端口、真实失捕获与其它既有控件行为保持。
+- Astra开发、独立QA和审查；真实候选双DPR三主题 fit/实际1x、输入/输出、中间点与独立释放坐标、实际 viewport capture、失捕获、立即下一次、故障注入（合成错误指针/捕获API故障明确标注）、真正待连接端口静止保留/真实相机运动取消、已有接线选择器外部按下关闭与旧版完全一致、原右键/Space/普通导航/禁用端口。实际相机、全部连线和端口中心误差<0.5 CSS px，真实 hover CSS矩阵/边框宽高证据核对，封装态全部实际非交互连线亦逐一核对；零 scoped GET/POST、磁盘写入，原图/真实历史逐字节不变；随后实际左键连接与一次撤销另行验收。纯 socket-pan/camera-motion/Space合同、原实际camera-authoring与双DPR原生终点各50场景复验通过。诊断及测试定位修复不改变业务代码。
+- [30轮真实大图对照](benchmarks/socket-middle-pan-0.1.122.json.gz)：100节点/150线/20组/64注释，液态玻璃 DPR1，同物理原点、输入、视口、相机和设备。node3+3 P95 50.1→50ms/task1594.16→1555.74ms；pan3+3 66.7→66.7ms/task1401.82→1309.27ms；初zoom3+3 83.3→66.7ms/task1196.88→1624.13ms，追加12真实轮后zoom9+9 83.3→83.3ms/task1343.08→1421.65ms（+5.9%）。普通P95没有持续退化，不宣称全场景60fps或普遍加速。
+- 官方 UI Kit1.19.1 七文件构建 JS index-40Q8M3_5.js SHA256 30a12e0df72b4de187e9d65128069eee1a427a2b9e7d3b15ccc2d64e802e5d92，CSS index-CxhnKbgK.css SHA256 049166a85382d36fc33a15efd68976916e0a88c2ac5be941ce98d890fd38ea67；研发构建 JS 仅修改单一版本字面与正式候选逐字相同。完整 Python 855 项（843通过、12平台限定跳过、0失败/错误，605.757秒）；完整 Web/Node 130/130 项（127既有+新纯socket和真实双DPR）全部通过，正式候选真实端口场景再次通过；最终远端Windows验证以精确候选分支CI为准。固定EXE不变。
+
+
 ## Unreleased · 画布快速平移释放终点（0.1.121-dev）
 
 - 真实 Chromium158 CDP 原生鼠标事件，旧版双DPR精确复现：空白左键 down(333,247)→up(336,251) 无中间 move，原相机位移0,0且误清选区，期望3,4及保留；中键真实 move(343,253)后 up(360,264)，原只到10,6而非27,17。原始可信事件顺序、按键、坐标及实际目标均核验，无 API/磁盘写入。
 - 最小复用既有绝对相机actor、已有RAF合并和同步flush。普通可信鼠标且原按键/指针精确匹配的 pointerup，按原始按下5px阈值或已合法移动判定，在空白点击清选区之前更新 moved/真实终点；滚轮rebase保留原按下坐标，最终点与上一个点相同不重复push。取消、真实失捕获、错误指针/按钮、不可信终点保持原保守语义；Space、触控、笔及其它图编辑不变。没有每帧布局读取/网络/持久写。Astra独立开发、测试、审查。
 - 真实候选双DPR各50个原生鼠标/笔场景，合计100：三主题 fit/真实1x、5px边界/无move/极小实际移动/返回阈值内、连续拖动、中键、Space、滚轮rebase、resize、真实失捕获、真实触控cancel、笔、错误指针故障注入（明确合成而非真实OS输入）；相机与端口精确误差<0.5 CSS px，原图、连线、真实撤销重做栈字节与 scoped API/磁盘写入完全不变。原真实 camera-authoring 和 Space 六种视觉模式通过。诊断期间原始CDP button:none/缺force在独立无Studio HTML控制组双DPR12/12中间move已无capture，而Playwright实际参数12/12保留capture（两个显式/隐式release组一致）；真实App actor诊断确认失捕获取消正确。修正测试为实际Playwright协议，无改变真实失捕获取消保护；DPR2实际CDP wheel预置校准，仅正式手势前真实可信滚轮验证目标及锚点，未更改拖动输入或最终<0.004缩放门槛。诊断代码未合入。
 - [30轮真实大图对照](benchmarks/camera-terminal-0.1.121.json.gz)：同100节点/150边/20组/64注释、液态玻璃 DPR1、设备及输入/相机/物理原点一致；node各3次 P95 66.6→66.6ms、累计task2043.94→1937.77ms；pan各3次66.8→66.7ms、task1114.88→1103.82ms；初各3次zoom 83.4→116.6ms/1463.45→2159.78，追加12轮后最终每方9次zoom 83.4→83.4ms/task1568.72→1643.62ms（+4.8%）。无持续P95退化；不能宣称普遍加速或60fps。
-- 官方 UI Kit1.19.1 七文件精确构建 JS index-BztWcNUl.js SHA256 3fc6a22391efeb3c4f24bf25051e369d7004c4ceba36d7520209f0eeb0b2546d、CSS index-DiToGOR-.css SHA256 ec49abed1a23d52aaddb9ae95d2d4b70a155d4a54c9beee1a0c6e1d3464d59c6；研发比对的 JS 仅单处版本字面改变后与正式候选逐字相同。完整 Python 855 项（843通过、12平台限定跳过、0失败/错误，624.264秒）；完整 Web/Node 127/127 项通过（原123 + pure camera-motion/Space 与真实 native terminal 双DPR），正式候选真实两DPR各50场景再次通过；Windows CI 为最终精确预验证门槛，固定EXE不变。
+- 官方 UI Kit1.19.1 七文件精确构建 JS index-BztWcNUl.js SHA256 3fc6a22391efeb3c4f24bf25051e369d7004c4ceba36d7520209f0eeb0b2546d、CSS index-DiToGOR-.css SHA256 ec49abed1a23d52aaddb9ae95d2d4b70a155d4a54c9beee1a0c6e1d3464d59c6；研发比对的 JS 仅单处版本字面改变后与正式候选逐字相同。完整 Python 855 项（843通过、12平台限定跳过、0失败/错误，624.264秒）；完整 Web/Node 127/127 项通过（原123 + pure camera-motion/Space 与真实 native terminal 双DPR），正式候选真实两DPR各50场景再次通过；[精确候选 contracts 53214717335](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53214717335) 12/12、四组CI通过；同一实际 commit fb8a6f928b7bef79dcf24ddd49247f08b3cc728c 快进主分支后，[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53216834041)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53216834008)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53216834028)、[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53216834013) 四组再次通过，固定EXE不变。
 
 
 ## Unreleased · 独立复合节点另存及本地复用（0.1.120-dev）

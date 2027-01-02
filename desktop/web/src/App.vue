@@ -13,6 +13,7 @@ import CanvasAnnotations from './CanvasAnnotations.vue'
 import NodeContextMenu from './NodeContextMenu.vue'
 import {canvasChainMenuItems,resolveCanvasChainSelection} from './canvasChainSelection.js'
 import CanvasFind from './CanvasFind.vue'
+import {socketMiddlePanTarget,trySocketPanCapture,releaseSocketPanCapture} from './cameraSocketPan.js'
 import ConnectionOverview from './ConnectionOverview.vue'
 import PortOverview from './PortOverview.vue'
 import {buildPortOverview} from './portOverview.js'
@@ -1733,6 +1734,7 @@ function canvasPointerDown(e){
  }
  if(e.isTrusted&&e.isPrimary&&e.button===0&&!spaceArmed.value&&!e.target?.matches?.('.zgy-gedge__hit'))clearEdgeSelection()
  cameraMotion.flush();keyboard.cancel();spaceClicks.fresh(e)
+ if(startSocketPan(e))return
  if(!spaceArmed.value||!primaryLeft(e))return
  if(!spacePanEligible()){spaceArmed.value=false;return}
  if(!viewport.value?.contains(e.target)||e.target.closest?.('[role=dialog],dialog,[role=menu],.wire-panel,input,textarea,select,a,[contenteditable=true]'))return
@@ -1755,12 +1757,33 @@ function canvasDoubleClick(e){
  if(minimapTarget(e.target))return
  if(spaceClicks.double(e)){e.preventDefault();e.stopImmediatePropagation()}
 }
-function beginCameraPan(e,kind='normal'){
- e.preventDefault();cameraMotion.flush()
+function beginCameraPan(e,kind='normal',alreadyCaptured=false){
+ if(!alreadyCaptured)e.preventDefault();cameraMotion.flush()
  cameraEpoch++;panning.value=true;drag={kind,pointer:e.pointerId,button:e.button,moved:false,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,px:pan.value.x,py:pan.value.y,
    terminalMouse:kind==='normal'&&trustedPrimaryMouse(e),downX:e.clientX,downY:e.clientY,seenMove:false}
  if(kind==='space')spaceDragging.value=true
- viewport.value.setPointerCapture(e.pointerId)
+ if(!alreadyCaptured)viewport.value.setPointerCapture(e.pointerId)
+}
+function startSocketPan(e){
+ // No extra socket lookup for the ordinary left/Space or non-mouse paths.
+ if(e.button!==1||e.isTrusted!==true||e.isPrimary!==true||e.pointerType!=='mouse')return false
+ const allowed=()=>page.value==='graph'&&!closeFrozen.value&&!annotationMoving.value&&!selection.active()&&!drag
+ if(!allowed())return false
+ const view=viewport.value,root=workspace.value,basis=graph.value
+ if(!socketMiddlePanTarget(e,view,root,basis,specFor)||!trySocketPanCapture(view,e.pointerId))return false
+ // Capture can only belong to this new press. Recheck scope before assigning
+ // the ordinary actor, and release just that capture if admission changed.
+ if(!allowed()||view!==viewport.value||root!==workspace.value||basis!==graph.value){
+   releaseSocketPanCapture(view,e.pointerId);return false
+ }
+ const wasPanning=panning.value
+ try{beginCameraPan(e,'normal',true)}
+ catch{
+   if(drag?.kind==='normal'&&drag.pointer===e.pointerId){drag=null;panning.value=false;cameraMotion.cancel()}
+   else if(!drag&&!wasPanning)panning.value=false
+   releaseSocketPanCapture(view,e.pointerId);return false
+ }
+ e.preventDefault();e.stopImmediatePropagation();return true
 }
 function startPan(e){
  if(closeFrozen.value)return

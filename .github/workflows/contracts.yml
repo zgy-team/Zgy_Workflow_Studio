@@ -435,6 +435,8 @@ jobs:
           STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/camera-motion-contract.mjs
         working-directory: desktop/web
+      - run: node tests/camera-socket-pan-contract.mjs
+        working-directory: desktop/web
       - run: node tests/camera-authoring.mjs
         working-directory: desktop/web
         env:
@@ -672,6 +674,32 @@ jobs:
           if (Select-String -Path desktop/web/dist/assets/*.js -SimpleMatch '__STUDIO_TEST_ONLY_WORK_CLOSE_CONTEXT__') {
             throw 'Test-only work close context was exposed by production build'
           }
+
+  web-socket-middle-pan:
+    # Native CDP input/output sockets, capture admission and real connect/undo.
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python tools/build_web_studio.py --kit-runtime release
+      - run: node tests/camera-socket-pan-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/socket-middle-pan-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_SOCKET_PAN_DPR: "1"
+      - run: node tests/socket-middle-pan-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_SOCKET_PAN_DPR: "2"
 
   web-camera-terminal:
     # Native CDP distinct release coordinates and actual browser capture.
