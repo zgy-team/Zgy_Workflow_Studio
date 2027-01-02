@@ -1,11 +1,20 @@
 # 当前框架验证记录
 
+## Unreleased · 快速节点拖动待启动释放终点（0.1.123-dev）
+
+- 真实旧版 Chromium158 原生头部输入，DPR1/2各6个待启动实际场景全部丢失：fit/真实1x直接3 CSS px释放、已选多节点直接15,9释放、实际中间1px后12,7释放；实际可信 header capture、真实事件顺序无隐含move，磁盘、API、图位置零提交且多选被原生尾随点击误清除。原Kit已启动 2px 和正常多选拖动对照各DPR4/4正确提交、真实单击2/2正确零写；总计12个旧版缺陷、8个正对照、4个点击证据。旧版诊断脚本保留 `node-header-terminal-baseline.mjs`，不以合成事件冒充用户输入。
+- 最小新增 cold pending release：严格可信 primary mouse，同按键、指针、当前真实头部/anchor及捕获，原始3px阈值、当前图/视图/节点/选区和相机、窗口DPR/视口几何精确核对；既有ResizeObserver仅退休新增terminal资格，防resize恢复原尺寸后误提交，普通Kit手势不变。复用已存在 selection start/finish→translate → FIFO/精确一次撤销，不为正常 Kit drag-start 重复创建actor。迟到单纯位置回执不以revision变化误拒当前合法gesture；取消/失捕获/冻结/结构失效/其它输入不扩展。精确原生尾随鼠标点击按header/指针/终点消费（不误要求click primary），混合双击防误开复合节点；后续真实新按下、键盘与已实际发生的原生双击不吞，不合成缺失双击事件。未新增每帧DOM读取、监听或额外写入权限。
+- Astra开发、独立QA、独立审查。正式候选前真实 Chromium158 DPR1/2各31个严格场景通过（另一次真实DPR1复验），包括单/多选、3px/低阈值/2px Kit正对照、fit/1x/0.25/2.5、真实snap回原零写与吸附步长、图/组/注释/连线的实际几何和原始历史字节、精确CAS、撤销重做、真实失捕获/原生触控和笔/Space、错误指针合成故障明确标注、真实viewport resize时仍持有捕获但零写、恢复后新手势正常、真实复合头部detail2混合与后续2次真实点击仍产生detail1/2 dblclick、保留正常键盘输入与迟到上一次ACK的两次精确提交。隔离真实关闭/结构失效fixture通过（不等同固定EXE原生关闭；生产无调试hook）。纯terminal及既有camera/snap group/Space合同和真实geometry/history/snap DPR2通过。
+- [42轮真实大图对照](benchmarks/node-header-terminal-0.1.123.json.gz)：100节点/150线/20组/64注释、液态玻璃 DPR1、同实际物理输入、视口、相机与设备。初始每方3次node P95 33.4→33.4ms/task1093.17→1229.28，pan50→66.7ms/task1035.03→982.4；追加24轮后合计各9次node P95 50→33.4ms/task1262.4→1229.28，pan50→50ms/task976.16→821.54；zoom各3次66.6→66.6ms/task983.67→1072.13（+9%）。无持续P95退化，不宣称普遍加速或60fps。
+- 官方 Kit1.19.1 七文件构建 JS index-BW5UHxwL.js SHA256 e13986c9405efffbc238df5046093d86d384f8d03562ac4a657fd0cc2a63cc2a，CSS index-DpYfcmws.css SHA256 25ce8bb20ff280743dc8c42ea927f7c75a3c299dd6073fa1d6b50ab35e97eed6；研究JS仅单一版本字符串改变后与正式候选逐字相同。完整 Python 855项（843通过、12平台限定跳过、0失败/错误，467.855秒）；完整 Web/Node 134/134项（原130 + 独立纯header合同 + 真双DPR + 隔离真实关闭）全部通过，正式候选双DPR原生节点事务与既有真实旧入口再次通过；最终Windows验证以精确候选分支CI为准，固定EXE保持。
+
+
 ## Unreleased · 从节点输入/输出端口中键平移（0.1.122-dev）
 
 - 旧版双DPR真实复现：可信中键按下准确命中当前真实输入/输出 socket，但 Kit端口的 stopPropagation 阻止旧 viewport 入口，实际未捕获且相机位移0,0，真实终点期望34,17；选区、原图/历史保持。禁用端口在旧版及候选仍不接收该行为。显式适配只在已有捕获入口对真实可信 primary mouse 中键、当前图已启用且精确身份的端口。先取得本次确切捕获，再进入原 normal pan actor；失败不吞原事件或留下手势，不扩展写入、宿主执行权限、不动 Kit。没有新每帧布局读写、RAF或监听；普通左键、右键、Space、触控、笔、禁用端口、真实失捕获与其它既有控件行为保持。
 - Astra开发、独立QA和审查；真实候选双DPR三主题 fit/实际1x、输入/输出、中间点与独立释放坐标、实际 viewport capture、失捕获、立即下一次、故障注入（合成错误指针/捕获API故障明确标注）、真正待连接端口静止保留/真实相机运动取消、已有接线选择器外部按下关闭与旧版完全一致、原右键/Space/普通导航/禁用端口。实际相机、全部连线和端口中心误差<0.5 CSS px，真实 hover CSS矩阵/边框宽高证据核对，封装态全部实际非交互连线亦逐一核对；零 scoped GET/POST、磁盘写入，原图/真实历史逐字节不变；随后实际左键连接与一次撤销另行验收。纯 socket-pan/camera-motion/Space合同、原实际camera-authoring与双DPR原生终点各50场景复验通过。诊断及测试定位修复不改变业务代码。
 - [30轮真实大图对照](benchmarks/socket-middle-pan-0.1.122.json.gz)：100节点/150线/20组/64注释，液态玻璃 DPR1，同物理原点、输入、视口、相机和设备。node3+3 P95 50.1→50ms/task1594.16→1555.74ms；pan3+3 66.7→66.7ms/task1401.82→1309.27ms；初zoom3+3 83.3→66.7ms/task1196.88→1624.13ms，追加12真实轮后zoom9+9 83.3→83.3ms/task1343.08→1421.65ms（+5.9%）。普通P95没有持续退化，不宣称全场景60fps或普遍加速。
-- 官方 UI Kit1.19.1 七文件构建 JS index-40Q8M3_5.js SHA256 30a12e0df72b4de187e9d65128069eee1a427a2b9e7d3b15ccc2d64e802e5d92，CSS index-CxhnKbgK.css SHA256 049166a85382d36fc33a15efd68976916e0a88c2ac5be941ce98d890fd38ea67；研发构建 JS 仅修改单一版本字面与正式候选逐字相同。完整 Python 855 项（843通过、12平台限定跳过、0失败/错误，605.757秒）；完整 Web/Node 130/130 项（127既有+新纯socket和真实双DPR）全部通过，正式候选真实端口场景再次通过；最终远端Windows验证以精确候选分支CI为准。固定EXE不变。
+- 官方 UI Kit1.19.1 七文件构建 JS index-40Q8M3_5.js SHA256 30a12e0df72b4de187e9d65128069eee1a427a2b9e7d3b15ccc2d64e802e5d92，CSS index-CxhnKbgK.css SHA256 049166a85382d36fc33a15efd68976916e0a88c2ac5be941ce98d890fd38ea67；研发构建 JS 仅修改单一版本字面与正式候选逐字相同。完整 Python 855 项（843通过、12平台限定跳过、0失败/错误，605.757秒）；完整 Web/Node 130/130 项（127既有+新纯socket和真实双DPR）全部通过，正式候选真实端口场景再次通过；[精确候选 contracts 53224136840](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53224136840) 13/13、四组CI通过；同一实际 commit e4b5283402275fd02e2601c763ac9207c497648e 快进主分支后，[contracts](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53226073247)、[Web](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53226073302)、[host](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53226073240)、[native](https://github.com/zgy-team/Zgy_Workflow_Studio/actions/runs/53226073244) 四组再次通过。固定EXE不变。
 
 
 ## Unreleased · 画布快速平移释放终点（0.1.121-dev）

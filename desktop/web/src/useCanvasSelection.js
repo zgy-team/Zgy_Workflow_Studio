@@ -2,14 +2,16 @@
 import {ref,shallowRef,markRaw,getCurrentInstance,onMounted,onUnmounted} from 'vue'
 import {snapshot,position} from './canvasMotion.js'
 import {captureSnapAnchor,snappedTranslation} from './canvasSnap.js'
+import {isPlainHeaderPress,pendingHeaderRelease,createHeaderTailGuard} from './nodeHeaderTerminal.js'
 
-export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice,snapEnabled=()=>false,groupScope=()=>null,currentGroupScope=()=>false,sameGroupGraphScope=scope=>scope.graph===graph.value}) {
+export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice,snapEnabled=()=>false,groupScope=()=>null,currentGroupScope=()=>false,sameGroupGraphScope=scope=>scope.graph===graph.value,headerScope=()=>null,currentHeaderScope=()=>false,sameHeaderGraphScope=()=>false}) {
   const ids=ref([]),nodeDown=ref(false),boxActive=ref(false)
   // Rectangle updates belong only to the stable presentation boundary.
   // The shell and edit guards still observe start/end of the actual box.
   const marqueeState=markRaw({rectangle:shallowRef(null)})
   let motion=null, box=null, skipClick=null, pending=null,groupSkip=null
   const multi=e=>e.ctrlKey||e.metaKey||e.shiftKey
+  const headerTail=createHeaderTailGuard(sameHeaderGraphScope)
   function set(list,focus=null){
     ids.value=[...new Set(list)]
     selected.value=ids.value.includes(focus)?focus:(ids.value.at(-1)||'')
@@ -33,12 +35,29 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     if(!e.isPrimary||e.button!==0||motion||box||pending?.kind==='group')return
     pending=null;nodeDown.value=false;skipClick=null
     if(eligible&&(editable()||preview())){
-      pending={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,snap:snapEnabled()&&editable(),multi:multi(e),capture:e.target?.closest('.zgy-gnode__header'),base:[...ids.value],focus:selected.value}
+      pending={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,snap:snapEnabled()&&editable(),multi:multi(e),capture:e.target?.closest('.zgy-gnode__header'),base:[...ids.value],focus:selected.value,
+        terminal:editable()&&isPlainHeaderPress(e)?headerScope(id,e):null}
       nodeDown.value=true
     }
   }
+  // A viewport resize can return to its previous geometry before pointerup.
+  // Only retire this new pending-terminal capability; the normal Kit drag
+  // remains under its original capture/preview lifecycle.
+  function retireHeaderTerminal(){if(pending?.terminal)pending.terminal=null}
   function releasePending(id,e){
     if(pending?.kind==='group'||pending?.id!==id||pending.pointer!==e.pointerId)return
+    const initial=pending
+    // A native release may be the first event crossing the movement threshold.
+    // Reuse the ordinary actor only for this exact, still-captured pending
+    // header. The Kit's already-started drag has no pending record.
+    if(!motion&&!box&&editable()&&pendingHeaderRelease(initial,e)&&currentHeaderScope(initial.terminal)&&
+       selected.value===initial.focus&&ids.value.length===initial.base.length&&ids.value.every((member,i)=>member===initial.base[i])){
+      start(id,e)
+      if(motion?.terminal===initial.terminal){
+        motion.terminalOnly=true;headerTail.mark(initial.terminal,e)
+        finish(id,e);return
+      }
+    }
     if(e.type!=='pointerup')skipClick=id
     pending=null;nodeDown.value=false
   }
@@ -91,7 +110,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     stopFrame(m);motion=null;nodeDown.value=false
     if(!m.moved)return
     paint(m)
-    if(m.kind!=='group')skipClick=m.id
+    if(m.kind!=='group'&&!m.terminalOnly)skipClick=m.id
     if(m.snapInvalid){position(m,0,0);measure();notice.value='坐标吸附超出画布坐标范围，未保存移动。';return}
     if(!editable()&&!preview()){position(m,0,0);measure();return}
     if((m.dx||m.dy)&&editable()){position(m,0,0);commit([{kind:'translate',ids:m.ids,dx:m.dx,dy:m.dy}])}
@@ -264,5 +283,6 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
   }
   return {ids,marqueeState,set,only,toggle,reconcile,select,press,releasePending,start,move,finish,cancel,cancelBox,captureLost,checkCapture,beginBox,updateBox,finishBox,duplicate,
     groupPress,groupMove,groupRelease,groupCaptureLost,suppressGroupClick,cancelGroup,groupEscape,groupOtherPointer,
+    retireHeaderTerminal,freshHeaderTail:headerTail.fresh,suppressHeaderClick:headerTail.click,suppressHeaderDouble:headerTail.double,
     active:()=>nodeDown.value||boxActive.value,selectAll:()=>{if(editable()&&!motion&&!pending&&!box)set(graph.value.nodes.map(n=>n.id),selected.value)}}
 }

@@ -54,6 +54,7 @@ import {storedFrameRange,isFrameRangeDraft,parseFrameRangeDraft,frameFieldKey,ma
 import {sameJson} from './edgeSelection.js'
 import {clipboardTTL,validClipboardCopyReceipt,clipboardWorldAnchor,clipboardNewIds} from './nodeClipboard.js'
 import {useCanvasSelection} from './useCanvasSelection.js'
+import {headerBinding,validHeaderBinding,headerViewportGeometry,sameHeaderViewportGeometry} from './nodeHeaderTerminal.js'
 import {createGestureQueue,applyPosition} from './gestureQueue.js'
 import {createDurableGestureQueue,capturePosition} from './durableGestureQueue.js'
 import GestureRecoveryPanel from './GestureRecoveryPanel.vue'
@@ -405,7 +406,8 @@ const viewEditable=()=>Boolean(canAuthor&&graph.value&&!hardBusy.value&&!current
 const editable=(visual=false)=>viewEditable()&&!templateCreateWriting.value
 const gridSnap=ref(false)
 const selection=useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,snapEnabled:()=>gridSnap.value,
- preview:()=>!canAuthor&&page.value==='graph',commit:saveOps,measure:scheduleEdges,notice,groupScope:captureGroupScope,currentGroupScope,sameGroupGraphScope})
+ preview:()=>!canAuthor&&page.value==='graph',commit:saveOps,measure:scheduleEdges,notice,groupScope:captureGroupScope,currentGroupScope,sameGroupGraphScope,
+ headerScope:captureNodeHeaderScope,currentHeaderScope:currentNodeHeaderScope,sameHeaderGraphScope:sameNodeHeaderGraphScope})
 // A native group-title drag snapshots exact structural and camera identity,
 // not the revision: a prior position-only queue ACK may advance the revision
 // while this next gesture continues on the same graph/projection.
@@ -429,6 +431,26 @@ function currentGroupScope(scope){
    scope.element.isConnected&&scope.viewport.contains(scope.element)&&scope.cameraEpoch===cameraEpoch&&scope.zoom===zoom.value&&
    scope.pan===pan.value&&projectionCurrent()&&scope.group.nodeIds.length===scope.ids.length&&
    scope.group.nodeIds.every((id,i)=>id===scope.ids[i])
+}
+// A pending-only release borrows the existing node actor; like group moves it
+// must survive a prior position-only ACK without accepting a changed canvas.
+function captureNodeHeaderScope(id,e){
+ if(!groupDragAllowed()||clipboardSpaceHeld||!projectionCurrent())return null
+ const binding=headerBinding(id,e,workspace.value,viewport.value),node=graph.value?.nodes.find(n=>n.id===id)
+ if(!binding||!node)return null
+ const geometry=headerViewportGeometry(binding.view)
+ if(!geometry)return null
+ return {...binding,node,ref:node.ref,graph:graph.value,workspace:active.value,host:host.value,
+   cameraEpoch,zoom:zoom.value,pan:pan.value,geometry}
+}
+function sameNodeHeaderGraphScope(scope){
+ return Boolean(scope&&page.value==='graph'&&!browsing.value&&!composing.value&&scope.graph===graph.value&&
+   scope.workspace===active.value&&scope.host===host.value&&scope.root===workspace.value&&scope.view===viewport.value&&
+   graph.value.nodes.includes(scope.node)&&scope.node.ref===scope.ref&&validHeaderBinding(scope))
+}
+function currentNodeHeaderScope(scope){
+ return groupDragAllowed()&&!clipboardSpaceHeld&&sameNodeHeaderGraphScope(scope)&&projectionCurrent()&&
+   scope.cameraEpoch===cameraEpoch&&scope.zoom===zoom.value&&scope.pan===pan.value&&sameHeaderViewportGeometry(scope.geometry,scope.view)
 }
 const {ids:composeIds,marqueeState}=selection
 // Session-only display option. With the default off, neither the filter nor
@@ -1725,6 +1747,7 @@ function cancelSpacePan(){
  if(viewport.value?.hasPointerCapture(pointer))viewport.value.releasePointerCapture(pointer)
 }
 function canvasPointerDown(e){
+ selection.freshHeaderTail(e)
  if(e.target?.closest?.('.canvas-find')||minimapTarget(e.target))return
  if(graph.value&&!projectionCurrent()&&e.isTrusted&&!refreshGraphProjection()&&e.target?.closest?.('article[data-node-id],[data-insert-edge]')){
    // No valid geometry for this graph yet. Do not let a stale edge or a node
@@ -1750,12 +1773,12 @@ function canvasClick(e){
  if(e.isTrusted&&e.detail===0&&e.target?.closest?.('[data-port-id]')&&!projectionCurrent()&&!refreshGraphProjection()){
    e.preventDefault();e.stopImmediatePropagation();return
  }
- if(spaceClicks.click(e)){e.preventDefault();e.stopImmediatePropagation();return}
+ if(selection.suppressHeaderClick(e)||spaceClicks.click(e)){e.preventDefault();e.stopImmediatePropagation();return}
  canvasKeyClick(e);focusNodeCanvas(e)
 }
 function canvasDoubleClick(e){
  if(minimapTarget(e.target))return
- if(spaceClicks.double(e)){e.preventDefault();e.stopImmediatePropagation()}
+ if(selection.suppressHeaderDouble(e)||spaceClicks.double(e)){e.preventDefault();e.stopImmediatePropagation()}
 }
 function beginCameraPan(e,kind='normal',alreadyCaptured=false){
  if(!alreadyCaptured)e.preventDefault();cameraMotion.flush()
@@ -2010,7 +2033,7 @@ watch([revision,gestureSaving,()=>selection.active(),keyboardOffset],()=>{
 watch([graph,active,host,revision,detail,page,composeIds,hardBusy,gestureSaving,composing,annotationDraft,pendingPort],clearEdgeSelection,{flush:'sync'})
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
-onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('pointerdown',edgeOutside,true);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();selection.cancelGroup();if(minimapOpen.value&&!minimapFits())closeMinimap();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
+onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('pointerdown',edgeOutside,true);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();selection.cancelGroup();selection.retireHeaderTerminal();if(minimapOpen.value&&!minimapFits())closeMinimap();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
 onBeforeUnmount(()=>{projectionDisposed=true;templateViewEpoch++;appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);window.removeEventListener('pointerdown',edgeOutside,true);window.removeEventListener('keyup',spaceKeyUp,true);window.removeEventListener('pointermove',checkSpaceCapture,true);window.removeEventListener('pointerup',checkSpaceCapture,true);window.removeEventListener('pointercancel',checkSpaceCapture,true);document.removeEventListener('visibilitychange',spaceVisibility);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
