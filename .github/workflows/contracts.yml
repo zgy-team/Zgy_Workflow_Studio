@@ -921,6 +921,34 @@ jobs:
           STUDIO_WIRE_CAPTURE_DPR: "2"
           STUDIO_WIRE_CAPTURE_EXPECT_SAFE: "1"
 
+  web-readonly-focus:
+    # Native view-only F and exact parent view/zero-write protection.
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python tools/build_web_studio.py --kit-runtime release
+      - run: node tests/readonly-canvas-focus-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/readonly-focus-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_READONLY_FOCUS_DPR: "1"
+          STUDIO_READONLY_FOCUS_EXPECT_FRAME: "1"
+      - run: node tests/readonly-focus-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_READONLY_FOCUS_DPR: "2"
+          STUDIO_READONLY_FOCUS_EXPECT_FRAME: "1"
+
   web-close-admission:
     # Build only test fixture and production web from pinned upstream inputs, no EXE/release.
     runs-on: windows-latest

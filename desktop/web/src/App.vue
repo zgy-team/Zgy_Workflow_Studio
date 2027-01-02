@@ -684,6 +684,7 @@ function deleteSelectedNodes(){
  saveOps([{kind:'remove-many',ids}])
 }
 import {createCanvasKeyboard,selectionCamera} from './canvasKeyboard.js'
+import {isReadonlyFocusKey,isReadonlyFocusClick} from './readonlyCanvasFocus.js'
 function cameraForNodes(ids,fixedZoom=null){
  if(!workspace.value||!viewport.value||!ids.length)return null
  const rect=viewport.value.getBoundingClientRect()
@@ -693,6 +694,26 @@ function applyFocusCamera(camera){if(gridSnap.value&&selection.active())return;l
 function focusSelection(){
  if(!canFocusVisual()||arrangementLocked()||!workspace.value||!viewport.value||!composeIds.value.length)return
  try{const camera=cameraForNodes(composeIds.value);if(camera)applyFocusCamera(camera)}catch(e){notice.value=e.message}
+}
+// Read-only inspection can frame its confirmed current layer without ever
+// passing an edit/arrangement gate or invoking the keyboard mutation actor.
+function readonlyFocusScope(){
+ return {root:workspace.value,viewport:viewport.value,nodes:graph.value?.nodes,selected:selected.value}
+}
+function readonlyFocusAvailable(){
+ const layer=detail.value
+ return Boolean(layer&&Array.isArray(layer.path)&&layer.path.length>0&&layer.path.length===detailStack.length&&
+   layer.revision===revision.value&&graph.value&&workspace.value?.parentElement===viewport.value&&
+   projectionCurrent()&&!templatePanelOpen.value&&!templateCreateWriting.value&&!keyboardOffset.value&&compositeInspectionIdle())
+}
+function focusReadonlySelection(){
+ if(!readonlyFocusAvailable()||!composeIds.value.length)return
+ try{
+   cameraMotion.flush()
+   const scope=focusScope(),ids=composeIds.value,id=selected.value
+   const camera=cameraForNodes(ids)
+   if(camera&&sameFocusCameraScope(scope,focusScope())&&ids===composeIds.value&&id===selected.value&&readonlyFocusAvailable())applyFocusCamera(camera)
+ }catch(e){notice.value=e.message}
 }
 import {createNudgePreview,snapshot,position} from './canvasMotion.js'
 import {isSpace,plainSpace,primaryLeft,createSpaceClickGuard} from './spacePan.js'
@@ -929,6 +950,12 @@ function canvasKeyDown(e){
  if(isCanvasFindKey(e,viewport.value,document.activeElement)){
    e.preventDefault();e.stopPropagation();if(!e.repeat)openCanvasFind(e);return
  }
+ if(browsing.value&&isReadonlyFocusKey(e,readonlyFocusScope(),document.activeElement)){
+   // Preserve an existing Space/drag/overlay: do not feed the read-only F
+   // chord to the ordinary keyboard actor or disarm another gesture.
+   if(readonlyFocusAvailable()){e.preventDefault();e.stopPropagation();if(!e.repeat)focusReadonlySelection()}
+   return
+ }
  if(e.key==='Escape'&&!e.isComposing&&e.keyCode!==229&&(spaceArmed.value||drag?.kind==='space')){
    cancelSpacePan();e.preventDefault();e.stopPropagation();return
  }
@@ -957,6 +984,7 @@ watch(annotationDraft,(value,previous)=>{
 
 function focusNodeCanvas(e){
  if(e.button===0&&canArrange()&&e.target.closest('article[data-node-id]')&&!e.target.closest('input,textarea,button,select,label,a,[contenteditable=true],[role=button],[data-port-id],[role=dialog],dialog'))viewport.value.focus({preventScroll:true})
+ else if(browsing.value&&isReadonlyFocusClick(e,readonlyFocusScope())&&readonlyFocusAvailable())viewport.value.focus({preventScroll:true})
 }
 // Only an explicitly selected induced subgraph is laid out. A blocked
 // prior arrangement has its own readback gate, not an automatic re-send.
@@ -2446,7 +2474,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;cancelOrdinaryDeferred();templateVi
         :enabled="Boolean(canAuthor&&graph&&!busy&&!templateCreateWriting&&!currentMoveBlocked&&!closeFrozen&&!gestureSaving&&!gestureFault&&!browsing&&!composing&&page==='graph')"
         @pending="pendingPort=$event" @notice="notice=$event" @created="selection.only($event)"/>
       <LibraryDragPreview :state="libraryPreviewState"/>
-    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 / 连线上停留插入 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><button class="minimap-toggle" data-testid="canvas-minimap-toggle" type="button" :aria-pressed="minimapOpen" title="展开或收起小地图（仅本次会话）" @pointerdown.prevent @click="toggleMinimap" @keydown.stop @keyup.stop>小地图</button><button class="wire-visibility-toggle" type="button" data-testid="wire-visibility-toggle" aria-label="仅选区相关连线" :aria-pressed="onlySelectedWires" :aria-disabled="wireVisibilityBlocked" title="仅显示选中节点相关连线；无节点选区或封装时显示全部。再次点击恢复全部连线。" @pointerdown.prevent @click="toggleWireVisibility" @keydown.stop @keyup.stop>{{onlySelectedWires?'仅选区连线':'全部连线'}}</button><span>{{Math.round(zoom*100)}}%</span></footer></main>
+    </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · F 聚焦 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 / 连线上停留插入 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><button class="minimap-toggle" data-testid="canvas-minimap-toggle" type="button" :aria-pressed="minimapOpen" title="展开或收起小地图（仅本次会话）" @pointerdown.prevent @click="toggleMinimap" @keydown.stop @keyup.stop>小地图</button><button class="wire-visibility-toggle" type="button" data-testid="wire-visibility-toggle" aria-label="仅选区相关连线" :aria-pressed="onlySelectedWires" :aria-disabled="wireVisibilityBlocked" title="仅显示选中节点相关连线；无节点选区或封装时显示全部。再次点击恢复全部连线。" @pointerdown.prevent @click="toggleWireVisibility" @keydown.stop @keyup.stop>{{onlySelectedWires?'仅选区连线':'全部连线'}}</button><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
       <button v-if="canAuthor&&!browsing&&!composing&&batchSelection&&!batchProposal" :data-testid="batchSelection.key==='directory'?'output-batch-open':'frame-batch-open'" class="frame-batch-open" type="button" :disabled="!batchCanApply()" @click="startParameterBatch">批量设置{{batchLabel(batchSelection.key)}} · {{batchSelection.ids.length}} 个节点</button><ParameterBatchEditor v-if="batchProposal" :scope="batchProposal" :draft="batchDraft" :disabled="mutationBusy" @update="updateParameterBatch" @apply="applyParameterBatch" @cancel="cancelParameterBatch"/><p v-if="currentMoveBlocked" role="status">{{blockedReadbackNotice}}</p><p v-if="ordinaryOutputUnavailable" data-testid="ordinary-draft-status" role="status">{{ordinaryMessage()}}</p><p v-if="batchUnknown.has(active)" role="status">批量{{activeBatchLabel()}}结果未确认：{{batchUnknown.get(active).ids.length}} 个节点，目标 {{batchUnknown.get(active).key==='directory'?(batchUnknown.get(active).value||'清空目录'):batchUnknown.get(active).value===null?'源场景时间范围':batchUnknown.get(active).value.join(' – ')}}。请重新读取核对。</p>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
