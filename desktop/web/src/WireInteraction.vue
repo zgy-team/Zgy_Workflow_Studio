@@ -5,6 +5,7 @@ import {requestAuthoring} from './authoringClient.js'
 import {makeSpliceOps} from './insertReceipt.js'
 import {isMoveTargetRelease} from './moveTarget.js'
 import {wireActivityVisibility} from './wireVisibility.js'
+import {claimWireCapture,ownsWireCapture,releaseWireCapture} from './wireCapture.js'
 
 const props=defineProps({
   viewport:Object, workspace:String, revision:String, graph:Object, zoom:Number, pan:Object,
@@ -25,7 +26,7 @@ function setPending(o){pending=o;emit('pending',o)}
 function clear(){
   const g=gesture
   ++token;gesture=null;wireDown.value=false;lastPoint=null;cancelAnimationFrame(frame);frame=0
-  if(g?.button.hasPointerCapture(g.pointer))g.button.releasePointerCapture(g.pointer)
+  if(g)releaseWireCapture(g.button,g.pointer)
   preview.value=null;panel.value=null;setPending(null)
 }
 function cancel(focus=false){
@@ -40,19 +41,21 @@ watch(()=>[props.workspace,props.revision,props.enabled,props.zoom,props.pan?.x,
 function begin(o,e,move=null){
   if(!props.enabled||e.button!==0||e.isPrimary===false||gesture||!props.viewport)return
   if(panel.value)clear()
-  const button=e.currentTarget, r=button.getBoundingClientRect(), view=props.viewport.getBoundingClientRect()
-  // Keep receiving release outside the viewport; actual drop target comes from hit testing.
-  if(move){
-    try{button.setPointerCapture(e.pointerId)}catch{return}
-    if(!button.hasPointerCapture(e.pointerId))return
-  }else button.setPointerCapture(e.pointerId)
-  gesture={...snapshot(),o,button,pointer:e.pointerId,down:{x:e.clientX,y:e.clientY},
+  const button=e.currentTarget, viewport=props.viewport
+  // The pending capture may be revoked before the browser emits got/lost.
+  // Admit only the exact captured source; drop target still uses hit testing.
+  if(!claimWireCapture(button,e.pointerId,viewport))return
+  const r=button.getBoundingClientRect(), view=viewport.getBoundingClientRect()
+  gesture={...snapshot(),o,button,viewport,pointer:e.pointerId,down:{x:e.clientX,y:e.clientY},
     anchor:move?{x:move.anchor.x-view.left,y:move.anchor.y-view.top}:{x:r.left+r.width/2-view.left,y:r.top+r.height/2-view.top},view,moved:false,move};wireDown.value=true
+}
+function currentCapture(g){
+  return g.viewport===props.viewport&&ownsWireCapture(g.button,g.pointer,g.viewport)
 }
 function motion(e){
   const g=gesture
   if(!g||g.pointer!==e.pointerId)return
-  if(!valid(g)||(e.pointerType==='mouse'&&(e.buttons&1)===0)){clear();return}
+  if(!valid(g)||!currentCapture(g)||(e.pointerType==='mouse'&&(e.buttons&1)===0)){clear();return}
   if(!g.moved&&Math.hypot(e.clientX-g.down.x,e.clientY-g.down.y)<5)return
   if(!g.moved){g.moved=true;setPending(g.o)}
   lastPoint={x:e.clientX-g.view.left,y:e.clientY-g.view.top}
@@ -89,7 +92,7 @@ function release(e){
   const g=gesture
   if(!g||g.pointer!==e.pointerId)return
   const pt={x:e.clientX,y:e.clientY}
-  if(!valid(g)){clear();return}
+  if(!valid(g)||!currentCapture(g)){clear();return}
   if(g.move){
     // A move never falls through to tap/link/palette or replacement, even
     // after Alt is released. Only the native captured terminal can submit.
