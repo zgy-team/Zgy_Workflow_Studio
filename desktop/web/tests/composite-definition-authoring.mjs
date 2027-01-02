@@ -203,7 +203,12 @@ s.serve_forever()`,dist,drafts,join(tmp,'modules'),audit],{cwd:root,stdio:['igno
   await choose(a.id);const field=page.getByRole('textbox',{name:'FBX · 高级宿主参数',exact:true})
   m=await mark();await field.fill('{未保存草稿');await enterActual([a.id],manifest);await compare(manifest,a.params)
   await expect(inspector()).not.toContainText('未保存草稿');await returnLayer();await expect(field).toHaveValue('{未保存草稿');await zero(m,['inspect'])
-  // Fresh page discards only the intentionally invalid local draft. The real persisted bytes never changed.
+  // Explicitly restore only the deliberate local invalid field before the
+  // original fresh-page scope checks. No unload bypass or source mutation.
+  const ordinaryDiscard=await mark()
+  await field.click();await page.keyboard.press('Escape');await page.getByPlaceholder('搜索节点').click()
+  await expect(field).toHaveValue(JSON.stringify(a.params.fbx_options))
+  await expect(page.getByTestId('ordinary-draft-status')).toHaveCount(0);await zero(ordinaryDiscard)
   await page.reload();await ready();await button('适应画布').click();await settle()
   await choose(parent.id);const rootOuter=await view(),out=await enterActual([parent.id],outer)
   await compare(outer,parent.params);const child=out.graph.nodes[0]

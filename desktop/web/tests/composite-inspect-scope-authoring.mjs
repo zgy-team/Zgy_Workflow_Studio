@@ -173,8 +173,14 @@ s.serve_forever()`,dist,drafts,modules,audit],{cwd:root,stdio:['ignore','pipe','
  const dirty=await mark();await enterActual(['demo_a']);await childFrames([12,27]);await returnLayer()
  await choose('frames');await expect(page.getByLabel('起始帧')).toHaveValue('2');await expect(page.getByLabel('结束帧')).toHaveValue('1');await clearInvalidFrames(page.getByLabel('起始帧'))
  await choose('result');await expect(generic).toHaveValue('[invalid-json');await zero(dirty)
- // Fresh page removes only intentionally local invalid fixture text; no store
- // changes. Selection change retires an explicit batch proposal without apply.
+ // Restore only the deliberately invalid ordinary field by a real scoped Esc.
+ // A fresh browser page is still used for subsequent scope cases, but is not
+ // a way to silently lose unsaved text under the new beforeunload protection.
+ const ordinaryDiscard=await mark(),discardRequestCount=requests.length
+ await generic.click();await page.keyboard.press('Escape');await page.getByPlaceholder('搜索节点').click()
+ await expect(generic).toHaveValue('{}');await expect(page.getByTestId('ordinary-draft-status')).toHaveCount(0)
+ await zero(ordinaryDiscard);assert.equal(requests.length,discardRequestCount)
+ // Selection change retires an explicit batch proposal without apply.
  await openFresh();await choose('frames');await header('frames2').click({modifiers:['Control']});await page.getByTestId('frame-batch-open').click()
  await expect(page.getByTestId('frame-batch-editor')).toBeVisible()
  const batchMode=page.getByLabel('批量时间范围来源');await batchMode.focus();await batchMode.press('End');await expect(batchMode).toHaveValue('custom')

@@ -103,7 +103,23 @@ s.serve_forever()`,dist,drafts,modules,audit,join(tmp,'execution-source'),join(t
  // typed frame commit or Escape.
  await node('result')
  const generic=page.getByRole('textbox',{name:'宿主参数',exact:true})
- await expect(generic).toHaveCount(1);await generic.fill('[invalid-json')
+ await expect(generic).toHaveCount(1)
+ async function seedGeneric(){
+   await node('result');const before=await mark()
+   await generic.click();await page.keyboard.press('Control+A');await page.keyboard.type('[invalid-json')
+   await outside().focus();await expect(generic).toHaveValue('[invalid-json')
+   await expect(page.getByTestId('ordinary-field-status')).toContainText('未保存')
+   await unchanged(before);assert.equal(requests.length,before.requests)
+ }
+ async function discardGeneric(){
+   await node('result');await expect(generic).toHaveValue('[invalid-json');const before=await mark()
+   // Explicit local discard affects only this field, not frame drafts or
+   // their separate uncertainty. Never reload to silently lose text.
+   await generic.click();await page.keyboard.press('Escape');await settle()
+   await expect(generic).toHaveValue('{}');await expect(page.getByTestId('ordinary-draft-status')).toHaveCount(0)
+   await outside().focus();await unchanged(before);assert.equal(requests.length,before.requests)
+ }
+ await seedGeneric()
  await node('frames');m=await mark();await form(15,10);await end().press('Escape');await expectForm(-1000000,1000000);await unchanged(m)
  await node('result');await expect(generic).toHaveValue('[invalid-json')
  await node('frames');await chooseMode('scene');await rawCommit('frames',null,'blur');await expect(start()).toHaveCount(0)
@@ -112,6 +128,9 @@ s.serve_forever()`,dist,drafts,modules,audit,join(tmp,'execution-source'),join(t
  // repair applies a normal one-field receipt, preserving generic draft.
  await node('legacy_frames');await expectForm(15,-2);await expect(editor()).toContainText('结束帧不能小于起始帧')
  await form(-2,-2);await rawCommit('legacy_frames',[-2,-2]);await node('result');await expect(generic).toHaveValue('[invalid-json')
+ // The previous mixed-field checks prove ordinary text retention. Now
+ // explicitly clear only that text to isolate frame-only admission/notice.
+ await discardGeneric()
  // Invalid frame draft survives node switch and passive page; actual graph
  // write or workspace replacement is blocked until explicit local Escape.
  await node('frames');await form(99,1);m=await mark();await node('source')
@@ -141,7 +160,7 @@ s.serve_forever()`,dist,drafts,modules,audit,join(tmp,'execution-source'),join(t
  // The same scoped generic input remains buffered through explicit readback.
  const token=await page.locator('meta[name="studio-session"]').getAttribute('content'),origin=new URL(url).origin
  const external=async(action,extra={})=>{const r=await page.request.post(origin+'/api/authoring',{headers:{Origin:origin,'X-Studio-Session':token,'Content-Type':'application/json'},data:{api:1,action,workspace:id,...extra}});assert.equal(r.status(),200,await r.text());return r.json()}
- await form(1,2);const actual=await external('load')
+ await seedGeneric();await node('frames');await form(1,2);const actual=await external('load')
  await external('edit',{revision:actual.revision,operations:[{kind:'params',id:'frames',values:{frames:[30,40]}}]})
  m=await mark();const conflict=response('edit');await end().press('Enter');const c=await conflict;assert.equal(c.status(),409)
  await ready();await settle();await expect(editor()).toContainText('上次保存未确认');await expectForm(1,2)
@@ -165,11 +184,19 @@ s.serve_forever()`,dist,drafts,modules,audit,join(tmp,'execution-source'),join(t
  await expect(editor()).toContainText('上次保存未确认');await ready();await settle();await page.unroute('**/api/authoring',lost)
  assert.equal(await writes(),m.writes+1);assert.equal(mutate().length,m.mutations+1);assert.deepEqual(await framesOf('frames'),[10,12])
  // Escape removes the local draft, but it cannot prove the last acknowledgement.
- await end().press('Escape');await settle();const unknownMark=await mark()
+ await end().press('Escape');await settle()
+ // Keep the original unknown-frame output guard test independent of the
+ // additional ordinary text guard, while proving this local discard does
+ // not confirm or alter frame history.
+ await discardGeneric();await node('frames')
+ const unknownMark=await mark()
  await page.getByRole('button',{name:'执行预检',exact:true}).click();await expect(footer()).toContainText('未预检')
  await page.getByRole('button',{name:'导出 JSON',exact:true}).click();await expect(footer()).toContainText('未导出')
  await unchanged(unknownMark);assert.equal(requests.length,unknownMark.requests);assert.deepEqual(downloads,[])
  if(trustedBlender){await page.getByRole('button',{name:'后台运行',exact:true}).click();await expect(page.getByTestId('run-prepare')).toBeDisabled();await page.getByRole('button',{name:'返回画布',exact:true}).click();await node('frames')}
+ // Recreate the ordinary invalid input after the isolated frame-only guard,
+ // and still exercise preservation through this second explicit frame readback.
+ await seedGeneric();await node('frames')
  await explicitReadback();await node('frames');await expectForm(10,12);await expect(editor()).not.toContainText('上次保存未确认')
  await node('result');await expect(generic).toHaveValue('[invalid-json');await node('frames')
  // Real admitted write ACK delayed while switching to PASSIVE updates page.
@@ -188,7 +215,7 @@ s.serve_forever()`,dist,drafts,modules,audit,join(tmp,'execution-source'),join(t
  }finally{release();await page.unroute('**/api/authoring',delay)}
  // Explicitly discard the deliberately invalid ordinary fixture input only
  // after all preservation checks, before switching to another workspace.
- const beforeDiscard=await mark();await explicitReadback();await node('result');await expect(generic).toHaveValue('{}');await unchanged(beforeDiscard)
+ const beforeDiscard=await mark();await discardGeneric();await unchanged(beforeDiscard);assert.equal(requests.length,beforeDiscard.requests)
  // Real controls remain legible and fit the inspector under each supported theme.
  await node('frames');assert.equal(await page.evaluate(()=>devicePixelRatio),Number(process.env.STUDIO_FRAME_DPR||1))
  for(const theme of ['黛青 · 扁平','国风 · 扁平','液态玻璃']){

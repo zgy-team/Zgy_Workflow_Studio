@@ -298,6 +298,8 @@ jobs:
           STUDIO_BROWSER_CHANNEL: msedge
       - run: node tests/frame-range-contract.mjs
         working-directory: desktop/web
+      - run: node tests/ordinary-field-contract.mjs
+        working-directory: desktop/web
       - run: node tests/frame-range-authoring.mjs
         working-directory: desktop/web
         env:
@@ -822,6 +824,32 @@ jobs:
         env:
           STUDIO_BROWSER_CHANNEL: msedge
           STUDIO_REPLACE_DPR: "2"
+
+  web-ordinary-parameter-output:
+    # Real text buffer, old-output guards, save/cancel, and honest recovery.
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python tools/build_web_studio.py --kit-runtime release
+      - run: node tests/ordinary-field-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/ordinary-parameter-output-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_ORDINARY_PARAM_DPR: "1"
+      - run: node tests/ordinary-parameter-output-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_ORDINARY_PARAM_DPR: "2"
 
   web-close-admission:
     # Build only test fixture and production web from pinned upstream inputs, no EXE/release.

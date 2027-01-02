@@ -53,6 +53,7 @@ import {frameBatchSelection,createFrameBatchReceiptVerifier} from './frameBatch.
 import {storedFrameRange,isFrameRangeDraft,parseFrameRangeDraft,frameFieldKey,makeFrameDraftRecord,sameFrameDraftField,displayFrameDraft,
  restoreFrameReadbackDrafts,createFrameRangeReceiptVerifier,unresolvedFrameDraft,validFrameReadback} from './frameRange.js'
 import {sameJson} from './edgeSelection.js'
+import {ordinaryKind,parseOrdinaryField,ordinaryFieldKey,ordinaryRecord,sameOrdinaryField,makeOrdinaryRecord,ordinaryText,firstOrdinaryDraft,ordinaryDirty,createOrdinaryReceiptVerifier} from './ordinaryField.js'
 import {clipboardTTL,validClipboardCopyReceipt,clipboardWorldAnchor,clipboardNewIds} from './nodeClipboard.js'
 import {useCanvasSelection} from './useCanvasSelection.js'
 import {headerBinding,validHeaderBinding,headerViewportGeometry,sameHeaderViewportGeometry} from './nodeHeaderTerminal.js'
@@ -72,7 +73,7 @@ async function openAnnotation(type,row=null){
    x:Math.round((bounds.width/2-pan.value.x)/zoom.value),y:Math.round((bounds.height/2-pan.value.y)/zoom.value)}
 }
 async function saveAnnotation(operation){
- if(closeFrozen.value||currentMoveBlocked.value||replacementOutputInFlight())return false
+ if(closeFrozen.value||currentMoveBlocked.value||replacementOutputInFlight()||ordinaryBlocked.has(active.value))return false
  if(operation.kind==='move-note'){if(batchBlocksParameters.value){notice.value='请先应用、取消或核对批量'+activeBatchLabel()+'。';return false}return gestures.enqueue(active.value,operation)}
  if(frameDraftWouldBeLost()||!await gestureBarrier()||frameDraftWouldBeLost()||!editable())return
  const id=active.value,basis=revision.value,draft=annotationDraft.value
@@ -1101,7 +1102,7 @@ const trustedCloseContext={
 }
 function warnClose(e){
  const state=trustedCloseContext.readState()
- if(workBuffers.size||authoringAdmission.snapshot().templateDraftInFlight||authoringAdmission.snapshot().templateDraftUnknown||state.pending||state.fault||moveTargetBlocked.size||frameSaving||frameBlocked.size||batchProposal.value||batchUnknown.size||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value)){e.preventDefault();e.returnValue=''}
+ if(workBuffers.size||authoringAdmission.snapshot().templateDraftInFlight||authoringAdmission.snapshot().templateDraftUnknown||state.pending||state.fault||moveTargetBlocked.size||frameSaving||frameBlocked.size||batchProposal.value||batchUnknown.size||ordinaryOutputUnavailable.value||unresolvedFrameDraft(fieldDrafts.value,graph.value,active.value,host.value)){e.preventDefault();e.returnValue=''}
 }
 async function switchPage(next){
  libraryDrag.cancel();selection.cancelGroup()
@@ -1116,7 +1117,7 @@ async function switchPage(next){
 
 const copyGraph=value=>JSON.parse(JSON.stringify(value))
 function stateToGraph(state,id,reset=false,preserveCamera=false,retainedFields=null){
-  clearGesture(preserveCamera&&!reset&&id===active.value&&page.value==='graph');cancelCompose();annotationDraft.value=null;layout.value=state.layout||{groups:[],notes:[]};detail.value=null;detailStack.length=0;fieldDrafts.value=retainedFields||{};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];libraryConfigured.value=Boolean(state.moduleLibraryConfigured);graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);lastLayout=copyGraph(layout.value);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
+  clearGesture(preserveCamera&&!reset&&id===active.value&&page.value==='graph');cancelCompose();annotationDraft.value=null;layout.value=state.layout||{groups:[],notes:[]};detail.value=null;detailStack.length=0;ordinaryPresentation.value=null;fieldDrafts.value=retainedFields||{};rootSpecs.value=state.modules||[];embeddedModules.value=state.embedded||[];libraryConfigured.value=Boolean(state.moduleLibraryConfigured);graph.value=copyGraph(state.graph);lastSaved=copyGraph(state.graph);lastLayout=copyGraph(layout.value);revision.value=state.revision;canUndo.value=Boolean(state.canUndo);canRedo.value=Boolean(state.canRedo);host.value=state.host;active.value=id
   selection.reconcile(reset)
   if(reset){zoom.value=1;pan.value={x:36,y:40};nextTick(()=>fit(false))}
 }
@@ -1143,17 +1144,39 @@ function blockedDisconnectOps(operations){
  if(!edgeDisconnectBlocked.has(active.value)||!operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true))return false
  notice.value='上次断线结果未确认，请重新读取当前草稿并核对。';return true
 }
-async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt,insertScope,insertChoice,insertPermitGuard,frameScope,topologyScope,moveTargetScope}={}){
+async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconnectReceipt,insertScope,insertChoice,insertPermitGuard,frameScope,topologyScope,moveTargetScope,ordinaryScope,preserveOrdinary=false}={}){
  const hasDisconnect=operations.some(op=>op.kind==='disconnect'||op.kind==='connect'&&op.replace===true)
  if(batchBlocksParameters.value&&operations.length===1&&operations[0].kind==='translate'){notice.value='请先应用、取消或核对批量'+activeBatchLabel()+'。';return false}
- if(templateCreateWriting.value||closeFrozen.value||currentMoveBlocked.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady())return false
+ if(templateCreateWriting.value||closeFrozen.value||currentMoveBlocked.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady()||ordinaryBlocked.has(active.value))return false
  if(insertScope&&(!currentInsertScope(insertScope,edgeAuthority())||!isInsertChoice(insertChoice,operations)||insertPermitGuard&&!insertPermitGuard()))return false
  if(operations.length===1&&operations[0].kind==='translate')return gestures.enqueue(active.value,operations[0])
- if((!frameScope&&frameDraftWouldBeLost())||!await gestureBarrier()||(!frameScope&&frameDraftWouldBeLost()))return
+ if((!frameScope&&frameDraftWouldBeLost(false,false,Boolean(ordinaryScope||preserveOrdinary)))||!await gestureBarrier()||(!frameScope&&frameDraftWouldBeLost(false,false,Boolean(ordinaryScope||preserveOrdinary))))return
  if(!canAuthor||templateCreateWriting.value||closeFrozen.value||busy.value||currentMoveBlocked.value||!active.value||browsing.value||composing.value||blockedDisconnectOps(operations)||hasDisconnect&&!edgeDraftsReady()||guard&&!guard())return
  const operationWorkspace=active.value,operationRevision=revision.value,operationCameraEpoch=cameraEpoch
  const unsavedFields={...fieldDrafts.value}
  let verifyEditReceipt=verifyDisconnectReceipt
+ if(preserveOrdinary&&firstOrdinaryDraft(unsavedFields)){
+   // Only this existing immediate boolean handler can accompany buffered
+   // text. Its exact receipt keeps all other fields/definitions unchanged.
+   const op=operations[0],key=Object.keys(op?.values||{})[0],node=graph.value.nodes.find(n=>n.id===op?.id)
+   const scope=node&&specFor(node.ref)?.parameters.some(p=>p.key===key&&p.kind==='boolean')?{
+     graph:graph.value,node,id:node.id,ref:node.ref,workspace:operationWorkspace,host:host.value,key,kind:'boolean',base:node.params[key]
+   }:null
+   const expected=createOrdinaryReceiptVerifier(scope,
+     {graph:graph.value,layout:layout.value,workspace:operationWorkspace,host:host.value,revision:operationRevision},
+     {graph:lastSaved,layout:lastLayout},
+     {modules:rootSpecs.value,embedded:embeddedModules.value,moduleLibraryConfigured:libraryConfigured.value},operations)
+   if(!expected){notice.value='参数基线未确认，保留本地输入。';return false}
+   verifyEditReceipt=expected
+ }
+ if(ordinaryScope){
+   const expected=createOrdinaryReceiptVerifier(ordinaryScope,
+     {graph:graph.value,layout:layout.value,workspace:operationWorkspace,host:host.value,revision:operationRevision},
+     {graph:lastSaved,layout:lastLayout},
+     {modules:rootSpecs.value,embedded:embeddedModules.value,moduleLibraryConfigured:libraryConfigured.value},operations)
+   if(!expected){notice.value='参数基线未确认，保留本地输入。';return false}
+   verifyEditReceipt=expected
+ }
  if(frameScope){
    const expected=createFrameRangeReceiptVerifier(frameScope,
      {graph:graph.value,layout:layout.value,workspace:operationWorkspace,host:host.value,revision:operationRevision},
@@ -1202,11 +1225,21 @@ async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconn
      notice.value='节点排列已保存；原工作区状态已变化，请返回并重新读取。'
      return true
    }
+   if(ordinaryScope&&(!ordinaryScopeCurrent(ordinaryScope)||fieldDrafts.value[ordinaryFieldKey(ordinaryScope)]!==ordinaryScope.record)){
+     ordinaryBlocked.set(operationWorkspace,{scope:ordinaryScope,revision:operationRevision,record:ordinaryScope.record})
+     notice.value='参数保存结果需重新读取核对。';return false
+   }
    if(frameScope)delete unsavedFields[frameFieldKey(frameScope)]
-   stateToGraph(state,operationWorkspace,false,preserveCamera,frameScope?unsavedFields:null)
+   if(ordinaryScope)delete unsavedFields[ordinaryFieldKey(ordinaryScope)]
+   stateToGraph(state,operationWorkspace,false,preserveCamera,frameScope||ordinaryScope||preserveOrdinary?unsavedFields:null)
    notice.value='草稿已保存'
    return true
  }catch(e){
+   if(ordinaryScope){
+     ordinaryBlocked.set(operationWorkspace,{scope:ordinaryScope,revision:operationRevision,record:ordinaryScope.record})
+     notice.value='参数保存结果未确认，已保留输入；请重新读取核对，不会自动重发。'+e.message
+     return false
+   }
    if(moveTargetScope){
      moveTargetBlocked.set(operationWorkspace,{host:moveTargetScope.host,old:moveTargetScope.scope.edge.tuple,next:moveTargetScope.next})
      notice.value='连线目标移动结果未确认，请重新读取核对；不会自动重发。'+e.message
@@ -1228,7 +1261,9 @@ async function saveOps(operations,{preserveCamera=false,guard=null,verifyDisconn
    }
    if(hasDisconnect)edgeDisconnectBlocked.add(operationWorkspace)
    if(lastSaved)graph.value=copyGraph(lastSaved)
-   if(e.status===409){
+   if(e.status===409&&firstOrdinaryDraft(unsavedFields)){
+     notice.value='草稿已改变，保留未保存输入；请处理这些输入后重新读取。'
+   }else if(e.status===409){
      try{stateToGraph(await requestAuthoring('load',active.value),active.value,false,preserveCamera);fieldDrafts.value=unsavedFields;notice.value='草稿已在另一个窗口更改，已重新读取，未重复提交。'}
      catch{notice.value=e.message+'；重新读取失败，请手动重新读取。'}
    }else notice.value=e.message
@@ -1316,7 +1351,7 @@ function historyShortcut(event){
  if(closeFrozen.value||templatePanelOpen.value||templateTarget(event.target)||minimapTarget(event.target)||wireVisibilityTarget(event.target)||focusToggleTarget(event.target)||event.target?.closest?.('[data-testid=connection-peer-id],[data-testid=port-overview],[data-testid=composite-definition-inspector],[data-testid=composite-definition-toggle],.connection-view-tabs'))return
  if(!canAuthor||annotationDraft.value||page.value!=='graph'||event.defaultPrevented||event.isComposing||event.altKey)return
  if(event.target?.closest?.('input,textarea,select,[contenteditable=true],[role=combobox],dialog,[role=dialog],[role=menu]'))return
- if(event.key==='Escape'&&selection.active()){event.preventDefault();selection.cancel();return}
+ if(event.key==='Escape'&&selection.active()){event.preventDefault();cancelOrdinaryDeferred();selection.cancel();return}
  if(!(event.ctrlKey||event.metaKey))return
  const key=event.key.toLowerCase()
  if((key==='c'||key==='v')&&clipboardFocus(event)){
@@ -1360,7 +1395,10 @@ async function refreshInstalled(){
 }
 async function reloadDraft(e){if(canAuthor&&active.value){
  if(replacementIntent())return proveTemplateReplace(e,false)
- const id=active.value,prior=frameBlocked.has(id)?{graph:graph.value,host:host.value,drafts:{...fieldDrafts.value}}:null
+ const id=active.value,ordinaryIntent=ordinaryBlocked.get(id)
+ // Only this field's explicit verification may clear its own blocker.
+ if(ordinaryIntent)return e?.isTrusted===true?load(id,null,null,null,null,ordinaryIntent):false
+ const prior=frameBlocked.has(id)?{graph:graph.value,host:host.value,drafts:{...fieldDrafts.value}}:null
  const topologyReadback=topologyBlocked.value.has(id)?
    {workspace:id,host:host.value,graph:graph.value,layout:layout.value,revision:revision.value}:null
  const moveIntent=moveTargetBlocked.get(id),moveReadback=moveIntent?{intent:moveIntent,graph:graph.value,layout:layout.value,host:host.value,revision:revision.value,pageEpoch:movePageEpoch}:null
@@ -1538,18 +1576,63 @@ function socketPress(node,port,direction,event){
 }
 function disconnect(e){return disconnectScope(captureGraphEdge(e,edgeAuthority()))}
 function editParameter(spec,event){
- if(templateCreateWriting.value||closeFrozen.value||currentMoveBlocked.value||batchBlocksParameters.value)return
- const input=event.target
- try{
-   let value
-   if(spec.kind==='boolean')value=input.checked
-   else if(['integer','number'].includes(spec.kind)){value=Number(input.value);if(input.value===''||!Number.isFinite(value))throw new Error('请输入有效数字')}
-   else if(['frames','options','strings'].includes(spec.kind))value=input.value.trim()===''&&spec.kind==='frames'?null:JSON.parse(input.value)
-   else value=input.value
-   saveOps([{kind:'params',id:current.value.id,values:{[spec.key]:value}}])
- }catch(e){notice.value=e.message}
+ if(templateCreateWriting.value||closeFrozen.value||currentMoveBlocked.value||batchBlocksParameters.value||ordinaryBlocked.has(active.value))return
+ if(spec.kind==='boolean')saveOps([{kind:'params',id:current.value.id,values:{[spec.key]:event.target.checked}}],{preserveOrdinary:true})
 }
 const fieldDrafts=ref({})
+const ordinaryBlocked=reactive(new Map())
+const ordinaryPresentation=shallowRef(null)
+const ordinaryPending=computed(()=>firstOrdinaryDraft(fieldDrafts.value))
+const ordinaryOutputUnavailable=computed(()=>Boolean(canAuthor&&(ordinaryPending.value||ordinaryBlocked.has(active.value))))
+let ordinarySaving=null,ordinaryDeferred=null
+const ordinaryIME=new WeakSet(),ordinaryFocus=new WeakMap()
+function ordinaryPin(ref,doc){return doc?.composites?.find(m=>m.module_id+'@'+m.version===ref)?.sha256||(ref.startsWith('builtin.')?catalog.get(ref)?.pinSha256:undefined)}
+const ordinaryScopes=computed(()=>{
+ const rows=new Map(),node=current.value
+ if(canAuthor&&!browsing.value&&!composing.value&&node&&selectedSpec.value){
+   for(const p of selectedSpec.value.parameters)if(ordinaryKind(p.kind)&&Object.hasOwn(node.params,p.key)){
+     const scope={graph:graph.value,node,workspace:active.value,host:host.value,id:node.id,ref:node.ref,pin:ordinaryPin(node.ref,graph.value),key:p.key,kind:p.kind,base:node.params[p.key]}
+     rows.set(p.key,{...scope,owner:JSON.stringify([scope.workspace,scope.host,scope.id,scope.ref,scope.key,scope.kind])})
+   }
+ }
+ return rows
+})
+function ordinaryScopeFor(p){const scope=ordinaryScopes.value.get(p.key);return scope?.kind===p.kind?scope:null}
+function ordinaryFocusInput(p,event){
+ const scope=ordinaryScopeFor(p),el=event.target
+ if(scope&&el?.isConnected&&el.dataset.ordinaryOwner===scope.owner){
+   if(ordinaryDeferred?.key===ordinaryFieldKey(scope))cancelOrdinaryDeferred()
+   ordinaryFocus.set(el,scope)
+ }
+}
+function ordinaryEventScope(p,event){
+ const scope=ordinaryScopeFor(p),el=event?.target
+ return scope&&el?.isConnected&&el.dataset.ordinaryOwner===scope.owner&&ordinaryFocus.get(el)===scope?scope:null
+}
+function ordinaryOwner(p){return ordinaryScopeFor(p)?.owner}
+
+function ordinaryScopeCurrent(scope){
+ return Boolean(scope&&scope.graph===graph.value&&scope.workspace===active.value&&scope.host===host.value&&!browsing.value&&!composing.value&&
+   graph.value.nodes.includes(scope.node)&&scope.node.id===scope.id&&scope.node.ref===scope.ref&&ordinaryPin(scope.ref,graph.value)===scope.pin&&
+   specFor(scope.ref)?.parameters?.some(p=>p.key===scope.key&&p.kind===scope.kind)&&sameJson(scope.node.params[scope.key],scope.base))
+}
+function ordinaryDraftFor(p){
+ const scope=ordinaryScopeFor(p),r=scope&&fieldDrafts.value[ordinaryFieldKey(scope)]
+ return scope&&sameOrdinaryField(scope,r)?r:null
+}
+function ordinaryStatus(p){
+ const r=ordinaryDraftFor(p)
+ if(!r)return ''
+ const intent=ordinaryBlocked.get(r.workspace)
+ if(intent)return sameOrdinaryField(intent.scope,r)?'结果未确认 · 请重新读取核对':'未保存 · 请先核对另一参数'
+ return r.valid?'未保存 · 离开输入框自动保存':'未保存 · 请修正或按 Esc 恢复'
+}
+function ordinaryMessage(){
+ const intent=ordinaryBlocked.get(active.value)
+ const r=intent?fieldDrafts.value[ordinaryFieldKey(intent.scope)]:ordinaryPending.value
+ if(!r)return '参数保存结果未确认，请重新读取核对。'
+ return '「'+(specFor(r.ref)?.label||r.id)+'」(节点 '+r.id+'，属性 '+r.key+') '+(ordinaryBlocked.has(r.workspace)?'保存结果未确认，请重新读取核对。':'仍有未保存输入，请返回该属性修正或按 Esc 恢复。')
+}
 const frameBlocked=reactive(new Set())
 const batchProposal=shallowRef(null),batchDraft=shallowRef(null),batchUnknown=reactive(new Map())
 const batchLabel=key=>key==='directory'?'输出目录':'时间范围'
@@ -1560,6 +1643,7 @@ const frameOutputUnavailable=computed(()=>Boolean(canAuthor&&(batchBlocksParamet
 // The normal canvas has no controller work when template writes are idle.
 function replacementOutputInFlight(){return templateWorkWriting.value&&replacementController().inFlight(active.value)}
 function frameOutputGuard(action){
+ if(ordinaryOutputUnavailable.value){notice.value=ordinaryMessage()+' 未'+action+'。';return true}
  if(replacementOutputInFlight()){notice.value='原工作区替换正在核对，未'+action+'。';return true}
  if(currentMoveBlocked.value){notice.value=blockedReadbackNotice.value;return true}
  if(!frameOutputUnavailable.value)return false
@@ -1583,7 +1667,8 @@ function frameScopeAdoptable(scope){
    sameJson(scope.node.params[scope.key],scope.base))
 }
 function frameScopeCurrent(scope){return !templateCreateWriting.value&&!currentMoveBlocked.value&&!closeFrozen.value&&!annotationDraft.value&&page.value==='graph'&&frameScopeAdoptable(scope)}
-function frameDraftWouldBeLost(ignoreBatchUnknown=false,allowMoveRead=false){
+function frameDraftWouldBeLost(ignoreBatchUnknown=false,allowMoveRead=false,allowOrdinary=false){
+ if(!allowOrdinary&&ordinaryOutputUnavailable.value){notice.value=ordinaryMessage()+' 本次操作未提交。';return true}
  if(!allowMoveRead&&currentMoveBlocked.value){notice.value=blockedReadbackNotice.value;return true}
  if(batchProposal.value){notice.value='请先应用或取消批量'+activeBatchLabel()+'提案。';return true}
  if(!ignoreBatchUnknown&&batchUnknown.has(active.value)){notice.value='请先重新读取并核对上次批量'+activeBatchLabel()+'保存结果。';return true}
@@ -1677,13 +1762,89 @@ async function applyParameterBatch(){
    cancelParameterBatch();batchUnknown.set(scope.workspace,intent);notice.value='批量'+label+'保存结果未确认，请重新读取核对；不会自动重发。'+e.message
  }finally{busy.value=false}
 }
-const fieldKey=p=>current.value?.id+'|'+p.key
-function bufferInput(p,event){if(templateCreateWriting.value||closeFrozen.value||currentMoveBlocked.value||batchBlocksParameters.value)return;fieldDrafts.value[fieldKey(p)]=event.target.value}
+function bufferInput(p,event){
+ if(templateCreateWriting.value||closeFrozen.value||currentMoveBlocked.value||batchBlocksParameters.value||hardBusy.value||ordinaryBlocked.has(active.value))return
+ const scope=ordinaryEventScope(p,event);if(!scope)return
+ const text=event.target.value,key=ordinaryFieldKey(scope)
+ ordinaryPresentation.value={scope,text}
+ if(ordinaryDirty(scope,text)){
+   fieldDrafts.value[key]=makeOrdinaryRecord(scope,text);plan.value=null
+ }else if(sameOrdinaryField(scope,fieldDrafts.value[key]))delete fieldDrafts.value[key]
+}
 function fieldValue(p){
- const key=fieldKey(p)
- if(Object.prototype.hasOwnProperty.call(fieldDrafts.value,key))return fieldDrafts.value[key]
- const value=current.value?.params[p.key]
- return ['frames','options','strings'].includes(p.kind)?JSON.stringify(value??null):String(value??'')
+ const scope=ordinaryScopeFor(p),record=ordinaryDraftFor(p)
+ if(record)return record.text
+ const presentation=ordinaryPresentation.value
+ if(scope&&presentation&&presentation.scope.graph===scope.graph&&presentation.scope.node===scope.node&&presentation.scope.key===scope.key)return presentation.text
+ return ordinaryText(p.kind,current.value?.params[p.key])
+}
+function ordinaryCompositionStart(event){ordinaryIME.add(event.target)}
+function ordinaryCompositionEnd(p,event){ordinaryIME.delete(event.target);bufferInput(p,event)}
+function cancelOrdinaryDeferred(){
+ const d=ordinaryDeferred;if(!d)return
+ ordinaryDeferred=null;d.stopScope();d.stopActor()
+}
+function ordinaryCommitCurrent(scope,record){
+ return ordinaryScopeCurrent(scope)&&fieldDrafts.value[ordinaryFieldKey(scope)]===record&&!ordinaryBlocked.has(scope.workspace)
+}
+async function submitOrdinary(scope,record,parsed,admit=null){
+ if(ordinarySaving||mutationBusy.value||currentMoveBlocked.value||batchBlocksParameters.value||!ordinaryCommitCurrent(scope,record)||admit&&!admit())return
+ ordinarySaving=record
+ try{
+   const guard=()=>ordinaryCommitCurrent(scope,record)&&(!admit||admit())
+   await saveOps([{kind:'params',id:scope.id,values:{[scope.key]:parsed.value}}],{preserveCamera:true,guard,ordinaryScope:{...scope,record}})
+ }finally{if(ordinarySaving===record)ordinarySaving=null}
+}
+function deferOrdinaryBlur(scope,record,parsed,element){
+ // A genuine blur caused by pressing another node header can occur after
+ // Kit has acquired its pending pointer actor, before the click finishes.
+ // This is a single deferred *first* admission, never a network retry.
+ cancelOrdinaryDeferred()
+ const key=ordinaryFieldKey(scope),epoch=movePageEpoch
+ const d={key,stopScope:()=>{},stopActor:()=>{},started:false}
+ const current=()=>ordinaryDeferred===d&&ordinaryCommitCurrent(scope,record)&&page.value==='graph'&&movePageEpoch===epoch&&!closeFrozen.value&&!projectionDisposed&&!document.hidden
+ ordinaryDeferred=d
+ d.stopScope=watch([graph,active,host,page,browsing,composing,closeFrozen,()=>fieldDrafts.value[key]],()=>{
+   if(!current())cancelOrdinaryDeferred()
+ },{flush:'sync'})
+ // A threshold-crossing actor can briefly clear its pending flag and set
+ // the active one in the same stack. Observe the stable end, not that gap.
+ d.stopActor=watch(()=>selection.active(),activeGesture=>{
+   if(activeGesture||ordinaryDeferred!==d||d.started)return
+   d.started=true;d.stopActor()
+   const admit=()=>current()&&document.activeElement!==element
+   // Keep sticky scope/refocus retirement until first admission actually
+   // crosses the barrier. A later valid ACK can settle during passive page
+   // navigation, but the extra admission guard can never authorize a replay.
+   submitOrdinary(scope,record,parsed,admit).finally(()=>{
+     if(ordinaryDeferred===d)cancelOrdinaryDeferred()
+   })
+ },{flush:'post'})
+}
+function commitOrdinary(p,event){
+ const scope=ordinaryEventScope(p,event)
+ if(!scope)return
+ const key=ordinaryFieldKey(scope),record=fieldDrafts.value[key]
+ const presentation=ordinaryPresentation.value
+ if(presentation&&presentation.scope.node===scope.node&&presentation.scope.key===scope.key)ordinaryPresentation.value=null
+ if(ordinaryIME.has(event.target)||!sameOrdinaryField(scope,record)||!sameJson(record.base,scope.base)||ordinarySaving||
+    ordinaryBlocked.has(scope.workspace)||mutationBusy.value||currentMoveBlocked.value||batchBlocksParameters.value)return
+ const parsed=parseOrdinaryField(p.kind,record.text)
+ if(!parsed.valid)return
+ if(sameJson(parsed.value,scope.base)){delete fieldDrafts.value[key];return}
+ if(event.isTrusted&&selection.active()){deferOrdinaryBlur(scope,record,parsed,event.target);return}
+ submitOrdinary(scope,record,parsed)
+}
+function ordinaryKeydown(p,event){
+ if(!event.isTrusted||event.isComposing||event.keyCode===229||ordinaryIME.has(event.target)||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return
+ if(event.key==='Enter'){event.preventDefault();event.target.blur();return}
+ if(event.key!=='Escape'||ordinarySaving||mutationBusy.value||ordinaryBlocked.has(active.value)||currentMoveBlocked.value||batchBlocksParameters.value)return
+ const scope=ordinaryEventScope(p,event),record=scope&&fieldDrafts.value[ordinaryFieldKey(scope)]
+ if(!scope||!sameOrdinaryField(scope,record))return
+ event.preventDefault();event.stopPropagation()
+ ordinaryPresentation.value=null
+ delete fieldDrafts.value[ordinaryFieldKey(scope)]
+ event.target.value=ordinaryText(p.kind,scope.base)
 }
 async function runPreflight(){
  if(!canAuthor||busy.value||!active.value||browsing.value)return
@@ -1705,7 +1866,7 @@ let observer, frame=0, drag=null, nativeReady=false, cameraEpoch=0
 // invalidate this identity. Full structural receipts replace it.
 let projectedGraph=null,projectedWorkspace=null,projectionDisposed=false,projectionIncomplete=false
 const cameraMotion=createPanCoalescer(value=>{pan.value=value})
-async function load(id,frameReadback=null,topologyReadback=null,batchReadback=null,moveReadback=null){
+async function load(id,frameReadback=null,topologyReadback=null,batchReadback=null,moveReadback=null,ordinaryIntent=null){
  if(templateWorkWriting.value&&replacementController().inFlight(id)){notice.value='原工作区替换正在核对，请等待确认后重新读取。';return false}
  libraryDrag.cancel();selection.cancelGroup()
  const readbackCurrent=()=>Boolean(frameReadback&&frameBlocked.has(id)&&id===active.value&&!browsing.value&&!composing.value&&!closeFrozen.value&&page.value==='graph'&&frameReadback.graph===graph.value&&frameReadback.host===host.value)
@@ -1716,13 +1877,16 @@ async function load(id,frameReadback=null,topologyReadback=null,batchReadback=nu
  const moveReadbackCurrent=()=>Boolean(moveReadback&&moveTargetBlocked.get(id)===moveReadback.intent&&active.value===id&&
    host.value===moveReadback.host&&host.value===moveReadback.intent.host&&graph.value===moveReadback.graph&&layout.value===moveReadback.layout&&
    revision.value===moveReadback.revision&&movePageEpoch===moveReadback.pageEpoch&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value)
+ const ordinaryReadbackEpoch=movePageEpoch
+ const ordinaryReadbackCurrent=()=>Boolean(ordinaryReadbackEpoch===movePageEpoch&&ordinaryIntent&&ordinaryBlocked.get(id)===ordinaryIntent&&id===active.value&&page.value==='graph'&&!browsing.value&&!composing.value&&!closeFrozen.value&&ordinaryScopeCurrent(ordinaryIntent.scope))
  function readbackAllowed(){
+   if(ordinaryOutputUnavailable.value&&!ordinaryReadbackCurrent()&&!(frameReadback&&readbackCurrent()&&!ordinaryBlocked.has(id))){notice.value=ordinaryMessage();return false}
    if(browsing.value&&Object.keys(fieldDrafts.value).length){notice.value='父工作流有未应用输入，请先返回父层处理后再切换或重新读取。';return false}
    if(moveReadback&&!moveReadbackCurrent()){notice.value=moveReadbackNotice;return false}
    if(batchProposal.value){notice.value='请先取消批量'+activeBatchLabel()+'提案。';return false}
    if(batchReadback&&!batchReadbackCurrent()){notice.value='批量'+batchLabel(batchReadback.intent.key)+'读回范围已改变，请返回原工作区重新读取。';return false}
    // Topology recovery alone does not grant permission to discard frame drafts.
-   if(frameReadback?!readbackCurrent():frameDraftWouldBeLost(Boolean(batchReadback),true))return false
+   if(frameReadback?!readbackCurrent():frameDraftWouldBeLost(Boolean(batchReadback),true,Boolean(ordinaryIntent)))return false
    if(topologyReadback&&!topologyReadbackCurrent()){notice.value='节点排列读回范围已改变，请返回原工作区重新读取。';return false}
    return true
  }
@@ -1746,9 +1910,34 @@ async function load(id,frameReadback=null,topologyReadback=null,batchReadback=nu
       if(topologyReadback&&(!topologyReadbackCurrent()||!validAuthoringReadback(state,topologyReadback.host)))
         throw Error('节点排列读回未确认，保留当前画布；请重新读取。')
       if(frameReadback&&(!readbackCurrent()||!validFrameReadback(state,frameReadback.host)))throw Error('时间范围读回未确认，保留现有输入。')
-      const retained=frameReadback?restoreFrameReadbackDrafts(frameReadback.graph,state.graph,frameReadback.drafts,id,frameReadback.host):null
-      const keepView=batchReadback?.intent.key==='directory'
-      stateToGraph(state,id,!keepView,keepView,retained);await readInstalled();return true
+      let retained=frameReadback?restoreFrameReadbackDrafts(frameReadback.graph,state.graph,frameReadback.drafts,id,frameReadback.host):null
+      if(frameReadback){
+        if(firstOrdinaryDraft(fieldDrafts.value)&&!sameJson(state.graph.composites,graph.value.composites))throw Error('模块定义已改变，保留现有输入。')
+        for(const [key,r] of Object.entries(fieldDrafts.value).filter(([,r])=>ordinaryRecord(r))){
+          const n=state.graph.nodes.find(n=>n.id===r.id)
+          if(!retained[key]||n?.ref!==r.ref||ordinaryPin(r.ref,state.graph)!==r.pin||!state.modules.find(m=>m.ref===r.ref)?.parameters.some(p=>p.key===r.key&&p.kind===r.fieldKind)||!sameJson(n.params?.[r.key],r.base))
+            throw Error('其他未保存参数基线已改变，保留现有输入。')
+        }
+      }
+      if(ordinaryIntent){
+        const scope=ordinaryIntent.scope,key=ordinaryFieldKey(scope),record=fieldDrafts.value[key]
+        if(!ordinaryReadbackCurrent()||!validAuthoringReadback(state,scope.host)||!sameJson(state.graph.composites,graph.value.composites)||!state.revision.startsWith('stored:')||state.revision===ordinaryIntent.revision||record!==ordinaryIntent.record||!sameOrdinaryField(scope,record))
+          throw Error('参数读回未确认，保留输入；不会自动重发。')
+        const parsed=parseOrdinaryField(record.fieldKind,record.text)
+        const target=state.graph.nodes.find(n=>n.id===scope.id)
+        if(!parsed.valid||target?.ref!==scope.ref||ordinaryPin(scope.ref,state.graph)!==scope.pin||!state.modules.find(m=>m.ref===scope.ref)?.parameters.some(p=>p.key===scope.key&&p.kind===scope.kind)||!sameJson(target.params?.[scope.key],parsed.value))
+          throw Error('当前权威值与上次参数请求不匹配，继续保留未确认输入。')
+        // Replacing the root is safe only when every other buffered field
+        // still names the same existing field and exact saved base.
+        retained={...fieldDrafts.value,...retained};delete retained[key]
+        for(const r of Object.values(retained).filter(ordinaryRecord)){
+          const n=state.graph.nodes.find(n=>n.id===r.id)
+          if(n?.ref!==r.ref||ordinaryPin(r.ref,state.graph)!==r.pin||!state.modules.find(m=>m.ref===r.ref)?.parameters.some(p=>p.key===r.key&&p.kind===r.fieldKind)||!sameJson(n.params?.[r.key],r.base))throw Error('其他未保存参数基线已改变，保留现有输入。')
+        }
+        notice.value='已重新读取：当前参数与上次请求一致；不会自动重发。'
+      }
+      const keepView=Boolean(ordinaryIntent)||batchReadback?.intent.key==='directory'
+      stateToGraph(state,id,!keepView,keepView,retained);if(ordinaryIntent)ordinaryBlocked.delete(id);await readInstalled();return true
     }
     catch(e){notice.value=e.message;return false}
     finally{busy.value=false}
@@ -2012,7 +2201,7 @@ async function exportGraph(){
  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify(graph.value,null,2)],{type:'application/json'}));a.href=url;a.download=active.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 function clearGesture(preserveCamera=false){
- clearEdgeSelection();invalidateClipboardCopy();cancelSpacePan();libraryDrag.cancel();cameraMotion.flush();keyboard.cancel();selection.cancel()
+ cancelOrdinaryDeferred();clearEdgeSelection();invalidateClipboardCopy();cancelSpacePan();libraryDrag.cancel();cameraMotion.flush();keyboard.cancel();selection.cancel()
  if(preserveCamera===true){annotationMoving.value=false;return}
  const pointer=drag?.pointer;drag=null;panning.value=false;annotationMoving.value=false
  if(pointer!==undefined&&viewport.value?.hasPointerCapture(pointer))viewport.value.releasePointerCapture(pointer)
@@ -2184,7 +2373,7 @@ watch([graph,active,host,revision,detail,page,composeIds,hardBusy,gestureSaving,
 const occupied=computed(()=>new Set((graph.value?.edges||[]).flatMap(e=>[e.source+'|output|'+e.output,e.target+'|input|'+e.input])))
 function connected(id,port,dir){return occupied.value.has(id+'|'+dir+'|'+port)}
 onMounted(()=>{appearance.load();window.addEventListener('beforeunload',warnClose);window.addEventListener('blur',clearGesture);window.addEventListener('keydown',historyShortcut);window.addEventListener('pointerdown',edgeOutside,true);window.addEventListener('keyup',spaceKeyUp,true);window.addEventListener('pointermove',checkSpaceCapture,true);window.addEventListener('pointerup',checkSpaceCapture,true);window.addEventListener('pointercancel',checkSpaceCapture,true);document.addEventListener('visibilitychange',spaceVisibility);observer=new ResizeObserver(()=>{if(libraryDrag.active())libraryDrag.cancel();selection.cancelGroup();selection.retireHeaderTerminal();if(minimapOpen.value&&!minimapFits())closeMinimap();scheduleEdges()});observer.observe(viewport.value);load(choices.value[0].id);if(embeddedPreview)setTimeout(()=>{if(!nativeReady)measureEdges()},250)})
-onBeforeUnmount(()=>{projectionDisposed=true;templateViewEpoch++;appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);window.removeEventListener('pointerdown',edgeOutside,true);window.removeEventListener('keyup',spaceKeyUp,true);window.removeEventListener('pointermove',checkSpaceCapture,true);window.removeEventListener('pointerup',checkSpaceCapture,true);window.removeEventListener('pointercancel',checkSpaceCapture,true);document.removeEventListener('visibilitychange',spaceVisibility);observer?.disconnect();cancelAnimationFrame(frame)})
+onBeforeUnmount(()=>{projectionDisposed=true;cancelOrdinaryDeferred();templateViewEpoch++;appearance.dispose();unsubscribeCloseAdmission();clearGesture();cameraMotion.cancel();window.removeEventListener('beforeunload',warnClose);window.removeEventListener('blur',clearGesture);window.removeEventListener('keydown',historyShortcut);window.removeEventListener('pointerdown',edgeOutside,true);window.removeEventListener('keyup',spaceKeyUp,true);window.removeEventListener('pointermove',checkSpaceCapture,true);window.removeEventListener('pointerup',checkSpaceCapture,true);window.removeEventListener('pointercancel',checkSpaceCapture,true);document.removeEventListener('visibilitychange',spaceVisibility);observer?.disconnect();cancelAnimationFrame(frame)})
 </script>
 <template>
 <ZThemeProvider :theme="theme" :quality="quality">
@@ -2225,7 +2414,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;templateViewEpoch++;appearance.disp
       <div class="module-list"><div v-for="m in filtered" :key="m.ref" class="module-row" data-library-source="builtin" :data-library-ref="m.ref" @pointerdown="beginLibraryDrag($event,m,'builtin')" @click.capture="libraryDrag.suppressClick($event)" @dragstart.prevent @dblclick="libraryDoubleClick($event,m)"><span class="module-dot"/><div><strong>{{m.label}}</strong><small>{{m.category}} · {{m.inputs.length}}入 / {{m.outputs.length}}出</small></div><LibraryFavorite :disabled="favoriteBusy||closeFrozen||templateCreateWriting" :module="m" source="builtin" :pressed="isFavorite(m,'builtin')" @toggle="toggleFavorite"/><StudioAction native  v-if="canAuthor" class="module-add" :disabled="mutationBusy||currentMoveBlocked||browsing||composing" :aria-label="'添加 '+m.label" @dblclick.stop @click.stop="newModule(m)">+</StudioAction></div></div>
 
     </aside>
-    <main class="canvas-pane"><div class="canvas-toolbar"><div><div class="canvas-title-line"><small>{{host.toUpperCase()}}</small><button class="canvas-focus-toggle" type="button" data-testid="canvas-focus-toggle" :aria-pressed="canvasFocus" :aria-disabled="focusToggleBlocked" :aria-label="canvasFocus?'恢复侧栏':'专注画布'" :title="canvasFocus?'恢复模块库与节点属性':'隐藏模块库与节点属性（仅本次会话）'" @pointerdown.prevent @click="toggleCanvasFocus" @keydown.stop @keyup.stop><span class="focus-toggle-icon" aria-hidden="true">◫</span><span class="focus-toggle-label">{{canvasFocus?'恢复侧栏':'专注画布'}}</span></button></div><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><StudioAction  v-if="browsing" :disabled="hardBusy" @click="leaveComposite">返回上一级</StudioAction><StudioAction  v-if="canAuthor" :disabled="mutationBusy||currentMoveBlocked||browsing||composing||(!canUndo&&!gestureSaving)" title="Ctrl+Z" @click="applyHistory('undo')">撤销</StudioAction><StudioAction  v-if="canAuthor" :disabled="mutationBusy||currentMoveBlocked||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing" :disabled="mutationBusy||currentMoveBlocked||!graph?.nodes.length" @click="startCompose">封装节点</StudioAction><label v-if="canAuthor" class="grid-snap-toggle" title="仅本次会话；20 世界单位坐标吸附，背景点阵不随吸附变化"><input type="checkbox" data-testid="grid-snap-toggle" aria-label="坐标吸附" :checked="gridSnap" :disabled="gridSnapToggleDisabled" @change="setGridSnap"/>坐标吸附</label><ZButton @click="fit">适应画布</ZButton><StudioAction  v-if="canAuthor" :disabled="hardBusy||currentMoveBlocked||browsing||composing||replacementOutputInFlight()" @click="runPreflight">执行预检</StudioAction><StudioAction  :disabled="hardBusy||currentMoveBlocked||browsing||composing||replacementOutputInFlight()" @click="exportGraph">导出 JSON</StudioAction></div>
+    <main class="canvas-pane"><div class="canvas-toolbar"><div><div class="canvas-title-line"><small>{{host.toUpperCase()}}</small><button class="canvas-focus-toggle" type="button" data-testid="canvas-focus-toggle" :aria-pressed="canvasFocus" :aria-disabled="focusToggleBlocked" :aria-label="canvasFocus?'恢复侧栏':'专注画布'" :title="canvasFocus?'恢复模块库与节点属性':'隐藏模块库与节点属性（仅本次会话）'" @pointerdown.prevent @click="toggleCanvasFocus" @keydown.stop @keyup.stop><span class="focus-toggle-icon" aria-hidden="true">◫</span><span class="focus-toggle-label">{{canvasFocus?'恢复侧栏':'专注画布'}}</span></button></div><strong>{{graph?.name}}</strong><small v-if="browsing">复合节点内部 · 第 {{detail.path.length}} 层 · 只读</small></div><div class="spacer"/><StudioAction  v-if="browsing" :disabled="hardBusy" @click="leaveComposite">返回上一级</StudioAction><StudioAction  v-if="canAuthor" :disabled="mutationBusy||currentMoveBlocked||browsing||composing||(!canUndo&&!gestureSaving)" title="Ctrl+Z" @click="applyHistory('undo')">撤销</StudioAction><StudioAction  v-if="canAuthor" :disabled="mutationBusy||currentMoveBlocked||browsing||composing||!canRedo" title="Ctrl+Shift+Z" @click="applyHistory('redo')">重做</StudioAction><StudioAction  v-if="canAuthor&&!browsing&&!composing" :disabled="mutationBusy||currentMoveBlocked||!graph?.nodes.length" @click="startCompose">封装节点</StudioAction><label v-if="canAuthor" class="grid-snap-toggle" title="仅本次会话；20 世界单位坐标吸附，背景点阵不随吸附变化"><input type="checkbox" data-testid="grid-snap-toggle" aria-label="坐标吸附" :checked="gridSnap" :disabled="gridSnapToggleDisabled" @change="setGridSnap"/>坐标吸附</label><ZButton @click="fit">适应画布</ZButton><StudioAction  v-if="canAuthor" :disabled="hardBusy||currentMoveBlocked||browsing||composing||replacementOutputInFlight()||ordinaryOutputUnavailable" @click="runPreflight">执行预检</StudioAction><StudioAction  :disabled="hardBusy||currentMoveBlocked||browsing||composing||replacementOutputInFlight()||ordinaryOutputUnavailable" @click="exportGraph">导出 JSON</StudioAction></div>
     <div v-if="canAuthor&&!browsing&&!composing" class="selection-tools" data-testid="group-selection"><span>已选 {{composeIds.length}} 个节点</span><small>Ctrl / Shift 点选 · Shift 框选 · 方向键微移 · Del 删除 · Ctrl+C/V 复制/粘贴</small><select data-testid="selection-arrange" :data-save-blocked="composeIds.length>=2&&canArrangeVisual()&&arrangementLocked()?'true':undefined" aria-label="排列选中节点" title="按节点外框对齐、等距或按流程排列，可一次撤销" :disabled="composeIds.length<2||!canArrange()" @change="applyArrangement"><option value="">排列选区</option><option v-for="([mode,label],i) in arrangements" :key="mode" :value="mode" :disabled="i>=4&&composeIds.length<3">{{label}}</option><option :value="TOPOLOGY_ARRANGEMENT" :disabled="!topologyCanApply()">按流程排列（左→右）</option></select><StudioAction native data-testid="focus-selection" :disabled="!composeIds.length||!canFocusVisual()" :blocked="arrangementLocked()" title="F · 将选中节点居中显示" @click="focusSelection">聚焦选区</StudioAction><StudioAction native data-testid="delete-selection" :disabled="!canDeleteSelection()" title="Del · 删除明确选中的节点及其连线，可一次撤销" @click="deleteSelectedNodes" aria-keyshortcuts="Delete">删除选区</StudioAction><StudioAction native  data-testid="duplicate-selection" :disabled="mutationBusy||currentMoveBlocked||!composeIds.length" title="Ctrl+D · 立即创建副本，仅保留选区内部连线，不替换工作流剪贴板" aria-keyshortcuts="Control+D" @click="selection.duplicate">克隆选区</StudioAction><StudioAction native  data-testid="create-visual-group" :disabled="mutationBusy||currentMoveBlocked||!composeIds.length" @click="openAnnotation('group')">创建分组</StudioAction><StudioAction native  data-testid="create-canvas-note" :disabled="mutationBusy||currentMoveBlocked" @click="openAnnotation('note')">添加注释</StudioAction></div>
     <AnnotationEditor v-if="annotationDraft" :draft="annotationDraft" :busy="busy||closeFrozen" @submit="submitAnnotation" @cancel="!closeFrozen&&(annotationDraft=null)" @remove="removeAnnotation"/>
     <div v-if="composing" class="compose-bar"><span>已选 {{composeIds.length}} 个节点 · 勾选画布节点</span><input v-model="composeName" maxlength="100" :disabled="busy||closeFrozen||templateCreateWriting" aria-label="复合节点名称" placeholder="复合节点名称" @keydown.enter.prevent="commitCompose"/><StudioAction  :disabled="mutationBusy||!composeIds.length||!composeName.trim()" @click="commitCompose">确认封装</StudioAction><StudioAction  :disabled="hardBusy" @click="cancelCompose">取消</StudioAction></div>
@@ -2248,12 +2437,12 @@ onBeforeUnmount(()=>{projectionDisposed=true;templateViewEpoch++;appearance.disp
       <LibraryDragPreview :state="libraryPreviewState"/>
     </div><footer class="canvas-footer"><span :role="gestureFault?'alert':undefined">{{keyboardOffset||(selectedEdge?'已选连接：'+selectedEdge.tuple.source+' / '+selectedEdge.tuple.output+' → '+selectedEdge.tuple.target+' / '+selectedEdge.tuple.input+' · Del 断开 · Esc 取消':notice)||(browsing?"只读子画布 · Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放":canAuthor?"Ctrl+F 查找 · 拖动模块库到空白处添加 / 连线上停留插入 · 双击空白搜索 · 拖线筛选节点 · 单击连线 / Del 断开 · 右键连线插入节点 · 中键 / Space+左键平移":"Ctrl+F 查找 · 中键 / Space+左键平移 · 滚轮缩放 · 拖动节点调整布局")}}</span><StudioAction native v-if="gestureFault" @click="saveRecovery">导出待确认手势</StudioAction><StudioAction  v-if="canAuthor" :disabled="hardBusy" @click="reloadDraft">重新读取</StudioAction><button class="minimap-toggle" data-testid="canvas-minimap-toggle" type="button" :aria-pressed="minimapOpen" title="展开或收起小地图（仅本次会话）" @pointerdown.prevent @click="toggleMinimap" @keydown.stop @keyup.stop>小地图</button><button class="wire-visibility-toggle" type="button" data-testid="wire-visibility-toggle" aria-label="仅选区相关连线" :aria-pressed="onlySelectedWires" :aria-disabled="wireVisibilityBlocked" title="仅显示选中节点相关连线；无节点选区或封装时显示全部。再次点击恢复全部连线。" @pointerdown.prevent @click="toggleWireVisibility" @keydown.stop @keyup.stop>{{onlySelectedWires?'仅选区连线':'全部连线'}}</button><span>{{Math.round(zoom*100)}}%</span></footer></main>
     <aside class="inspector pane"><div class="pane-heading"><small>INSPECTOR</small><h2>节点属性</h2></div>
-      <button v-if="canAuthor&&!browsing&&!composing&&batchSelection&&!batchProposal" :data-testid="batchSelection.key==='directory'?'output-batch-open':'frame-batch-open'" class="frame-batch-open" type="button" :disabled="!batchCanApply()" @click="startParameterBatch">批量设置{{batchLabel(batchSelection.key)}} · {{batchSelection.ids.length}} 个节点</button><ParameterBatchEditor v-if="batchProposal" :scope="batchProposal" :draft="batchDraft" :disabled="mutationBusy" @update="updateParameterBatch" @apply="applyParameterBatch" @cancel="cancelParameterBatch"/><p v-if="currentMoveBlocked" role="status">{{blockedReadbackNotice}}</p><p v-if="batchUnknown.has(active)" role="status">批量{{activeBatchLabel()}}结果未确认：{{batchUnknown.get(active).ids.length}} 个节点，目标 {{batchUnknown.get(active).key==='directory'?(batchUnknown.get(active).value||'清空目录'):batchUnknown.get(active).value===null?'源场景时间范围':batchUnknown.get(active).value.join(' – ')}}。请重新读取核对。</p>
+      <button v-if="canAuthor&&!browsing&&!composing&&batchSelection&&!batchProposal" :data-testid="batchSelection.key==='directory'?'output-batch-open':'frame-batch-open'" class="frame-batch-open" type="button" :disabled="!batchCanApply()" @click="startParameterBatch">批量设置{{batchLabel(batchSelection.key)}} · {{batchSelection.ids.length}} 个节点</button><ParameterBatchEditor v-if="batchProposal" :scope="batchProposal" :draft="batchDraft" :disabled="mutationBusy" @update="updateParameterBatch" @apply="applyParameterBatch" @cancel="cancelParameterBatch"/><p v-if="currentMoveBlocked" role="status">{{blockedReadbackNotice}}</p><p v-if="ordinaryOutputUnavailable" data-testid="ordinary-draft-status" role="status">{{ordinaryMessage()}}</p><p v-if="batchUnknown.has(active)" role="status">批量{{activeBatchLabel()}}结果未确认：{{batchUnknown.get(active).ids.length}} 个节点，目标 {{batchUnknown.get(active).key==='directory'?(batchUnknown.get(active).value||'清空目录'):batchUnknown.get(active).value===null?'源场景时间范围':batchUnknown.get(active).value.join(' – ')}}。请重新读取核对。</p>
       <p v-if="!composing&&composeIds.length>1" class="inspector-scope" role="note">选中 {{composeIds.length}} 个节点。以下属性只修改当前节点「{{selectedSpec?.label}}」。</p>
       <p v-if="composing" class="muted">勾选需要组合的节点，再输入名称。外部连接和实例参数自动保留；本次封装可一次撤销。</p><template v-else-if="current&&selectedSpec"><ZCard :title="selectedSpec.label"><p class="muted">{{selectedSpec.description}}</p><small class="ref-label">{{current.ref}}</small></ZCard>
-      <div class="property" v-for="p in selectedSpec.parameters" :key="current.id+'-'+p.key"><label>{{p.label||p.key}}</label><FrameRangeEditor v-if="p.kind==='frames'" :value="current.params[p.key]" :draft="!browsing&&canAuthor?frameDraftFor(p):null"
-        :scope="frameScopeFor(p)" :disabled="mutationBusy||currentMoveBlocked||batchBlocksParameters" :readonly="!canAuthor||browsing" @draft="bufferFrameRange" @commit="commitFrameRange" @cancel="cancelFrameRange"/>
-        <template v-else-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="mutationBusy||currentMoveBlocked||batchBlocksParameters" @change="editParameter(p,$event)"/><input v-else :aria-label="p.label||p.key" :value="fieldValue(p)" :disabled="mutationBusy||currentMoveBlocked||batchBlocksParameters" @input="bufferInput(p,$event)" @change="editParameter(p,$event)" @keydown.enter="$event.target.blur()"/></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
+      <div class="property" v-for="p in selectedSpec.parameters" :key="JSON.stringify([active,host,current.id,current.ref,p.key])"><label>{{p.label||p.key}}</label><FrameRangeEditor v-if="p.kind==='frames'" :value="current.params[p.key]" :draft="!browsing&&canAuthor?frameDraftFor(p):null"
+        :scope="frameScopeFor(p)" :disabled="mutationBusy||currentMoveBlocked||batchBlocksParameters||ordinaryBlocked.has(active)" :readonly="!canAuthor||browsing" @draft="bufferFrameRange" @commit="commitFrameRange" @cancel="cancelFrameRange"/>
+        <template v-else-if="canAuthor&&!browsing&&p.kind!=='host'"><input v-if="p.kind==='boolean'" type="checkbox" :checked="current.params[p.key]" :disabled="mutationBusy||currentMoveBlocked||batchBlocksParameters||ordinaryBlocked.has(active)" @change="editParameter(p,$event)"/><template v-else><input :data-ordinary-owner="ordinaryOwner(p)" :aria-label="p.label||p.key" :value="fieldValue(p)" :aria-invalid="ordinaryDraftFor(p)&&!ordinaryDraftFor(p).valid?true:undefined" :disabled="mutationBusy||currentMoveBlocked||batchBlocksParameters||ordinaryBlocked.has(active)" @focus="ordinaryFocusInput(p,$event)" @input="bufferInput(p,$event)" @blur="commitOrdinary(p,$event)" @compositionstart="ordinaryCompositionStart" @compositionend="ordinaryCompositionEnd(p,$event)" @keydown="ordinaryKeydown(p,$event)"/><small v-if="ordinaryStatus(p)" data-testid="ordinary-field-status" role="status">{{ordinaryStatus(p)}}</small></template></template><code v-else>{{JSON.stringify(current.params[p.key]??null)}}</code><small>{{p.description}}</small></div>
       <button type="button" class="connection-overview-toggle" data-testid="connection-overview-toggle" :aria-expanded="connectionsOpen" @pointerdown.prevent @click="toggleConnections">{{connectionsOpen?'收起连接一览':'连接一览 · 端口与上下游'}}</button>
       <template v-if="connectionsOpen">
         <div class="connection-view-tabs" role="group" aria-label="连接一览视图"><button type="button" data-testid="connections-view-links" :aria-pressed="connectionsView==='links'" @pointerdown.prevent @click="chooseConnectionView('links',$event)">连接</button><button type="button" data-testid="connections-view-ports" :aria-pressed="connectionsView==='ports'" @pointerdown.prevent @click="chooseConnectionView('ports',$event)">端口</button></div>
@@ -2264,7 +2453,7 @@ onBeforeUnmount(()=>{projectionDisposed=true;templateViewEpoch++;appearance.disp
       <p class="muted">{{browsing?"内部实例参数已投影，此处只读，返回父图可修改模块参数。":canAuthor?"节点变更通过 Python 校验并自动保存独立草稿；预检不会启动 DCC。":"迁移预览：真实模板和参数只读，节点布局可调整。执行与保存到正式工作流库尚未接入。"}}</p></template><ZCard v-if="browsing" title="模块接口"><div class="property" v-for="p in detail.inputs" :key="'in-'+p.name"><label>输入 {{p.name}} · {{p.artifact}}</label><small>{{p.targets.map(t=>t.join('.')).join('、')}}</small></div><div class="property" v-for="p in detail.outputs" :key="'out-'+p.name"><label>输出 {{p.name}} · {{p.artifact}}</label><small>{{p.source.join('.')}}</small></div><CompositeDefinitionInspector v-if="page==='graph'" :key="compositeDefinitionKey" :root-graph="detailStack[0]?.graph" :layers="detailStack" :detail="detail" :revision="revision" :focused-id="selected" :disabled="hardBusy" :template-workspace="active" :template-host="host" :template-catalog="catalog" :template-workspaces="templateWorkspaces" :template-available="templateCreateAllowed" :template-visible="!templatePanelOpen" :template-busy="templateCreateBusy" :template-status="templateStatus" @create-template="createLocalTemplate"/><small class="ref-label">{{detail.ref}} · {{detail.sha256.slice(0,12)}}</small></ZCard><ZCard v-if="plan" title="执行预检"><p>{{plan.message}}</p><p>{{plan.tasks.length}} 个任务 · {{plan.outputs.length}} 个输出</p><div v-for="o in plan.outputs" :key="o.path" class="ref-label">{{o.path}}</div></ZCard>
     </aside>
   </div>
-  <div v-if="executionEnabled" v-show="page==='run'" :inert="templatePanelOpen||undefined" class="update-panel"><RunPanel :visible="page==='run'" :workspace="active" :revision="revision" :disabled="busy||templateCreateWriting||gestureSaving||gestureFault||browsing||composing||!active||frameOutputUnavailable||currentMoveBlocked" :blocked-reason="currentMoveBlocked?blockedReadbackNotice:frameOutputUnavailable?'请返回画布完成或重新读取核对时间范围，再开始新的后台任务。':''"/></div>
+  <div v-if="executionEnabled" v-show="page==='run'" :inert="templatePanelOpen||undefined" class="update-panel"><RunPanel :visible="page==='run'" :workspace="active" :revision="revision" :disabled="busy||templateCreateWriting||gestureSaving||gestureFault||browsing||composing||!active||frameOutputUnavailable||currentMoveBlocked||ordinaryOutputUnavailable" :blocked-reason="ordinaryOutputUnavailable?ordinaryMessage():currentMoveBlocked?blockedReadbackNotice:frameOutputUnavailable?'请返回画布完成或重新读取核对时间范围，再开始新的后台任务。':''"/></div>
   <UpdateManager :inert="templatePanelOpen||undefined" v-if="page==='updates'" :studio-version="data.productVersion" :mode-label="modeLabel" :local-project="localProject" :embedded-preview="embeddedPreview" :can-author="canAuthor" @close="!closeFrozen&&(page='graph')"/>
   <footer class="statusbar" :inert="templatePanelOpen||undefined"><span class="status-dot"/>Web UI Kit {{kit.version}} <span>·</span> Python 核心目录 <strong>{{data.modules.filter(m=>m.visible&&m.enabled).length}} 节点 / {{data.templates.length}} 模板</strong><div class="spacer"/>{{canAuthor?"本机工作流基座已连接 · 未连接 DCC":"独立渲染预览 · 未连接 DCC"}}<div v-if="appearanceNotice" class="appearance-status" role="status" data-testid="appearance-status"><span :title="appearanceNotice">{{appearanceNotice}}</span><StudioAction native :disabled="appearanceLoading||closeFrozen" @click="appearance.load()">重新读取外观</StudioAction></div></footer>
  <TemplateDraftPanel v-if="templatePanelOpen" :index="templateIndex" :viewer="templateViewer" :busy="templatePanelBusy" :frozen="closeFrozen" :notice="templatePanelNotice" :error="templatePanelError" :unknown-rows="templateUnknownRows" :status-for="templateState" @refresh="refreshTemplatePanel" @close="closeTemplatePanel" @load="loadLocalTemplate" @close-viewer="closeTemplateViewer" :work-open="workOpen" :work-busy="workBusy" :work-read-blocked="workReadBlocked" :work-writing="templateCreateWriting" :work-value="workValue" :work-notice="workNotice" :work-error="workError" :work-state="workState" :work-status-for="workStatusFor" :work-buffer-for="workBufferFor" :work-catalog="catalog" @work-open="openTemplateWork" @work-refresh="refreshTemplateWork" @work-close="closeTemplateWork" @work-buffer="bufferTemplateWork" @work-submit="submitTemplateWork" @work-change="changeTemplateWork" @work-discard="discardTemplateWork" @work-adopt="adoptTemplateWork" :promotion-status="promotionStatus" :promotion-available="promotionAvailable" :promotion-row-status="promotionRowStatus" :promotion-notice="promotionNotice" :promotion-error="promotionError" @promotion-save="saveTemplatePromotion" @promotion-proof="proveTemplatePromotion" :replace-available="replaceAvailable" :replace-reverify="replaceReverify" :replace-status="replaceStatus" :replace-proof-available="replaceProofAvailable" :replace-notice="replaceNotice" :replace-error="replaceError" @replace-instance="replaceTemplateInstance" @replace-reverify="reverifyTemplateReplace" @replace-proof="proveTemplateReplace($event,true)"/>
