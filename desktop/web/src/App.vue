@@ -545,7 +545,8 @@ const editable=(visual=false)=>viewEditable()&&!templateCreateWriting.value
 const gridSnap=ref(false)
 const selection=useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,snapEnabled:()=>gridSnap.value,
  preview:()=>!canAuthor&&page.value==='graph',commit:saveOps,measure:scheduleEdges,notice,groupScope:captureGroupScope,currentGroupScope,sameGroupGraphScope,
- headerScope:captureNodeHeaderScope,currentHeaderScope:currentNodeHeaderScope,sameHeaderGraphScope:sameNodeHeaderGraphScope})
+ headerScope:captureNodeHeaderScope,currentHeaderScope:currentNodeHeaderScope,sameHeaderGraphScope:sameNodeHeaderGraphScope,
+ nodeSelectionScope:captureNodeSelectionScope,sameNodeSelectionScope})
 // A native group-title drag snapshots exact structural and camera identity,
 // not the revision: a prior position-only queue ACK may advance the revision
 // while this next gesture continues on the same graph/projection.
@@ -569,6 +570,16 @@ function currentGroupScope(scope){
    scope.element.isConnected&&scope.viewport.contains(scope.element)&&scope.cameraEpoch===cameraEpoch&&scope.zoom===zoom.value&&
    scope.pan===pan.value&&projectionCurrent()&&scope.group.nodeIds.length===scope.ids.length&&
    scope.group.nodeIds.every((id,i)=>id===scope.ids[i])
+}
+// Selection rollback authority is independent of camera/position and an
+// already-admitted previous position ACK. No geometry read or frame dependency.
+function captureNodeSelectionScope(){
+ return {graph:graph.value,root:workspace.value,view:viewport.value,workspace:active.value,host:host.value,
+   page:page.value,layer:detail.value,pageEpoch:movePageEpoch}
+}
+function sameNodeSelectionScope(scope){
+ return Boolean(scope&&scope.graph===graph.value&&scope.root===workspace.value&&scope.view===viewport.value&&
+   scope.workspace===active.value&&scope.host===host.value&&scope.page===page.value&&scope.layer===detail.value&&scope.pageEpoch===movePageEpoch)
 }
 // A pending-only release borrows the existing node actor; like group moves it
 // must survive a prior position-only ACK without accepting a changed canvas.

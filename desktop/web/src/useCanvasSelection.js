@@ -2,18 +2,18 @@
 import {ref,shallowRef,markRaw,getCurrentInstance,onMounted,onUnmounted} from 'vue'
 import {snapshot,position} from './canvasMotion.js'
 import {captureSnapAnchor,snappedTranslation} from './canvasSnap.js'
-import {isPlainHeaderPress,pendingHeaderRelease,createHeaderTailGuard} from './nodeHeaderTerminal.js'
+import {isPlainHeaderPress,pendingHeaderRelease,cancelledHeaderRelease,createHeaderTailGuard} from './nodeHeaderTerminal.js'
 
-export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice,snapEnabled=()=>false,groupScope=()=>null,currentGroupScope=()=>false,sameGroupGraphScope=scope=>scope.graph===graph.value,headerScope=()=>null,currentHeaderScope=()=>false,sameHeaderGraphScope=()=>false}) {
+export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges,editable,preview,commit,measure,notice,snapEnabled=()=>false,groupScope=()=>null,currentGroupScope=()=>false,sameGroupGraphScope=scope=>scope.graph===graph.value,headerScope=()=>null,currentHeaderScope=()=>false,sameHeaderGraphScope=()=>false,nodeSelectionScope=()=>({graph:graph.value,root:workspace.value,view:viewport.value}),sameNodeSelectionScope=scope=>scope.graph===graph.value&&scope.root===workspace.value&&scope.view===viewport.value}) {
   const ids=ref([]),nodeDown=ref(false),boxActive=ref(false)
   // Rectangle updates belong only to the stable presentation boundary.
   // The shell and edit guards still observe start/end of the actual box.
   const marqueeState=markRaw({rectangle:shallowRef(null)})
-  let motion=null, box=null, skipClick=null, pending=null,groupSkip=null
+  let motion=null, box=null, skipClick=null, pending=null,groupSkip=null,cancelledHeader=null,selectionEpoch=0
   const multi=e=>e.ctrlKey||e.metaKey||e.shiftKey
-  const headerTail=createHeaderTailGuard(sameHeaderGraphScope)
+  const headerTail=createHeaderTailGuard(scope=>sameHeaderGraphScope(scope)&&(!scope.cancelSelectionBasis||sameNodeSelectionScope(scope.cancelSelectionBasis)))
   function set(list,focus=null){
-    ids.value=[...new Set(list)]
+    selectionEpoch++;ids.value=[...new Set(list)]
     selected.value=ids.value.includes(focus)?focus:(ids.value.at(-1)||'')
   }
   function only(id){set(id?[id]:[],id)}
@@ -36,7 +36,7 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     pending=null;nodeDown.value=false;skipClick=null
     if(eligible&&(editable()||preview())){
       pending={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,scale:zoom.value,snap:snapEnabled()&&editable(),multi:multi(e),capture:e.target?.closest('.zgy-gnode__header'),base:[...ids.value],focus:selected.value,
-        terminal:editable()&&isPlainHeaderPress(e)?headerScope(id,e):null}
+        terminal:editable()&&isPlainHeaderPress(e)?headerScope(id,e):null,selectionBasis:nodeSelectionScope(),selectionEpoch}
       nodeDown.value=true
     }
   }
@@ -45,6 +45,15 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
   // remains under its original capture/preview lifecycle.
   function retireHeaderTerminal(){if(pending?.terminal)pending.terminal=null}
   function releasePending(id,e){
+    // A real release can follow a cancelled actor. Use the established
+    // header-tail guard with its actual coordinates, not an unscoped node ID.
+    if(cancelledHeader&&e?.isTrusted===true&&e.type==='pointerup'&&e.pointerId===cancelledHeader.pointer){
+      const retired=cancelledHeader;cancelledHeader=null
+      if(id===retired.id&&sameHeaderGraphScope(retired.terminal)&&sameNodeSelectionScope(retired.selectionBasis)){
+        const target=cancelledHeaderRelease(retired,e)
+        if(target)headerTail.mark({...retired.terminal,cancelSelectionBasis:retired.selectionBasis},e,target)
+      }
+    }
     if(pending?.kind==='group'||pending?.id!==id||pending.pointer!==e.pointerId)return
     const initial=pending
     // A native release may be the first event crossing the movement threshold.
@@ -67,9 +76,16 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     pending=null;nodeDown.value=false
     if(motion||box||(!editable()&&!preview())||(editable()&&initial.multi))return
     skipClick=null
+    // Only the selection still owned by this press can be restored on cancel.
+    // A legitimate intervening selection must never be replaced by old state.
+    const own=initial.selectionEpoch===selectionEpoch&&initial.selectionBasis&&sameNodeSelectionScope(initial.selectionBasis)&&
+      selected.value===initial.focus&&ids.value.length===initial.base.length&&ids.value.every((member,i)=>member===initial.base[i])
     if(!ids.value.includes(id))only(id)
-    else selected.value=id
-    nodeDown.value=true;motion=makeMotion({id,pointer:e.pointerId,...initial},ids.value)
+    else {selectionEpoch++;selected.value=id}
+    nodeDown.value=true
+    motion=makeMotion({id,pointer:e.pointerId,...initial,restoreSelection:own?{
+      basis:initial.selectionBasis,epoch:selectionEpoch,ids:[...ids.value],focus:selected.value
+    }:null},ids.value)
   }
   function makeMotion(initial,members){
     const m={...initial,...snapshot(graph.value.nodes,edges.value,members),dx:0,dy:0,drawX:0,drawY:0,frame:null,moved:false}
@@ -116,9 +132,29 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
     if((m.dx||m.dy)&&editable()){position(m,0,0);commit([{kind:'translate',ids:m.ids,dx:m.dx,dy:m.dy}])}
     else measure()
   }
+  function restoreNodeSelection(m){
+    const claim=m.restoreSelection
+    if(!claim||!sameNodeSelectionScope(claim.basis)||selectionEpoch!==claim.epoch||selected.value!==claim.focus||
+       ids.value.length!==claim.ids.length||!ids.value.every((id,i)=>id===claim.ids[i]))return
+    const known=new Set((graph.value?.nodes||[]).map(n=>n.id))
+    if(!m.base.every(id=>known.has(id))||(m.base.length?!m.base.includes(m.focus):m.focus!==''))return
+    set(m.base,m.focus)
+  }
   function cancel(){
     cancelGroup();if(pending){skipClick=pending.id;pending=null;nodeDown.value=false}
-    if(motion){skipClick=motion.id;stopFrame(motion);position(motion,0,0);motion=null;nodeDown.value=false;measure()}
+    if(motion){
+      const retired=motion;motion=null
+      if(retired.terminal&&sameHeaderGraphScope(retired.terminal)&&retired.selectionBasis&&sameNodeSelectionScope(retired.selectionBasis)){
+        cancelledHeader={id:retired.id,pointer:retired.pointer,capture:retired.capture,terminal:retired.terminal,selectionBasis:retired.selectionBasis};skipClick=null
+      }else{
+        // A retired graph must not leave even the legacy fallback click skip
+        // attached to a reused node ID in the next selection or workspace.
+        cancelledHeader=null
+        skipClick=retired.selectionBasis&&sameNodeSelectionScope(retired.selectionBasis)?retired.id:null
+      }
+      stopFrame(retired);position(retired,0,0);restoreNodeSelection(retired)
+      nodeDown.value=false;measure()
+    }
     cancelBox()
   }
   // Freezing trusted admission retires only the local marquee, not a node
@@ -128,9 +164,9 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
   }
   function captureLost(e){
     if((pending&&pending.pointer===e.pointerId)||(motion&&motion.pointer===e.pointerId)||(box&&box.pointer===e.pointerId)){
-      const before=motion
+      // Ordinary and capture-loss cancellations share the same guarded
+      // restoration. Group and pending/box cancellation keep their own paths.
       cancel()
-      if(before&&before.kind!=='group')set(before.base,before.focus)
     }
   }
   // Group title input uses this same pending/motion/paint/translate actor.
@@ -281,8 +317,13 @@ export function useCanvasSelection({graph,selected,viewport,workspace,zoom,edges
       set(newIds);notice.value='已复制 '+newIds.length+' 个节点，仅保留选区内部连线'
     }
   }
+  function freshHeaderTail(e){
+    headerTail.fresh(e)
+    if(cancelledHeader&&e?.isTrusted===true&&(!sameHeaderGraphScope(cancelledHeader.terminal)||!sameNodeSelectionScope(cancelledHeader.selectionBasis)||
+       e.pointerType==='mouse'&&e.isPrimary===true&&e.button===0&&e.buttons===1&&e.pointerId===cancelledHeader.pointer))cancelledHeader=null
+  }
   return {ids,marqueeState,set,only,toggle,reconcile,select,press,releasePending,start,move,finish,cancel,cancelBox,captureLost,checkCapture,beginBox,updateBox,finishBox,duplicate,
     groupPress,groupMove,groupRelease,groupCaptureLost,suppressGroupClick,cancelGroup,groupEscape,groupOtherPointer,
-    retireHeaderTerminal,freshHeaderTail:headerTail.fresh,suppressHeaderClick:headerTail.click,suppressHeaderDouble:headerTail.double,
+    retireHeaderTerminal,freshHeaderTail,suppressHeaderClick:headerTail.click,suppressHeaderDouble:headerTail.double,
     active:()=>nodeDown.value||boxActive.value,selectAll:()=>{if(editable()&&!motion&&!pending&&!box)set(graph.value.nodes.map(n=>n.id),selected.value)}}
 }
