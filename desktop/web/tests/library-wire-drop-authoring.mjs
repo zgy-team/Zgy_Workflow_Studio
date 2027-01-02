@@ -4,7 +4,7 @@ import {invalidFrames,clearInvalidFrames} from './frame-range-ui-fixture.mjs'
 import assert from 'node:assert/strict'
 import {spawn,execFileSync} from 'node:child_process'
 import {once} from 'node:events'
-import {mkdtemp,readFile,rm} from 'node:fs/promises'
+import {mkdtemp,readFile,rm,stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -76,6 +76,63 @@ async function point(edge,{overlap=false,collision=false}={}){
    }
    return false
  },{sel:selector(edge),overlap,collision})).jsonValue()
+}
+
+// A minimum-zoom fit can symmetrically clip the specially laid-out top wire
+// lane of this oversized fixture. Only when a designated curve is genuinely
+// offscreen, use native empty-canvas middle pan before the unchanged hit
+// oracle, NOT force-click or find a more convenient geometric overlap.
+async function topWireGeometry(){
+ return canvas().evaluate((_,sels)=>{
+   const vp=document.querySelector('.viewport'),root=vp.querySelector('.workspace')
+   const rect=e=>{const r=e.getBoundingClientRect();return{x:r.left,y:r.top,right:r.right,bottom:r.bottom,w:r.width,h:r.height}}
+   const v=rect(vp),m=new DOMMatrixReadOnly(getComputedStyle(root).transform)
+   const describe=e=>({tag:e.tagName,cls:typeof e.className==='string'?e.className:e.className.baseVal,edge:e.closest('[data-edge-source]')?.getAttribute('data-edge-source')+'→'+e.closest('[data-edge-target]')?.getAttribute('data-edge-target')})
+   const wires=sels.map(sel=>{
+     const el=document.querySelector(sel+' .zgy-gedge__hit'),mat=el.getScreenCTM(),len=el.getTotalLength(),b=rect(el),samples=[]
+     for(let i=15;i<90;i+=2){
+       const p=el.getPointAtLength(len*i/100).matrixTransform(mat),x=Math.round(p.x),y=Math.round(p.y),stack=document.elementsFromPoint(x,y)
+       samples.push({fraction:i,x,y,inside:x>=v.x&&x<=v.right&&y>=v.y&&y<=v.bottom,selfHit:stack.includes(el),top:stack[0]===el,wireHits:stack.filter(n=>n.matches('.zgy-gedge__hit')).length,stack:stack.slice(0,6).map(describe)})
+     }
+     const offscreen=(b.right<v.x||b.x>v.right||b.bottom<v.y||b.y>v.bottom)&&samples.every(p=>!p.inside)
+     return {sel,bounds:b,offscreen,len,sampleCount:samples.length,inside:samples.filter(p=>p.inside).length,selfHits:samples.filter(p=>p.selfHit).length,topHits:samples.filter(p=>p.top).length,representative:[samples[0],samples[Math.floor(samples.length/2)],samples.at(-1)]}
+   })
+   return {viewport:v,camera:{x:m.e,y:m.f,z:m.a},selected:[...root.querySelectorAll('article[aria-selected=true]')].map(e=>e.dataset.nodeId).sort(),wires}
+ },[selector(largeWire),selector(overlapWire)])
+}
+async function prepareTopWireLane(){
+ const id='maya-fbx',file=join(drafts,id,'workspace.json'),bytes=await raw(id),model=JSON.parse(bytes).graph
+ const stamp=async()=>{const s=await stat(file,{bigint:true});return [s.ino,s.size,s.mtimeNs,s.ctimeNs].map(String)}
+ const beforeStamp=await stamp(),n=requests.length,issued=(await wireReadWindow()).all,initial=await topWireGeometry()
+ let g=initial;const moves=[]
+ // The designated upper unique wire is the only conditional trigger.
+ // If it is already visible, keep the initial Fit camera, including x/z.
+ if(initial.wires[0].offscreen){
+   const v=g.viewport,z=g.camera.z
+   const minY=Math.min(...model.nodes.map(n=>n.y)),maxY=Math.max(...model.nodes.map(n=>n.y+210))
+   assert.equal(minY,0);assert.equal(maxY,3750);assert.equal(z,.25);assert((maxY-minY)*z>v.h)
+   // Restore only the previous top alignment, not a generic search for a
+   // click point. Use an integer physical mouse displacement; preserve x/z.
+   const previous=g.camera,desired=Math.max(32,(v.h-(maxY-minY)*z)/2)-minY*z
+   const dx=0,dy=Math.round(desired-previous.y)
+   assert(dy>0&&dy<=v.h*.55)
+   const start=await canvas().evaluate((el,dy)=>{
+     const r=el.getBoundingClientRect()
+     for(const fx of [.80,.20,.60,.40,.50,.90,.10])for(const fy of [.50,.20,.80,.40,.60,.10,.90]){
+       const x=Math.round(r.x+r.width*fx),y=Math.round(r.y+r.height*fy)
+       if(y+dy>r.top+12&&y+dy<r.bottom-12&&document.elementFromPoint(x,y)===el)return{x,y}
+     }
+     return null
+   },dy);assert(start,'middle pan must begin on actual blank viewport')
+   await page.mouse.move(start.x,start.y);await page.mouse.down({button:'middle'});await page.mouse.move(start.x,start.y+dy,{steps:8});await page.mouse.up({button:'middle'});await settle()
+   g=await topWireGeometry()
+   assert(g.camera.x===previous.x&&Math.abs(g.camera.y-previous.y-dy)<1&&g.camera.z===previous.z&&Math.abs(g.camera.y-desired)<1,'middle pan must restore only exact top-lane alignment')
+   moves.push({start,dx,dy,desired,camera:g.camera})
+   assert(g.wires.every(w=>w.inside===w.sampleCount&&!w.offscreen),'both designated wire curves must be visibly inside after camera-only setup')
+ }else assert.deepEqual(g.camera,initial.camera)
+ assert.deepEqual(g.selected,initial.selected);assert.equal(await raw(id),bytes);assert.deepEqual(await stamp(),beforeStamp)
+ assert.equal(requests.length,n);assert.deepEqual((await wireReadWindow()).all,issued)
+ console.log(JSON.stringify({label:'large-top-wire-native-pan',model:model.nodes.filter(n=>[largeWire.source,largeWire.target,overlapWire.source,overlapWire.target,'output13'].includes(n.id)).map(n=>({id:n.id,x:n.x,y:n.y})),before:initial,after:g,moves,apiDelta:0,wireReadsDelta:0,workspaceBytesAndStatUnchanged:true,selectionUnchanged:true}))
 }
 async function blankPoint(){
  return await canvas().evaluate(vp=>{
@@ -426,6 +483,7 @@ try{
  // Large actual graph: 100 nodes, 150 SVG edges, zero held full-graph scans.
  await open(/场景导出 FBX/);await expect(page.locator('article[data-node-id]')).toHaveCount(100)
  await expect(page.locator('.zgy-gedge')).toHaveCount(150)
+ await prepareTopWireLane()
  await insert('maya-fbx',largeWire,'builtin',builtin,{instrument:true})
  // Two overlapping genuine native SVG stroke hit targets cannot be resolved
  // by nearest curve or whichever is above. One pointerup commits nothing.

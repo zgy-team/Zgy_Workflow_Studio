@@ -7,7 +7,7 @@ import {mkdtemp,mkdir,rm,writeFile,readFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {chromium} from '@playwright/test'
+import {chromium,expect} from '@playwright/test'
 const root=fileURLToPath(new URL('../../../',import.meta.url))
 const dir=await mkdtemp(join(tmpdir(),'studio-gesture-toolbar-'))
 const output=process.env.STUDIO_TOOLBAR_OUTPUT, diagnostic=process.env.STUDIO_DIAGNOSTIC_BASELINE==='1'
@@ -25,6 +25,88 @@ async function receipt(action,fn){
  const [r]=await Promise.all([page.waitForResponse(r=>actionOf(r)===action),fn()])
  assert.equal(r.status(),200);const data=await r.json();await redraw();return data
 }
+
+const themeIds={'液态玻璃':'liquid-dark','黛青 · 扁平':'daiqing-dark','国风 · 扁平':'heritage'}
+const themeControl=()=>page.getByRole('combobox',{name:'界面主题'})
+const themeRoot=()=>page.locator('.zgy-root')
+async function settledTheme(label){
+ const expected=themeIds[label];assert(expected)
+ await expect(themeControl()).toBeEnabled()
+ const before=await themeRoot().getAttribute('data-zgy-theme'),quality=await themeRoot().getAttribute('data-zgy-quality')
+ assert(Object.values(themeIds).includes(before));assert(['full','minimal'].includes(quality))
+ const graph=join(dir,'drafts','maya-fbx','workspace.json'),bytes=await readFile(graph,'utf8')
+ const count=requests.filter(a=>a==='appearance-set').length
+ const expectedWrite=before!==expected
+ const delayed=expectedWrite&&process.env.STUDIO_TOOLBAR_DELAY_APPEARANCE==='1'
+ let handler,release,timer,fetched
+ if(delayed){
+   // Optional fault injection: the real service saves first, then we delay
+   // only delivery of its real ACK. No manufactured response or app clock.
+   let resolveFetched,rejectFetched
+   const gate=new Promise(r=>release=r)
+   fetched=new Promise((yes,no)=>{resolveFetched=yes;rejectFetched=no})
+   timer=setTimeout(()=>rejectFetched(Error('real theme receipt not fetched')),10000)
+   let hits=0
+   handler=async route=>{
+     if(route.request().postDataJSON()?.action!=='appearance-set')return route.continue()
+     try{
+       assert.equal(++hits,1)
+       assert.deepEqual(route.request().postDataJSON(),{api:1,action:'appearance-set',theme:expected})
+       const real=await route.fetch()
+       assert.equal(real.status(),200,await real.text())
+       assert.deepEqual(await real.json(),{api:1,appearance:{theme:expected,quality}})
+       resolveFetched();await gate;await route.fulfill({response:real})
+     }catch(error){rejectFetched(error);await route.abort().catch(()=>{})}
+   }
+   await page.route('**/api/authoring',handler)
+ }
+ const ack=expectedWrite?page.waitForResponse(r=>actionOf(r)==='appearance-set'):null
+ try{
+   await themeControl().click();await page.getByRole('option',{name:label,exact:true}).click()
+   if(delayed){
+     const graphActions=()=>requests.filter(a=>['edit','layout','gesture-commit','gesture-receipt','undo','redo','compose'].includes(a))
+     const actions=graphActions()
+     await fetched;const since=performance.now()
+     const held=async()=>{
+       await expect(themeRoot()).toHaveAttribute('data-zgy-theme',before)
+       await expect(themeRoot()).toHaveAttribute('data-zgy-quality',quality)
+       await expect(themeControl()).toBeDisabled()
+       assert.equal(requests.filter(a=>a==='appearance-set').length,count+1)
+       assert.deepEqual(graphActions(),actions)
+       assert.equal(await readFile(graph,'utf8'),bytes)
+     }
+     await held();await page.waitForTimeout(800);await held()
+     console.log(JSON.stringify({label:'toolbar-theme-ack-held-test-only',serverSaved:true,elapsedMs:performance.now()-since,requested:expected,displayed:before,gestureEditsDelta:0}))
+     release()
+   }
+   if(ack){
+     const r=await ack;assert.equal(r.status(),200,await r.text())
+     assert.deepEqual(r.request().postDataJSON(),{api:1,action:'appearance-set',theme:expected})
+     assert.deepEqual(await r.json(),{api:1,appearance:{theme:expected,quality}})
+   }
+ }finally{
+   clearTimeout(timer)
+   if(handler){release();await page.unroute('**/api/authoring',handler)}
+ }
+ await expect(themeRoot()).toHaveAttribute('data-zgy-theme',expected)
+ await expect(themeRoot()).toHaveAttribute('data-zgy-quality',quality)
+ await expect(themeControl()).toBeEnabled();await redraw()
+ // The authoritative ACK updates the root, but actual CSS transitions may
+ // still interpolate. Wait only for transitions affecting the measured
+ // toolbars (including their ancestors); never disable animation or alter CSS.
+ await page.waitForFunction(()=>{
+   const toolbars=[...document.querySelectorAll('.canvas-toolbar,.selection-tools')]
+   return toolbars.length===2&&!document.getAnimations().some(a=>{
+     const t=a.effect?.target
+     return a instanceof CSSTransition&&t instanceof Element&&
+       toolbars.some(bar=>bar.contains(t)||t.contains(bar))&&(a.pending||a.playState==='running')
+   })
+ })
+ await redraw()
+ assert.equal(requests.filter(a=>a==='appearance-set').length,count+Number(expectedWrite))
+ assert.equal(await readFile(graph,'utf8'),bytes,'theme selection cannot write workflow/history')
+ console.log(JSON.stringify({label:'toolbar-theme-ready',before,theme:expected,quality,appearanceSetDelta:Number(expectedWrite)}))
+}
 async function sample(label){
  const computed=await page.evaluate(names=>{
   const describe=el=>{
@@ -34,7 +116,7 @@ async function sample(label){
   }
   const buttons=[...document.querySelectorAll('.canvas-toolbar button,.selection-tools button')]
   const status=document.querySelector('[data-testid="gesture-save-status"]')
-  return {buttons:Object.fromEntries(names.map(name=>[name,describe(buttons.find(b=>b.textContent.trim()===name))])),
+  return {theme:document.querySelector('.zgy-root')?.getAttribute('data-zgy-theme'),quality:document.querySelector('.zgy-root')?.getAttribute('data-zgy-quality'),buttons:Object.fromEntries(names.map(name=>[name,describe(buttons.find(b=>b.textContent.trim()===name))])),
     status:status?{...describe(status),text:status.textContent.trim()}:null}
  },names)
  if(output)await page.locator('.canvas-toolbar').screenshot({path:join(output,label+'-toolbar.png')})
@@ -149,6 +231,7 @@ async function heldGesture(theme,type,handle,action,kind='success'){
  const disabled=checks.filter(c=>!c.before.disabled&&c.held.disabled).map(c=>c.name)
  results.push({theme,type,kind,changed,disabled,attempted,before,moving,held,afterActions,after})
  if(!diagnostic){
+  for(const stage of [before,moving,held,afterActions,after]){assert.equal(stage.theme,themeIds[theme],'gesture samples must retain requested authoritative theme');assert.equal(stage.quality,before.quality)}
   assert.equal(before.status,null);assert.equal(held.status,null);assert.equal(after.status,null,'no new save indicator per latest user request')
   for(const c of checks){
    assert.equal(c.moving.disabled,c.before.disabled,c.name+' moving native disabled must not flash')
@@ -175,9 +258,7 @@ try{
  await receipt('layout',()=>page.getByTestId('annotation-save').click())
  const themes=['液态玻璃','黛青 · 扁平','国风 · 扁平']
  for(const theme of themes){
-  await page.locator('.topbar').getByRole('combobox').nth(1).click()
-  await page.getByRole('option',{name:theme,exact:true}).click()
-  await page.waitForTimeout(300)
+  await settledTheme(theme)
   await source().click();await heldGesture(theme,'node',source(),'edit')
  }
  if(!diagnostic){
@@ -192,8 +273,7 @@ try{
   page.on('pageerror',e=>errors.push(String(e)))
   await receipt('load',()=>page.goto(url))
   await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='刷新模块库'&&!b.disabled))
-  await page.locator('.topbar').getByRole('combobox').nth(1).click()
-  await page.getByRole('option',{name:themes[2],exact:true}).click()
+  await settledTheme(themes[2])
   await heldGesture(themes[2],'note',note(),'layout','failure')
  }
  assert.deepEqual(errors,[])
