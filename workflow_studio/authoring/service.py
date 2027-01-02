@@ -7,6 +7,7 @@ accepted by this service.
 import base64
 import copy
 import hashlib
+import json
 from pathlib import Path
 from contextlib import contextmanager
 from threading import BoundedSemaphore
@@ -31,6 +32,7 @@ from .template_draft_store import (TemplateDraftStore, TemplateDraftConflict, _i
                                    _read_file as _read_template_draft_file)
 from .template_draft_work_store import TemplateDraftWorkStore
 from .template_draft_module import TemplateDraftModuleStore
+from .template_draft_replace import prepare_template_replacement, prove_template_replacement
 from .installed import (installed_registry, catalog_entries, pinned_manifests,
                         embedded_closure, save_local_closure)
 from workflow_studio.host_context import require_host
@@ -489,6 +491,89 @@ class GraphAuthoring:
         except OSError as exc:
             raise RuntimeError("模块副本存储结果未确认，请核对固定副本证明") from exc
 
+    def _template_replacement_dispatch(self, action, request):
+        preview = action == "template-draft-work-replace-preview"
+        proof = action == "template-draft-work-replace-proof"
+        fields = ("api","action","workspace","revision","id","snapshotSha256",
+                  "workRevision","overrides","nodeId","ref","sha256")
+        _shape(request, fields if preview else fields + ("transitionSha256",))
+        if (not preview and (type(request["transitionSha256"]) is not str
+                or not SHA256.fullmatch(request["transitionSha256"]))):
+            raise ValidationError("无效的替换预览摘要")
+        if not _index_revision(request["revision"]).startswith("stored:"):
+            raise ValidationError("替换需要已保存的原工作流版本")
+        host, store, doc, graph = self._load(request["workspace"])
+        actual_revision = _revision(store,doc)
+        if store.signature is None or (actual_revision == request["revision"] if proof
+                                      else actual_revision != request["revision"]):
+            raise RevisionConflict("原工作流或替换状态尚未确认，请重新读取")
+
+        def confirm_graph():
+            actual = _read_template_draft_file(store.path,MAX_TEMPLATE_DRAFT_BYTES,missing=True)
+            if actual is None or hashlib.sha256(actual).digest() != store.signature:
+                raise RevisionConflict("原工作流已经变化，请重新读取")
+            return actual
+
+        def bounded_reply(value):
+            # Same compact encoding and cap as the existing authoring HTTP
+            # transport. Never commit a candidate whose required independent
+            # proof would exceed that bound.
+            if len(json.dumps(value,ensure_ascii=False,allow_nan=False,
+                              separators=(",",":")).encode("utf8")) > MAX_TEMPLATE_DRAFT_BYTES*2:
+                raise ValidationError("替换证明超过响应容量限制")
+            return value
+
+        original_bytes = confirm_graph()
+        try:
+            if proof:
+                identity,undo,transition = prove_template_replacement(
+                    doc,graph,host,self.directory/"module_drafts",request)
+                result = bounded_reply(dict(self._state(host,store,doc,graph),
+                    workspace=request["workspace"],baseRevision=request["revision"],replacement=identity,
+                    transitionSha256=transition,undo=undo,workspaceSha256=hashlib.sha256(original_bytes).hexdigest()))
+                if confirm_graph() != original_bytes:
+                    raise RevisionConflict("当前替换证明读回未确认，请重新读取")
+                return result
+
+            prepared = prepare_template_replacement(store,doc,graph,host,
+                self.directory/"module_drafts",self.module_directory,request)
+            if not preview and request["transitionSha256"] != prepared.transition_sha256:
+                raise RevisionConflict("当前工作流或草稿与原替换预览不一致")
+            response = dict(self._state(host,store,prepared.candidate,prepared.graph),
+                            workspace=request["workspace"],baseRevision=request["revision"],
+                            replacement=prepared.receipt,transitionSha256=prepared.transition_sha256)
+            # A real current proof carries only the newest undo plus ordinary
+            # state; preflight its worst-case exact field lengths before CAS.
+            bounded_reply(dict(response,undo=dict(graph=graph.document(),layout=doc.get("layout",empty_layout())),
+                               workspaceSha256="0"*64))
+            if not preview:
+                # Pin the current work bytes until actual graph CAS/readback.
+                # Work→graph only; library proof is read-only and existing
+                # GraphStore.save acquires its workspace mutex exactly once.
+                with prepared.write_lock():
+                    prepared.reconfirm()
+                    confirm_graph()
+                    expected = _bytes(prepared.candidate)
+                    try:
+                        store.save(prepared.candidate)
+                    except RuntimeError as exc:
+                        raise RevisionConflict("替换结果未确认或工作流已经变化，请重新读取") from exc
+                    try:
+                        if confirm_graph() != expected:
+                            raise RevisionConflict("替换结果未确认，请重新读取")
+                    except (ValidationError,OSError) as exc:
+                        raise RevisionConflict("替换结果未确认，请重新读取") from exc
+                    response["revision"] = _revision(store,prepared.candidate)
+            else:
+                # Read-only preview is not a write reservation.
+                prepared.reconfirm()
+                confirm_graph()
+            return response
+        except TemplateDraftConflict as exc:
+            raise RevisionConflict("替换来源、当前草稿或模块库已变化，请重新读取核对") from exc
+        except OSError as exc:
+            raise RuntimeError("替换结果未确认，请重新读取核对") from exc
+
     def verify_close_checkpoint(self, workspace, revision):
         """Private read-only close reservation verifier; not dispatchable."""
         _, store, doc, _ = self._load(workspace)
@@ -742,6 +827,9 @@ class GraphAuthoring:
             return self._template_draft_work_dispatch(action, request)
         if action in ("template-draft-work-save-module", "template-draft-work-module-proof"):
             return self._template_draft_module_dispatch(action, request)
+        if action in ("template-draft-work-replace-preview","template-draft-work-replace-instance",
+                      "template-draft-work-replace-proof"):
+            return self._template_replacement_dispatch(action,request)
         if action == "journal-proof-state":
             return self._journal_proof_state(request)
         if isinstance(action, str) and action.startswith("journal-"):

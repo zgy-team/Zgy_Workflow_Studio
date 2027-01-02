@@ -196,5 +196,30 @@ export function createTemplatePromotionController({transport,ensureOpen,account,
      return result
    })}finally{proofing=false}
  }
- return {save,proof,canSave,status,isWriting:()=>writing,unknownCount:()=>unknown.size}
+ // A positive witness is the existing privately verified local receipt, not
+ // a displayed status or a new network assertion. Reverification after a
+ // fresh working generation is strictly read-only.
+ function witness(viewer,work){
+   if(!isVerified(viewer)||!isWorkCurrent(viewer,work)||!work.state.overrides.length||unknown.has(workKey(viewer)))return null
+   return known.get(workKey(viewer))?.get(proposalKey(work.state.overrides))||null
+ }
+ async function confirmCurrent(viewer,work,guard){
+   ensureOpen()
+   const prior=witness(viewer,work)
+   if(!prior||prior.revision===work.revision||!guard()||writing||preparing||proofing)throw failure()
+   proofing=true
+   try{
+     const expected=await expectedPromotion(viewer,work,catalog)
+     ensureOpen()
+     if(!guard()||witness(viewer,work)!==prior||prior.ref!==expected.ref||prior.sha256!==expected.sha256||prior.proposal!==expected.proposal)throw failure()
+     return await account(false,async()=>{
+       const value=await transport('template-draft-work-module-proof',undefined,{id:expected.id,snapshotSha256:expected.snapshotSha256,overrides:expected.overrides})
+       const result=await verifyProof(value,expected,false)
+       if(!result)throw failure()
+       if(guard()&&!snapshot().frozen&&witness(viewer,work)===prior)record(workKey(viewer),result)
+       return result
+     })
+   }finally{proofing=false}
+ }
+ return {save,proof,confirmCurrent,witness,canSave,status,isWriting:()=>writing,unknownCount:()=>unknown.size}
 }

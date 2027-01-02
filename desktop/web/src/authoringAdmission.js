@@ -8,6 +8,7 @@ import {isAppearanceChange,isAppearanceReceipt} from './appearancePreferences.js
 import {createTemplateDraftController} from './templateDraft.js'
 import {createTemplateWorkController} from './templateWork.js'
 import {createTemplatePromotionController} from './templatePromotion.js'
+import {createTemplateReplacementController} from './templateReplace.js'
 import {validClipboardCopy,validClipboardPaste,validClipboardCopyReceipt,validClipboardPasteReceipt} from './nodeClipboard.js'
 // Trusted in-page admission accounting. No native IPC, endpoint, browser
 // event or close action is exposed by this module. An ordinary failed write
@@ -63,6 +64,10 @@ export function createAuthoringAdmission(transport,insertChoicesTransport,templa
  let templatePromotion=null
  function promotion(){return templatePromotion??=createTemplatePromotionController({transport,ensureOpen,account:accountTemplate,
    snapshot:()=>({frozen,ordinaryWrites}),catalog:templateAuthority.catalog,isVerified:templateDrafts.isVerified,isWorkCurrent:templateWork.isCurrent})}
+ let templateReplacement=null
+ function replacement(){return templateReplacement??=createTemplateReplacementController({transport,ensureOpen,account:accountTemplate,
+   snapshot:()=>({frozen,ordinaryWrites}),catalog:templateAuthority.catalog,isVerified:templateDrafts.isVerified,isWorkCurrent:templateWork.isCurrent,
+   witness:(viewer,work)=>promotion().witness(viewer,work)})}
 
  async function runOrdinary(action,workspace,extra,verifyEditReceipt,invoke){
    ensureOpen();fields(extra)
@@ -74,7 +79,9 @@ export function createAuthoringAdmission(transport,insertChoicesTransport,templa
    if(verifyEditReceipt!==undefined&&(typeof verifyEditReceipt!=='function'||action!=='edit'||!Array.isArray(extra.operations)||
       !(extra.operations.length===1&&extra.operations[0]?.kind==='disconnect'||isSpliceOperations(extra.operations)||isMoveTargetOperations(extra.operations)||frameParameterOperation(extra.operations)||isMoveBatchOperations(extra.operations)||isFrameBatchOperations(extra.operations)||isOutputBatchOperations(extra.operations))))throw Error('连线验证上下文无效')
    const writes=WRITES.has(action)
-   if(writes&&(templateDrafts.isWriting()||templateWork.isWriting()||templatePromotion?.isWriting()))throw Error('模板草稿正在确认，未接受新的工作流写入')
+   if(action==='load'&&(templateReplacement?.blocked(workspace)||templateReplacement?.inFlight(workspace)))throw Error('同源实例替换待核对，请使用明确的核对操作')
+   if((writes||action==='preflight')&&(templateReplacement?.blocked(workspace)||templateReplacement?.inFlight(workspace)))throw Error('同源实例替换待核对，未接受当前工作区的新写入或运行')
+   if(writes&&(templateDrafts.isWriting()||templateWork.isWriting()||templatePromotion?.isWriting()||templateReplacement?.isWriting()))throw Error('模板草稿正在确认，未接受新的工作流写入')
    ordinaryInFlight++;if(writes)ordinaryWrites++
    try{
      const result=await invoke()
@@ -103,6 +110,7 @@ export function createAuthoringAdmission(transport,insertChoicesTransport,templa
  async function drainGesture(action,workspace,extra={}){
    fields(extra)
    if(!GESTURE_DRAIN.has(action))throw Error('不支持的手势队列请求')
+   if((templateReplacement?.blocked(workspace)||templateReplacement?.inFlight(workspace))&&!['gesture-receipt','journal-load','journal-proof-state'].includes(action))throw Error('同源实例替换待核对，未接受当前工作区的手势写入')
    // Only injected into the pre-accepted actor; UI entry is synchronously
    // frozen before close. Existing actor must still resolve exact receipts.
    return transport(action,workspace,extra)
@@ -129,13 +137,13 @@ export function createAuthoringAdmission(transport,insertChoicesTransport,templa
    }finally{resourceInFlight--}
  }
  return {
-   ordinary,insertChoices,drainGesture,resource,templateDrafts,templateWork,get templatePromotion(){return promotion()},
+   ordinary,insertChoices,drainGesture,resource,templateDrafts,templateWork,get templatePromotion(){return promotion()},get templateReplacement(){return replacement()},
    freeze(value){
      if(typeof value!=='boolean')throw Error('无效的编辑冻结状态')
      if(frozen!==value){frozen=value;for(const listener of listeners)listener(value)}
    },
    subscribeFrozen(listener){listeners.add(listener);return ()=>listeners.delete(listener)},
-   snapshot:()=>({frozen,ordinaryInFlight,ordinaryWrites,ordinaryUnknown,templateDraftInFlight,templateDraftUnknown:templateDrafts.unknownCount()>0||templateWork.unknownCount()>0||Boolean(templatePromotion?.unknownCount()),resourceInFlight,resourceRunning,resourceUnknown})
+   snapshot:()=>({frozen,ordinaryInFlight,ordinaryWrites,ordinaryUnknown,templateDraftInFlight:templateDraftInFlight||(templateReplacement?.isWriting()?1:0),templateDraftUnknown:templateDrafts.unknownCount()>0||templateWork.unknownCount()>0||Boolean(templatePromotion?.unknownCount())||Boolean(templateReplacement?.unknownCount()),resourceInFlight,resourceRunning,resourceUnknown})
  }
 }
 
@@ -146,7 +154,7 @@ export function classifyTrustedCloseState({workspace,revision:baseRevision,durab
  return {
    workspace,revision:baseRevision,mode:durable?'durable':'memory',pending:count,
    undurable:durable?pending.filter(item=>item.durable!==true).length:count,
-   active:Boolean(active),busy:Boolean(busy||executionEnabled||admission.ordinaryInFlight||admission.resourceInFlight||admission.resourceRunning),
+   active:Boolean(active),busy:Boolean(busy||executionEnabled||admission.ordinaryInFlight||admission.templateDraftInFlight||admission.resourceInFlight||admission.resourceRunning),
    drafts:Boolean(drafts),unknown:Boolean(admission.ordinaryUnknown||admission.templateDraftUnknown||admission.resourceUnknown),fault:Boolean(fault)
  }
 }

@@ -3,8 +3,8 @@ import {computed,ref,watch,onMounted} from 'vue'
 import CompositeParameterValue from './CompositeParameterValue.vue'
 import {TEMPLATE_DRAFT_PAGE_SIZE as size,templateOriginKey} from './templateDraft.js'
 import {effectiveValue} from './templateWork.js'
-const props=defineProps({index:Object,viewer:Object,busy:Boolean,frozen:Boolean,notice:String,error:String,unknownRows:Array,statusFor:Function,workOpen:Boolean,workBusy:Boolean,workReadBlocked:Boolean,workWriting:Boolean,workValue:Object,workNotice:String,workError:String,workState:String,workStatusFor:Function,workBufferFor:Function,workCatalog:Map,promotionStatus:Object,promotionAvailable:Boolean,promotionRowStatus:Function,promotionNotice:String,promotionError:String})
-const emit=defineEmits(['refresh','close','load','close-viewer','work-open','work-refresh','work-close','work-buffer','work-submit','work-change','work-discard','work-adopt','promotion-save','promotion-proof'])
+const props=defineProps({index:Object,viewer:Object,busy:Boolean,frozen:Boolean,notice:String,error:String,unknownRows:Array,statusFor:Function,workOpen:Boolean,workBusy:Boolean,workReadBlocked:Boolean,workWriting:Boolean,workValue:Object,workNotice:String,workError:String,workState:String,workStatusFor:Function,workBufferFor:Function,workCatalog:Map,promotionStatus:Object,promotionAvailable:Boolean,promotionRowStatus:Function,promotionNotice:String,promotionError:String,replaceAvailable:Boolean,replaceReverify:Boolean,replaceStatus:Object,replaceProofAvailable:Boolean,replaceNotice:String,replaceError:String})
+const emit=defineEmits(['refresh','close','load','close-viewer','work-open','work-refresh','work-close','work-buffer','work-submit','work-change','work-discard','work-adopt','promotion-save','promotion-proof','replace-instance','replace-reverify','replace-proof'])
 const panel=ref(null),page=ref(0),formalPage=ref(0),dependencyPage=ref(0),workPage=ref(0),rawOpen=ref(false)
 const entries=computed(()=>props.index?.entries||[])
 const count=rows=>Math.max(1,Math.ceil(rows.length/size))
@@ -122,6 +122,19 @@ onMounted(()=>panel.value?.focus({preventScroll:true}))
        </template>
        <p v-if="promotionNotice" role="status" class="draft-hint" data-testid="template-promotion-status">{{promotionNotice}}</p>
        <p v-if="promotionError" role="alert" class="draft-error" data-testid="template-promotion-error">{{promotionError}}</p>
+       <template v-if="promotionStatus?.state==='saved'||replaceStatus?.state==='unknown'||replaceStatus?.state==='saved'">
+        <h4>替换原工作流实例</h4>
+        <p class="draft-hint">仅当前草稿的原顶层单选节点。先返回原工作流顶层、选中原节点，再打开此草稿；保留原参数、所有连接及布局，可一次撤销。</p>
+        <button type="button" data-testid="template-replace-instance" :disabled="!replaceAvailable||workBusy||workWriting||frozen" @click="act($event,'replace-instance')">用本地副本替换当前实例</button>
+        <button v-if="replaceReverify" type="button" data-testid="template-replace-reverify" :disabled="workBusy||workWriting||frozen" @click="act($event,'replace-reverify')">重新核对当前副本</button>
+        <template v-if="replaceStatus?.state==='unknown'">
+         <p class="draft-error" role="alert" data-testid="template-replace-unknown">替换结果待核对；原工作区暂不能修改或运行，不会再次提交。返回原工作区后明确重新读取。</p>
+         <button type="button" data-testid="template-replace-proof" :disabled="!replaceProofAvailable||workBusy||workWriting||frozen" @click="act($event,'replace-proof')">核对替换结果</button>
+        </template>
+        <p v-if="replaceStatus?.state==='saved'" class="draft-hint" data-testid="template-replace-receipt" role="status">此前替换已核对。返回画布可查看或撤销。</p>
+        <p v-if="replaceNotice" class="draft-hint" data-testid="template-replace-status" role="status">{{replaceNotice}}</p>
+        <p v-if="replaceError" class="draft-error" data-testid="template-replace-error" role="alert">{{replaceError}}</p>
+       </template>
      </section>
      <template v-if="workValue">
        <code tabindex="0" data-testid="template-work-revision">{{workValue.revision}}</code>
