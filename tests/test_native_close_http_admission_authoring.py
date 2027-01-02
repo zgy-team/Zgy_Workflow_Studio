@@ -5,6 +5,8 @@ close action is introduced; old native and ordinary browser startup remain
 unchanged. Temporary signing and transport bytes are test-only.
 """
 import json
+from contextlib import contextmanager
+from queue import Queue
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import re
@@ -74,11 +76,31 @@ class NativeCloseHTTPAdmissionTests(unittest.TestCase):
         self.assertEqual(status,200)
         return "a"*32,self.workspace,value["revision"]
 
+    @contextmanager
+    def admitted_completion(self, gate, after_response=None):
+        """Observe the real gate's exit, not the earlier HTTP response.
+
+        Test-only wrapper: the real gate increments/decrements admission
+        unchanged. A queue item is emitted only after an admitted handler
+        has actually returned through the original context manager.
+        """
+        original=gate.activity
+        completed=Queue()
+        @contextmanager
+        def witnessed():
+            with original():
+                yield
+                if after_response is not None:
+                    after_response()
+            completed.put(True)
+        with patch.object(gate,"activity",witnessed):
+            yield completed
+
     def test_actual_http_inflight_result_prevents_seal_and_fresh_checkpoint_required(self):
         server=self.start(native_project=True,native_close_gate=NativeCloseGate)
         gate=server.native_close_gate
-        identity=self.identity(server)
         entered=threading.Event();release=threading.Event()
+        hold_tail=threading.Event();response_sent=threading.Event();finish_tail=threading.Event()
         original=GraphAuthoring.dispatch
         def held(service,request):
             result=original(service,request)
@@ -89,20 +111,45 @@ class NativeCloseHTTPAdmissionTests(unittest.TestCase):
                 if not release.wait(5):
                     raise TimeoutError("Fixture request gate")
             return result
-        with patch.object(GraphAuthoring,"dispatch",held),ThreadPoolExecutor(max_workers=1) as pool:
-            future=pool.submit(self.call,server,"edit",workspace=self.workspace,revision=identity[2],
-                               operations=[dict(kind="move",id="source",x=45,y=67)])
-            try:
-                self.assertTrue(entered.wait(3))
-                with self.assertRaises(CloseGateConflict):
-                    gate.prepare(*identity)
-            finally:
-                release.set()
-            status,saved=future.result(timeout=5)
-            self.assertEqual(status,200)
+        def after_response():
+            if hold_tail.is_set():
+                # dispatch_post has returned after writing the complete
+                # Content-Length response, but original activity() has not
+                # yet left its finally. Model scheduling in this real tail.
+                response_sent.set()
+                if not finish_tail.wait(5):
+                    raise TimeoutError("Fixture response tail gate")
+        with self.admitted_completion(gate,after_response) as completed:
+            identity=self.identity(server)
+            self.assertTrue(completed.get(timeout=3))
+            hold_tail.set()
+            with patch.object(GraphAuthoring,"dispatch",held),ThreadPoolExecutor(max_workers=1) as pool:
+                future=pool.submit(self.call,server,"edit",workspace=self.workspace,revision=identity[2],
+                                   operations=[dict(kind="move",id="source",x=45,y=67)])
+                try:
+                    self.assertTrue(entered.wait(3))
+                    with self.assertRaises(CloseGateConflict):
+                        gate.prepare(*identity)
+                    release.set()
+                    self.assertTrue(response_sent.wait(3))
+                    status,saved=future.result(timeout=5)
+                    self.assertEqual(status,200)
+                    fresh=("b"*32,self.workspace,saved["revision"])
+                    # Real client has consumed HTTP 200. Even its exact
+                    # fresh revision is unsafe to seal while the handler
+                    # still owns admission. Neither attempt may be sealed.
+                    with self.assertRaises(CloseGateConflict):
+                        gate.prepare(*identity)
+                    with self.assertRaises(CloseGateConflict):
+                        gate.prepare(*fresh)
+                    self.assertEqual(gate.status(*fresh)["status"],"not-sealed")
+                    self.assertTrue(completed.empty())
+                finally:
+                    release.set()
+                    finish_tail.set()
+                self.assertTrue(completed.get(timeout=3))
         with self.assertRaises(RevisionConflict):
             gate.prepare(*identity)
-        fresh=("b"*32,self.workspace,saved["revision"])
         self.assertEqual(gate.prepare(*fresh)["status"],"sealed")
         disk=list(self.drafts.rglob("*.json"))
         before={p:p.read_bytes() for p in disk}
@@ -197,25 +244,26 @@ class NativeCloseHTTPAdmissionTests(unittest.TestCase):
         a=self.start(native_project=True,native_close_gate=NativeCloseGate)
         b=self.start()
         ws=self.workspace
-        status,initial=self.call(a,'load',workspace=ws);self.assertEqual(status,200)
-        source=dict(workspace=ws,revision=initial['revision'],ids=['source','frames'])
-        self.assertEqual(self.call(a,'clipboard-copy',origin='https://elsewhere.invalid',**source)[0],403)
-        self.assertEqual(self.call(a,'clipboard-copy',token='wrong',**source)[0],403)
-        status,cap=self.call(a,'clipboard-copy',**source);self.assertEqual(status,200)
-        self.assertFalse(self.drafts.exists())
-        self.assertEqual(cap['count'],2)
-        request=dict(workspace=ws,revision=initial['revision'],clipboardToken=cap['clipboardToken'],newIds=['copy_source','copy_frames'],x=1000,y=1200)
-        self.assertEqual(self.call(b,'clipboard-paste',**request)[0],400)
-        self.assertEqual(self.call(a,'clipboard-paste',token='wrong',**request)[0],403)
-        self.assertFalse(self.drafts.exists())
-        status,pasted=self.call(a,'clipboard-paste',**request);self.assertEqual(status,200)
-        self.assertEqual(pasted['pastedIds'],request['newIds'])
-        self.assertEqual((pasted['workspace'],pasted['clipboardToken']),(ws,cap['clipboardToken']))
-        self.assertEqual(len(pasted['graph']['nodes']),len(initial['graph']['nodes'])+2)
-        self.assertEqual(len(pasted['graph']['edges']),len(initial['graph']['edges'])+1)
-        path=self.drafts/ws/'workspace.json';original=path.read_bytes()
-        self.assertEqual(self.call(a,'clipboard-paste',**request)[0],409)
-        identity=('f'*32,ws,pasted['revision'])
+        with self.admitted_completion(a.native_close_gate) as completed:
+            status,initial=self.call(a,'load',workspace=ws);self.assertEqual(status,200);self.assertTrue(completed.get(timeout=3))
+            source=dict(workspace=ws,revision=initial['revision'],ids=['source','frames'])
+            self.assertEqual(self.call(a,'clipboard-copy',origin='https://elsewhere.invalid',**source)[0],403)
+            self.assertEqual(self.call(a,'clipboard-copy',token='wrong',**source)[0],403)
+            status,cap=self.call(a,'clipboard-copy',**source);self.assertEqual(status,200);self.assertTrue(completed.get(timeout=3))
+            self.assertFalse(self.drafts.exists())
+            self.assertEqual(cap['count'],2)
+            request=dict(workspace=ws,revision=initial['revision'],clipboardToken=cap['clipboardToken'],newIds=['copy_source','copy_frames'],x=1000,y=1200)
+            self.assertEqual(self.call(b,'clipboard-paste',**request)[0],400)
+            self.assertEqual(self.call(a,'clipboard-paste',token='wrong',**request)[0],403)
+            self.assertFalse(self.drafts.exists())
+            status,pasted=self.call(a,'clipboard-paste',**request);self.assertEqual(status,200);self.assertTrue(completed.get(timeout=3))
+            self.assertEqual(pasted['pastedIds'],request['newIds'])
+            self.assertEqual((pasted['workspace'],pasted['clipboardToken']),(ws,cap['clipboardToken']))
+            self.assertEqual(len(pasted['graph']['nodes']),len(initial['graph']['nodes'])+2)
+            self.assertEqual(len(pasted['graph']['edges']),len(initial['graph']['edges'])+1)
+            path=self.drafts/ws/'workspace.json';original=path.read_bytes()
+            self.assertEqual(self.call(a,'clipboard-paste',**request)[0],409);self.assertTrue(completed.get(timeout=3))
+            identity=('f'*32,ws,pasted['revision'])
         self.assertEqual(a.native_close_gate.prepare(*identity)['status'],'sealed')
         self.assertEqual(self.call(a,'clipboard-copy',**dict(source,revision=pasted['revision']))[0],409)
         self.assertEqual(self.call(a,'clipboard-paste',**dict(request,revision=pasted['revision'],newIds=['again1','again2']))[0],409)
