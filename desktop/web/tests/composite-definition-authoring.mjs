@@ -31,6 +31,51 @@ async function zero(m,actions=[]){
  assert.deepEqual(requests.slice(m.count).map(p=>p.action),actions);assert.deepEqual(forbidden,[])
 }
 async function choose(id){await header(id).click();await settle();assert.deepEqual(await selected(),[id])}
+// A large read-only projection can exceed the viewport even at minimum zoom.
+// Preserve the native selection exercise: pan (never search/preselect), then
+// perform the unchanged real header click. This is camera-only test setup.
+async function childGeometry(id){
+ return page.locator('.viewport').evaluate((v,id)=>{
+   const root=v.querySelector('.workspace'),target=[...root.querySelectorAll('article[data-node-id]')].find(e=>e.dataset.nodeId===id),h=target.querySelector('.zgy-gnode__header')
+   const rect=e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}}
+   const vr=rect(v),hr=rect(h),cx=hr.x+hr.w/2,cy=hr.y+hr.h/2,hit=document.elementFromPoint(cx,cy)
+   const m=new DOMMatrixReadOnly(getComputedStyle(root).transform)
+   const rs=[...root.querySelectorAll('article[data-node-id]')].map(rect)
+   const bounds={left:Math.min(...rs.map(r=>r.x)),top:Math.min(...rs.map(r=>r.y)),right:Math.max(...rs.map(r=>r.x+r.w)),bottom:Math.max(...rs.map(r=>r.y+r.h))}
+   return {viewport:vr,header:hr,article:rect(target),bounds,camera:{x:m.e,y:m.f,z:m.a},selected:[...root.querySelectorAll('article[aria-selected=true]')].map(e=>e.dataset.nodeId).sort(),hit:hit?{tag:hit.tagName,cls:typeof hit.className==='string'?hit.className:hit.className.baseVal,article:hit.closest('article[data-node-id]')?.dataset.nodeId,insideHeader:h.contains(hit)}:null}
+ },id)
+}
+async function revealChildHeader(id,projection){
+ const m=await mark(),initialView=await view(),before=await childGeometry(id),moves=[]
+ const n=projection.graph.nodes.find(n=>n.id===id);assert(n)
+ let g=before
+ const visible=g=>g.hit?.insideHeader===true&&g.header.x>=g.viewport.x&&g.header.y>=g.viewport.y&&g.header.x+g.header.w<=g.viewport.x+g.viewport.w&&g.header.y+g.header.h<=g.viewport.y+g.viewport.h
+ for(let i=0;i<8&&!visible(g);i++){
+   const {viewport:v,header:h}=g,cx=h.x+h.w/2,cy=h.y+h.h/2
+   // Correct only the clipped axis when possible, with each real pan
+   // bounded to available canvas space. Never move a node or scroll page DOM.
+   const clamp=(x,max)=>Math.round(Math.max(-max,Math.min(max,x)))
+   const dx=clamp(v.x+v.w/2-cx,v.w*.55),dy=clamp(v.y+v.h/2-cy,v.h*.55)
+   assert(dx||dy,'unreachable header rather than an ordinary offscreen position')
+   const start=await page.locator('.viewport').evaluate((el,{dx,dy})=>{
+     const r=el.getBoundingClientRect()
+     for(const fx of [.80,.20,.60,.40,.50,.90,.10])for(const fy of [.50,.20,.80,.40,.60,.10,.90]){
+       const x=Math.round(r.x+r.width*fx),y=Math.round(r.y+r.height*fy)
+       if(x+dx>r.left+12&&x+dx<r.right-12&&y+dy>r.top+12&&y+dy<r.bottom-12&&document.elementFromPoint(x,y)===el)return{x,y}
+     }
+     return null
+   },{dx,dy});assert(start,'native middle pan must begin on actual blank canvas')
+   const previous=g.camera
+   await page.mouse.move(start.x,start.y);await page.mouse.down({button:'middle'});await page.mouse.move(start.x+dx,start.y+dy,{steps:8});await page.mouse.up({button:'middle'});await settle()
+   g=await childGeometry(id)
+   assert(Math.abs(g.camera.x-previous.x-dx)<1&&Math.abs(g.camera.y-previous.y-dy)<1&&g.camera.z===previous.z,'native middle pan must shift only exact camera translation')
+   moves.push({start,dx,dy,camera:g.camera})
+ }
+ assert(visible(g),'target must be genuinely clickable inside viewport after optional native middle pan')
+ assert.deepEqual(await selected(),initialView.selected);assert.deepEqual((await view()).nodes,initialView.nodes);await zero(m)
+ console.log(JSON.stringify({label:'composite-child-header-native-pan',id,model:{x:n.x,y:n.y},nodeCount:projection.graph.nodes.length,before,after:g,moves,apiDelta:requests.length-m.count,rawUnchanged:true,writesUnchanged:true,selectionUnchanged:true}))
+}
+
 async function enterActual(path,manifest){
  const m=await mark(),wait=response()
  await enter().click();const r=await wait;assert.equal(r.status(),200,await r.text())
@@ -180,12 +225,12 @@ s.serve_forever()`,dist,drafts,join(tmp,'modules'),audit],{cwd:root,stdio:['igno
  await page.route('**/api/authoring',r=>routeActor?routeActor(r):r.continue())
  await page.goto(url);await ready();await button('适应画布').click();await settle();assert.equal(await page.evaluate(()=>devicePixelRatio),dpr)
  const begin=await mark();await expect(toggle()).toHaveCount(0)
- await choose(a.id);const rootA=await view();await enterActual([a.id],manifest)
+ await choose(a.id);const rootA=await view(),firstProjection=await enterActual([a.id],manifest)
  if(process.env.STUDIO_DEFINITION_BASELINE==='1'){
   await expect(toggle()).toHaveCount(0);await zero(begin,['inspect']);console.log('BASELINE actual read-only interface lacks formal default/current view.')
  }else{
   await fold();await assertPorts(manifest);await compare(manifest,a.params,true)
-  const childPick=await mark();await choose('n2')
+  const childPick=await mark();await revealChildHeader('n2',firstProjection);await choose('n2')
   await expect(inspector().getByTestId('composite-definition-sha')).toHaveText(manifest.sha256)
   await expect(inspector().getByTestId('composite-formal-row').filter({hasText:'输出目录'}).getByTestId('composite-formal-current')).toHaveText(JSON.stringify(a.params.directory))
   await zero(childPick)

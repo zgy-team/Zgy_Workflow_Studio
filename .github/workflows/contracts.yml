@@ -949,6 +949,36 @@ jobs:
           STUDIO_READONLY_FOCUS_DPR: "2"
           STUDIO_READONLY_FOCUS_EXPECT_FRAME: "1"
 
+  web-fit-native:
+    # Real ordinary paste, manual/implicit fit, oversized bounds and zero-write checks.
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python tools/build_web_studio.py --kit-runtime release
+      - run: node tests/canvas-fit-contract.mjs
+        working-directory: desktop/web
+      - run: node tests/fit-native-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_FIT_DPR: "1"
+          STUDIO_FIT_EXPECT_TRANSLATION: "1"
+          STUDIO_FIT_ANNOTATIONS: "1"
+      - run: node tests/fit-native-authoring.mjs
+        working-directory: desktop/web
+        env:
+          STUDIO_BROWSER_CHANNEL: msedge
+          STUDIO_FIT_DPR: "2"
+          STUDIO_FIT_EXPECT_TRANSLATION: "1"
+          STUDIO_FIT_ANNOTATIONS: "1"
+
   web-close-admission:
     # Build only test fixture and production web from pinned upstream inputs, no EXE/release.
     runs-on: windows-latest

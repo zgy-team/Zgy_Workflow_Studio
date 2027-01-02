@@ -21,6 +21,7 @@ import {buildConnectionOverview,sameConnectionRow} from './connectionOverview.js
 import CanvasMinimap from './CanvasMinimap.vue'
 import {minimapGeometry,minimapPan} from './canvasMinimap.js'
 import {focusCameraAnchor,focusCameraPan,sameFocusCameraScope} from './canvasFocus.js'
+import {fitCanvasCamera} from './canvasFit.js'
 import {indexCanvasNodes,isCanvasFindKey} from './canvasFind.js'
 import {captureCompositeInspection,sameCompositeInspection,validCompositeInspection} from './compositeInspection.js'
 import CompositeDefinitionInspector from './CompositeDefinitionInspector.vue'
@@ -2062,13 +2063,12 @@ function fit(remeasure=true){
  if(drag)clearGesture();else cameraMotion.flush()
  if(!viewport.value||!graph.value)return
  const rootLayout=!browsing.value&&canAuthor?layout.value:{notes:[],groups:[]}
- if(!graph.value.nodes.length&&!rootLayout.notes.length){zoom.value=1;pan.value={x:36,y:40};edges.value=[];return}
- const margin=rootLayout.groups.length?40:0
- const x=Math.max(...graph.value.nodes.map(n=>n.x+width+margin),...rootLayout.notes.map(n=>n.x+212)),y=Math.max(...graph.value.nodes.map(n=>n.y+Math.max(210,nodeHeights.value[n.id]||0)+margin),...rootLayout.notes.map(n=>n.y+125))
- const minX=Math.min(0,...graph.value.nodes.map(n=>n.x-margin),...rootLayout.notes.map(n=>n.x)),minY=Math.min(0,...graph.value.nodes.map(n=>n.y-margin),...rootLayout.notes.map(n=>n.y))
  const rect=viewport.value.getBoundingClientRect()
- zoom.value=Math.max(.25,Math.min(1,(rect.width-65)/(x-minX),(rect.height-65)/(y-minY)))
- pan.value={x:Math.max(32,(rect.width-(x-minX)*zoom.value)/2)-minX*zoom.value,y:Math.max(32,(rect.height-(y-minY)*zoom.value)/2)-minY*zoom.value};if(remeasure!==false)nextTick(scheduleEdges)
+ const camera=fitCanvasCamera(graph.value.nodes,rootLayout.notes,nodeHeights.value,width,rootLayout.groups.length?40:0,rect.width,rect.height)
+ if(!camera)return
+ zoom.value=camera.zoom;pan.value=camera.pan
+ if(!graph.value.nodes.length&&!rootLayout.notes.length){edges.value=[];return}
+ if(remeasure!==false)nextTick(scheduleEdges)
 }
 function wheel(e){if(closeFrozen.value)return;if(libraryDrag.active())libraryDrag.cancel();if(selection.active()||annotationMoving.value)return;cameraMotion.flush();const r=viewport.value.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,old=zoom.value
  const z=Math.max(.25,Math.min(2.5,old*Math.exp(-e.deltaY*.0015)))

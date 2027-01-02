@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {mkdtemp, readFile, rm} from 'node:fs/promises'
+import {mkdtemp, readFile, rm, stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -55,6 +55,36 @@ const selectAllThree=async()=>{
 }
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1.5, a+' ≠ '+b)
 const box=id=>page.locator('article[data-node-id="'+id+'"]').boundingBox()
+// The reload fits the right-aligned graph. Undo intentionally preserves
+// that camera, so the restored leftmost source may no longer be onscreen.
+// Restore user access with the actual Fit button only when needed, before the
+// original selection; the earlier non-1x measured cases are unaffected.
+async function alignmentView(){
+ return area().evaluate(v=>{
+   const root=v.querySelector('.workspace'),m=new DOMMatrixReadOnly(getComputedStyle(root).transform)
+   const rect=e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,right:r.right,bottom:r.bottom,w:r.width,h:r.height}}
+   const viewport=rect(v)
+   const nodes=[...root.querySelectorAll('article[data-node-id]')].map(e=>{
+     const h=e.querySelector('header'),r=rect(h),cx=r.x+r.w/2,cy=r.y+r.h/2,hit=document.elementFromPoint(cx,cy)
+     return{id:e.dataset.nodeId,header:r,article:rect(e),center:{x:cx,y:cy},outside:cx<viewport.x||cx>viewport.right||cy<viewport.y||cy>viewport.bottom,hit:hit?{tag:hit.tagName,cls:typeof hit.className==='string'?hit.className:hit.className.baseVal,article:hit.closest('article[data-node-id]')?.dataset.nodeId,insideHeader:h.contains(hit)}:null}
+   })
+   return {viewport,camera:{x:m.e,y:m.f,z:m.a},nodes,selected:[...root.querySelectorAll('article[aria-selected=true]')].map(e=>e.dataset.nodeId).sort()}
+ })
+}
+async function restoreAfterRightUndo(cameras,model){
+ const file=join(drafts,'maya-fbx','workspace.json'),raw=await disk(),count=requests.length
+ const stamp=async()=>{const s=await stat(file,{bigint:true});return [s.ino,s.size,s.mtimeNs,s.ctimeNs].map(String)}
+ const beforeStamp=await stamp(),before=await alignmentView()
+ let after=before;const didFit=before.nodes.find(n=>n.id==='source').outside
+ if(didFit){
+   await page.getByRole('button',{name:'适应画布',exact:true}).click();await redraw()
+   after=await alignmentView()
+   assert(after.nodes.filter(n=>ids.includes(n.id)).every(n=>!n.outside&&n.hit?.insideHeader),'all original header clicks must be genuinely reachable')
+ }else assert.deepEqual(after.camera,before.camera)
+ assert.deepEqual(after.selected,before.selected);assert.equal(await disk(),raw);assert.deepEqual(await stamp(),beforeStamp);assert.equal(requests.length,count)
+ console.log(JSON.stringify({label:'right-redo-reload-undo-native-fit',cameras,model:model.nodes.map(n=>({id:n.id,x:n.x,y:n.y})),before,after,didFit,selectionUnchanged:true,workspaceBytesAndStatUnchanged:true,apiDelta:0}))
+}
+
 async function assertGeometry(mode,before,after){
   const vertical=['top','bottom','vertical'].includes(mode)
   const start=vertical?'y':'x',size=vertical?'height':'width'
@@ -142,11 +172,15 @@ try {
     assert.deepEqual(reverted.state.graph,baseline.graph);current=reverted.state
     if(mode==='right'){
       const redone=await receipt('redo',()=>page.getByRole('button',{name:'重做',exact:true}).click())
+      const afterRedo=await alignmentView()
       assert.deepEqual(redone.state.graph,saved.graph)
       const loaded=await receipt('load',()=>page.reload())
       assert.deepEqual(loaded.state.graph,saved.graph);await custom()
+      const afterReload=await alignmentView(),beforeUndoRequests=requests.length
       current=(await receipt('undo',()=>page.getByRole('button',{name:'撤销',exact:true}).click())).state
       assert.deepEqual(current.graph,baseline.graph)
+      const afterUndo=await alignmentView();assert.deepEqual(afterUndo.camera,afterReload.camera,'undo does not fit or replace camera')
+      await restoreAfterRightUndo({afterRedo:afterRedo.camera,afterReload:afterReload.camera,afterUndo:afterUndo.camera,undoRequests:requests.slice(beforeUndoRequests).map(r=>r.action)},current.graph)
     }
   }
   await selectAllThree()
